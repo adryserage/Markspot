@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/adryserage/Markspot/discussions
+    about: Ask a question or propose a change before you write code.

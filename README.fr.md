@@ -232,6 +232,10 @@ npm run e2e:real    # une vraie session Claude Code de bout en bout (coûte quel
 
 La conception est dans [docs/conception.md](docs/conception.md).
 
+## Contribuer
+
+Les bogues vont dans les [issues](https://github.com/adryserage/Markspot/issues), les questions et les idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Sauf pour une petite correction, ouvrez une issue ou une discussion avant une pull request. [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) explique pourquoi et comment.
+
 ## Journal des versions
 
 Les changements de chaque version sont dans [CHANGELOG.fr.md](CHANGELOG.fr.md).

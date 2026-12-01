@@ -232,6 +232,10 @@ npm run e2e:real    # a real Claude Code session end to end (costs a few turns)
 
 The design notes are in [docs/conception.md](docs/conception.md) (in French).
 
+## Contributing
+
+Bug reports go to [Issues](https://github.com/adryserage/Markspot/issues), questions and ideas to [Discussions](https://github.com/adryserage/Markspot/discussions). Apart from small fixes, open an issue or a discussion before a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) explains why and how.
+
 ## Changelog
 
 The changes in each version are in [CHANGELOG.md](CHANGELOG.md).
