@@ -4,7 +4,7 @@
 
 ## Linked issue or discussion
 
-<!-- Required, except for a small, obvious fix. See CONTRIBUTING.md. -->
+<!-- Required. See CONTRIBUTING.md. -->
 
 -
 

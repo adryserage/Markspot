@@ -10,9 +10,7 @@ Thanks for helping. Bug reports, ideas and fixes are all welcome.
 
 ## Discuss before you code
 
-Open a pull request directly only for a small, obvious fix: a typo, a broken link, a bug with a clear cause and a one-place fix.
-
-Everything else starts as an issue or a [discussion](https://github.com/adryserage/Markspot/discussions), and waits for the maintainer to agree before anyone writes code. That covers a new feature, a new browser, a change to how notes are stored or sent, a change to the extension's permissions, a new dependency and any refactor. A pull request without a linked issue or discussion may be closed without review.
+Only collaborators can open pull requests in this repository. To propose a change, open an issue or a [discussion](https://github.com/adryserage/Markspot/discussions) that says what you want to change and why. If the maintainer agrees in that thread, they make the change or invite you as a collaborator so you can send the pull request. No agreed discussion or issue means no collaborator invitation and no pull request.
 
 AI tools are welcome. Say in the pull request which ones you used and for what, and make sure you understand and have run every line you submit.
 
@@ -30,7 +28,7 @@ Run `npm run e2e` too when you change the extension or the page overlay.
 
 ## Pull requests
 
-1. Fork the repository and create a branch from `main`.
+1. Create a branch from `main`.
 2. Make one change per pull request.
 3. Add a line to [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.fr.md](CHANGELOG.fr.md) when users will notice the change.
 4. Open the pull request against `main` and fill in the template, including the linked issue or discussion.

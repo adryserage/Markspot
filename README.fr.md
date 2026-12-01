@@ -234,7 +234,7 @@ La conception est dans [docs/conception.md](docs/conception.md).
 
 ## Contribuer
 
-Les bogues vont dans les [issues](https://github.com/adryserage/Markspot/issues), les questions et les idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Sauf pour une petite correction, ouvrez une issue ou une discussion avant une pull request. [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) explique pourquoi et comment.
+Les bogues vont dans les [issues](https://github.com/adryserage/Markspot/issues), les questions et les idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Seuls les collaborateurs peuvent ouvrir une pull request : commencez par une issue ou une discussion. [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) explique pourquoi et comment.
 
 ## Journal des versions
 
