@@ -128,11 +128,12 @@ Cette fonction utilise les canaux de Claude Code, encore en aperçu de recherche
 - au lancement, Claude Code affiche un avertissement et demande de confirmer « I am using this for local development » ;
 - le drapeau est prévu pour le développement, donc sa forme peut changer d'une version de Claude Code à l'autre ;
 - la voie normale, `--channels`, n'accepte que les plugins approuvés par Anthropic, et Markspot n'en est pas un, donc le mode écoute reste le mode par défaut ;
-- il faut une session interactive (pas `claude -p`) et une connexion claude.ai ou une clé de la Console. Dans une organisation Team ou Enterprise, un administrateur doit activer les canaux.
+- il faut une session interactive (pas `claude -p`) et une connexion claude.ai ou une clé de la Console. Dans une organisation Team ou Enterprise, un administrateur doit activer les canaux ;
+- `DO_NOT_TRACK` et `DISABLE_TELEMETRY` ne doivent pas être définies, ni dans ton shell ni dans le bloc `env` de `~/.claude/settings.json`. L'une ou l'autre coupe les drapeaux de fonctions de Claude Code, canaux compris, et la session démarre alors avec « Channels are not currently available ». Certains plugins proposent `DO_NOT_TRACK=1` pour couper leur propre télémétrie : vérifie d'abord là si les notes n'arrivent jamais.
 
 Le message poussé dans la session contient seulement le numéro, l'identifiant et le commentaire de chaque note. Claude lit les données de la page et les images avec `markspot_get_annotation`, comme dans le mode écoute.
 
-Claude Code ne confirme pas la réception, donc l'envoi reste en attente jusqu'à ce que Claude ouvre une de ses notes. Si rien ne se passe pendant 2 minutes (avertissement refusé, canaux désactivés par l'administrateur), l'envoi revient dans la file et la session disparaît de « Envoyer à » jusqu'à son prochain appel d'outil. Dis alors « écoute mes annotations » à la session, et `markspot listen` prendra l'envoi.
+Claude Code ne confirme pas la réception, donc l'envoi reste en attente jusqu'à ce que Claude ouvre une de ses notes. Si rien ne se passe pendant 2 minutes (avertissement refusé, canaux désactivés par l'administrateur, `DO_NOT_TRACK` définie), l'envoi revient dans la file et la session disparaît de « Envoyer à » jusqu'à son prochain appel d'outil. Dis alors « écoute mes annotations » à la session, et `markspot listen` prendra l'envoi.
 
 ## Utiliser Markspot depuis Claude Desktop
 
