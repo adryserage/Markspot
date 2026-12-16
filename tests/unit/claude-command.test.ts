@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claudeCommand, cmdQuote, findClaude, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
+import { claudeCommand, cmdQuote, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
 
 const win = (files: string[], env: Probe["env"]): Probe => {
   const set = new Set(files.map((f) => f.toLowerCase()));
@@ -57,4 +57,17 @@ test("markspot claude asks for permission by default, unless the person chose a 
   for (const own of [["--permission-mode", "plan"], ["--permission-mode=acceptEdits"], ["--dangerously-skip-permissions"]]) {
     assert.deepEqual(withPermissionMode(own), own);
   }
+});
+
+test("the channel is off when Claude Code restarted itself without the channel option", () => {
+  assert.equal(keepsChannel("claude --dangerously-load-development-channels server:markspot --permission-mode default"), true);
+  assert.equal(keepsChannel("/home/me/.local/bin/claude --allow-dangerously-skip-permissions --permission-mode bypassPermissions"), false);
+  assert.equal(keepsChannel(null), true, "unknown command line: trust the variable");
+  assert.equal(keepsChannel("node /home/me/claude-projects/markspot/tests/smoke-mcp.ts"), true, "not started by claude");
+  assert.equal(keepsChannel("node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js --permission-mode plan"), false, "npm install");
+});
+
+test("parentCommand reads the real command line, and gives null on Windows", { skip: process.platform === "win32" }, () => {
+  assert.match(parentCommand(undefined, process.pid) ?? "", /node/);
+  assert.equal(parentCommand("win32"), null);
 });

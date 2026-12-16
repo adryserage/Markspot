@@ -110,16 +110,21 @@ async function main(argv: string[]): Promise<number> {
       });
     case "mcp": {
       // Import différé : l'hôte, lancé par le navigateur, ne charge pas le SDK MCP.
-      const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }] = await Promise.all([
+      const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { keepsChannel, parentCommand }] = await Promise.all([
         import("@modelcontextprotocol/server/stdio"),
         import("../mcp/server.ts"),
         import("../mcp/channel.ts"),
         import("../mcp/wait-listener.ts"),
+        import("./claude-command.ts"),
       ]);
       const config = await loadConfig();
       const store = await openAgentStore(config);
       // Posé par `markspot claude`, qui lance Claude Code avec le drapeau des canaux.
-      const channel = process.env.MARKSPOT_CHANNEL === "1";
+      const asked = process.env.MARKSPOT_CHANNEL === "1";
+      const channel = asked && keepsChannel(parentCommand());
+      if (asked && !channel) {
+        process.stderr.write("markspot: channel off, Claude Code restarted without its channel option (use markspot listen)\n");
+      }
       // L'accusé de réception du canal : lié après coup, le canal démarre après le serveur.
       let seen: ((id?: AnnotationId) => void) | undefined;
       let dispatches: WaitListener | undefined;

@@ -2,6 +2,12 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## Non publié
+
+### Corrections
+
+- Claude Code peut se relancer lui-même juste après son démarrage et perdre l'option qui active le canal de Markspot. La session restait dans « Envoyer à », mais les notes ne lui arrivaient jamais. Markspot voit maintenant que l'option a disparu et ne montre plus cette session comme à l'écoute. Dis-lui « écoute mes annotations » pour recevoir de nouveau les notes. Cette vérification n'existe pas encore sous Windows.
+
 ## 0.5.0 (2026-11-18)
 
 ### Ajouts
