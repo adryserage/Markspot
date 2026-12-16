@@ -2,9 +2,10 @@
 // Sous Windows, `shell: true` colle les arguments sans échappement (DEP0190) : un chemin avec
 // un espace se coupe en deux. On cherche donc nous-mêmes claude.exe (installation native) ou
 // claude.cmd (installation npm) sur le PATH, sans jamais regarder le dossier courant.
-// Tout est pur sauf realProbe ; testé dans tests/unit/claude-command.test.ts.
+// Tout est pur sauf realProbe et parentCommand ; testé dans tests/unit/claude-command.test.ts.
 
-import { statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
 import { win32 } from "node:path";
 import { currentPlatform, type Platform } from "../core/paths.ts";
 
@@ -87,4 +88,26 @@ export function withPermissionMode(args: string[]): string[] {
       a === "--allow-dangerously-skip-permissions",
   );
   return chosen ? args : ["--permission-mode", "default", ...args];
+}
+
+/**
+ * Claude Code a-t-il gardé le canal ? Il peut se relancer lui-même au démarrage sans
+ * --dangerously-load-development-channels, alors que MARKSPOT_CHANNEL reste dans l'environnement :
+ * il jette alors chaque message du canal. Ligne de commande inconnue ou autre que claude : on croit
+ * la variable. Pur.
+ */
+export function keepsChannel(parent: string | null): boolean {
+  const claude = /(^|[\\/])claude(\.exe)?(\s|$)|[\\/]claude-code[\\/]/i;
+  return !parent || !claude.test(parent) || parent.includes("server:markspot");
+}
+
+/** La ligne de commande du processus qui a lancé ce serveur ; null si on ne peut pas la lire (Windows). */
+export function parentCommand(platform: Platform = currentPlatform(), pid: number = process.ppid): string | null {
+  try {
+    if (platform === "win32") return null;
+    if (platform === "linux") return readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim() || null;
+    return execFileSync("ps", ["-ww", "-o", "args=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 }).trim() || null;
+  } catch {
+    return null;
+  }
 }
