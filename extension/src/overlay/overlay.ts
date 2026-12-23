@@ -138,7 +138,9 @@ class Overlay {
       },
     });
     this.#menu.element.hidden = true;
-    this.#root.append(this.#layer, this.#pins, this.#highlight, this.#drag, this.#bar, this.#menu.element);
+    const top = el("div", "top");
+    top.append(this.#bar, this.#menu.element);
+    this.#root.append(this.#layer, this.#pins, this.#highlight, this.#drag, top);
 
     for (const [name, value] of Object.entries({
       position: "fixed",
