@@ -82,7 +82,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     await page.mouse.down();
     await page.mouse.move(canvas.x + canvas.width * 0.94, canvas.y + canvas.height * 0.5, { steps: 8 });
     await page.mouse.up();
-    const field = center(await overlayBox(demo, { tag: "textarea", cls: "comment" }));
+    const field = center(await overlayBox(demo, { tag: "iframe", cls: "comment-frame" }));
     await page.mouse.click(field.x, field.y);
     await page.keyboard.type(text.comment);
     await save(1, await capture(demo, CENTER));

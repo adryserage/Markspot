@@ -42,7 +42,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "dist/fonts/*"
+        "dist/fonts/*",
+        "dist/compose-frame.html"
       ],
       "matches": [
         "<all_urls>"

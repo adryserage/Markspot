@@ -5,6 +5,7 @@
 import { t, type Key } from "../../../src/core/i18n.ts";
 import type { PublicListener, SendTarget } from "../../../src/core/protocol.ts";
 import type { NoteView } from "../messages.ts";
+import { CommentField } from "./comment-field.ts";
 
 export interface MenuActions {
   goTo(note: NoteView): void;
@@ -37,11 +38,11 @@ export function commentForm(
   handlers: { save(comment: string): Promise<string | null>; done(): void; cancel(): void },
 ): HTMLFormElement {
   const form = el("form", "menu-edit");
-  const field = el("textarea", "comment");
-  field.value = note.annotation.comment;
-  field.rows = 3;
-  field.maxLength = 4000;
-  field.setAttribute("aria-label", t("menu.commentLabel", { seq: note.annotation.seq }));
+  const field = new CommentField({
+    value: note.annotation.comment,
+    label: t("menu.commentLabel", { seq: note.annotation.seq }),
+    onEscape: handlers.cancel,
+  });
   const message = el("p", "hint");
   const actions = el("div", "actions");
   const cancel = el("button", "ghost", t("common.cancel"));
@@ -49,8 +50,8 @@ export function commentForm(
   const save = el("button", "primary", t("common.save"));
   save.type = "submit";
   actions.append(cancel, save);
-  form.append(field, message, actions);
-  queueMicrotask(() => field.focus());
+  form.append(field.element, message, actions);
+  void field.ready.then(() => field.focus());
   cancel.addEventListener("click", (e) => {
     if (e.isTrusted) handlers.cancel();
   });

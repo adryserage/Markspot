@@ -8,12 +8,13 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 - The help bar at the top of the page ("Note 1 saved. Click elsewhere to add another.") went under the notes menu buttons in a window under about 1600 px wide in English and 1800 px in French. It now moves to the left, then wraps, to stay clear of the buttons. ([#40](https://github.com/adryserage/Markspot/issues/40))
 
-- On a page that catches typing for itself, like an open conversation in T3 Code, the text of a note went into the page instead of the note. While a new note or an edit is open, Markspot now tells the page that a dialog is open (`role="dialog"` and `aria-modal="true"`). A page that ignores this can still take the letters. ([#58](https://github.com/adryserage/Markspot/issues/58))
+- On a page that catches typing for itself, like an open conversation in T3 Code, the text of a note went into the page instead of the note. While a new note or an edit is open, Markspot now tells the page that a dialog is open (`role="dialog"` and `aria-modal="true"`). ([#58](https://github.com/adryserage/Markspot/issues/58))
 
 - Claude Code can restart itself right after it starts and drop the option that turns on the Markspot channel. The session still showed in "Send to", but the notes never reached it. Markspot now sees that the option is gone and no longer shows that session as listening. Tell it "listen to my annotations" to receive notes again. Windows does not have this check yet.
 
 ### Security
 
+- You now type a comment in a frame that belongs to the extension. The page cannot see any key, paste or text, not even with a capturing listener on `window`. On a page that forbids scripts in frames (`Content-Security-Policy: sandbox`), Markspot goes back to a plain field and warns that the page can see what you type. ([#39](https://github.com/adryserage/Markspot/issues/39))
 - "Send to Claude" wrote the page address as is in the notes folder, including any token in it. Sensitive parameters are now masked there too, as they already were in the note. A user name and password in an address are removed.
 - Attributes of the marked element whose name announces a secret (`data-csrf-token`, `data-api-key`) are masked in the note.
 - The extension now checks that a page only reads and changes the notes of its own site, and only captures while its tab is visible.

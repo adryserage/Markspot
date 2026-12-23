@@ -2,12 +2,13 @@
 // depuis la fiche, et en supprimer une autre depuis le menu des notes. L'overlay est dans une
 // racine shadow fermée : CDP la traverse (pierce) et on clique aux coordonnées, comme une personne.
 // La page d'essai prend les lettres et le collage pour elle, comme T3 Code (#58) : tout doit
-// quand même arriver dans la note.
+// quand même arriver dans la note. Ses écouteurs en capture sur window ne voient rien de la saisie
+// (#39), sauf sur une page qui bloque l'iframe : le champ ordinaire revient, avec un avertissement.
 // Lancer : npm run build && node tests/e2e/edit-delete.e2e.ts
 
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { chromium, type CDPSession, type Page } from "playwright-core";
+import { chromium, type CDPSession, type Frame, type Page } from "playwright-core";
 import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
@@ -68,6 +69,31 @@ function stealTyping() {
     message.value += e.clipboardData?.getData("text/plain") ?? "";
   }, true);
 }
+/** Tout ce que la page peut voir de la saisie : écouteurs en capture sur window, les premiers servis. */
+function spyTyping() {
+  const seen: string[] = [];
+  (globalThis as unknown as { seen: string[] }).seen = seen;
+  for (const type of ["keydown", "keypress", "keyup", "beforeinput", "input", "compositionstart", "paste", "copy", "cut", "message"]) {
+    addEventListener(type, (e) => seen.push(`${type}:${(e as KeyboardEvent).key ?? ""}`), true);
+  }
+}
+const seenByPage = (page: Page) => page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen.splice(0));
+/** Ouvre une page d'essai dans une fenêtre neuve et active le mode. */
+async function openPage(address: string): Promise<Page> {
+  const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
+  await cdp.send("Target.createTarget", { url: address, newWindow: true });
+  const page = await opened;
+  await page.waitForLoadState("domcontentloaded");
+  await page.bringToFront();
+  await page.evaluate(spyTyping);
+  await page.evaluate(stealTyping);
+  const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as { targetInfos: { targetId: string; url: string }[] };
+  await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: targetInfos.find((t) => t.url === address)!.targetId });
+  await page.waitForFunction(() => document.querySelector("markspot-overlay") !== null);
+  await page.waitForTimeout(500);
+  return page;
+}
+const saved = async (text: string) => (await agent.list({ urlPrefix: url })).some((t) => t.annotation.comment === text);
 /** Les deux attributs de l'élément hôte sont là quand un champ est ouvert, et seulement là. */
 async function assertModal(page: Page, open: boolean, when: string) {
   const expected = open ? "dialog,true" : ",";
@@ -114,16 +140,7 @@ try {
     ready.close();
   }
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, newWindow: true });
-  page = await opened;
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
-  await page.evaluate(stealTyping);
-  const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as { targetInfos: { targetId: string; url: string }[] };
-  await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: targetInfos.find((t) => t.url.startsWith(url))!.targetId });
-  await page.waitForFunction(() => document.querySelector("markspot-overlay") !== null);
-  await page.waitForTimeout(500);
+  page = await openPage(url);
 
   // Deux notes : le bouton et le titre.
   for (const [selector, text] of [["#acheter", "Première note à modifier"], ["h1", "Deuxième note à supprimer du menu"]] as const) {
@@ -132,6 +149,7 @@ try {
     await page.keyboard.press("Enter");
     await page.waitForTimeout(1200);
     await assertModal(page, false, "new note saved");
+    assert.deepEqual(await seenByPage(page), [], "the page sees nothing of a new note");
   }
   const notes = await agent.list({ urlPrefix: url });
   const first = notes.find((t) => t.annotation.comment === "Première note à modifier")!;
@@ -160,6 +178,7 @@ try {
   assert.ok((await flat(pageCdp)).some((n) => texts.get(n.nodeId) === "Fermer"), "Escape cancels the edit and keeps the card");
   await click(page, pageCdp, button("Modifier"), "Modifier in the card");
   await retypeByPaste(page, "Commentaire modifié depuis la fiche");
+  assert.deepEqual((await seenByPage(page)).filter((e) => !e.endsWith(":Escape")), [], "the page sees nothing of an edit");
   await click(page, pageCdp, button("Enregistrer"), "Enregistrer");
   await until(async () => (await agent.get(first.annotation.id))?.annotation.comment === "Commentaire modifié depuis la fiche");
   assert.equal((await agent.get(first.annotation.id))?.annotation.comment, "Commentaire modifié depuis la fiche", "the edit reaches the notes folder");
@@ -198,6 +217,57 @@ try {
   await sleep(800);
   assert.equal(await agent.get(second.annotation.id), null, "the second note is removed");
   console.log("ok: note deleted from the menu");
+
+  // L'iframe chargée par la page elle-même, sans jeton ou avec un faux : rien ne s'affiche.
+  for (const hash of ["", "#0123456789abcdef0123456789abcdef"]) {
+    await page.evaluate((src) => {
+      const frame = document.createElement("iframe");
+      frame.src = src;
+      document.body.append(frame);
+    }, `chrome-extension://${EXTENSION_ID}/dist/compose-frame.html${hash}`);
+    await page.waitForTimeout(500);
+    const frame: Frame = page.frames().at(-1)!;
+    assert.ok(frame.url().includes("compose-frame.html"), "the page can load the frame");
+    assert.equal(await frame.locator("#field").isHidden(), true, "without the token the frame shows nothing");
+  }
+  // L'iframe arrêtée en cours de saisie (ici, l'overlay déplacé) : le texte reste, avec l'avertissement.
+  const warning = async (cdp: CDPSession) => (await flat(cdp)).some((n) => (texts.get(n.nodeId) ?? "").startsWith("Le champ protégé de Markspot ne marche pas"));
+  await openNote(page, "h1");
+  await page.keyboard.type("Texte gardé");
+  await page.waitForTimeout(200);
+  assert.equal(await warning(pageCdp), false, "no warning while the frame works");
+  await page.evaluate(() => document.body.append(document.querySelector("markspot-overlay")!));
+  await until(() => warning(pageCdp));
+  assert.equal(await warning(pageCdp), true, "the plain field says it is exposed");
+  await click(page, pageCdp, button("Enregistrer la note"), "Enregistrer la note");
+  await until(() => saved("Texte gardé"));
+  assert.ok(await saved("Texte gardé"), "the text typed before the frame stopped is kept");
+  await page.close();
+  console.log("ok: frame useless without its token, text kept when it stops");
+
+  // frame-src ne vise pas les iframes d'extension : la saisie reste cachée.
+  page = await openPage(`${url}csp-frame-src`);
+  await openNote(page, "#acheter");
+  await page.keyboard.type("Note sous frame-src");
+  await page.keyboard.press("Enter");
+  await until(() => saved("Note sous frame-src"));
+  assert.ok(await saved("Note sous frame-src"), "note saved under frame-src 'none'");
+  assert.deepEqual(await seenByPage(page), [], "the page sees nothing under frame-src 'none'");
+  await page.close();
+
+  // sandbox interdit les scripts de l'iframe : champ ordinaire, avertissement, et la note part.
+  page = await openPage(`${url}csp-sandbox`);
+  const sandboxed = await context.newCDPSession(page);
+  await sandboxed.send("DOM.enable");
+  await openNote(page, "#acheter");
+  await until(() => warning(sandboxed));
+  assert.equal(await warning(sandboxed), true, "the warning shows on a page that blocks the frame");
+  await page.waitForTimeout(200);
+  await page.keyboard.type("Note sous sandbox");
+  await page.keyboard.press("Enter");
+  await until(() => saved("Note sous sandbox"));
+  assert.ok(await saved("Note sous sandbox"), "note saved with the plain field");
+  console.log("ok: hidden from the page under frame-src, plain field with a warning under sandbox");
   console.log("edit and delete test passed");
 } finally {
   await restoreLang?.().catch((error: Error) => console.error(`warning: language not restored (${error.message})`));

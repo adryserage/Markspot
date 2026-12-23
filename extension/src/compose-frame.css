@@ -1,0 +1,50 @@
+/* Le champ de commentaire, dans l'iframe de l'extension. Mêmes valeurs que .comment dans overlay.css. */
+
+@font-face {
+  font-family: "Markspot Atkinson";
+  src: url("fonts/atkinson-400.woff2");
+}
+
+:root {
+  color-scheme: light;
+}
+
+/* 4 px autour du champ : la place de son contour de focus. */
+body {
+  margin: 0;
+  padding: 4px;
+  overflow: hidden;
+}
+
+textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid #4a5060;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #151821;
+  font: 15px/1.45 "Markspot Atkinson", "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+}
+
+textarea[hidden] {
+  display: none;
+}
+
+textarea::placeholder {
+  color: #4a5060;
+}
+
+textarea:focus-visible {
+  outline: 3px solid #f2ff3a;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px #151821;
+}
+
+::selection {
+  background: #f2ff3a;
+  color: #151821;
+}

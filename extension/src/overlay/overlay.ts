@@ -10,6 +10,7 @@ import type { Annotation, Mark, PageRect, Rect, Viewport, ViewportRect } from ".
 import { LANG_KEY, langOf } from "../lang.ts";
 import { OVERLAY_PORT, ask, type NoteView, type OverlayPush } from "../messages.ts";
 import { describeElement } from "./anchor.ts";
+import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
 import { commentForm, NotesMenu, stateLabel, stateOf } from "./menu.ts";
 import css from "./overlay.css";
@@ -168,8 +169,9 @@ class Overlay {
     this.#layer.addEventListener("pointerdown", (e) => this.#onDown(e));
     this.#layer.addEventListener("pointerup", (e) => this.#onUp(e));
     // Ce qu'on tape dans l'overlay ne remonte pas aux écouteurs de la page (raccourcis, saisie).
-    // Limite : un écouteur de la page posé en capture sur window ou document le voit quand même
-    // (#announceField lui dit alors qu'un champ est ouvert).
+    // Le commentaire se tape dans une iframe de l'extension, que la page ne voit pas du tout. Ceci
+    // sert au reste (barre, boutons) et au champ de repli, qu'un écouteur en capture sur window voit
+    // quand même (#announceField lui dit alors qu'un champ est ouvert).
     for (const type of [
       "keydown",
       "keyup",
@@ -208,7 +210,7 @@ class Overlay {
    * pour elle. Tant qu'un champ est affiché, l'élément hôte se déclare donc boîte modale.
    */
   #announceField(): void {
-    const open = [...this.#root.querySelectorAll("textarea")].some((field) => !field.closest("[hidden]"));
+    const open = [...this.#root.querySelectorAll("textarea, iframe")].some((field) => !field.closest("[hidden]"));
     if (open === this.#host.hasAttribute("aria-modal")) return;
     if (open) {
       this.#host.setAttribute("role", "dialog");
@@ -282,6 +284,11 @@ class Overlay {
     if (this.#mode === "idle" && !this.#panel) return;
     event.preventDefault();
     event.stopPropagation();
+    this.#escape();
+  }
+
+  /** Échap, tapé dans la page ou dans l'iframe du commentaire. */
+  #escape(): void {
     // Une modification ou une suppression en cours dans la fiche s'annule d'abord.
     if (this.#cardCancel) {
       const cancel = this.#cardCancel;
@@ -441,11 +448,13 @@ class Overlay {
       this.#discardDraft();
       return;
     }
-    const field = el("textarea", "comment");
-    field.placeholder = t("overlay.placeholder");
-    field.rows = 3;
-    field.maxLength = 4000;
-    field.setAttribute("aria-label", t("overlay.comment"));
+    const field = new CommentField({
+      value: "",
+      label: t("overlay.comment"),
+      placeholder: t("overlay.placeholder"),
+      onEnter: () => void submit(),
+      onEscape: () => this.#escape(),
+    });
     const hint = el("p", "hint", t("overlay.enterHint"));
     const actions = el("div", "actions");
     const cancel = el("button", "ghost", t("common.cancel"));
@@ -453,9 +462,10 @@ class Overlay {
     const save = el("button", "primary", t("overlay.saveNote"));
     save.type = "submit";
     actions.append(cancel, save);
-    panel.append(bar, capture, field, hint, actions);
+    panel.append(bar, capture, field.element, hint, actions);
 
     const submit = async () => {
+      if (save.disabled) return;
       const comment = field.value.trim();
       if (!comment || !this.#draftId) {
         field.focus();
@@ -488,19 +498,20 @@ class Overlay {
       e.preventDefault();
       void submit();
     });
-    field.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-        e.preventDefault();
-        void submit();
-      }
-    });
     cancel.addEventListener("click", () => {
       this.#discardDraft();
       this.#startPicking();
     });
 
     const pageZone = mark.rect;
-    this.#openPanel(panel, () => ({ ...pageZone, x: pageZone.x - scrollX, y: pageZone.y - scrollY }), bar);
+    const home = () => ({ ...pageZone, x: pageZone.x - scrollX, y: pageZone.y - scrollY });
+    this.#openPanel(panel, home, bar);
+    // La boîte apparaît quand on peut y écrire. L'iframe charge aussi dans un élément invisible.
+    panel.style.visibility = "hidden";
+    await field.ready;
+    if (this.#panel !== panel) return;
+    this.#placePanel(panel, home()); // l'avertissement du champ de repli a pu l'agrandir
+    panel.style.visibility = "";
     field.focus();
   }
 

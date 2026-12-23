@@ -77,6 +77,22 @@ export type OverlayPush =
 
 export const OVERLAY_PORT = "markspot-overlay";
 
+/** Port ouvert par l'iframe du champ de commentaire vers l'overlay : ce préfixe, puis le jeton. */
+export const COMPOSE_PORT = "markspot-compose:";
+
+/** De l'overlay à l'iframe. */
+export type ComposeOrder =
+  | { type: "init"; value: string; label: string; placeholder: string; enterSubmits: boolean; lang: Lang }
+  | { type: "focus" };
+
+/** De l'iframe à l'overlay. */
+export type ComposeEvent =
+  | { type: "ready" }
+  | { type: "input"; value: string }
+  | { type: "height"; height: number }
+  | { type: "submit" }
+  | { type: "escape" };
+
 export async function ask(request: OverlayRequest): Promise<OverlayReply> {
   try {
     return (await chrome.runtime.sendMessage(request)) as OverlayReply;

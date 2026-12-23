@@ -167,6 +167,16 @@ kbd {
   font: 15px/1.45 var(--font);
 }
 
+/* L'iframe déborde de 4 px : la place du contour de focus, dessiné dans l'iframe. */
+.comment-frame {
+  display: block;
+  width: calc(100% + 8px);
+  height: 80px;
+  margin: -4px;
+  border: 0;
+  color-scheme: light;
+}
+
 .comment::placeholder {
   color: var(--muted);
 }
@@ -179,6 +189,13 @@ kbd {
 
 .hint.error {
   color: var(--error);
+}
+
+.hint.warning {
+  padding: 6px 8px;
+  border-left: 3px solid var(--error);
+  background: #fff6f6;
+  color: var(--ink);
 }
 
 .actions {

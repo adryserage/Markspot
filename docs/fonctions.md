@@ -29,6 +29,8 @@ Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, att
 
 La boîte « Nouvelle note » s'ouvre sur la capture de la zone. Écris ce qui ne va pas. Entrée ou « Enregistrer la note » enregistre, Maj+Entrée va à la ligne. « Annuler » jette la note.
 
+La page ne voit pas ce que tu tapes : le champ appartient à l'extension. Si la page bloque ce champ, Markspot en montre un ordinaire avec un avertissement.
+
 ### Dessiner sur la capture
 
 La capture de la boîte se dessine directement à la souris. Les outils :
