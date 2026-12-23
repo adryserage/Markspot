@@ -179,7 +179,7 @@ class Overlay {
     this.#layer.addEventListener("pointermove", (e) => this.#onMove(e));
     this.#layer.addEventListener("pointerdown", (e) => this.#onDown(e));
     this.#layer.addEventListener("pointerup", (e) => this.#onUp(e));
-    // Le pointeur sort de la page, ou passe sur la barre, le menu ou une pastille.
+    // Le pointeur sort de la page, ou passe sur le menu ou une pastille.
     this.#layer.addEventListener("pointerleave", () => this.#clearTarget());
     // Ce qu'on tape dans l'overlay ne remonte pas aux écouteurs de la page (raccourcis, saisie).
     // Limite : un écouteur de la page posé en capture sur window ou document le voit quand même

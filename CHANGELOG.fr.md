@@ -12,7 +12,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 - Claude Code peut se relancer lui-même juste après son démarrage et perdre l'option qui active le canal de Markspot. La session restait dans « Envoyer à », mais les notes ne lui arrivaient jamais. Markspot voit maintenant que l'option a disparu et ne montre plus cette session comme à l'écoute. Dis-lui « écoute mes annotations » pour recevoir de nouveau les notes. Cette vérification n'existe pas encore sous Windows.
 
-- La surbrillance restait sur le dernier élément, ou couvrait tout un conteneur comme `<main>`, quand le pointeur passait sur un vide de la page. Elle disparaît maintenant à cet endroit, et quand le pointeur sort de la page ou passe sur la barre ou le menu de Markspot. Un clic dans un vide n'ouvre plus de note : trace une zone pour en marquer une partie. ([#41](https://github.com/adryserage/Markspot/issues/41))
+- La surbrillance restait sur le dernier élément, ou couvrait tout un conteneur comme `<main>`, quand le pointeur passait sur un vide de la page. Elle disparaît maintenant à cet endroit, et quand le pointeur sort de la page ou passe sur le menu des notes ou une pastille. Un clic dans un vide n'ouvre plus de note : trace une zone pour en marquer une partie. ([#41](https://github.com/adryserage/Markspot/issues/41))
 
 ### Sécurité
 
