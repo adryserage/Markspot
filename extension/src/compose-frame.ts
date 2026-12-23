@@ -37,11 +37,11 @@ async function main(): Promise<void> {
   // Entrée et Échap agissent au relâchement : l'iframe se ferme alors, et la page ne voit pas la touche.
   let pressed: "submit" | "escape" | null = null;
   field.addEventListener("keydown", (e) => {
-    pressed = null;
     if (e.isComposing) return;
     if (e.key === "Escape") pressed = "escape";
     else if (e.key === "Enter" && !e.shiftKey && enterSubmits) pressed = "submit";
-    if (pressed) e.preventDefault();
+    else return;
+    e.preventDefault();
   });
   field.addEventListener("keyup", (e) => {
     if (!pressed || (e.key !== "Enter" && e.key !== "Escape")) return;
