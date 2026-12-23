@@ -12,6 +12,8 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 - Claude Code can restart itself right after it starts and drop the option that turns on the Markspot channel. The session still showed in "Send to", but the notes never reached it. Markspot now sees that the option is gone and no longer shows that session as listening. Tell it "listen to my annotations" to receive notes again. Windows does not have this check yet.
 
+- The highlight stayed on the last element, or covered a whole container like `<main>`, when the pointer moved to an empty part of the page. It now disappears there, and when the pointer leaves the page or moves onto the notes menu or a pin. A click on an empty part no longer opens a note: drag to mark an area. ([#41](https://github.com/adryserage/Markspot/issues/41))
+
 ### Security
 
 - You now type a comment in a frame that belongs to the extension. The page cannot see any key, paste or text, not even with a capturing listener on `window`. On a page that forbids scripts in frames (`Content-Security-Policy: sandbox`), Markspot goes back to a plain field and warns that the page can see what you type. The field grows with the text. ([#39](https://github.com/adryserage/Markspot/issues/39))

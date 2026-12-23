@@ -12,6 +12,8 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 - Claude Code peut se relancer lui-même juste après son démarrage et perdre l'option qui active le canal de Markspot. La session restait dans « Envoyer à », mais les notes ne lui arrivaient jamais. Markspot voit maintenant que l'option a disparu et ne montre plus cette session comme à l'écoute. Dis-lui « écoute mes annotations » pour recevoir de nouveau les notes. Cette vérification n'existe pas encore sous Windows.
 
+- La surbrillance restait sur le dernier élément, ou couvrait tout un conteneur comme `<main>`, quand le pointeur passait sur un vide de la page. Elle disparaît maintenant à cet endroit, et quand le pointeur sort de la page ou passe sur le menu des notes ou une pastille. Un clic dans un vide n'ouvre plus de note : trace une zone pour en marquer une partie. ([#41](https://github.com/adryserage/Markspot/issues/41))
+
 ### Sécurité
 
 - Un commentaire se tape maintenant dans une iframe de l'extension. La page ne voit aucune touche, aucun collage ni aucun texte, même avec un écouteur en capture sur `window`. Sur une page qui interdit les scripts des iframes (`Content-Security-Policy: sandbox`), Markspot revient à un champ ordinaire et avertit que la page peut voir la saisie. Le champ grandit avec le texte. ([#39](https://github.com/adryserage/Markspot/issues/39))

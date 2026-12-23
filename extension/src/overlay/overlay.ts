@@ -4,7 +4,7 @@
 // pour que la page ne lise ni ne modifie les notes, et que ses styles ne s'y appliquent pas.
 
 import { fromBase64 } from "../../../src/core/base64.ts";
-import { clampToViewport, contains, visiblePart } from "../../../src/core/geometry.ts";
+import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import type { Annotation, Mark, PageRect, Rect, Viewport, ViewportRect } from "../../../src/core/model.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
@@ -73,6 +73,18 @@ function loadFonts(): void {
       // Police refusée par la page (CSP) : la pile de repli du CSS prend le relais.
     });
   }
+}
+
+/**
+ * Le pointeur est dans un vide de la page : l'élément trouvé n'est qu'un grand conteneur.
+ * Il ne se marque pas d'un clic ; une zone tracée dessus reste possible.
+ */
+function isBackdrop(element: Element): boolean {
+  if (element === document.body) return true;
+  // Une vidéo, un dessin, un lien ou un bouton en plein écran se marque, même avec des enfants.
+  if (element.childElementCount === 0 || element.matches("a, button, video, canvas, object, svg")) return false;
+  if ([...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())) return false;
+  return element.localName === "main" || coversMost(toRect(element.getBoundingClientRect()), innerWidth, innerHeight);
 }
 
 class Overlay {
@@ -168,6 +180,8 @@ class Overlay {
     this.#layer.addEventListener("pointermove", (e) => this.#onMove(e));
     this.#layer.addEventListener("pointerdown", (e) => this.#onDown(e));
     this.#layer.addEventListener("pointerup", (e) => this.#onUp(e));
+    // Le pointeur sort de la page, ou passe sur le menu ou une pastille.
+    this.#layer.addEventListener("pointerleave", () => this.#clearTarget());
     // Ce qu'on tape dans l'overlay ne remonte pas aux écouteurs de la page (raccourcis, saisie).
     // Le commentaire se tape dans une iframe de l'extension, que la page ne voit pas du tout. Ceci
     // sert au reste (barre, boutons) et au champ de repli, qu'un écouteur en capture sur window voit
@@ -321,6 +335,11 @@ class Overlay {
     );
   }
 
+  #clearTarget(): void {
+    this.#target = null;
+    this.#highlight.hidden = true;
+  }
+
   #onMove(event: PointerEvent): void {
     if (!event.isTrusted || this.#mode !== "picking") return;
     if (this.#dragStart) {
@@ -334,8 +353,16 @@ class Overlay {
       if (this.#dragging) place(this.#drag, this.#dragRect(event));
       return;
     }
-    this.#target = this.#pick(event.clientX, event.clientY);
-    if (!this.#target) return;
+    this.#hover(event);
+  }
+
+  #hover(event: PointerEvent): void {
+    const picked = this.#pick(event.clientX, event.clientY);
+    if (!picked || isBackdrop(picked)) {
+      this.#clearTarget();
+      return;
+    }
+    this.#target = picked;
     place(this.#highlight, toRect(this.#target.getBoundingClientRect()));
     const text = (this.#target as HTMLElement).innerText?.replace(/\s+/g, " ").trim().slice(0, 32);
     this.#label.textContent = text ? t("overlay.element", { tag: this.#target.localName, text }) : this.#target.localName;
@@ -345,6 +372,8 @@ class Overlay {
   #onDown(event: PointerEvent): void {
     if (!event.isTrusted || this.#mode !== "picking" || event.button !== 0) return;
     event.preventDefault();
+    // Un clic peut venir sans mouvement avant lui : après Échap, ou au doigt.
+    this.#hover(event);
     this.#dragStart = { x: event.clientX, y: event.clientY };
     this.#dragging = false;
     this.#layer.setPointerCapture(event.pointerId);

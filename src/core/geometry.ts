@@ -14,6 +14,12 @@ export function visiblePart(rect: Rect, viewportWidth: number, viewportHeight: n
   return { x, y, width: right - x, height: bottom - y };
 }
 
+/** Vrai si la partie visible du rectangle couvre plus de la moitié de la fenêtre. */
+export function coversMost(rect: Rect, viewportWidth: number, viewportHeight: number): boolean {
+  const visible = visiblePart(rect, viewportWidth, viewportHeight);
+  return visible !== null && visible.width * visible.height > (viewportWidth * viewportHeight) / 2;
+}
+
 /**
  * Rectangle en pixels de l'image pour une zone en px CSS de la fenêtre.
  * L'échelle vient de la taille réelle de l'image (Windows à 125 %, zoom de la page),

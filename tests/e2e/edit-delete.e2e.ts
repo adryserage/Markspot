@@ -163,6 +163,13 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
   await assertModal(page, false, "new note left with Escape");
+  // Un second clic au même endroit, sans bouger le pointeur.
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  await assertModal(page, true, "new note open again without moving the pointer");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
   await openNote(page, "#acheter");
   await click(page, pageCdp, button("Annuler"), "Annuler in the new note");
   await assertModal(page, false, "new note cancelled");
