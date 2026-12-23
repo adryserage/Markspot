@@ -6,6 +6,8 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ### Corrections
 
+- La barre d'aide en haut de la page (« Note 1 enregistrée. Clique ailleurs pour en ajouter une. ») passait sous les boutons du menu des notes dans une fenêtre de moins d'environ 1600 px de large en anglais et 1800 px en français. Elle glisse maintenant vers la gauche, puis passe à la ligne, pour laisser les boutons libres. ([#40](https://github.com/adryserage/Markspot/issues/40))
+
 - Sur une page qui prend la saisie pour elle, comme une conversation ouverte dans T3 Code, le texte d'une note partait dans la page au lieu de la note. Pendant une nouvelle note ou une modification, Markspot dit maintenant à la page qu'une boîte de dialogue est ouverte (`role="dialog"` et `aria-modal="true"`). Une page qui n'en tient pas compte peut encore prendre les lettres. ([#58](https://github.com/adryserage/Markspot/issues/58))
 
 - Claude Code peut se relancer lui-même juste après son démarrage et perdre l'option qui active le canal de Markspot. La session restait dans « Envoyer à », mais les notes ne lui arrivaient jamais. Markspot voit maintenant que l'option a disparu et ne montre plus cette session comme à l'écoute. Dis-lui « écoute mes annotations » pour recevoir de nouveau les notes. Cette vérification n'existe pas encore sous Windows.

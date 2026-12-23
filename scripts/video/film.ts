@@ -13,9 +13,9 @@ import { join } from "node:path";
 import { capture, openDemo, overlayBox, type Box, type Demo, type Lang } from "../demo-browser.ts";
 import { SCRIPTS, type TakeId } from "./storyboard.ts";
 
-// La barre d'aide, centrée, chevauche le menu des notes (coin haut droit) sous ~2300 px de
-// large en français. La fenêtre est donc très large et l'image n'en garde que le centre, où
-// la page de démo pose son contenu : la barre y est, le menu non.
+// Sous ~1850 px de large en français, le menu des notes (coin haut droit) pousse la barre d'aide
+// hors du centre. La fenêtre est donc très large et l'image n'en garde que le centre, où la page
+// de démo pose son contenu : la barre y est, le menu non.
 export const FILM = { width: 2400, height: 1000, scale: 1.5 };
 export const CROP = { x: (FILM.width - 1088) / 2, y: 0, width: 1088, height: 680 };
 
