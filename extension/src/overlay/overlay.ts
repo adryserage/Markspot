@@ -80,8 +80,8 @@ function loadFonts(): void {
  */
 function isBackdrop(element: Element): boolean {
   if (element === document.body) return true;
-  // Une image, une vidéo ou un dessin en plein écran se marque, même avec des enfants (<source>).
-  if (element.childElementCount === 0 || element.matches("video, canvas, object, svg")) return false;
+  // Une vidéo, un dessin, un lien ou un bouton en plein écran se marque, même avec des enfants.
+  if (element.childElementCount === 0 || element.matches("a, button, video, canvas, object, svg")) return false;
   if ([...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())) return false;
   return element.localName === "main" || coversMost(toRect(element.getBoundingClientRect()), innerWidth, innerHeight);
 }
@@ -346,6 +346,10 @@ class Overlay {
       if (this.#dragging) place(this.#drag, this.#dragRect(event));
       return;
     }
+    this.#hover(event);
+  }
+
+  #hover(event: PointerEvent): void {
     const picked = this.#pick(event.clientX, event.clientY);
     if (!picked || isBackdrop(picked)) {
       this.#clearTarget();
@@ -361,6 +365,8 @@ class Overlay {
   #onDown(event: PointerEvent): void {
     if (!event.isTrusted || this.#mode !== "picking" || event.button !== 0) return;
     event.preventDefault();
+    // Un clic peut venir sans mouvement avant lui : après Échap, ou au doigt.
+    this.#hover(event);
     this.#dragStart = { x: event.clientX, y: event.clientY };
     this.#dragging = false;
     this.#layer.setPointerCapture(event.pointerId);
