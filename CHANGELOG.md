@@ -12,6 +12,8 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 - Claude Code can restart itself right after it starts and drop the option that turns on the Markspot channel. The session still showed in "Send to", but the notes never reached it. Markspot now sees that the option is gone and no longer shows that session as listening. Tell it "listen to my annotations" to receive notes again. Windows does not have this check yet.
 
+- The highlight stayed on the last element, or covered a whole container like `<main>`, when the pointer moved to an empty part of the page. It now disappears there, and when the pointer leaves the page or moves onto the Markspot bar or menu. A click on an empty part no longer opens a note: drag to mark an area. ([#41](https://github.com/adryserage/Markspot/issues/41))
+
 ### Security
 
 - "Send to Claude" wrote the page address as is in the notes folder, including any token in it. Sensitive parameters are now masked there too, as they already were in the note. A user name and password in an address are removed.

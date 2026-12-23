@@ -4,7 +4,7 @@
 // pour que la page ne lise ni ne modifie les notes, et que ses styles ne s'y appliquent pas.
 
 import { fromBase64 } from "../../../src/core/base64.ts";
-import { clampToViewport, contains, visiblePart } from "../../../src/core/geometry.ts";
+import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import type { Annotation, Mark, PageRect, Rect, Viewport, ViewportRect } from "../../../src/core/model.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
@@ -72,6 +72,18 @@ function loadFonts(): void {
       // Police refusée par la page (CSP) : la pile de repli du CSS prend le relais.
     });
   }
+}
+
+/**
+ * Le pointeur est dans un vide de la page : l'élément trouvé n'est qu'un grand conteneur.
+ * Il ne se marque pas d'un clic ; une zone tracée dessus reste possible.
+ */
+function isBackdrop(element: Element): boolean {
+  if (element === document.body) return true;
+  // Une image, une vidéo ou un dessin en plein écran se marque, même avec des enfants (<source>).
+  if (element.childElementCount === 0 || element.matches("video, canvas, object, svg")) return false;
+  if ([...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())) return false;
+  return element.localName === "main" || coversMost(toRect(element.getBoundingClientRect()), innerWidth, innerHeight);
 }
 
 class Overlay {
@@ -167,6 +179,8 @@ class Overlay {
     this.#layer.addEventListener("pointermove", (e) => this.#onMove(e));
     this.#layer.addEventListener("pointerdown", (e) => this.#onDown(e));
     this.#layer.addEventListener("pointerup", (e) => this.#onUp(e));
+    // Le pointeur sort de la page, ou passe sur la barre, le menu ou une pastille.
+    this.#layer.addEventListener("pointerleave", () => this.#clearTarget());
     // Ce qu'on tape dans l'overlay ne remonte pas aux écouteurs de la page (raccourcis, saisie).
     // Limite : un écouteur de la page posé en capture sur window ou document le voit quand même
     // (#announceField lui dit alors qu'un champ est ouvert).
@@ -314,6 +328,11 @@ class Overlay {
     );
   }
 
+  #clearTarget(): void {
+    this.#target = null;
+    this.#highlight.hidden = true;
+  }
+
   #onMove(event: PointerEvent): void {
     if (!event.isTrusted || this.#mode !== "picking") return;
     if (this.#dragStart) {
@@ -327,8 +346,12 @@ class Overlay {
       if (this.#dragging) place(this.#drag, this.#dragRect(event));
       return;
     }
-    this.#target = this.#pick(event.clientX, event.clientY);
-    if (!this.#target) return;
+    const picked = this.#pick(event.clientX, event.clientY);
+    if (!picked || isBackdrop(picked)) {
+      this.#clearTarget();
+      return;
+    }
+    this.#target = picked;
     place(this.#highlight, toRect(this.#target.getBoundingClientRect()));
     const text = (this.#target as HTMLElement).innerText?.replace(/\s+/g, " ").trim().slice(0, 32);
     this.#label.textContent = text ? t("overlay.element", { tag: this.#target.localName, text }) : this.#target.localName;

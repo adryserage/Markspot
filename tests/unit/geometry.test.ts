@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampToViewport, contains, contextSize, cropBox, visiblePart } from "../../src/core/geometry.ts";
+import { clampToViewport, contains, contextSize, coversMost, cropBox, visiblePart } from "../../src/core/geometry.ts";
 import { pageKeyOf, redactAttribute, redactUrl } from "../../src/core/model.ts";
 
 const viewport = { width: 1000, height: 800 };
@@ -32,6 +32,13 @@ test("visiblePart clips to the viewport and returns null when fully outside", ()
     height: 100,
   });
   assert.equal(visiblePart({ x: 0, y: 900, width: 50, height: 50 }, 1000, 800), null);
+});
+
+test("coversMost counts only the visible part", () => {
+  assert.ok(coversMost({ x: 0, y: -500, width: 1000, height: 3000 }, 1000, 800));
+  assert.ok(!coversMost({ x: 0, y: 700, width: 1000, height: 3000 }, 1000, 800));
+  assert.ok(!coversMost({ x: 0, y: 0, width: 1000, height: 400 }, 1000, 800));
+  assert.ok(!coversMost({ x: 0, y: 900, width: 1000, height: 800 }, 1000, 800));
 });
 
 test("contextSize caps the width at 1600 px and keeps the ratio", () => {

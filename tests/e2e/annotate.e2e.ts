@@ -64,6 +64,45 @@ try {
   await mkdir(ARTIFACTS, { recursive: true });
   await page.screenshot({ path: join(ARTIFACTS, "1-survol.png") });
 
+  // La surbrillance suit l'élément et s'efface dans un vide de la page et hors de la page.
+  const dom = await context.newCDPSession(page);
+  const highlighted = async (): Promise<boolean> => {
+    type DomNode = { attributes?: string[]; children?: DomNode[]; shadowRoots?: DomNode[] };
+    const { root } = (await dom.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };
+    const find = (node: DomNode): DomNode | undefined => {
+      const at = node.attributes?.indexOf("class") ?? -1;
+      if (at >= 0 && node.attributes?.[at + 1] === "highlight") return node;
+      for (const child of [...(node.shadowRoots ?? []), ...(node.children ?? [])]) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    const node = find(root);
+    assert.ok(node, "no highlight element in the overlay");
+    return !node.attributes?.includes("hidden");
+  };
+  const main = await page.locator("main").boundingBox();
+  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  assert.ok(main);
+  for (const [where, x, y] of [
+    ["the padding of <main>", main.x + 10, main.y + 60],
+    ["the empty body", size.width - 40, main.y + main.height / 2],
+  ] as const) {
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    assert.equal(await highlighted(), true, "the hovered button is highlighted");
+    await page.mouse.move(x, y);
+    assert.equal(await highlighted(), false, `the highlight stayed over ${where}`);
+    await page.screenshot({ path: join(ARTIFACTS, "1b-vide.png") });
+  }
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
+  await dom.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: -10, y: -10 });
+  await page.waitForTimeout(150);
+  assert.equal(await highlighted(), false, "the highlight stayed after the pointer left the page");
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
+  await dom.detach();
+  console.log("ok: the highlight disappears over an empty part of the page");
+
   await page.mouse.down();
   await page.mouse.up();
   await page.waitForTimeout(800);
