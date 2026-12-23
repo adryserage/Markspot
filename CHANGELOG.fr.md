@@ -6,6 +6,8 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ### Corrections
 
+- Sur une page qui prend la saisie pour elle, comme une conversation ouverte dans T3 Code, le texte d'une note partait dans la page au lieu de la note. Pendant une nouvelle note ou une modification, Markspot dit maintenant à la page qu'une boîte de dialogue est ouverte (`role="dialog"` et `aria-modal="true"`). Une page qui n'en tient pas compte peut encore prendre les lettres. ([#58](https://github.com/adryserage/Markspot/issues/58))
+
 - Claude Code peut se relancer lui-même juste après son démarrage et perdre l'option qui active le canal de Markspot. La session restait dans « Envoyer à », mais les notes ne lui arrivaient jamais. Markspot voit maintenant que l'option a disparu et ne montre plus cette session comme à l'écoute. Dis-lui « écoute mes annotations » pour recevoir de nouveau les notes. Cette vérification n'existe pas encore sous Windows.
 
 ### Sécurité

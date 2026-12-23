@@ -6,6 +6,8 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ### Fixed
 
+- On a page that catches typing for itself, like an open conversation in T3 Code, the text of a note went into the page instead of the note. While a new note or an edit is open, Markspot now tells the page that a dialog is open (`role="dialog"` and `aria-modal="true"`). A page that ignores this can still take the letters. ([#58](https://github.com/adryserage/Markspot/issues/58))
+
 - Claude Code can restart itself right after it starts and drop the option that turns on the Markspot channel. The session still showed in "Send to", but the notes never reached it. Markspot now sees that the option is gone and no longer shows that session as listening. Tell it "listen to my annotations" to receive notes again. Windows does not have this check yet.
 
 ### Security
