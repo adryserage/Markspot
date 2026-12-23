@@ -206,6 +206,20 @@ test("send: the same project on two machines makes two choices, and a choice wit
   assert.deepEqual(await store.send([id], "http://localhost:3000/", "site", "AEGISZ2"), { kind: "sent", to: "site", host: "AEGISZ2", listening: 1 });
 });
 
+test("send: the secrets of the page address are not written to the notes folder", async () => {
+  const { dispatchPaths } = await import("../../src/store/dispatch.ts");
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const id = "01JD8000000000000000000074" as AnnotationId;
+  assert.equal((await store.send([id], "http://localhost:3000/cb?code=s3cret#access_token=s3cret", "site")).kind, "sent");
+  const dir = dispatchPaths(cfg.dataDir).dispatch;
+  const files = (await readdir(dir)).filter((n) => n.endsWith(".json"));
+  assert.equal(files.length, 1);
+  const written = await readFile(join(dir, files[0]!), "utf8");
+  assert.doesNotMatch(written, /s3cret/);
+  assert.match(written, /localhost:3000\/cb/);
+});
+
 test("a source hint is kept through create and get; a malformed one becomes null; an old note has none", async () => {
   const store = await openHostStore(await config());
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");

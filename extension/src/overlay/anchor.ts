@@ -4,6 +4,7 @@
 import {
   ANCHOR_TEXT_MAX,
   STYLE_PROPS,
+  redactAttribute,
   redactUrl,
   type ComputedStyles,
   type ElementAnchor,
@@ -34,7 +35,7 @@ function attributesOf(element: Element): Record<string, string> {
   for (const attribute of element.attributes) {
     const name = attribute.name;
     if (!KEPT_ATTRIBUTES.includes(name) && !name.startsWith("data-") && !name.startsWith("aria-")) continue;
-    let value = attribute.value;
+    let value = redactAttribute(name, attribute.value);
     if (name === "href" || name === "src") {
       try {
         value = redactUrl(new URL(value, element.ownerDocument.baseURI).toString());

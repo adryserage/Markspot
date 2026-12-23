@@ -8,6 +8,13 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 - Claude Code peut se relancer lui-même juste après son démarrage et perdre l'option qui active le canal de Markspot. La session restait dans « Envoyer à », mais les notes ne lui arrivaient jamais. Markspot voit maintenant que l'option a disparu et ne montre plus cette session comme à l'écoute. Dis-lui « écoute mes annotations » pour recevoir de nouveau les notes. Cette vérification n'existe pas encore sous Windows.
 
+### Sécurité
+
+- « Envoyer à Claude » écrivait l'adresse de la page telle quelle dans le dossier des notes, avec un éventuel jeton. Les paramètres sensibles y sont maintenant masqués, comme ils l'étaient déjà dans la note. Un nom d'utilisateur et un mot de passe dans une adresse sont retirés.
+- Les attributs de l'élément marqué dont le nom annonce un secret (`data-csrf-token`, `data-api-key`) sont masqués dans la note.
+- L'extension vérifie maintenant qu'une page ne lit et ne change que les notes de son site, et ne capture que si son onglet est visible.
+- Sous Windows, `markspot install`, `uninstall` et `doctor` ne cherchent plus les commandes du système dans le dossier courant.
+
 ## 0.5.0 (2026-11-18)
 
 ### Ajouts

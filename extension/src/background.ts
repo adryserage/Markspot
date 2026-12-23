@@ -242,13 +242,34 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => overlays.delete(port));
 });
 
+/**
+ * L'adresse et l'id viennent de la page : un onglet n'agit que sur les notes de son site. Par
+ * origine et non par chemin : une application d'une seule page change d'adresse sans se recharger.
+ */
+function fromSite(sender: chrome.runtime.MessageSender, url: string | undefined): boolean {
+  try {
+    return new URL(sender.url ?? "").origin === new URL(url ?? "").origin;
+  } catch {
+    return false;
+  }
+}
+
+/** La page d'une note. La file d'abord : une note qui la quitte est déjà dans threads. */
+async function pageOf(id: AnnotationId): Promise<string | undefined> {
+  const queued = (await allAnnotations()).find((a) => a.id === id);
+  return (queued ?? threads.get(id)?.annotation)?.page.url;
+}
+
 async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSender): Promise<OverlayReply> {
   await ready; // la langue est lue avant le premier texte rendu à la page
   if (request.type !== "capture") await threadsSync.ready();
+  if ("url" in request && !fromSite(sender, request.url)) return { ok: false, error: t("worker.unknownPage") };
+  if ("id" in request && !fromSite(sender, await pageOf(request.id))) return { ok: false, error: t("worker.noteNotFound") };
   switch (request.type) {
     case "capture": {
       const windowId = sender.tab?.windowId;
-      if (windowId === undefined) return { ok: false, error: t("worker.noTab") };
+      // La capture prend l'onglet visible : un onglet passé derrière aurait l'image d'un autre site.
+      if (windowId === undefined || !sender.tab?.active) return { ok: false, error: t("worker.noTab") };
       const capture = await captureTab(windowId, request.zone, request.pageZone, request.viewport);
       const draftId = ulid();
       await putDraft(draftId, capture);

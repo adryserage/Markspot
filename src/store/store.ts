@@ -36,7 +36,7 @@ import type {
   Thread,
   ThreadState,
 } from "../core/model.ts";
-import { CAPTURE_KINDS, LOCAL_SCOPE, stateOf } from "../core/model.ts";
+import { CAPTURE_KINDS, LOCAL_SCOPE, redactUrl, stateOf } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import type { WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
@@ -472,7 +472,8 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       // Le commentaire de chaque note est signé avec l'envoi : changé ensuite sur le partage, la note ne part pas.
       const hashes: string[] = [];
       for (const id of ids) hashes.push(commentHash((await read.get(id))?.annotation.comment ?? ""));
-      await writeDispatch(config.dataDir, key, { ids, url, to: target, ...(onHost ? { toHost: onHost } : {}), hashes });
+      // L'adresse vient de l'onglet telle quelle : ses secrets ne vont pas dans le dossier, qui peut être partagé.
+      await writeDispatch(config.dataDir, key, { ids, url: redactUrl(url), to: target, ...(onHost ? { toHost: onHost } : {}), hashes });
       const listening = live.filter((l) => l.name === target && (!onHost || l.host === onHost)).length;
       return { kind: "sent", to: target, ...(onHost ? { host: onHost } : {}), listening };
     },
