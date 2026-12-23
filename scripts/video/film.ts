@@ -127,7 +127,7 @@ export async function film(extensionDir: string, lang: Lang, work: string, nativ
       await reel.moveTo({ x: canvas.x + canvas.width * 0.94, y: canvas.y + canvas.height * 0.5 }, 16);
       await page.mouse.up();
       await reel.shot(10);
-      await reel.moveTo(center(await overlayBox(demo, { tag: "textarea", cls: "comment" })), 12);
+      await reel.moveTo(center(await overlayBox(demo, { tag: "iframe", cls: "comment-frame" })), 12);
       await reel.click(150, 6);
       await reel.type(text.comment, 2);
       reel.hold(30);

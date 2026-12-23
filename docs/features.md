@@ -29,6 +29,8 @@ Markspot keeps the page address, the element (selector, visible text, useful att
 
 The "New note" box opens on the screenshot of the area. Write what is wrong. Enter or "Save note" saves it, Shift+Enter adds a line. "Cancel" drops the note.
 
+The page cannot see what you type: the field belongs to the extension. If the page blocks that field, Markspot shows a plain one with a warning.
+
 ### Drawing on the screenshot
 
 You draw on the box's screenshot with the mouse. The tools:

@@ -8,12 +8,13 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 - La barre d'aide en haut de la page (« Note 1 enregistrée. Clique ailleurs pour en ajouter une. ») passait sous les boutons du menu des notes dans une fenêtre de moins d'environ 1600 px de large en anglais et 1800 px en français. Elle glisse maintenant vers la gauche, puis passe à la ligne, pour laisser les boutons libres. ([#40](https://github.com/adryserage/Markspot/issues/40))
 
-- Sur une page qui prend la saisie pour elle, comme une conversation ouverte dans T3 Code, le texte d'une note partait dans la page au lieu de la note. Pendant une nouvelle note ou une modification, Markspot dit maintenant à la page qu'une boîte de dialogue est ouverte (`role="dialog"` et `aria-modal="true"`). Une page qui n'en tient pas compte peut encore prendre les lettres. ([#58](https://github.com/adryserage/Markspot/issues/58))
+- Sur une page qui prend la saisie pour elle, comme une conversation ouverte dans T3 Code, le texte d'une note partait dans la page au lieu de la note. Pendant une nouvelle note ou une modification, Markspot dit maintenant à la page qu'une boîte de dialogue est ouverte (`role="dialog"` et `aria-modal="true"`). ([#58](https://github.com/adryserage/Markspot/issues/58))
 
 - Claude Code peut se relancer lui-même juste après son démarrage et perdre l'option qui active le canal de Markspot. La session restait dans « Envoyer à », mais les notes ne lui arrivaient jamais. Markspot voit maintenant que l'option a disparu et ne montre plus cette session comme à l'écoute. Dis-lui « écoute mes annotations » pour recevoir de nouveau les notes. Cette vérification n'existe pas encore sous Windows.
 
 ### Sécurité
 
+- Un commentaire se tape maintenant dans une iframe de l'extension. La page ne voit aucune touche, aucun collage ni aucun texte, même avec un écouteur en capture sur `window`. Sur une page qui interdit les scripts des iframes (`Content-Security-Policy: sandbox`), Markspot revient à un champ ordinaire et avertit que la page peut voir la saisie. Le champ grandit avec le texte. ([#39](https://github.com/adryserage/Markspot/issues/39))
 - « Envoyer à Claude » écrivait l'adresse de la page telle quelle dans le dossier des notes, avec un éventuel jeton. Les paramètres sensibles y sont maintenant masqués, comme ils l'étaient déjà dans la note. Un nom d'utilisateur et un mot de passe dans une adresse sont retirés.
 - Les attributs de l'élément marqué dont le nom annonce un secret (`data-csrf-token`, `data-api-key`) sont masqués dans la note.
 - L'extension vérifie maintenant qu'une page ne lit et ne change que les notes de son site, et ne capture que si son onglet est visible.
