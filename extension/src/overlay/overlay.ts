@@ -166,7 +166,8 @@ class Overlay {
     this.#layer.addEventListener("pointerdown", (e) => this.#onDown(e));
     this.#layer.addEventListener("pointerup", (e) => this.#onUp(e));
     // Ce qu'on tape dans l'overlay ne remonte pas aux écouteurs de la page (raccourcis, saisie).
-    // Limite : un écouteur de la page posé en capture sur window ou document le voit quand même.
+    // Limite : un écouteur de la page posé en capture sur window ou document le voit quand même
+    // (#announceField lui dit alors qu'un champ est ouvert).
     for (const type of [
       "keydown",
       "keyup",
@@ -183,6 +184,12 @@ class Overlay {
     ]) {
       this.#root.addEventListener(type, (e) => e.stopPropagation());
     }
+    new MutationObserver(() => this.#announceField()).observe(this.#root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden"],
+    });
     addEventListener("keydown", (e) => this.#onKey(e), true);
     addEventListener("scroll", () => this.#schedule(), { capture: true, passive: true });
     addEventListener("resize", () => this.#schedule(), { passive: true });
@@ -192,6 +199,22 @@ class Overlay {
       if (area === "local" && change) this.#applyLang(langOf(parseLangChoice(change.newValue)));
     });
     loadFonts();
+  }
+
+  /**
+   * La racine est fermée : la page ne voit pas qu'un champ a le focus et peut prendre les lettres
+   * pour elle. Tant qu'un champ est affiché, l'élément hôte se déclare donc boîte modale.
+   */
+  #announceField(): void {
+    const open = [...this.#root.querySelectorAll("textarea")].some((field) => !field.closest("[hidden]"));
+    if (open === this.#host.hasAttribute("aria-modal")) return;
+    if (open) {
+      this.#host.setAttribute("role", "dialog");
+      this.#host.setAttribute("aria-modal", "true");
+    } else {
+      this.#host.removeAttribute("role");
+      this.#host.removeAttribute("aria-modal");
+    }
   }
 
   async toggle(): Promise<void> {
