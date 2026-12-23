@@ -15,7 +15,6 @@ import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { useFrench } from "./french.ts";
-import { KEY } from "./key.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const PROJECT = `essai-reel-${Date.now().toString(36)}`;
@@ -132,7 +131,7 @@ try {
   await page.mouse.up();
   await page.waitForTimeout(800);
   await page.keyboard.type("Essai de bout en bout : ne change aucun fichier, résous seulement cette note avec la réponse OK.");
-  await page.keyboard.press("Enter", KEY);
+  await page.keyboard.press("Enter");
   await page.waitForTimeout(1500);
   const mine = (await agent.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment.startsWith("Essai de bout en bout"));
   assert.ok(mine, "the note was not written");

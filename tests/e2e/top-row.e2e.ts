@@ -9,7 +9,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { capture, openDemo, overlayBox, type Box } from "../../scripts/demo-browser.ts";
-import { KEY } from "./key.ts";
 
 const ARTIFACTS = resolve(process.env.MARKSPOT_ARTIFACTS ?? "tests/e2e/artifacts");
 const WIDTHS = [2560, 1920, 1280, 1024, 700, 400];
@@ -58,7 +57,7 @@ try {
       await demo.page.mouse.click(button.x + 20, button.y + button.height / 2);
       await demo.page.waitForTimeout(1200);
       await demo.page.keyboard.type("Note");
-      await demo.page.keyboard.press("Enter", KEY);
+      await demo.page.keyboard.press("Enter");
       await demo.page.waitForTimeout(800);
       await check("saved");
       const toggle = await overlayBox(demo, { tag: "button", cls: "menu-toggle" });

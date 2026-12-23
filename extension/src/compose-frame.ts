@@ -34,15 +34,20 @@ async function main(): Promise<void> {
   });
 
   field.addEventListener("input", () => send({ type: "input", value: field.value }));
+  // Entrée et Échap agissent au relâchement : l'iframe se ferme alors, et la page ne voit pas la touche.
+  let pressed: "submit" | "escape" | null = null;
   field.addEventListener("keydown", (e) => {
+    pressed = null;
     if (e.isComposing) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      send({ type: "escape" });
-    } else if (e.key === "Enter" && !e.shiftKey && enterSubmits) {
-      e.preventDefault();
-      send({ type: "submit" });
-    }
+    if (e.key === "Escape") pressed = "escape";
+    else if (e.key === "Enter" && !e.shiftKey && enterSubmits) pressed = "submit";
+    if (pressed) e.preventDefault();
+  });
+  field.addEventListener("keyup", (e) => {
+    if (!pressed || (e.key !== "Enter" && e.key !== "Escape")) return;
+    const type = pressed;
+    pressed = null;
+    send({ type });
   });
 }
 

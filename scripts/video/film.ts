@@ -146,7 +146,7 @@ export async function film(extensionDir: string, lang: Lang, work: string, nativ
       // Claude règle la note par le programme local, comme le fait le skill.
       const store = await demo.notes();
       // Échap ferme la fiche et sort du mode ; le mode revient pour montrer les pastilles.
-      await page.keyboard.press("Escape", { delay: 100 });
+      await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
       await demo.toggleAnnotate();
       const [note] = await store.list({ urlPrefix: demo.url });
