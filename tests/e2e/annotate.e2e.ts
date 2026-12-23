@@ -12,6 +12,7 @@ import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { useFrench } from "./french.ts";
+import { KEY } from "./key.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const FIXTURE_TITLE = "Page d'essai Markspot";
@@ -70,7 +71,7 @@ try {
   await page.screenshot({ path: join(ARTIFACTS, "2-boite.png") });
 
   await page.keyboard.type("Le bouton déborde de sa carte sur cette largeur.");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter", KEY);
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(ARTIFACTS, "3-pastille.png") });
 
@@ -78,7 +79,7 @@ try {
   await page.mouse.click(box.x, box.y);
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(ARTIFACTS, "4-note.png") });
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape", KEY);
 
   // Une 2e note sur un élément sans classe ni id : sélecteur court, pas de chemin depuis html.
   const second = await page.getByText("52 projets").boundingBox();
@@ -88,13 +89,13 @@ try {
   await page.mouse.click(second.x + 5, second.y + second.height / 2);
   await page.waitForTimeout(800);
   await page.keyboard.type("Deuxième élément de la liste.");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter", KEY);
   await page.waitForTimeout(400);
 
   // Échap pendant la capture d'une 3e note : aucun brouillon ne doit rester.
   await page.mouse.click(second.x + 5, second.y + second.height / 2 + 30);
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape", KEY);
+  await page.keyboard.press("Escape", KEY);
   await page.waitForTimeout(800);
 
   // Après Échap, plus rien de Markspot ne couvre la page : le coin du bouton rend le bouton.
@@ -195,7 +196,7 @@ try {
     await page.mouse.click(box.x, box.y);
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(ARTIFACTS, "5-reglee.png") });
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape", KEY);
     console.log("ok: resolution pushed to the page");
 
     // La page d'export s'ouvre et compte les notes ; téléchargements refusés pendant l'essai.

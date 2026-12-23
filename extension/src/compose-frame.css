@@ -20,8 +20,11 @@ textarea {
   box-sizing: border-box;
   display: block;
   width: 100%;
-  min-height: 72px;
-  resize: vertical;
+  min-height: 83px;
+  /* Pas de poignée : Chrome perd la souris dès qu'elle sort de l'iframe. Le champ grandit avec le texte. */
+  resize: none;
+  field-sizing: content;
+  max-height: 240px;
   padding: 8px 10px;
   border: 1px solid #4a5060;
   border-radius: 6px;

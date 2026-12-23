@@ -50,24 +50,25 @@ export class CommentField {
     const token = newToken();
     const onConnect = (port: chrome.runtime.Port) => {
       if (!port.name.startsWith(COMPOSE_PORT)) return;
-      // Le jeton ne sert qu'une fois : le premier port le prend, les autres champs gardent le leur.
+      // Le jeton ne sert qu'une fois : le premier port le prend. Un port inconnu reste sans réponse.
       if (port.name !== COMPOSE_PORT + token) return;
       chrome.runtime.onConnect.removeListener(onConnect);
       this.#attach(port);
     };
     chrome.runtime.onConnect.addListener(onConnect);
-    const giveUp = () => {
+    const giveUp = (remember: boolean) => {
       chrome.runtime.onConnect.removeListener(onConnect);
       if (!this.element.isConnected) return this.#settle();
-      blocked = true;
+      blocked = remember;
       this.#usePlainField();
     };
-    this.#timers.push(setTimeout(giveUp, MAX_WAIT_MS));
+    this.#timers.push(setTimeout(() => giveUp(false), MAX_WAIT_MS));
     this.#frame.addEventListener("load", () => {
-      if (!this.#port) this.#timers.push(setTimeout(giveUp, AFTER_LOAD_MS));
+      if (!this.#port) this.#timers.push(setTimeout(() => giveUp(true), AFTER_LOAD_MS));
     }, { once: true });
     this.#frame.className = "comment-frame";
     this.#frame.title = options.label;
+    this.#frame.style.visibility = "hidden"; // rien à montrer avant que l'iframe ait prouvé son jeton
     this.#frame.src = `${chrome.runtime.getURL("dist/compose-frame.html")}#${token}`;
     this.element.append(this.#frame);
   }
@@ -97,6 +98,7 @@ export class CommentField {
     port.onMessage.addListener((event: ComposeEvent) => {
       switch (event.type) {
         case "ready":
+          this.#frame.style.visibility = "";
           return this.#settle();
         case "input":
           this.#value = event.value;

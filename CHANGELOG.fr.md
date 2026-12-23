@@ -14,7 +14,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ### Sécurité
 
-- Un commentaire se tape maintenant dans une iframe de l'extension. La page ne voit aucune touche, aucun collage ni aucun texte, même avec un écouteur en capture sur `window`. Sur une page qui interdit les scripts des iframes (`Content-Security-Policy: sandbox`), Markspot revient à un champ ordinaire et avertit que la page peut voir la saisie. ([#39](https://github.com/adryserage/Markspot/issues/39))
+- Un commentaire se tape maintenant dans une iframe de l'extension. La page ne voit aucune touche, aucun collage ni aucun texte, même avec un écouteur en capture sur `window`. Sur une page qui interdit les scripts des iframes (`Content-Security-Policy: sandbox`), Markspot revient à un champ ordinaire et avertit que la page peut voir la saisie. Le champ grandit avec le texte. ([#39](https://github.com/adryserage/Markspot/issues/39))
 - « Envoyer à Claude » écrivait l'adresse de la page telle quelle dans le dossier des notes, avec un éventuel jeton. Les paramètres sensibles y sont maintenant masqués, comme ils l'étaient déjà dans la note. Un nom d'utilisateur et un mot de passe dans une adresse sont retirés.
 - Les attributs de l'élément marqué dont le nom annonce un secret (`data-csrf-token`, `data-api-key`) sont masqués dans la note.
 - L'extension vérifie maintenant qu'une page ne lit et ne change que les notes de son site, et ne capture que si son onglet est visible.

@@ -2,7 +2,7 @@
 // événement de saisie, même par un écouteur en capture sur window.
 // L'iframe ouvre un port direct vers l'overlay de son onglet, nommé par le jeton de l'adresse.
 // Jamais de postMessage : la page pourrait le lire et l'imiter. Une page peut charger cette iframe
-// elle-même, mais sans le jeton l'overlay refuse le port et rien ne s'affiche.
+// elle-même, mais sans le jeton l'overlay ne répond pas et rien ne s'affiche.
 
 import { COMPOSE_PORT, type ComposeEvent, type ComposeOrder } from "./messages.ts";
 
@@ -24,12 +24,12 @@ async function main(): Promise<void> {
     field.setAttribute("aria-label", order.label);
     document.documentElement.lang = order.lang;
     field.hidden = false;
-    // La poignée du champ change sa hauteur : l'iframe suit.
+    // Le champ grandit avec le texte : l'iframe suit.
     new ResizeObserver(() => send({ type: "height", height: document.body.offsetHeight })).observe(field);
     send({ type: "ready" });
   });
   port.onDisconnect.addListener(() => {
-    void chrome.runtime.lastError; // port refusé, ou overlay parti
+    void chrome.runtime.lastError; // pas d'overlay dans l'onglet, ou overlay parti
     field.hidden = true;
   });
 

@@ -14,6 +14,7 @@ import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { useFrench } from "./french.ts";
+import { KEY } from "./key.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -77,7 +78,9 @@ function spyTyping() {
     addEventListener(type, (e) => seen.push(`${type}:${(e as KeyboardEvent).key ?? ""}`), true);
   }
 }
-const seenByPage = (page: Page) => page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen.splice(0));
+/** Sans le relâchement d'Entrée ou d'Échap : l'iframe est déjà fermée, il arrive à la page. */
+const seenByPage = async (page: Page) =>
+  (await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen.splice(0))).filter((e) => e !== "keyup:Enter" && e !== "keyup:Escape");
 /** Ouvre une page d'essai dans une fenêtre neuve et active le mode. */
 async function openPage(address: string): Promise<Page> {
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
@@ -146,7 +149,7 @@ try {
   for (const [selector, text] of [["#acheter", "Première note à modifier"], ["h1", "Deuxième note à supprimer du menu"]] as const) {
     await openNote(page, selector);
     await retypeByPaste(page, text);
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter", KEY);
     await page.waitForTimeout(1200);
     await assertModal(page, false, "new note saved");
     assert.deepEqual(await seenByPage(page), [], "the page sees nothing of a new note");
@@ -160,7 +163,7 @@ try {
 
   // Nouvelle note abandonnée : Échap, puis Annuler.
   await openNote(page, "#acheter");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape", KEY);
   await page.waitForTimeout(400);
   await assertModal(page, false, "new note left with Escape");
   await openNote(page, "#acheter");
@@ -172,13 +175,13 @@ try {
   await click(page, pageCdp, pin(first.annotation.seq), "pin of the first note");
   await click(page, pageCdp, button("Modifier"), "Modifier in the card");
   await assertModal(page, true, "edit open in the card");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape", KEY);
   await page.waitForTimeout(400);
   await assertModal(page, false, "edit left with Escape in the card");
   assert.ok((await flat(pageCdp)).some((n) => texts.get(n.nodeId) === "Fermer"), "Escape cancels the edit and keeps the card");
   await click(page, pageCdp, button("Modifier"), "Modifier in the card");
   await retypeByPaste(page, "Commentaire modifié depuis la fiche");
-  assert.deepEqual((await seenByPage(page)).filter((e) => !e.endsWith(":Escape")), [], "the page sees nothing of an edit");
+  assert.deepEqual(await seenByPage(page), [], "the page sees nothing of an edit");
   await click(page, pageCdp, button("Enregistrer"), "Enregistrer");
   await until(async () => (await agent.get(first.annotation.id))?.annotation.comment === "Commentaire modifié depuis la fiche");
   assert.equal((await agent.get(first.annotation.id))?.annotation.comment, "Commentaire modifié depuis la fiche", "the edit reaches the notes folder");
@@ -196,7 +199,7 @@ try {
   await click(page, pageCdp, (n) => n.nodeName === "BUTTON" && classes(n).includes("menu-toggle"), "menu toggle");
   await click(page, pageCdp, button("Modifier"), "Modifier in the menu");
   await assertModal(page, true, "edit open in the menu");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape", KEY);
   await page.waitForTimeout(400);
   await assertModal(page, false, "edit left with Escape in the menu");
   await click(page, pageCdp, button("Modifier"), "Modifier in the menu");
@@ -230,6 +233,17 @@ try {
     assert.ok(frame.url().includes("compose-frame.html"), "the page can load the frame");
     assert.equal(await frame.locator("#field").isHidden(), true, "without the token the frame shows nothing");
   }
+  // Le champ grandit avec le texte, et l'iframe avec lui.
+  await openNote(page, "h1");
+  const compose: Frame = page.frames().at(-1)!;
+  const height = async () => (await (await compose.frameElement()).boundingBox())!.height;
+  const before = await height();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Enter");
+  await until(async () => (await height()) > before + 40);
+  assert.ok((await height()) > before + 40, "the frame grows with the text");
+  await page.keyboard.press("Escape", KEY);
+  await page.waitForTimeout(400);
+
   // L'iframe arrêtée en cours de saisie (ici, l'overlay déplacé) : le texte reste, avec l'avertissement.
   const warning = async (cdp: CDPSession) => (await flat(cdp)).some((n) => (texts.get(n.nodeId) ?? "").startsWith("Le champ protégé de Markspot ne marche pas"));
   await openNote(page, "h1");
@@ -249,7 +263,7 @@ try {
   page = await openPage(`${url}csp-frame-src`);
   await openNote(page, "#acheter");
   await page.keyboard.type("Note sous frame-src");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter", KEY);
   await until(() => saved("Note sous frame-src"));
   assert.ok(await saved("Note sous frame-src"), "note saved under frame-src 'none'");
   assert.deepEqual(await seenByPage(page), [], "the page sees nothing under frame-src 'none'");
@@ -264,7 +278,7 @@ try {
   assert.equal(await warning(sandboxed), true, "the warning shows on a page that blocks the frame");
   await page.waitForTimeout(200);
   await page.keyboard.type("Note sous sandbox");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter", KEY);
   await until(() => saved("Note sous sandbox"));
   assert.ok(await saved("Note sous sandbox"), "note saved with the plain field");
   console.log("ok: hidden from the page under frame-src, plain field with a warning under sandbox");

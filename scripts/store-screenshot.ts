@@ -39,7 +39,7 @@ async function note(demo: Demo, at: { x: number; y: number }, comment: string): 
   await demo.page.mouse.click(at.x, at.y);
   await demo.page.waitForTimeout(1200);
   await demo.page.keyboard.type(comment);
-  await demo.page.keyboard.press("Enter");
+  await demo.page.keyboard.press("Enter", { delay: 100 });
   await demo.page.waitForTimeout(800);
 }
 
@@ -86,7 +86,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     await page.mouse.click(field.x, field.y);
     await page.keyboard.type(text.comment);
     await save(1, await capture(demo, CENTER));
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter", { delay: 100 });
     await page.waitForTimeout(800);
 
     await note(demo, { x: intro.x + 120, y: intro.y + intro.height / 2 }, text.otherNotes[0]);
@@ -104,7 +104,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     await page.waitForTimeout(1200);
     await save(3, await capture(demo, CENTER));
     // Échap ferme la fiche et sort du mode : le mode revient pour le menu.
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape", { delay: 100 });
     await page.waitForTimeout(300);
     await demo.toggleAnnotate();
     await parkHighlight();
