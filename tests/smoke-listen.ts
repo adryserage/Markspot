@@ -56,7 +56,11 @@ try {
   // Deux projets écoutent : l'envoi visé « b » ne réveille que « b ».
   const a = run(["listen", "--name", "a", "--timeout", "8"], env);
   const listening = run(["listen", "--name", "b", "--url", "http://localhost:3000", "--timeout", "30"], env);
-  await new Promise((r) => setTimeout(r, 1500));
+  // Attendre les deux annonces, pas un délai fixe : sur un poste chargé, Node met plus de 1,5 s à partir.
+  const began = Date.now();
+  while ((await store.listeners("http://localhost:3000/prix")).length < 2 && Date.now() - began < 6000) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
   const unchosen = await store.send([note.id], "http://localhost:3000/prix");
   assert.equal(unchosen.kind, "choose", "two projects listen: the page must choose");
   const sent = await store.send([note.id], "http://localhost:3000/prix", "b");

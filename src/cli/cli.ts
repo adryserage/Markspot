@@ -251,6 +251,8 @@ async function main(argv: string[]): Promise<number> {
         },
       });
       const ctx = await context(values);
+      // Windows cherche reg, pwsh et powershell d'abord dans le dossier courant : jamais ici.
+      if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
       if (command === "install") await install(ctx, log);
       if (command === "uninstall") await uninstall(ctx, log);
       if (command === "doctor") return (await doctor(ctx, log)) ? 0 : 1;

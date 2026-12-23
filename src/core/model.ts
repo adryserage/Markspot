@@ -124,24 +124,42 @@ export function pageKeyOf(url: string): PageKey {
   return `${parsed.origin}${path}` as PageKey;
 }
 
-const SENSITIVE_PARAM = /token|key|code|secret|pass|session|auth|sig|jwt|otp/i;
+const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp/i;
+/** Plus étroit que pour une adresse : data-key ou data-author aident à retrouver l'élément. */
+const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signature|api-?key/i;
 
-/** Remplace la valeur des paramètres qui ressemblent à un secret, dans la requête et dans le fragment. */
+/** La valeur d'un attribut de la page, masquée si son nom annonce un secret (data-csrf-token). */
+export const redactAttribute = (name: string, value: string): string =>
+  SENSITIVE_ATTRIBUTE.test(name) ? "[masqué]" : value;
+
+/** Masque les valeurs sensibles d'une suite nom=valeur&…, sans toucher au reste. */
+function maskPairs(pairs: string): string {
+  return pairs
+    .split("&")
+    .map((pair) => {
+      const cut = pair.indexOf("=");
+      if (cut < 0) return pair;
+      let name = pair.slice(0, cut);
+      try {
+        name = decodeURIComponent(name);
+      } catch {
+        // nom mal encodé : jugé tel quel
+      }
+      return SENSITIVE_PARAM.test(name) ? `${pair.slice(0, cut)}=${encodeURIComponent("[masqué]")}` : pair;
+    })
+    .join("&");
+}
+
+/**
+ * Retire l'identifiant et le mot de passe (https://nom:secret@site), et remplace la valeur des
+ * paramètres qui ressemblent à un secret, dans la requête et dans le fragment. Le reste garde son
+ * écriture : un préfixe d'adresse (markspot listen --url) correspond encore après le masquage.
+ */
 export function redactUrl(raw: string): PageUrl {
   const url = new URL(raw);
-  for (const name of [...url.searchParams.keys()]) {
-    if (SENSITIVE_PARAM.test(name)) url.searchParams.set(name, "[masqué]");
-  }
-  if (url.hash.includes("=")) {
-    const fragment = new URLSearchParams(url.hash.slice(1));
-    let changed = false;
-    for (const name of [...fragment.keys()]) {
-      if (SENSITIVE_PARAM.test(name)) {
-        fragment.set(name, "[masqué]");
-        changed = true;
-      }
-    }
-    if (changed) url.hash = fragment.toString();
-  }
+  url.username = "";
+  url.password = "";
+  if (url.search) url.search = maskPairs(url.search.slice(1));
+  if (url.hash) url.hash = maskPairs(url.hash.slice(1));
   return url.toString() as PageUrl;
 }

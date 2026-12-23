@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clampToViewport, contains, contextSize, cropBox, visiblePart } from "../../src/core/geometry.ts";
-import { pageKeyOf, redactUrl } from "../../src/core/model.ts";
+import { pageKeyOf, redactAttribute, redactUrl } from "../../src/core/model.ts";
 
 const viewport = { width: 1000, height: 800 };
 
@@ -58,6 +58,13 @@ test("redactUrl masks secret-looking parameters in the query and the fragment", 
   const url = redactUrl("https://app.test/cb?code=abc&page=2#access_token=xyz&state=1");
   assert.equal(url, "https://app.test/cb?code=%5Bmasqu%C3%A9%5D&page=2#access_token=%5Bmasqu%C3%A9%5D&state=1");
   assert.equal(redactUrl("http://localhost:3000/prix"), "http://localhost:3000/prix");
+  assert.equal(redactUrl("http://localhost:3000/?q=a%20b&token=x#/admin?key=5"), "http://localhost:3000/?q=a%20b&token=%5Bmasqu%C3%A9%5D#/admin?key=%5Bmasqu%C3%A9%5D", "the rest keeps its encoding");
+  assert.equal(redactUrl("https://ada:motdepasse@app.test/prix"), "https://app.test/prix");
+});
+
+test("redactAttribute masks attributes named like a secret and keeps those that locate the element", () => {
+  for (const name of ["data-csrf-token", "data-api-key", "data-session-id"]) assert.equal(redactAttribute(name, "abc"), "[masqué]");
+  for (const name of ["id", "class", "data-testid", "data-key", "data-author", "aria-keyshortcuts"]) assert.equal(redactAttribute(name, "abc"), "abc");
 });
 
 test("pageKeyOf drops query, hash and trailing slash", () => {

@@ -36,7 +36,7 @@ import type {
   Thread,
   ThreadState,
 } from "../core/model.ts";
-import { CAPTURE_KINDS, LOCAL_SCOPE, stateOf } from "../core/model.ts";
+import { CAPTURE_KINDS, LOCAL_SCOPE, redactUrl, stateOf } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import type { WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
@@ -449,7 +449,9 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
   return {
     create: (input, pngs) => createNote(paths, read, input, pngs),
 
-    async send(ids, url, to, host) {
+    async send(ids, rawUrl, to, host) {
+      // L'adresse vient de l'onglet telle quelle : ses secrets ne vont pas dans le dossier, qui peut être partagé.
+      const url = redactUrl(rawUrl);
       const { cleanName, commentHash, publicListeners, purgeDispatch, writeDispatch } = await import("./dispatch.ts");
       const key = config.dispatchKey;
       if (!key) return { kind: "nokey" };
@@ -479,7 +481,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
 
     async listeners(url) {
       const { publicListeners } = await import("./dispatch.ts");
-      return publicListeners(config.dataDir, url);
+      return publicListeners(config.dataDir, redactUrl(url)); // la même adresse que dans l'envoi
     },
 
     desktopSend: () => readDesktopSend(config.dataDir),

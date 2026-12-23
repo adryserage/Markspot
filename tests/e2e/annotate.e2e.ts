@@ -128,6 +128,54 @@ try {
     assert.ok((await agentStore.capture(note.id, "zone"))?.length, "zone capture missing on disk");
     console.log(`ok: note ${note.seq} written by the host, selector ${note.mark.anchor.selector}`);
 
+    // Un onglet pris par un attaquant parle au worker sous le nom de sa page : il ne voit ni ne
+    // change les notes d'un autre site. localhost et 127.0.0.1 sont deux origines.
+    const other = await context.newPage();
+    try {
+      await other.goto(url.replace("127.0.0.1", "localhost"));
+      const { targetInfos: tabs } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as { targetInfos: { targetId: string; url: string }[] };
+      const otherTab = tabs.find((t) => t.url === other.url());
+      assert.ok(otherTab, "no tab target for the other site");
+      const session = await context.newCDPSession(other);
+      let world: number | undefined;
+      session.on("Runtime.executionContextCreated", ({ context: c }) => {
+        if (c.origin === `chrome-extension://${EXTENSION_ID}`) world = c.id;
+      });
+      await session.send("Runtime.enable");
+      await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: otherTab.targetId });
+      for (let i = 0; i < 20 && world === undefined; i++) await other.waitForTimeout(100);
+      assert.ok(world !== undefined, "no Markspot content script on the other site");
+      const forge = async (request: object) => {
+        const { result } = await session.send("Runtime.evaluate", {
+          expression: `chrome.runtime.sendMessage(${JSON.stringify(request)})`,
+          contextId: world!,
+          awaitPromise: true,
+          returnByValue: true,
+        });
+        return result.value as { ok: boolean };
+      };
+      assert.equal((await forge({ type: "list", url: other.url() })).ok, true, "a page must list its own notes");
+      for (const request of [
+        { type: "list", url },
+        { type: "thumbnail", id: note.id },
+        { type: "edit", id: note.id, comment: "forgé" },
+        { type: "resolve", id: note.id, reply: "forgé" },
+        { type: "reopen", id: note.id },
+      ]) assert.equal((await forge(request)).ok, false, `${request.type} on a note of another site must be refused`);
+      const kept = await agentStore.get(note.id);
+      assert.equal(kept?.annotation.comment, note.comment);
+      assert.equal(kept?.resolution, null);
+      // Passé derrière un autre onglet, il ne capture pas ce que l'autre montre.
+      await page.bringToFront();
+      const viewport = { width: 100, height: 100, devicePixelRatio: 1, scrollX: 0, scrollY: 0 };
+      const rect = { x: 0, y: 0, width: 50, height: 50 };
+      assert.equal((await forge({ type: "capture", zone: rect, pageZone: rect, viewport })).ok, false, "a background tab must not capture");
+      console.log("ok: a page cannot reach the notes or the image of another site");
+    } finally {
+      await other.close();
+      await page.bringToFront();
+    }
+
     // Claude règle la note : la pastille passe à « réglée » et la fiche montre la réponse.
     await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: tab.targetId });
     await page.waitForTimeout(500);

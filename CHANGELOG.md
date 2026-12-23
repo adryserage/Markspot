@@ -10,6 +10,13 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 - Claude Code can restart itself right after it starts and drop the option that turns on the Markspot channel. The session still showed in "Send to", but the notes never reached it. Markspot now sees that the option is gone and no longer shows that session as listening. Tell it "listen to my annotations" to receive notes again. Windows does not have this check yet.
 
+### Security
+
+- "Send to Claude" wrote the page address as is in the notes folder, including any token in it. Sensitive parameters are now masked there too, as they already were in the note. A user name and password in an address are removed.
+- Attributes of the marked element whose name announces a secret (`data-csrf-token`, `data-api-key`) are masked in the note.
+- The extension now checks that a page only reads and changes the notes of its own site, and only captures while its tab is visible.
+- On Windows, `markspot install`, `uninstall` and `doctor` no longer look for system commands in the current folder.
+
 ## 0.5.0 (2026-11-18)
 
 ### Added
