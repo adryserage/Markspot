@@ -449,7 +449,9 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
   return {
     create: (input, pngs) => createNote(paths, read, input, pngs),
 
-    async send(ids, url, to, host) {
+    async send(ids, rawUrl, to, host) {
+      // L'adresse vient de l'onglet telle quelle : ses secrets ne vont pas dans le dossier, qui peut être partagé.
+      const url = redactUrl(rawUrl);
       const { cleanName, commentHash, publicListeners, purgeDispatch, writeDispatch } = await import("./dispatch.ts");
       const key = config.dispatchKey;
       if (!key) return { kind: "nokey" };
@@ -472,15 +474,14 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       // Le commentaire de chaque note est signé avec l'envoi : changé ensuite sur le partage, la note ne part pas.
       const hashes: string[] = [];
       for (const id of ids) hashes.push(commentHash((await read.get(id))?.annotation.comment ?? ""));
-      // L'adresse vient de l'onglet telle quelle : ses secrets ne vont pas dans le dossier, qui peut être partagé.
-      await writeDispatch(config.dataDir, key, { ids, url: redactUrl(url), to: target, ...(onHost ? { toHost: onHost } : {}), hashes });
+      await writeDispatch(config.dataDir, key, { ids, url, to: target, ...(onHost ? { toHost: onHost } : {}), hashes });
       const listening = live.filter((l) => l.name === target && (!onHost || l.host === onHost)).length;
       return { kind: "sent", to: target, ...(onHost ? { host: onHost } : {}), listening };
     },
 
     async listeners(url) {
       const { publicListeners } = await import("./dispatch.ts");
-      return publicListeners(config.dataDir, url);
+      return publicListeners(config.dataDir, redactUrl(url)); // la même adresse que dans l'envoi
     },
 
     desktopSend: () => readDesktopSend(config.dataDir),

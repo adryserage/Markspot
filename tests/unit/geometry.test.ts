@@ -58,6 +58,7 @@ test("redactUrl masks secret-looking parameters in the query and the fragment", 
   const url = redactUrl("https://app.test/cb?code=abc&page=2#access_token=xyz&state=1");
   assert.equal(url, "https://app.test/cb?code=%5Bmasqu%C3%A9%5D&page=2#access_token=%5Bmasqu%C3%A9%5D&state=1");
   assert.equal(redactUrl("http://localhost:3000/prix"), "http://localhost:3000/prix");
+  assert.equal(redactUrl("http://localhost:3000/?q=a%20b&token=x#/admin?key=5"), "http://localhost:3000/?q=a%20b&token=%5Bmasqu%C3%A9%5D#/admin?key=%5Bmasqu%C3%A9%5D", "the rest keeps its encoding");
   assert.equal(redactUrl("https://ada:motdepasse@app.test/prix"), "https://app.test/prix");
 });
 

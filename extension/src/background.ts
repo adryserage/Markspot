@@ -248,7 +248,10 @@ chrome.runtime.onConnect.addListener((port) => {
  */
 function fromSite(sender: chrome.runtime.MessageSender, url: string | undefined): boolean {
   try {
-    return new URL(sender.url ?? "").origin === new URL(url ?? "").origin;
+    const from = new URL(sender.url ?? "");
+    const target = new URL(url ?? "");
+    // file: et about: ont tous l'origine « null » : le protocole les distingue.
+    return from.origin === target.origin && from.protocol === target.protocol;
   } catch {
     return false;
   }
@@ -256,8 +259,12 @@ function fromSite(sender: chrome.runtime.MessageSender, url: string | undefined)
 
 /** La page d'une note. La file d'abord : une note qui la quitte est déjà dans threads. */
 async function pageOf(id: AnnotationId): Promise<string | undefined> {
-  const queued = (await allAnnotations()).find((a) => a.id === id);
-  return (queued ?? threads.get(id)?.annotation)?.page.url;
+  const find = async () => ((await allAnnotations()).find((a) => a.id === id) ?? threads.get(id)?.annotation)?.page.url;
+  const known = await find();
+  if (known) return known;
+  // Inconnue : le sync du réveil a pu dépasser son délai (partage lent). On relit une fois.
+  await host.request({ type: "sync" }).catch(() => null);
+  return find();
 }
 
 async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSender): Promise<OverlayReply> {
