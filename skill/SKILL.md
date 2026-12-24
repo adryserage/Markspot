@@ -38,9 +38,9 @@ Without background commands (another MCP client), the `markspot_wait_for_annotat
 
 When the person asks for a Markspot link, because their browser runs on another computer than this session:
 
-1. Run `link` as a background command, with the same program path as `listen` above. Do not add `--url` unless the person gives the address.
+1. Run `link` as a background command, with the same program path as `listen` above and the longest timeout that the tool accepts. Do not add `--url` unless the person gives the address.
 2. Give them the whole link and the `ssh` line that it prints. The link works once, for 10 minutes: they paste it in the extension's Setup page (« Installation »). Anyone with the link can send notes in their name: show it to them only, and write it nowhere else.
-3. Start listening, as above. If the `link` command exits with code 2, the link was not used: offer a new one.
+3. Start listening, as above. If the `link` command exits with code 2, the link was not used: offer a new one. If it stops at its timeout, the browser is cut off and its notes wait: say so and offer a new link, or tell them to run `markspot link` in their own terminal, where it lasts.
 
 ## Rules
 

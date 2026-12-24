@@ -256,7 +256,7 @@ async function main(argv: string[]): Promise<number> {
         throw error.code === "EADDRINUSE" ? new Error(`port ${port} is taken: stop the other markspot link, or add --port <n>`) : error;
       });
       log("Paste this link in the Setup page of the Markspot extension. It works once, for 10 minutes:\n");
-      log(`  ${url ?? `http://localhost:${server.port}`}/#${server.token}\n`);
+      log(`  ${url ?? `http://127.0.0.1:${server.port}`}/#${server.token}\n`);
       if (!url) {
         log("Browser on another computer? Keep this running there first:\n");
         log(`  ssh -N -L ${server.port}:127.0.0.1:${server.port} <user>@<this computer>\n`);

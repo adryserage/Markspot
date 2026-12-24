@@ -1,8 +1,8 @@
 // L'autre ordinateur, joint par le lien de `markspot link` (voir src/host/link-server.ts).
 // L'adresse reste dans storage.local ; le secret dans storage.session, en mémoire, que les pages
-// web et les scripts de contenu ne lisent pas. Navigateur fermé : il faut un nouveau lien.
+// web et les scripts de contenu ne lisent pas, avec l'adresse à laquelle il a été donné. Navigateur fermé : il faut un nouveau lien.
 
-import type { HostToExtension } from "../../src/core/protocol.ts";
+import type { ExtensionToHost, HostToExtension } from "../../src/core/protocol.ts";
 import { remoteOrigin, type RemoteLink } from "../../src/core/remote-link.ts";
 import type { OpenPort } from "./link.ts";
 
@@ -36,12 +36,12 @@ export async function redeemLink(link: RemoteLink): Promise<"ok" | "refused" | "
   if (!reply) return "silent";
   const secret = reply.ok ? ((await reply.json().catch(() => null)) as { secret?: unknown } | null)?.secret : undefined;
   if (typeof secret !== "string") return reply.status === 401 ? "refused" : "silent";
-  await chrome.storage.session.set({ [SECRET_KEY]: secret });
+  await chrome.storage.session.set({ [SECRET_KEY]: { url: link.url, secret } });
   await chrome.storage.local.set({ [URL_KEY]: link.url });
   return "ok";
 }
 
-/** Le même contrat qu'un port natif : messages dans l'ordre, une seule fermeture. */
+/** Le même contrat qu'un port natif, avec une seule fermeture. */
 export function remotePort(url: string): OpenPort {
   return (onMessage, onClosed) => {
     const abort = new AbortController();
@@ -62,10 +62,14 @@ export function remotePort(url: string): OpenPort {
     };
 
     let headers: Record<string, string> = {};
-    async function call(path: string, init: RequestInit): Promise<Response> {
-      const reply = await fetch(url + path, { ...FETCH, ...init, headers, signal: abort.signal });
-      if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
-      return reply;
+    const call = (path: string, init: RequestInit) => fetch(url + path, { ...FETCH, ...init, headers, signal: abort.signal });
+    async function send(message: ExtensionToHost): Promise<void> {
+      await opened;
+      const { ok, status } = await call("/send", { method: "POST", body: JSON.stringify(message) });
+      if (ok || over) return;
+      if (status === 401 || status === 409) throw new Error(`HTTP ${status}`);
+      // Refusé en route, comme un 413 d'un proxy : rouvrir la connexion renverrait la même requête sans fin.
+      onMessage({ type: "rejected", requestId: message.requestId, reason: `HTTP ${status}` });
     }
     async function read(body: ReadableStream<Uint8Array>): Promise<void> {
       const reader = body.pipeThrough(new TextDecoderStream() as ReadableWritablePair<string, Uint8Array>).getReader();
@@ -83,21 +87,19 @@ export function remotePort(url: string): OpenPort {
     const fail = (error: Error) => close(error.message);
 
     alive();
-    let queue: Promise<unknown> = (async () => {
-      const secret: unknown = (await chrome.storage.session.get(SECRET_KEY))[SECRET_KEY];
-      if (typeof secret !== "string") throw new Error("the link is over");
-      headers = { authorization: `Bearer ${secret}`, "content-type": "application/json" };
-      const { body } = await call("/events", {});
-      if (!body) throw new Error("no stream");
+    const opened = (async () => {
+      const saved = (await chrome.storage.session.get(SECRET_KEY))[SECRET_KEY] as { url: string; secret: string } | undefined;
+      if (saved?.url !== url) throw new Error("the link is over");
+      headers = { authorization: `Bearer ${saved.secret}`, "content-type": "application/json" };
+      const { ok, status, body } = await call("/events", {});
+      if (!ok || !body) throw new Error(`HTTP ${status}`);
       void read(body).catch(fail);
     })();
-    queue.catch(fail);
+    opened.catch(fail);
 
     return {
-      postMessage(message) {
-        queue = queue.then(() => call("/send", { method: "POST", body: JSON.stringify(message) }));
-        queue.catch(fail);
-      },
+      // Chaque requête à part : une note lourde ne retient pas les autres.
+      postMessage: (message) => void send(message).catch(fail),
       disconnect() {
         over = true;
         clearTimeout(silence);

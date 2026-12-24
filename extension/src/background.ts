@@ -126,6 +126,10 @@ host.onPush((push) => {
 });
 
 let flushing: Promise<void> = Promise.resolve();
+/** Change avec l'ordinateur relié : un envoi commencé avant s'arrête, la note reste en file pour le nouveau. */
+let hostTurn = 0;
+/** Deux captures par un tunnel lent : bien plus que le délai habituel. */
+const CREATE_TIMEOUT_MS = 120_000;
 
 /**
  * Passe après l'envoi de la file en cours. Toute écriture dans la file (modifier, régler,
@@ -146,18 +150,20 @@ function flushOutbox(): Promise<void> {
   // Par afterFlush : une erreur pendant l'envoi ne bloque pas les opérations suivantes.
   return afterFlush(async () => {
     if (!host.connected) return;
+    const turn = hostTurn;
     for (const note of await allAnnotations()) {
       const pngs = await outboxPngs(note.id);
       if (!pngs) continue;
       const { schemaVersion: _version, seq: _seq, ...annotation } = note;
-      const reply = await host.request({ type: "create", annotation, pngs }).catch(() => null);
-      if (reply?.type !== "created") return; // hôte parti ou note refusée : on réessaiera
+      const reply = await host.request({ type: "create", annotation, pngs }, CREATE_TIMEOUT_MS).catch(() => null);
+      if (reply?.type !== "created" || turn !== hostTurn) return; // hôte parti ou note refusée : on réessaiera
       let thread = reply.thread;
       // Réglée à la main pendant qu'elle était en file : la résolution part aussi.
       const queuedResolution = (await queuedResolutions()).get(note.id);
+      if (turn !== hostTurn) return;
       if (queuedResolution && !thread.resolution) {
         const resolved = await host.request({ type: "resolve", id: note.id, reply: queuedResolution.reply }).catch(() => null);
-        if (resolved === null) return; // hôte parti : la note reste en file avec sa résolution
+        if (resolved === null || turn !== hostTurn) return; // hôte parti : la note reste en file avec sa résolution
         if (resolved.type === "resolved") thread = resolved.thread;
         else {
           // Hôte plus ancien qui refuse : la note part ouverte, et on le dit au lieu de se taire.
@@ -185,6 +191,7 @@ host.onDisconnected(() => void showHostMenus(null, null));
 /** Change d'ordinateur : les notes de l'ancien quittent les pages, le sync du nouveau amène les siennes. */
 async function changeHost(url: string | null): Promise<void> {
   remote = url;
+  hostTurn++;
   for (const [id, thread] of threads) broadcast({ type: "removed", id }, thread.annotation.page.url);
   threads.clear();
   threadsSync.expect();

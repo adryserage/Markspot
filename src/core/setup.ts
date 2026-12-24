@@ -51,7 +51,8 @@ function hostCause(error: string | null): string {
  */
 export function setupSteps(state: SetupState, steps: InstallStatus["steps"], windows: boolean, tested: boolean): SetupStep[] {
   const { host, extensionVersion, remote, shortcut } = state;
-  const command = installCommand(windows);
+  // Un autre ordinateur est le plus souvent un serveur : pas la forme de Windows.
+  const command = installCommand(windows && !remote);
   const result: SetupStep[] = [
     { id: "extension", state: "ok", title: t("setup.extension"), detail: t("setup.versionIs", { version: extensionVersion }) },
   ];

@@ -186,15 +186,15 @@ The question that `claude` asks at startup follows the terminal locale (`LC_ALL`
 
 When Claude Code runs on another computer, a server you reach with SSH for example, a link brings your notes there without a shared folder. Markspot must be installed there too, with version 0.6.0 or later.
 
-1. On the computer with Claude Code, run `markspot link`, or ask the session for a Markspot link. It prints an address like `http://localhost:8737/#…`.
+1. On the computer with Claude Code, run `markspot link`, or ask the session for a Markspot link. It prints an address like `http://127.0.0.1:8737/#…`.
 2. On the computer with the browser, open the tunnel, and leave it open: `ssh -N -L 8737:127.0.0.1:8737 <user>@<server>`.
 3. Right-click the Markspot icon, then "Setup". Paste the link under "Claude Code on another computer".
 
 From then on, new notes, and the notes that were waiting in the browser, go to that computer. "Go back to this computer" undoes it. While the link is cut, notes wait in the browser: they never go back to this computer on their own.
 
 - The link works once and for 10 minutes. The browser then gets a secret that stays in memory: after you quit the browser or stop `markspot link`, run the command again and paste the new link.
-- `markspot link` listens on `127.0.0.1` only, so the network cannot reach it without your tunnel. It answers only the Markspot extension. It stops when the link is not used, and after 12 hours without a browser.
-- `--port <n>` changes the port. `--url https://notes.example.com` prints that address instead, when you put an HTTPS proxy of your own in front. The extension refuses any address that is neither HTTPS nor this computer.
+- `markspot link` listens on `127.0.0.1` only, so the network cannot reach it without your tunnel. It answers only the Markspot extension. It stops when the link is not used, and after 12 hours without a browser. A Claude Code session limits how long its background commands run: for a link that lasts all day, run `markspot link` in your own terminal.
+- `--port <n>` changes the port. `--url https://notes.example.com` prints that address instead, when you put an HTTPS proxy of your own in front. Let it accept 64 MB requests (`client_max_body_size` in nginx), or notes with large screenshots stay "Pending". The extension refuses any address that is neither HTTPS nor this computer.
 
 ## Two machines, one notes folder
 

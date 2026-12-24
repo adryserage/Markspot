@@ -30,6 +30,8 @@ test("with another computer, the host step names it and never asks to install he
   const lost = step(setupSteps({ ...ready, remote, host: null, hostError: "HTTP 401" }, null, false, false), "host");
   assert.deepEqual([lost.state, lost.command], ["missing", "markspot link"]);
   assert.match(lost.title, /localhost:8737/);
+  const old = setupSteps({ ...ready, remote, host: { version: "0.5.0", status } }, allDone, true, true);
+  assert.match(step(old, "version").command!, / && /, "the other computer is not this Windows");
 });
 
 test("each failure of the local program has its own cause", () => {

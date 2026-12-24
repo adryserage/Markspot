@@ -186,15 +186,15 @@ La question que pose `claude` au lancement suit la locale du terminal (`LC_ALL`,
 
 Quand Claude Code tourne sur un autre ordinateur, un serveur joint par SSH par exemple, un lien y amène tes notes sans dossier partagé. Markspot doit y être installé aussi, en version 0.6.0 ou plus récente.
 
-1. Sur l'ordinateur où tourne Claude Code, lance `markspot link`, ou demande un lien Markspot à la session. Il affiche une adresse comme `http://localhost:8737/#…`.
+1. Sur l'ordinateur où tourne Claude Code, lance `markspot link`, ou demande un lien Markspot à la session. Il affiche une adresse comme `http://127.0.0.1:8737/#…`.
 2. Sur l'ordinateur du navigateur, ouvre le tunnel et laisse-le ouvert : `ssh -N -L 8737:127.0.0.1:8737 <utilisateur>@<serveur>`.
 3. Clic droit sur l'icône Markspot, puis « Installation ». Colle le lien sous « Claude Code sur un autre ordinateur ».
 
 Dès lors, les nouvelles notes, et celles qui attendaient dans le navigateur, vont à cet ordinateur. « Revenir à ce poste » annule. Tant que le lien est coupé, les notes attendent dans le navigateur : elles ne reviennent jamais toutes seules à ce poste.
 
 - Le lien sert une seule fois, pendant 10 minutes. Le navigateur reçoit alors un secret gardé en mémoire : après avoir quitté le navigateur ou arrêté `markspot link`, relance la commande et colle le nouveau lien.
-- `markspot link` n'écoute que sur `127.0.0.1` : le réseau ne peut pas le joindre sans ton tunnel. Il ne répond qu'à l'extension Markspot. Il s'arrête si le lien ne sert pas, et après 12 heures sans navigateur.
-- `--port <n>` change le port. `--url https://notes.exemple.com` affiche plutôt cette adresse, quand tu mets ton propre proxy HTTPS devant. L'extension refuse toute adresse qui n'est ni en HTTPS ni sur ce poste.
+- `markspot link` n'écoute que sur `127.0.0.1` : le réseau ne peut pas le joindre sans ton tunnel. Il ne répond qu'à l'extension Markspot. Il s'arrête si le lien ne sert pas, et après 12 heures sans navigateur. Une session Claude Code limite la durée de ses commandes en arrière-plan : pour un lien qui dure la journée, lance `markspot link` dans ton propre terminal.
+- `--port <n>` change le port. `--url https://notes.exemple.com` affiche plutôt cette adresse, quand tu mets ton propre proxy HTTPS devant. Laisse-lui accepter des requêtes de 64 Mo (`client_max_body_size` dans nginx), sinon les notes aux grandes captures restent « En attente ». L'extension refuse toute adresse qui n'est ni en HTTPS ni sur ce poste.
 
 ## Deux postes, un seul dossier de notes
 
