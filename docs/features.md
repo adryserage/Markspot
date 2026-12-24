@@ -27,7 +27,7 @@ Browser pages (`chrome://`, the extension store) cannot be annotated: the icon s
 - A click marks an element. On hover, the element is framed with its name.
 - A drag draws an area, of any size.
 
-Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is never kept, but whatever the screen shows goes into the screenshots (see [Privacy and security](../README.md#privacy-and-security)).
+Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is never kept. In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](../README.md#privacy-and-security)).
 
 ### Writing the note
 

@@ -7,6 +7,7 @@ import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
 import * as z from "zod/v4";
 import { CAPTURE_KINDS, CLAUDE_DESKTOP, COMMENT_MAX, pageKeyOf, redactUrl, type AnnotationId, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
+import { maskSecrets } from "../core/secrets.ts";
 import { NewAnnotationSchema, PROJECT_DIR, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore, CapturePngs } from "../store/store.ts";
 
@@ -82,10 +83,10 @@ export function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { 
     createdAt: now.toISOString(),
     author: CLAUDE_DESKTOP,
     source: { kind: "mcp", trust: "owner" },
-    page: { url, title: input.title },
+    page: { url, title: maskSecrets(input.title) },
     mark: {
       kind: "element",
-      anchor: { selector: input.selector, tag: input.tag, role: null, text: input.element_text, attributes: {}, styles: {} },
+      anchor: { selector: input.selector, tag: input.tag, role: null, text: maskSecrets(input.element_text), attributes: {}, styles: {} },
       rect,
       // La pastille se place au coin haut-gauche de l'élément.
       rectInAnchor: { x: 0, y: 0, width: rect.width, height: rect.height },

@@ -7,7 +7,8 @@
 // d'un agent ou d'une note non signée a son propre bloc : il ne peut pas imiter une autre note.
 
 import { nonEmptyStyles } from "../core/markdown.ts";
-import { isUsersOwn, stateOf, type CaptureKind, type Thread } from "../core/model.ts";
+import { isUsersOwn, stateOf, type Annotation, type CaptureKind, type Thread } from "../core/model.ts";
+import type { MaskReason } from "../core/secrets.ts";
 import { describeSourceHint } from "../core/source-hint.ts";
 
 /** Le chemin de chaque capture que la note a. */
@@ -17,6 +18,28 @@ const CAPTURE_LABELS: Record<CaptureKind, string> = {
   zone: "close-up of the marked zone",
   context: "the whole visible screen with the zone framed in yellow",
 };
+
+const MASKS_LISTED = 20;
+
+/** Motifs du masquage : des mots de Markspot, jamais un texte de la page. */
+const MASK_LABELS: Record<MaskReason, string> = {
+  password: "password field",
+  code: "one-time code field",
+  card: "payment card field",
+  secret: "secret shown on the page",
+  frame: "frame from another site",
+};
+
+function maskLines(captures: Annotation["captures"], kinds: CaptureKind[]): string[] {
+  const lines = kinds.flatMap((kind, i) => {
+    const list = captures[kind]?.redactions ?? [];
+    if (list.length === 0) return [];
+    const boxes = list.slice(0, MASKS_LISTED).map(({ reason, rect }) => `${MASK_LABELS[reason]} x=${rect.x} y=${rect.y} w=${rect.width} h=${rect.height}`);
+    if (list.length > MASKS_LISTED) boxes.push(`${list.length - MASKS_LISTED} more`);
+    return [`Image ${i + 1}, in image pixels: ${boxes.join("; ")}.`];
+  });
+  return lines.length > 0 ? ["Solid dark rectangles were painted by Markspot over sensitive parts. They are not a defect of the page.", ...lines] : [];
+}
 
 const STATE_FR = { open: "ouverte", resolved: "réglée" } as const;
 
@@ -82,6 +105,7 @@ export function renderThread(thread: Thread, paths: RenderPaths, token: string, 
       : [
           `Images attached: ${kinds.map((kind, i) => `${i + 1}) ${CAPTURE_LABELS[kind]}`).join(", ")}.`,
           `Files: ${kinds.map((kind) => paths[kind]).join(" and ")}`,
+          ...maskLines(annotation.captures, kinds),
         ];
   if (missing.length > 0) images.push(`Not given: ${missing.map((kind) => CAPTURE_LABELS[kind]).join(", ")}. The file is missing or was changed after the note was written. Tell the user.`);
   const author = annotation.author;

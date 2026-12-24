@@ -1,6 +1,6 @@
 # Markspot privacy policy
 
-Effective date: November 16, 2026.
+Effective date: December 23, 2026.
 
 Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
 
@@ -17,7 +17,7 @@ When you annotate a page, Markspot records:
 
 Markspot does not record text typed in form fields. It does not read pages you have not annotated, and it does not track your browsing.
 
-Screenshots show whatever is on screen at capture time, including anything sensitive shown there. The comment box shows the screenshot before you save, so you can cancel.
+Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel.
 
 ## Where the data goes
 

@@ -110,7 +110,7 @@ const CLAUDE = /(^|[\\/])claude(\.exe)?(\s|$)|[\\/]claude-code[\\/]/i;
  */
 export function actsWithoutAsking(env: NodeJS.ProcessEnv = process.env, pid: number = process.ppid): boolean {
   if (env.MARKSPOT_BYPASS) return env.MARKSPOT_BYPASS === "1"; // "0" : pour les essais, lancés par une telle session
-  for (let depth = 0; depth < 8 && pid > 1; depth++) {
+  for (let depth = 0; depth < 32 && pid > 1; depth++) {
     const command = parentCommand(undefined, pid);
     if (command && CLAUDE.test(command) && bypassesPermissions(command.split(" "))) return true;
     pid = parentOf(pid);

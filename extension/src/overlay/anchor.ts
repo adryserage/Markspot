@@ -9,6 +9,8 @@ import {
   type ComputedStyles,
   type ElementAnchor,
 } from "../../../src/core/model.ts";
+import { MASK, findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
+import { pageSecrets } from "./page-text.ts";
 import { uniqueSelector } from "../../../src/core/selector.ts";
 
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
@@ -16,6 +18,8 @@ const FORM_FIELDS = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION"]);
 const MAX_ATTRIBUTE = 200;
 
 function isUnique(selector: string, element: Element): boolean {
+  // Un secret dans un attribut (aria-label="Copier ghp_…") ne sert pas de repère : le sélecteur est gardé tel quel.
+  if (findSecrets(selector.replaceAll("\\", "")).length > 0) return false;
   try {
     const found = element.ownerDocument.querySelectorAll(selector);
     return found.length === 1 && found[0] === element;
@@ -26,8 +30,15 @@ function isUnique(selector: string, element: Element): boolean {
 
 function visibleText(element: Element): string {
   if (FORM_FIELDS.has(element.tagName)) return "";
-  const text = (element as HTMLElement).innerText ?? element.textContent ?? "";
-  return text.replace(/\s+/g, " ").trim().slice(0, ANCHOR_TEXT_MAX);
+  let text = (element as HTMLElement).innerText ?? element.textContent ?? "";
+  const nodes: Text[] = [];
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  // Le plus long d'abord : un jeton peut en contenir un autre. Sans la casse : text-transform change innerText.
+  const secrets = pageSecrets(nodes).map((secret) => secret.text).sort((x, y) => y.length - x.length);
+  for (const secret of secrets) text = text.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), () => MASK);
+  // Masqué avant la coupe : un jeton coupé n'a plus sa forme.
+  return maskSecrets(text.replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
 }
 
 function attributesOf(element: Element): Record<string, string> {

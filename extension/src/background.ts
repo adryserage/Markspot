@@ -18,6 +18,7 @@ import {
   type Resolution,
   type Thread,
 } from "../../src/core/model.ts";
+import { maskSecrets } from "../../src/core/secrets.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type Key, type LangChoice } from "../../src/core/i18n.ts";
 import type { SendTarget, WakeUp } from "../../src/core/protocol.ts";
@@ -334,10 +335,10 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       const windowId = sender.tab?.windowId;
       // La capture prend l'onglet visible : un onglet passé derrière aurait l'image d'un autre site.
       if (windowId === undefined || !sender.tab?.active) return { ok: false, error: t("worker.noTab") };
-      const capture = await captureTab(windowId, request.zone, request.pageZone, request.viewport);
+      const capture = await captureTab(windowId, request.zone, request.pageZone, request.viewport, request.masks);
       const draftId = ulid();
       await putDraft(draftId, capture);
-      return { ok: true, type: "captured", draftId, png: capture.png.zone };
+      return { ok: true, type: "captured", draftId, png: capture.png.zone, masked: capture.meta.zone.redactions?.length ?? 0 };
     }
     case "save": {
       const strokes = sanitizeStrokes(request.strokes);
@@ -349,7 +350,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         createdAt: new Date().toISOString() as IsoTime,
         author: LOCAL_USER,
         source: { kind: "extension", trust: "owner" },
-        page: { url: redactUrl(request.url), title: request.title.slice(0, 300) },
+        page: { url: redactUrl(request.url), title: maskSecrets(request.title).slice(0, 300) },
         mark: strokes.length > 0 ? { ...mark, drawing: strokes } : mark,
         viewport: request.viewport,
         comment: request.comment.slice(0, 4000),

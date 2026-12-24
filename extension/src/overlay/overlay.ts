@@ -10,10 +10,11 @@ import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../sr
 import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
-import { OVERLAY_PORT, ask, type NoteView, type OverlayPush } from "../messages.ts";
+import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type OverlayReply } from "../messages.ts";
 import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
+import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
 import { commentForm, NotesMenu, stateLabel, stateOf } from "./menu.ts";
 import css from "./overlay.css";
@@ -450,7 +451,7 @@ class Overlay {
     this.#host.style.setProperty("visibility", "hidden", "important");
     await nextFrame();
     await nextFrame();
-    const reply = await ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport });
+    const reply = await this.#capture(zone, pageZone, viewport).catch((error: Error): OverlayReply => ({ ok: false, error: error.message }));
     this.#host.style.setProperty("visibility", "visible", "important");
 
     // Échap pendant la capture : la personne est sortie, on jette le brouillon.
@@ -466,11 +467,30 @@ class Overlay {
     }
     this.#draftId = reply.draftId;
     this.#bar.hidden = true;
-    await this.#openComposer(mark, viewport, zone, reply.png);
+    await this.#openComposer(mark, viewport, zone, reply.png, reply.masked);
+  }
+
+  /** Une capture où tout ce qui est sensible est couvert, ou aucune. */
+  async #capture(zone: Rect, pageZone: PageRect, viewport: Viewport): Promise<OverlayReply> {
+    const capture = (masks: MaskBox[]) => ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport, masks });
+    let seen = findMasks(this.#host);
+    let masks = seen;
+    let reply = await capture(masks);
+    // La page a pu bouger entre la lecture et l'image. Une seconde fois, en couvrant le trajet ;
+    // si un secret en sort encore, aucune image n'est gardée.
+    for (let left = 1; reply.ok && reply.type === "captured"; left--) {
+      const moved = findMasks(this.#host);
+      if (moved.length >= seen.length && covered(moved, masks)) break;
+      void ask({ type: "discard", draftId: reply.draftId });
+      if (left === 0) reply = { ok: false, error: t("overlay.moving") };
+      else reply = await capture((masks = swept(seen, moved)));
+      seen = moved;
+    }
+    return reply;
   }
 
   /** La boîte s'ouvre directement sur la capture, prête pour le dessin. */
-  async #openComposer(mark: Mark, viewport: Viewport, zone: Rect, png: string): Promise<void> {
+  async #openComposer(mark: Mark, viewport: Viewport, zone: Rect, png: string, masked: number): Promise<void> {
     const panel = el("form", "panel composer wide");
     const bar = el("div", "panel-bar");
     bar.append(el("span", "panel-title", t("overlay.newNote")), el("span", "grip"));
@@ -499,7 +519,7 @@ class Overlay {
       onEnter: () => void submit(),
       onEscape: () => this.#escape(),
     });
-    const hint = el("p", "hint", t("overlay.enterHint"));
+    const hint = el("p", "hint", masked > 0 ? `${t("overlay.masked")} ${t("overlay.enterHint")}` : t("overlay.enterHint"));
     const actions = el("div", "actions");
     const cancel = el("button", "ghost", t("common.cancel"));
     cancel.type = "button";

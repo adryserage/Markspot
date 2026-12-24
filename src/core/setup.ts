@@ -58,8 +58,7 @@ export function setupSteps(state: SetupState, steps: InstallStatus["steps"], win
   if (host) result.push({ id: "host", state: "ok", title: t("setup.host"), detail: t("setup.versionIs", { version: host.version }) });
   else result.push({ id: "host", state: "missing", title: t("setup.hostMissing"), detail: hostCause(state.hostError), command });
 
-  // Un programme trop ancien ne connaît pas la demande d'état : il est à mettre à jour lui aussi.
-  const recent = host !== null && host.status !== null && hostIsRecent(host.version, extensionVersion);
+  const recent = host !== null && hostIsRecent(host.version, extensionVersion);
   if (!host) result.push(wait("version", t("setup.version")));
   else if (recent) result.push({ id: "version", state: "ok", title: t("setup.version"), detail: t("setup.versionOk") });
   else {
@@ -73,7 +72,9 @@ export function setupSteps(state: SetupState, steps: InstallStatus["steps"], win
   }
 
   const status = host?.status ?? null;
-  if (!status) result.push(wait("notes", t("setup.notes")));
+  // À jour mais sans réponse à temps : le plus souvent un partage réseau figé, pas une mise à jour à faire.
+  if (!status && recent) result.push({ id: "notes", state: "missing", title: t("setup.notesSilent"), detail: t("setup.notesCause"), command: "markspot doctor" });
+  else if (!status) result.push(wait("notes", t("setup.notes")));
   else if (status.notesWritable) result.push({ id: "notes", state: "ok", title: t("setup.notes"), detail: t("setup.notesOk") });
   else result.push({ id: "notes", state: "missing", title: t("setup.notesMissing"), detail: t("setup.notesCause"), command: "markspot doctor" });
 
