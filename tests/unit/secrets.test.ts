@@ -45,6 +45,12 @@ test("redactUrl masks a secret by its shape, in the path, the query and the frag
   const nested = redactUrl("https://app.test/login?next=%2Fcb%3Ftoken%3Dabcdef123");
   assert.ok(!nested.includes("abcdef123"), nested);
   assert.equal(redactUrl(nested), nested, "masking twice changes nothing");
+  for (const next of ["/cb?code=abcdef123&x=1", "https://ada:abcdef123@h.test/", "https://h.test/reset/3f9a8b7c6dabcdef123"]) {
+    const url = redactUrl(`https://app.test/login?next=${encodeURIComponent(next)}`);
+    assert.ok(!url.includes("abcdef123"), url);
+    assert.equal(redactUrl(url), url, "masking twice changes nothing");
+  }
+  assert.equal(redactUrl("https://app.test/?next=https%3A%2F%2Fh.test%2Fa&q=50%25"), "https://app.test/?next=https%3A%2F%2Fh.test%2Fa&q=50%25");
   assert.equal(redactUrl("https://app.test/reset/done"), "https://app.test/reset/done");
   assert.equal(redactUrl("https://app.test/orders/3f9a8b7c6d5e4f3a2b1c"), "https://app.test/orders/3f9a8b7c6d5e4f3a2b1c", "an id is not a one-time token");
 });
@@ -67,8 +73,8 @@ test("fieldReason reads the type, the autocomplete and the names", () => {
   assert.equal(fieldReason("text", "", ["", "Mot de passe"]), "password");
   assert.equal(fieldReason("text", "one-time-code", []), "code");
   assert.equal(fieldReason("tel", "", ["userOtp"]), "code");
-  for (const name of ["One-time code", "oneTimeCode", "OTP", "Enter OTP", "TOTP", "2FA code", "otp1"]) assert.equal(fieldReason("text", "", [name]), "code", name);
-  for (const name of ["cardCvc", "cvvCode", "cardNumber"]) assert.equal(fieldReason("text", "", [name]), "card", name);
+  for (const name of ["One-time code", "oneTimeCode", "OTP", "Enter OTP", "TOTP", "2FA code", "otp1", "OTPCode", "smsOTPInput"]) assert.equal(fieldReason("text", "", [name]), "code", name);
+  for (const name of ["cardCvc", "cvvCode", "CVCCode", "cardNumber"]) assert.equal(fieldReason("text", "", [name]), "card", name);
   assert.equal(fieldReason("tel", "section-a billing cc-number", []), "card");
   assert.equal(fieldReason("text", "", ["card_number"]), "card");
   assert.equal(fieldReason("text", "", ["client_secret"]), "secret");

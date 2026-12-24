@@ -182,6 +182,16 @@ const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signa
 export const redactAttribute = (name: string, value: string): string =>
   SENSITIVE_ATTRIBUTE.test(name) ? MASK : maskNamedValues(maskSecrets(value));
 
+/** Une adresse, complète ou non, trouvée dans la valeur d'un paramètre. Un autre texte ne perd que ses secrets connus. */
+function maskAddress(value: string): string {
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) {
+    const masked = redactUrl(value);
+    return masked === new URL(value).href ? value : masked;
+  }
+  const [, path = "", mark = "", pairs = ""] = /^([^?#]*)([?#]?)(.*)$/s.exec(value) ?? [];
+  return maskPath(path) + mark + (mark && maskPairs(pairs));
+}
+
 /** Masque les valeurs sensibles d'une suite nom=valeur&…, sans toucher au reste. */
 function maskPairs(pairs: string): string {
   return pairs
@@ -199,7 +209,7 @@ function maskPairs(pairs: string): string {
       // Une adresse passée dans un paramètre au nom neutre : ?next=%2Fcb%3Ftoken%3D…
       try {
         const value = decodeURIComponent(pair.slice(cut + 1));
-        const masked = maskNamedValues(maskPath(value));
+        const masked = maskNamedValues(maskAddress(value));
         return masked === value ? pair : `${pair.slice(0, cut)}=${encodeURIComponent(masked)}`;
       } catch {
         return pair;

@@ -108,6 +108,19 @@ try {
   for (const reason of ["password", "code", "card", "secret", "frame"] as const) assert.ok(reasons.includes(reason), `no ${reason} in ${reasons}`);
   const saved = JSON.stringify(note);
   for (const secret of [TOKEN, "3f9a8b7c6d5e4f3a2b1c", "abc-123-def", "hunter2"]) assert.ok(!saved.includes(secret), `the note holds ${secret.slice(0, 8)}…`);
+  // Le texte d'un élément : clé collée au mot d'avant, puis un autre bloc, et des majuscules mises par le style.
+  await page.evaluate((token) => {
+    document.querySelector("#zone")!.insertAdjacentHTML("afterbegin", `<div id="text" style="text-transform:uppercase;padding:9px"><span>Token</span><code>${token}</code><div>Copy</div></div>`);
+  }, TOKEN);
+  const text = (await page.locator("#text").boundingBox())!;
+  await page.mouse.click(text.x + 4, text.y + 4);
+  await until(async () => (await inWorker(countPixels)) !== null);
+  await page.waitForTimeout(400);
+  await page.keyboard.type("Texte");
+  await page.keyboard.press("Enter");
+  const second = async () => (await store.list()).find((t) => t.annotation.comment === "Texte" && t.annotation.page.url.startsWith(site));
+  await until(async () => (await second()) !== undefined);
+  assert.match((await second())?.annotation.mark.anchor.text ?? "", /^TOKEN\[masqué\] COPY$/i);
   console.log("ok: the note lists the covered parts and holds no secret");
   // Un secret qui bouge pendant la capture : le trajet est couvert, ou aucune image n'est gardée.
   await page.evaluate(() => {

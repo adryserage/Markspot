@@ -89,7 +89,7 @@ const PASSWORD_NAME = /passw|passphrase|passcode|\bpwd|pwd\b|mot ?de ?passe|\bmd
 const CARD_NAME = /card ?(?:num|no\b)|\bcv[cv]2?\b|num[eé]ro de carte/;
 const CODE_NAME = /\bone ?time\b|\b(?:t?otp|2fa|mfa)\d*\b/;
 const SECRET_NAME = /token|secret|jeton|(?:api|private) ?key|cl[eé] (?:d )?api/;
-const words = (name: string): string => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[^\p{L}\d]+/gu, " ").toLowerCase();
+const words = (name: string): string => name.replace(/([a-z])([A-Z])|([A-Z])([A-Z][a-z])/g, "$1$3 $2$4").replace(/[^\p{L}\d]+/gu, " ").toLowerCase();
 
 /** Un champ de formulaire à couvrir, d'après son type, son autocomplete et ses noms (name, id, étiquette). */
 export function fieldReason(type: string, autocomplete: string, names: string[]): MaskReason | null {

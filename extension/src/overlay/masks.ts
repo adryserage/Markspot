@@ -3,8 +3,9 @@
 
 import { union, visiblePart } from "../../../src/core/geometry.ts";
 import type { Rect } from "../../../src/core/model.ts";
-import { fieldReason, findJoinedSecrets, findSecrets, type MaskReason } from "../../../src/core/secrets.ts";
+import { fieldReason, findSecrets, type MaskReason } from "../../../src/core/secrets.ts";
 import type { MaskBox } from "../messages.ts";
+import { pageSecrets } from "./page-text.ts";
 
 const FIELDS = new Set(["input", "textarea", "select"]);
 const NOT_TEXT = new Set(["checkbox", "radio", "button", "submit", "reset", "image", "range", "color", "file", "hidden"]);
@@ -49,44 +50,17 @@ function shadowOf(element: Element): ShadowRoot | null {
   }
 }
 
-const INLINE = new Set(["a", "abbr", "b", "bdi", "bdo", "code", "em", "font", "i", "kbd", "mark", "s", "samp", "small", "span", "strong", "sub", "sup", "u", "var"]);
 const UNSEEN = new Set(["script", "style", "noscript", "template"]);
 
-function blockOf(node: Node): Node | null {
-  let parent = node.parentElement;
-  while (parent && INLINE.has(parent.localName)) parent = parent.parentElement;
-  return parent;
-}
-
-/**
- * Les secrets écrits dans ces nœuds de texte, lus bout à bout : la coloration d'un bloc de code
- * coupe un jeton en plusieurs nœuds. Deux blocs sont séparés par un retour à la ligne.
- */
 function secretRects(nodes: Text[]): DOMRect[] {
-  const rects: DOMRect[] = [];
-  const cover = (node: Text, start: number, end: number) => {
-    const range = node.ownerDocument.createRange();
-    range.setStart(node, start);
-    range.setEnd(node, end);
-    rects.push(...range.getClientRects());
-  };
-  let joined = "";
-  let block: Node | null = null;
-  const places = nodes.map((node) => {
-    const own = blockOf(node);
-    if (own !== block) joined += "\n";
-    block = own;
-    const at = joined.length;
-    joined += node.data;
-    return { node, at };
-  });
-  for (const { start, end } of findJoinedSecrets(joined, places.map((p) => p.at))) {
-    for (const { node, at } of places) {
-      const [from, to] = [Math.max(start, at), Math.min(end, at + node.length)];
-      if (from < to) cover(node, from - at, to - at);
-    }
-  }
-  return rects;
+  return pageSecrets(nodes).flatMap(({ parts }) =>
+    parts.flatMap(({ node, from, to }) => {
+      const range = node.ownerDocument.createRange();
+      range.setStart(node, from);
+      range.setEnd(node, to);
+      return [...range.getClientRects()];
+    }),
+  );
 }
 
 function scan(root: Node, toWindow: ToWindow, skip: Element, found: MaskBox[]): void {

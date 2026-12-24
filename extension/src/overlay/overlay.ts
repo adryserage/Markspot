@@ -10,7 +10,7 @@ import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../sr
 import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
-import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush } from "../messages.ts";
+import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type OverlayReply } from "../messages.ts";
 import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
@@ -451,18 +451,7 @@ class Overlay {
     this.#host.style.setProperty("visibility", "hidden", "important");
     await nextFrame();
     await nextFrame();
-    const capture = (masks: MaskBox[]) => ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport, masks });
-    let masks = findMasks(this.#host);
-    let reply = await capture(masks);
-    // La page a pu bouger entre la lecture et l'image. Une seconde fois, en couvrant le trajet ;
-    // si un secret en sort encore, aucune image n'est gardée.
-    for (let left = 1; reply.ok && reply.type === "captured"; left--) {
-      const moved = findMasks(this.#host);
-      if (covered(moved, masks)) break;
-      void ask({ type: "discard", draftId: reply.draftId });
-      if (left === 0) reply = { ok: false, error: t("overlay.moving") };
-      else reply = await capture((masks = swept(masks, moved)));
-    }
+    const reply = await this.#capture(zone, pageZone, viewport).catch((error: Error): OverlayReply => ({ ok: false, error: error.message }));
     this.#host.style.setProperty("visibility", "visible", "important");
 
     // Échap pendant la capture : la personne est sortie, on jette le brouillon.
@@ -479,6 +468,25 @@ class Overlay {
     this.#draftId = reply.draftId;
     this.#bar.hidden = true;
     await this.#openComposer(mark, viewport, zone, reply.png, reply.masked);
+  }
+
+  /** Une capture où tout ce qui est sensible est couvert, ou aucune. */
+  async #capture(zone: Rect, pageZone: PageRect, viewport: Viewport): Promise<OverlayReply> {
+    const capture = (masks: MaskBox[]) => ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport, masks });
+    let seen = findMasks(this.#host);
+    let masks = seen;
+    let reply = await capture(masks);
+    // La page a pu bouger entre la lecture et l'image. Une seconde fois, en couvrant le trajet ;
+    // si un secret en sort encore, aucune image n'est gardée.
+    for (let left = 1; reply.ok && reply.type === "captured"; left--) {
+      const moved = findMasks(this.#host);
+      if (moved.length >= seen.length && covered(moved, masks)) break;
+      void ask({ type: "discard", draftId: reply.draftId });
+      if (left === 0) reply = { ok: false, error: t("overlay.moving") };
+      else reply = await capture((masks = swept(seen, moved)));
+      seen = moved;
+    }
+    return reply;
   }
 
   /** La boîte s'ouvre directement sur la capture, prête pour le dessin. */
