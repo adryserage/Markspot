@@ -1,5 +1,22 @@
 # Markspot phase 1 : conception retenue
 
+Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé depuis : pour les types, le protocole et le stockage actuels, lis `src/core/model.ts`, `src/core/protocol.ts` et `src/store/store.ts`.
+
+## Ce qui a changé depuis la phase 1 (état à la 0.6.0)
+
+| Sujet | Phase 1 | Aujourd'hui |
+|---|---|---|
+| Transitions | ouverte vers réglée | la personne peut aussi régler, rouvrir, modifier et supprimer une note depuis la page |
+| Outils MCP | 4 | 5 (`markspot_wait_for_annotations` en plus), et 3 de plus pour Claude Desktop quand l'option est cochée (`src/mcp/desktop.ts`) |
+| Envoi à une session | aucun, la personne demande à Claude | « Envoyer à Claude » : envois signés (`src/store/dispatch.ts`), reçus par `markspot listen` ou par un canal de Claude Code (`src/mcp/channel.ts`) |
+| Confiance | `source.trust` | chaque note et chaque option sont signées avec une clé gardée hors du dossier des notes (`src/store/integrity.ts`) ; une note non signée a un auteur inconnu |
+| Transport | native messaging seulement | aussi `markspot link` : le même protocole en HTTP sur `127.0.0.1`, pour un autre ordinateur (`src/host/link-server.ts`) |
+| Saisie du commentaire | champ dans la racine shadow fermée | iframe de l'extension, que la page ne peut pas lire (`compose-frame`) |
+| Captures | sans masquage | rectangles pleins sur ce qui semble sensible (`extension/src/overlay/masks.ts`, `capture.ts`) |
+| Permissions | `tabs` | `activeTab` à la place, plus `unlimitedStorage` et `contextMenus` |
+| Sans programme local | rien | « Copier pour Claude » et l'export |
+| Lanceurs | dossier des notes | à côté de la clé, hors du dossier des notes |
+
 Base : candidat 2 (fable). Greffes des candidats 1 (opus), 3 (sonnet) et 4 (haiku). Le juge croisé (fable) a choisi la même base.
 
 ## Décision de synthèse

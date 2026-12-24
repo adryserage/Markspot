@@ -1,0 +1,101 @@
+# Installer Markspot
+
+English: [installation.md](installation.md) · [Retour au README](../README.fr.md)
+
+## Prérequis
+
+- Node 20 ou plus récent.
+- Claude Code.
+- Chrome ou Brave.
+
+Markspot est essayé sous Linux et sous Windows. L'installation sous macOS n'a pas encore été essayée sur une vraie machine.
+
+## Installer
+
+```sh
+npm install -g markspot
+markspot install
+```
+
+`install` ne peut pas ajouter l'extension au navigateur tout seul. Il finit donc par une ligne « to do » :
+
+1. Ajoute Markspot depuis le [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave l'installe depuis la même page.
+2. Ouvre un nouveau terminal, pour que ton shell prenne la fonction `claude` ajoutée par `install`.
+3. Ouvre une page web et appuie sur Alt+C. L'extension se connecte au programme local.
+4. Lance `markspot doctor` pour vérifier chaque étape.
+
+Tu peux aussi commencer par l'extension : sa page d'installation s'ouvre quand tu l'ajoutes, montre chaque étape qui manque avec la commande à copier, et se met à jour toute seule. Pour la rouvrir, clic droit sur l'icône Markspot, puis « Installation ».
+
+Si Alt+C ne fait rien, règle le raccourci dans `chrome://extensions/shortcuts`.
+
+## Options d'installation
+
+- `--browser chrome`, `--browser brave`, `--browser chrome,brave` ou `--browser all` (par défaut).
+- `--chrome-profile <dossier>` pour un Chrome lancé avec `--user-data-dir`.
+- `--cdp http://127.0.0.1:9222` pour un Chrome lancé avec un port de débogage. `install` y charge l'extension, et `doctor` vérifie l'aller-retour entre l'extension et le programme local.
+- `--data-dir <chemin absolu>` garde les notes dans un autre dossier, par exemple un partage réseau.
+- `--key-file <fichier>` reprend la clé d'envoi de ton autre poste.
+- `--no-shell` ne touche pas aux fichiers de démarrage du shell. `--shell` remet la fonction `claude` après un `--no-shell`.
+
+`install` garde ces options dans `config.json`, et le prochain `install`, `doctor` ou `uninstall` les reprend.
+
+## Ce que fait install
+
+`install` fait ces étapes, dans l'ordre :
+
+1. Le réglage. Il écrit `config.json` avec les options passées.
+2. La clé d'envoi. Il crée la clé qui signe les envois « Envoyer à Claude » (voir [Deux postes, un seul dossier de notes](other-computers.fr.md#deux-postes-un-seul-dossier-de-notes)). Une clé déjà là est gardée, sauf si tu passes `--key-file`.
+3. Le lanceur du programme local. Un petit script lance le programme avec le chemin complet de Node, car un navigateur lancé depuis un menu n'a pas toujours le `PATH` du shell. Quand Node vient de mise, ce chemin est le dossier de sa version majeure (`…/mise/installs/node/26/`), que mise tient à jour. Après une nouvelle version majeure de Node, relance `install`.
+4. La commande markspot. Un second lanceur, `markspot`, que les sessions Claude Code utilisent pour lancer `markspot listen`.
+5. La déclaration du programme local pour chaque navigateur. Sous Linux et macOS, c'est un fichier dans le dossier `NativeMessagingHosts` du navigateur, et un navigateur absent est sauté. Sous Windows, c'est une clé de registre que Chrome et Brave partagent.
+6. L'extension. Avec `--cdp`, `install` la charge dans ce Chrome. Sinon, cette étape est la ligne « to do » ci-dessus, et elle compte comme faite dès que l'extension s'est connectée au programme local.
+7. Le shell. Une fonction `claude` va dans les fichiers de démarrage de ton shell (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` sous macOS, et les profils PowerShell sous Windows), entre une ligne `# >>> markspot >>>` et une ligne `# <<< markspot <<<`. Chaque session Claude Code lancée avec `claude` peut alors écouter Markspot (voir [Réveil automatique](sending-notes.fr.md#réveil-automatique-aperçu-de-recherche)). Fish et cmd.exe ne sont pas pris.
+8. Le serveur MCP. Il lance `claude mcp add --scope user markspot`. Quand le serveur enregistré pointe vers un autre Node ou un autre `cli.js` (un ancien clone, par exemple), il le retire et le remet.
+9. Le skill. Il relie `~/.claude/skills/markspot` au skill du paquet. Avec `CLAUDE_CONFIG_DIR` définie dans le terminal, le serveur MCP et le skill vont dans ce profil de Claude Code ; lance `install` depuis chaque profil qui en a besoin. `uninstall` défait un profil à la fois : celui du terminal, sinon le dernier installé.
+10. Le ménage. Il retire les lanceurs que les versions jusqu'à la 0.5.0 gardaient dans le dossier des notes.
+
+Tu peux relancer `install` : il saute les étapes déjà faites. `markspot doctor` vérifie chaque étape, vérifie qu'on peut écrire dans le dossier des notes et montre la dernière connexion de l'extension. `markspot uninstall` défait chaque étape, puis supprime les notes et les dossiers de Markspot. Un dossier de notes choisi avec `--data-dir` reste, car un autre poste peut s'en servir, et un dossier de configuration qui contient des fichiers que Markspot n'a pas créés reste aussi.
+
+## Mettre à jour
+
+```sh
+npm install -g markspot
+markspot install
+```
+
+`install` refait seulement les étapes qui ont changé. Le Chrome Web Store met l'extension à jour tout seul. Ne lance pas `markspot uninstall` pour mettre à jour, car il supprime aussi tes notes.
+
+Si tu as chargé l'extension avec « Charger l'extension non empaquetée » avant sa publication sur le Chrome Web Store, retire cette copie dans `chrome://extensions`, puis ajoute Markspot depuis la boutique. Les notes déjà reçues par le programme local restent en place. Une note qui affiche encore « En attente » n'est que dans le navigateur, et retirer l'extension l'efface : vérifie qu'aucune note n'affiche « En attente » avant de retirer l'extension.
+
+Une beta (`npm install -g markspot@next`) peut demander une extension plus récente que celle de la boutique. Le paquet la contient : dans `chrome://extensions`, active le mode développeur, clique sur « Charger l'extension non empaquetée » et choisis `$(npm root -g)/markspot/extension`.
+
+### Après une mise à jour vers la 0.6.0 ou plus récent
+
+Si tu viens de la 0.5.0 ou d'avant, lance `markspot install`, relance tes sessions Claude Code, puis refais les choix « Réveil automatique » et « Claude Desktop peut envoyer des notes » : les deux sont revenus à leur valeur de départ. Si tu partages le dossier des notes, mets à jour chaque poste.
+
+## Désinstaller
+
+```sh
+markspot uninstall
+```
+
+Cette commande supprime aussi tes notes. Pour les garder, exporte-les d'abord : clic droit sur l'icône Markspot, puis « Exporter les notes ». Retire ensuite l'extension dans `chrome://extensions`.
+
+## Dépannage
+
+Commence par la page d'installation (clic droit sur l'icône Markspot, puis « Installation ») et `markspot doctor`. Les deux montrent l'étape qui manque.
+
+| Ce que tu vois | Quoi faire |
+| --- | --- |
+| Alt+C ne fait rien | Règle le raccourci dans `chrome://extensions/shortcuts` (`brave://extensions/shortcuts` dans Brave). Les pages du navigateur et la boutique d'extensions ne s'annotent pas : l'icône le dit au survol. |
+| Une note reste « En attente » | Le programme local ne l'a pas reçue. Lance `markspot install`. Avec un lien vers un autre ordinateur, vérifie que le tunnel est ouvert et que `markspot link` tourne encore. |
+| Plus rien ne marche après une mise à jour de Node | Relance `markspot install` : les lanceurs gardent le chemin de Node. |
+| « Programme local trop ancien » dans la page d'installation | Le programme est plus vieux que l'extension. Mets-le à jour avec `npm install -g markspot@latest`, puis lance `markspot install`. |
+| « Dossier des notes fermé en écriture » | Le plus souvent, un partage réseau pas monté ou un disque plein. `markspot doctor` montre le dossier. |
+| « Aucune session n'écoute » | Dis « écoute mes annotations » dans une session Claude Code, puis clique sur « Rafraîchir ». |
+| `claude` ne pose pas la question de Markspot | Ouvre un nouveau terminal. Fish et cmd.exe ne sont pas pris : utilise `markspot claude`. La question est aussi sautée quand une session écoute déjà ce projet, ou quand « Réveil automatique » est sur « Toujours » ou « Jamais ». |
+| Une session lancée avec Markspot ne reçoit rien | Vérifie que `DO_NOT_TRACK` et `DISABLE_TELEMETRY` ne sont pas définies ([détails](sending-notes.fr.md#réveil-automatique-aperçu-de-recherche)), ou dis « écoute mes annotations ». |
+| Claude Code ne connaît pas Markspot dans un de tes profils | Lance `markspot install` dans un terminal où `CLAUDE_CONFIG_DIR` pointe vers ce profil. |
+| Claude dit que l'auteur d'une note est inconnu | La note n'est pas signée avec la clé de ce poste : elle date d'avant la 0.6.0, ou vient d'un poste qui a une autre clé ([détails](other-computers.fr.md#deux-postes-un-seul-dossier-de-notes)). |
+
+Toujours bloqué ? Ouvre une [issue](https://github.com/adryserage/Markspot/issues/new) avec ton système, ton navigateur, la version de Markspot et ce qu'affiche `markspot doctor`. Retire d'abord ce qui est privé.

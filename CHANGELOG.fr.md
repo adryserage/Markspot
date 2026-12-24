@@ -2,6 +2,12 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## 0.6.1 (2026-12-24)
+
+### Changements
+
+- Le README est plus court et commence par ce que fait Markspot. Les détails sont dans des guides du dossier `docs/`, en anglais et en français : installation et dépannage, envoi des notes, autre ordinateur, confidentialité et sécurité. ([#99](https://github.com/adryserage/Markspot/issues/99))
+
 ## 0.6.0 (2026-12-24)
 
 Après la mise à jour, lance `markspot install`, relance tes sessions Claude Code, et refais les choix « Réveil automatique » et « Claude Desktop peut envoyer des notes » : les deux sont revenus à leur valeur de départ.
