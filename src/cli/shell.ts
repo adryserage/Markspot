@@ -97,7 +97,7 @@ export function removeBlock(content: string): string {
 }
 
 /**
- * The startup files to complete: .zshrc and .bashrc if they exist, plus the one of the person's
+ * The startup files to update: .zshrc and .bashrc if they exist, plus the one of the person's
  * shell ($SHELL), created if needed (macOS often has no .zshrc). Fish is not supported.
  */
 export function rcTargets(

@@ -1,6 +1,6 @@
 # Fonctions de Markspot
 
-English: [features.md](features.md)
+English: [features.md](features.md) · [Retour au README](../README.fr.md)
 
 Ce guide décrit chaque fonction, dans la page puis dans Claude Code. L'installation est dans [Installer Markspot](installation.fr.md).
 
@@ -27,7 +27,7 @@ Les pages du navigateur (`chrome://`, la boutique d'extensions) ne s'annotent pa
 - Un clic marque un élément. Au survol, l'élément est encadré avec son nom.
 - Un glisser trace une zone, de la taille que tu veux.
 
-Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est jamais gardé. Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](privacy-and-security.fr.md)).
+Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est pas gardé dans la note, mais les images montrent les champs ordinaires tels qu'ils sont à l'écran (un nom, un courriel). Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](privacy-and-security.fr.md)).
 
 ### Écrire la note
 
@@ -103,9 +103,9 @@ Seules les notes de la page ouverte ont une pastille. Les notes d'un autre site 
 
 « Envoyer à Claude » passe les notes ouvertes de la page à une session Claude Code.
 
-La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le dossier de la session). Le choix est gardé par site. S'il n'y a qu'une session, l'envoi part sans choisir ; s'il y en a plusieurs et aucun choix, la page demande de choisir. Un projet choisi qui n'écoute plus reste dans la liste avec « (n'écoute pas) » : l'envoi l'attend 24 heures.
+La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le dossier de la session). Le choix est gardé par site. S'il n'y a qu'une session, l'envoi part sans choisir ; s'il y en a plusieurs et aucun choix, la page demande de choisir. Un projet choisi qui n'écoute plus reste dans la liste avec « (n'écoute pas) » : l'envoi l'attend jusqu'à 24 heures.
 
-« Rafraîchir » relit la liste et dit combien de projets écoutent. « Aucune session n'écoute » veut dire qu'aucune session n'est à l'écoute : voir [Dans Claude Code](#dans-claude-code).
+« Rafraîchir » relit la liste et dit combien de sessions écoutent. Quand la liste dit « Aucune session n'écoute », lance-en une : voir [Dans Claude Code](#dans-claude-code).
 
 Quand un même projet écoute sur deux postes (le même dossier sous Linux et sous Windows), la liste montre les deux avec le nom du poste, par exemple « site (PORTABLE) », et l'envoi ne va qu'au poste choisi.
 
@@ -121,11 +121,11 @@ Une note copiée affiche « Copiée ». La marque reste dans ce navigateur.
 
 ### Exporter les notes
 
-Clic droit sur l'icône Markspot, « Exporter les notes », ou le bouton « Exporter ». Une page de l'extension rassemble chaque note, ses deux images, son état et la réponse de Claude dans un fichier JSON (format `markspot-export`), puis le télécharge. Si le téléchargement est annulé, la page garde un lien pour le refaire.
+Clic droit sur l'icône Markspot, « Exporter les notes », ou le bouton « Exporter ». Une page de l'extension rassemble les notes que le programme local n'a pas encore reçues, chacune avec ses deux images et son état, dans un fichier JSON (format `markspot-export`), puis le télécharge. Les notes déjà reçues sont dans le dossier des notes. Si le téléchargement est annulé, la page garde un lien pour le refaire.
 
 ### Changer la langue
 
-L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'icône Markspot, « Langue » (« Language » en anglais) : « Auto (langue du navigateur) » prend le français si le navigateur est en français et l'anglais sinon, « English » et « Français » fixent la langue. Le choix est gardé dans le navigateur. Les pages où le mode annotation est ouvert changent tout de suite : la barre, le menu des notes et la fiche ouverte. Une nouvelle note en cours d'écriture et une modification en cours gardent leur texte. Une note réglée à la main reçoit « Réglée à la main. » ou « Resolved by hand. » selon la langue du moment. La question de `markspot launch` suit la langue du terminal (`LC_ALL`, `LC_MESSAGES` puis `LANG`) : en français si elle commence par `fr`, en anglais sinon.
+L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'icône Markspot, « Langue » (« Language » en anglais) : « Auto (langue du navigateur) » prend le français si le navigateur est en français et l'anglais sinon, « English » et « Français » fixent la langue. Le choix est gardé dans le navigateur. Les pages où le mode annotation est ouvert changent tout de suite : la barre, le menu des notes et la fiche ouverte. Une nouvelle note en cours d'écriture et une modification en cours gardent leur texte. Une note réglée à la main reçoit « Réglée à la main. » ou « Resolved by hand. » selon la langue du moment. La question de `markspot launch` suit la langue du terminal (`LC_ALL`, `LC_MESSAGES` puis `LANG`), ou celle du système si aucune n'est définie : en français si elle commence par `fr`, en anglais sinon.
 
 ### Choisir le réveil automatique
 
@@ -149,7 +149,7 @@ Dis « règle mes annotations ». Le skill `markspot` fait, pour chaque note ouv
 2. il trouve le fichier source dans le dépôt ;
 3. il corrige ce que demande le commentaire, et seulement ça ;
 4. il vérifie dans le navigateur (MCP `chrome-devtools`) ;
-5. il résout la note avec une réponse courte, que tu lis dans la fiche.
+5. il règle la note avec une réponse courte, que tu lis dans la fiche.
 
 Une note qu'il ne peut pas régler reste ouverte, avec la raison.
 
@@ -166,7 +166,7 @@ Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus pour Cla
 
 - `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
 - `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément et ses images (une note de Claude Desktop peut n'en avoir aucune) ;
-- `markspot_resolve_annotation` : résout une note avec une réponse. La première réponse gagne, même si deux sessions répondent en même temps ;
+- `markspot_resolve_annotation` : règle une note avec une réponse. La première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
 - `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond.
 
@@ -182,7 +182,7 @@ Claude Desktop reçoit trois outils :
 - `markspot_create_annotation` : une note sur un élément, avec un sélecteur CSS, le texte de l'élément, un commentaire et, s'il en a, des captures PNG. Créer une note n'envoie rien ;
 - `markspot_send` : envoie les notes ouvertes que tu as choisies, toutes d'une même page, à la session choisie, par le même envoi signé que « Envoyer à Claude ».
 
-Claude Desktop te montre les notes préparées en liste numérotée et n'envoie que les numéros que tu confirmes. Une fois les notes résolues par Claude Code, il lit les réponses, revérifie la page et propose un autre passage.
+Claude Desktop te montre les notes préparées en liste numérotée et n'envoie que les numéros que tu confirmes. Une fois les notes réglées par Claude Code, il lit les réponses, revérifie la page et propose un autre passage.
 
 Les outils apparaissent quelques secondes après que tu as coché l'option et disparaissent quand tu la décoches. Si Claude Desktop ne met pas sa liste à jour, relance-le. Un appel fait quand l'option est décochée est refusé.
 

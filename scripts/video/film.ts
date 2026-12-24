@@ -2,7 +2,7 @@
 //   node scripts/video/film.ts <extension dir> <en|fr> <work dir> [--native] [--zoom]
 // Each take is a series of images, each held for a number of video frames: the video's
 // timing does not depend on the browser's speed. The cursor is recorded separately (a
-// headless capture does not draw it) and added at editing.
+// headless capture does not draw it) and added during editing.
 // --zoom: images twice as fine, for the edit that moves closer to the action.
 // --native: the full extension (node build.mjs --out <local folder>) and the installed local
 // program, with throwaway notes (see openDemo). The pins are then "open" and the

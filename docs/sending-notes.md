@@ -22,11 +22,11 @@ When you start `claude` in a terminal after `install`, Markspot asks by default:
 Should Markspot listen to this session? [y/N] (no in 5 s)
 ```
 
-`y` (or `o`) starts Claude with Markspot. Enter, any other key or no answer for 5 seconds starts Claude without it, and Ctrl+C starts nothing. The question is in French when your terminal locale starts with `fr`.
+`y` (or `o`) starts Claude with Markspot. Enter, any other key or no answer for 5 seconds starts Claude without it, and Ctrl+C starts nothing. The question is in French when your terminal locale starts with `fr`, in English otherwise.
 
 To skip the question, right-click the Markspot toolbar icon and open "Automatic wake-up". "Ask each time" keeps the question. "Always" starts Claude with Markspot and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder and signed with the key, so two computers that share the folder and the key follow the same choice. The submenu shows only while the extension is connected to the local program.
 
-- When a session already listens to this project (same folder name) on this computer, the new session starts without Markspot and without the question, whatever the choice.
+- When a session already listens to this project (same folder) on this computer, the new session starts without Markspot and without the question, whatever the choice.
 - With `--dangerously-skip-permissions` (or `--permission-mode bypassPermissions`), "Always" still asks, and the question says that a note can make the session run commands. "Send to" shows such a session as "acts without asking", and it only takes the notes you wrote yourself, never those of Claude Desktop. Markspot reads these options on the command line: it does not see a mode chosen in Claude Code's settings or during the session. On Windows, it only sees them when `claude` was started through Markspot (the shell function or `markspot claude`).
 - `claude -p`, `claude mcp …`, `claude --version` and scripts are left alone.
 - Your options reach `claude` unchanged, your permission mode included.
@@ -44,7 +44,7 @@ This uses Claude Code channels, which are a research preview. For a server that 
 - channels need an interactive session (not `claude -p`) and a claude.ai login or a Console key. In a Team or Enterprise organization, an admin has to turn channels on;
 - `DO_NOT_TRACK` and `DISABLE_TELEMETRY` must be unset, in your shell and in the `env` block of `~/.claude/settings.json`. Either one turns off Claude Code's feature flags, channels included, and the session then starts with "Channels are not currently available". Some plugins suggest `DO_NOT_TRACK=1` to stop their own telemetry, so check there first if notes never arrive.
 
-The message pushed into the session holds only the number, id and comment of each note. Claude reads the page data and the screenshots with `markspot_get_annotation`, as in listen mode.
+The message pushed into the session holds only the number, id and comment of each note (the comment only for the notes you wrote yourself). Claude reads the page data and the screenshots with `markspot_get_annotation`, as in listen mode.
 
 Claude Code does not confirm that it received the message, so the dispatch stays pending until Claude opens one of its notes. If nothing happens for 2 minutes (warning declined, channels turned off by an admin, `DO_NOT_TRACK` set), the dispatch goes back in the queue and the session leaves "Send to" until its next tool call. Tell the session "listen to my annotations", and `markspot listen` picks up the dispatch.
 

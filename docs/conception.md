@@ -1,6 +1,6 @@
 # Markspot phase 1: chosen design
 
-Français : [conception.fr.md](conception.fr.md)
+Français : [conception.fr.md](conception.fr.md) · [Back to the README](../README.md)
 
 This document keeps the phase 1 design and the reasons for it. The code has moved on since: for the current types, protocol and storage, read `src/core/model.ts`, `src/core/protocol.ts` and `src/store/store.ts`.
 
@@ -32,7 +32,7 @@ Base: candidate 2 (fable). Parts borrowed from candidates 1 (opus), 3 (sonnet) a
 - Rejected: event log (candidates 1 and 3), too heavy for a single transition; one folder per annotation leaves room to add one later without a migration. `inbox/` queue for `clear` (candidate 4): a `clear` applied late erases notes created in the meantime.
 - Added by the owner: two images per annotation (close-up of the area, and visible screen with the area framed), computed styles of the element, and source file when the framework exposes it in development mode.
 - Owner's choices: native messaging rather than an HTTP server with a token; data in `~/.local/share/markspot`; masking of screenshots added after phase 1 (issue #22). The thumbnail before sending stays: the user sees what Claude will receive.
-- Errors fixed: `commands` is a manifest key, not a permission. A `hub:<ws>/<projet>` scope contains `/`: the scope goes through `scopeDir()`, which encodes it as a single folder name.
+- Errors fixed: `commands` is a manifest key, not a permission. A `hub:<ws>/<project>` scope contains `/`: the scope goes through `scopeDir()`, which encodes it as a single folder name.
 
 ## Link from the extension to storage: native messaging
 
@@ -52,7 +52,7 @@ Who writes what:
 type Brand<T, B extends string> = T & { readonly __brand: B };
 
 export type AnnotationId = Brand<string, "AnnotationId">; // ULID created by the extension; folder name, so parseAnnotationId blocks any traversal
-export type ScopeId = Brand<string, "ScopeId">;           // "local" in phase 1; later "hub:<ws>/<projet>", encoded by scopeDir()
+export type ScopeId = Brand<string, "ScopeId">;           // "local" in phase 1; later "hub:<ws>/<project>", encoded by scopeDir()
 export type IsoTime = Brand<string, "IsoTime">;           // ISO 8601 UTC
 export type PageUrl = Brand<string, "PageUrl">;           // passed through redactUrl before storage
 export type PageKey = Brand<string, "PageKey">;           // origin + path, derived, never stored

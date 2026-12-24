@@ -26,7 +26,7 @@ Markspot écoute cette session ? [o/N] (non dans 5 s)
 
 Pour ne plus voir la question, fais un clic droit sur l'icône Markspot dans la barre d'outils et ouvre « Réveil automatique ». « Demander à chaque fois » garde la question. « Toujours » lance Claude avec Markspot et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes et signé avec la clé : deux postes qui partagent le dossier et la clé suivent le même choix. Le sous-menu n'apparaît que lorsque l'extension est reliée au programme local.
 
-- Si une session écoute déjà ce projet (même nom de dossier) sur ce poste, la nouvelle session démarre sans Markspot et sans la question, quel que soit le choix.
+- Si une session écoute déjà ce projet (même dossier) sur ce poste, la nouvelle session démarre sans Markspot et sans la question, quel que soit le choix.
 - Avec `--dangerously-skip-permissions` (ou `--permission-mode bypassPermissions`), « Toujours » pose quand même la question, et elle dit qu'une note peut faire lancer des commandes à la session. « Envoyer à » montre qu'une telle session « agit sans demander », et elle ne prend que les notes que tu as écrites toi-même, jamais celles de Claude Desktop. Markspot lit ces options sur la ligne de commande : il ne voit pas un mode choisi dans les réglages de Claude Code ou pendant la session. Sous Windows, il ne les voit que si `claude` a été lancé par Markspot (la fonction du shell ou `markspot claude`).
 - `claude -p`, `claude mcp …`, `claude --version` et les scripts ne sont pas touchés.
 - Tes options passent telles quelles à `claude`, ton mode de permission compris.
@@ -44,7 +44,7 @@ Cette fonction utilise les canaux de Claude Code, encore en aperçu de recherche
 - il faut une session interactive (pas `claude -p`) et une connexion claude.ai ou une clé de la Console. Dans une organisation Team ou Enterprise, un administrateur doit activer les canaux ;
 - `DO_NOT_TRACK` et `DISABLE_TELEMETRY` ne doivent pas être définies, ni dans ton shell ni dans le bloc `env` de `~/.claude/settings.json`. L'une ou l'autre coupe les drapeaux de fonctions de Claude Code, canaux compris, et la session démarre alors avec « Channels are not currently available ». Certains plugins proposent `DO_NOT_TRACK=1` pour couper leur propre télémétrie : vérifie d'abord là si les notes n'arrivent jamais.
 
-Le message poussé dans la session contient seulement le numéro, l'identifiant et le commentaire de chaque note. Claude lit les données de la page et les images avec `markspot_get_annotation`, comme dans le mode écoute.
+Le message poussé dans la session contient seulement le numéro, l'identifiant et le commentaire de chaque note (le commentaire seulement pour les notes que tu as écrites toi-même). Claude lit les données de la page et les images avec `markspot_get_annotation`, comme dans le mode écoute.
 
 Claude Code ne confirme pas la réception, donc l'envoi reste en attente jusqu'à ce que Claude ouvre une de ses notes. Si rien ne se passe pendant 2 minutes (avertissement refusé, canaux désactivés par l'administrateur, `DO_NOT_TRACK` définie), l'envoi revient dans la file et la session disparaît de « Envoyer à » jusqu'à son prochain appel d'outil. Dis alors « écoute mes annotations » à la session, et `markspot listen` prendra l'envoi.
 

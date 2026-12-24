@@ -26,7 +26,7 @@ export interface Script {
   claudeSteps: string[];
   local: [string, string];
   openSource: string;
-  /** Placeholder card for scene 6, as long as it is not filmed with the local program. */
+  /** Placeholder card for scene 6, until it is filmed with the local program. */
   pending: string;
 }
 

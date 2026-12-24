@@ -41,7 +41,7 @@ export async function redeemLink(link: RemoteLink): Promise<"ok" | "refused" | "
   return "ok";
 }
 
-/** The same contract as a native port, with a single close. */
+/** The same contract as a native port; onClosed is called at most once. */
 export function remotePort(url: string): OpenPort {
   return (onMessage, onClosed) => {
     const abort = new AbortController();

@@ -29,7 +29,7 @@ const text = (raw: unknown, max: number): string | null => {
 const position = (raw: unknown): number | null =>
   typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 1_000_000 ? raw : null;
 
-/** Keeps a well-formed hint, cut to the planned lengths; null for everything else. */
+/** Keeps a well-formed hint, cut to the maximum lengths; null for everything else. */
 export function cleanSourceHint(raw: unknown): SourceHint | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;

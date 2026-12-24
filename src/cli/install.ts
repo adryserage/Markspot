@@ -17,7 +17,7 @@ import { hasBlock, psBlock, rcTargets, removeBlock, shBlock, upsertBlock } from 
 import { newDispatchKey, readDispatchKey } from "../store/dispatch.ts";
 
 export interface Settings {
-  /** Browsers where the native host is declared (see browsers.ts). */
+  /** Browsers where the native host is registered (see browsers.ts). */
   browsers: BrowserId[];
   /** Profile started with --user-data-dir (a Chrome set aside for tests, for example). */
   chromeProfile?: string;
@@ -64,7 +64,7 @@ const CONFIG_FILE = join(PATHS.configDir, "config.json");
 export const KEY_FILE = PATHS.keyFile;
 export const HOST_STATUS_FILE = join(PATHS.dataDir, "host-status.json");
 const BIN_DIR = binDirOf(PATHS.keyFile);
-/** The markspot command for Claude Code sessions (markspot listen), always on the computer. */
+/** The markspot command for Claude Code sessions (markspot listen), always local to this computer. */
 export const CLI_LAUNCHER = join(BIN_DIR, launcherFor(PLATFORM, "", "", "cli").fileName);
 
 export const DEFAULT_SETTINGS: Settings = { browsers: [...BROWSER_IDS] };
@@ -152,7 +152,7 @@ export function oldLaunchersStep(dataDir: string): InstallStep {
   const bin = join(dataDir, "bin");
   const files = [
     ...["markspot", "markspot-host", "markspot.bat", "markspot-host.bat"].map((name) => join(bin, name)),
-    join(dataDir, `${HOST_NAME}.json`), // host declaration on Windows: it names the program to start
+    join(dataDir, `${HOST_NAME}.json`), // host manifest on Windows: it names the program to start
   ];
   const remove = async () => {
     for (const file of files) await rm(file, { force: true });

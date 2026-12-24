@@ -29,7 +29,7 @@ Pour annoter sur un poste et laisser Claude Code régler les notes depuis un aut
 markspot install --data-dir \\serveur\markspot-notes
 ```
 
-Les lanceurs et la déclaration du programme local restent sur chaque poste, hors du dossier des notes, à côté de la clé. Jusqu'à la version 0.5.0, les lanceurs étaient dans le dossier `bin` du dossier des notes : une personne qui pouvait écrire dans le partage pouvait changer un programme que ce poste exécute. Lance `markspot install` après la mise à jour pour les déplacer, puis relance tes sessions Claude Code. Seuls les notes, les noms des sessions qui écoutent et les deux options du menu du clic droit passent par le partage.
+Les lanceurs et la déclaration du programme local restent sur chaque poste, hors du dossier des notes, à côté de la clé. Jusqu'à la version 0.5.0, les lanceurs étaient dans le dossier `bin` du dossier des notes : une personne qui pouvait écrire dans le partage pouvait changer un programme que ce poste exécute. Lance `markspot install` après la mise à jour pour les déplacer, puis relance tes sessions Claude Code. Seuls les notes, les envois, les sessions qui écoutent (nom du projet, chemin du dossier, nom du poste) et les deux options du menu du clic droit passent par le partage.
 
 Les deux postes signent leurs envois « Envoyer à Claude » avec la même clé. Une session n'accepte que les envois signés, datés de moins de 25 heures et jamais vus, pour qu'un fichier déposé ou recopié sur le partage ne puisse pas la réveiller.
 

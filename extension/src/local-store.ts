@@ -65,7 +65,7 @@ export async function purgeOldDrafts(now: number): Promise<void> {
 export async function createFromDraft(
   draftId: string,
   build: (capture: CaptureResult, seq: number) => NewAnnotation,
-  /** Edit of the close-up (merged drawing), done here so that a replayed save does not do it again. */
+  /** Edit of the close-up (drawing burned in), done here so that a replayed save does not do it again. */
   retouchZone?: (png: string) => Promise<string>,
 ): Promise<Annotation> {
   const existing = (await chrome.storage.local.get(ANN + draftId))[ANN + draftId] as Annotation | undefined;

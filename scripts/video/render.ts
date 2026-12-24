@@ -1,4 +1,4 @@
-// Edits the video for one language: each scene is rendered image by image in scenes.html
+// Edits the video for one language: each scene is rendered frame by frame in scenes.html
 // (animated cards, or a filmed take with cursor and text), encoded, then the scenes are
 // joined with crossfades.
 //   node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom]
@@ -16,7 +16,7 @@ import type { Take } from "./film.ts";
 import { FADE, FPS, SCRIPTS, type Scene } from "./storyboard.ts";
 
 const SCREEN_WIDTH = 1440;
-/** The click circle fades out in 10 images. */
+/** The click circle fades out in 10 frames. */
 const RING_FRAMES = 10;
 
 export function ffmpeg(args: string[]): void {
@@ -42,8 +42,8 @@ function smooth(values: number[]): number[] {
 }
 
 /**
- * One frame per video image. wide: the take starts whole, then the image moves closer at the
- * pointer's first move. The frame never leaves the take.
+ * One camera view per video frame. wide: the take starts whole, then the image moves closer at the
+ * pointer's first move. The view never leaves the take.
  */
 export function cameras(take: Take, wide: boolean): Camera[] {
   const still = wide ? take.shots.findIndex((s) => s.x !== take.shots[0]!.x || s.y !== take.shots[0]!.y) : 0;
@@ -57,7 +57,7 @@ export function cameras(take: Take, wide: boolean): Camera[] {
   return zs.map((z, i) => ({ x: inside(xs[i]!, take.width, z), y: inside(ys[i]!, take.height, z), z }));
 }
 
-/** One video image per entry: the held capture, the cursor, and the time since the last click. */
+/** One entry per video frame: the held capture, the cursor, and the time since the last click. */
 function expand(take: Take): FootageFrame[] {
   const frames: FootageFrame[] = [];
   let clickAt: number | null = null;

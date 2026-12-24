@@ -291,7 +291,7 @@ button:focus-visible,
   color: var(--ink);
 }
 
-/* Note states: pending (not yet written by the host), open, resolved by Claude. */
+/* Note states: pending (not yet written by the host), copied, open, resolved. */
 .pin.pending {
   background: var(--paper);
   border-style: dashed;

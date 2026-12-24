@@ -63,7 +63,7 @@ const ONE_TIME_WORD = "(?:reset|verify|verification|confirm|confirmation|activat
 /** The pages whose address ends with a single-use token: /reset/<token>, /verify-email/<token>. */
 const ONE_TIME_PAGE = new RegExp(`^${ONE_TIME_WORD}(?:[-_.]|$)|[-_.]${ONE_TIME_WORD}$`, "i");
 
-/** A segment drawn at random, not words joined by hyphens (order-summary-2024-page). */
+/** A segment that looks randomly generated, not words joined by hyphens (order-summary-2024-page). */
 function isOpaque(segment: string): boolean {
   if (!/^[\w.~%=-]{16,}$/.test(segment) || !/\d/.test(segment)) return false;
   const mixed = segment.split(/[-_.~]/).filter((part) => /[a-z][A-Z]|\d[a-z]|[a-z]\d/.test(part) || /\d[A-Z]|[A-Z]\d/.test(part));

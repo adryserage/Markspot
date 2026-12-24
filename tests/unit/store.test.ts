@@ -377,7 +377,7 @@ test("a note is signed as a whole: any change made in the folder is seen, a chan
     change(changed);
     await writeFile(file, JSON.stringify(changed));
     assert.equal(await verified(), false, change.toString());
-    // An edit from the page does not clear what the folder changed.
+    // An edit from the page does not make a note changed in the folder trusted again.
     await store.editComment(note.id, "Modifié depuis la page");
     assert.equal(await verified(), false, `edited after ${change.toString()}`);
   }

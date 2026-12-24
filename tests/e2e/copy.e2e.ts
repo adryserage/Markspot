@@ -82,7 +82,7 @@ try {
     assert.ok(first.includes(part), `copied text has ${part}:\n${first}`);
   }
 
-  // A form: what is typed in a field does not leave.
+  // A form: what is typed in a field is not copied.
   await openNote("input");
   await page.keyboard.type("Champ trop petit");
   await page.keyboard.press("Enter");

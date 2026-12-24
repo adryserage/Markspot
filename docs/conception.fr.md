@@ -1,6 +1,6 @@
 # Markspot phase 1 : conception retenue
 
-English: [conception.md](conception.md)
+English: [conception.md](conception.md) · [Retour au README](../README.fr.md)
 
 Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé depuis : pour les types, le protocole et le stockage actuels, lis `src/core/model.ts`, `src/core/protocol.ts` et `src/store/store.ts`.
 

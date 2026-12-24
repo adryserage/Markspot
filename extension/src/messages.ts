@@ -32,7 +32,7 @@ export type OverlayRequest =
       mark: Mark;
       viewport: Viewport;
       comment: string;
-      /** Strokes drawn on the close-up, merged in by the service worker. */
+      /** Strokes drawn on the close-up, burned in by the service worker. */
       strokes: Stroke[];
     }
   | { type: "edit"; id: AnnotationId; comment: string }

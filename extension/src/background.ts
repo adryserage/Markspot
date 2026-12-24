@@ -126,7 +126,7 @@ host.onPush((push) => {
 });
 
 let flushing: Promise<void> = Promise.resolve();
-/** Changes with the linked computer: a send started before stops, the note stays queued for the new one. */
+/** Changes when the linked computer changes: a send already in progress stops, and its note stays queued for the new computer. */
 let hostTurn = 0;
 /** Two screenshots through a slow tunnel: much more than the usual timeout. */
 const CREATE_TIMEOUT_MS = 120_000;
@@ -248,7 +248,7 @@ function clearOnSite(
   });
 }
 
-/** View of a note still queued, with its local resolution. Broadcast to the tabs of its page. */
+/** View of a note still queued, with its local resolution. Broadcast to the open overlays of its site. */
 async function queuedView(id: AnnotationId): Promise<NoteView> {
   const annotation = (await allAnnotations()).find((a) => a.id === id);
   if (!annotation) throw new Error(t("worker.noteNotFound"));
@@ -583,9 +583,9 @@ const DESKTOP_MENU = "markspot-desktop-send";
 
 /** The choice kept in storage ("auto": the browser's language). */
 let langChoice: LangChoice = "auto";
-/** The automatic wake-up read by the local program; null: no local program, no submenu. */
+/** The automatic wake-up setting, as reported by the local program; null: no local program, no submenu. */
 let wakeUp: WakeUp | null = null;
-/** The "Claude Desktop can send notes" option read by the local program; null: no checkbox. */
+/** The "Claude Desktop can send notes" option, as reported by the local program; null: no checkbox. */
 let desktopSend: boolean | null = null;
 let menus: Promise<void> = Promise.resolve();
 
@@ -688,7 +688,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const item = LANG_ITEMS.find((i) => i.id === info.menuItemId);
   if (!item) return;
   await ready;
-  // Applied before writing: onChanged then sees the same choice and does nothing again.
+  // Applied before writing: onChanged then sees the same choice and does not apply it a second time.
   if (item.choice !== langChoice) await applyLangChoice(item.choice);
   await chrome.storage.local.set({ [LANG_KEY]: item.choice });
 });

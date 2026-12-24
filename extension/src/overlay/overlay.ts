@@ -319,14 +319,14 @@ class Overlay {
 
   /** Escape, typed in the page or in the comment iframe. */
   #escape(): void {
-    // An edit or a deletion in progress in the card is canceled first.
+    // An edit or a deletion in progress in the card is cancelled first.
     if (this.#cardCancel) {
       const cancel = this.#cardCancel;
       this.#cardCancel = null;
       cancel();
       return;
     }
-    // An edit in progress in the menu is canceled first, without leaving the mode.
+    // An edit in progress in the menu is cancelled first, without leaving the mode.
     if (this.#menu.editing) {
       this.#menu.cancelEdit();
       return;

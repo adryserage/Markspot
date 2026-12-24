@@ -22,9 +22,9 @@ export interface MenuActions {
   /** Resolves these notes; returns the ones that were resolved, and a message if some are missing. */
   resolveAll(notes: NoteView[]): Promise<{ done: NoteView[]; error: string | null }>;
   openExport(): Promise<string | null>;
-  /** The setup page, which says what to do and checks each step. */
+  /** The "Setup" page, which says what to do and checks each step. */
   openSetup(): void;
-  /** "Send to Claude"; returns the message to show, and choose when the session must be chosen. */
+  /** "Send to Claude"; returns the message to show, with choose: true when the person must pick a session. */
   sendToClaude(notes: NoteView[]): Promise<{ text: string; error: boolean; choose?: boolean }>;
   /** Copies these notes to the clipboard; returns the message to show. */
   copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }>;
@@ -373,7 +373,7 @@ export class NotesMenu {
     this.#setOpen(false);
   }
 
-  /** Without the local program, notes stay in the browser: the setup page says what to do. */
+  /** Without the local program, notes stay in the browser: the "Setup" page says what to do. */
   setHostMissing(missing: boolean): void {
     this.#hostMissing = missing;
     this.update(this.#notes, this.#site);

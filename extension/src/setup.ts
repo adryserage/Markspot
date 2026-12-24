@@ -105,7 +105,7 @@ function render(): void {
   // What had the focus disappears: the keyboard moves to what replaces it.
   if (remoteForm.hidden && remoteForm.contains(focused)) remoteStop.focus();
   if (remoteStop.hidden && focused === remoteStop) remoteLink.focus();
-  // Without a local program, the extension is already useful: the first note is copied.
+  // Without the local program, the extension is already useful: the first note can be copied.
   nextText.textContent = t(last.host ? "setup.nextWithHost" : "setup.nextWithoutHost", { shortcut: last.shortcut || t("setup.icon") });
 }
 

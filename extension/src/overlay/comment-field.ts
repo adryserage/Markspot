@@ -122,7 +122,7 @@ export class CommentField {
     this.#order({ type: "init", value, label, placeholder, enterSubmits: onEnter !== undefined, lang: currentLang() });
   }
 
-  /** The earlier field: the page can see what is typed, and we say so. */
+  /** Fallback to a plain field: the page can see what is typed, and we say so. */
   #usePlainField(): void {
     if (this.#plain) return;
     const { label, placeholder = "", onEnter } = this.#options;

@@ -33,7 +33,7 @@ function stealTyping() {
     message.value += e.clipboardData?.getData("text/plain") ?? "";
   }, true);
 }
-/** Everything the page can see of the typing: capture listeners on window, the first served. */
+/** Everything the page can see of the typing: capture listeners on window, registered first so that they run first. */
 function spyTyping() {
   const seen: string[] = [];
   (globalThis as unknown as { seen: string[] }).seen = seen;

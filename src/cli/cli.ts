@@ -15,7 +15,7 @@ import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, doctor, install, read
 import { stableNodePath } from "./launcher.ts";
 import { installStatus } from "./status.ts";
 
-/** Trace of the extension's last connection, read by doctor when it has no debugging port. */
+/** Records the extension's last connection, for doctor. */
 async function writeHostStatus(): Promise<void> {
   try {
     await mkdir(dirname(HOST_STATUS_FILE), { recursive: true });
@@ -135,7 +135,7 @@ async function main(argv: string[]): Promise<number> {
       ]);
       const config = await loadConfig();
       const store = await openAgentStore(config);
-      // Set by `markspot claude`, which starts Claude Code with the channels flag.
+      // Set by `markspot claude` and `markspot launch`, which start Claude Code with the channels flag.
       const asked = process.env.MARKSPOT_CHANNEL === "1";
       const channel = asked && keepsChannel(parentCommand());
       const bypass = actsWithoutAsking();

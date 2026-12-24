@@ -144,7 +144,7 @@ try {
   log(`« Envoyer à » propose : ${options.join(" | ")}`);
   const index = options.findIndex((o) => o.startsWith(PROJECT));
   assert.ok(index > 0, "the listening session is not in the picker");
-  // With the keyboard, the closed list: trusted events, like a person.
+  // Choose with the keyboard, without opening the list: trusted events, like a person.
   await pageCdp.send("DOM.focus", { nodeId: select.nodeId });
   const current = options.findIndex((_, i) => i === 0);
   for (let i = current; i < index; i++) await page.keyboard.press("ArrowDown");

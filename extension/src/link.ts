@@ -43,7 +43,7 @@ export interface HostLink {
   readonly lastError: string | null;
   request(message: HostRequest, timeoutMs?: number): Promise<HostReply>;
   onPush(listener: (push: HostPush) => void): void;
-  /** Called each time the port opens successfully (after the first message received). */
+  /** Called each time the port opens successfully (once the host has answered the first ping). */
   onConnected(listener: () => void): void;
   /** Called when an open port closes (local program stopped or removed). */
   onDisconnected(listener: () => void): void;

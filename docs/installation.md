@@ -79,7 +79,7 @@ Coming from 0.5.0 or earlier, run `markspot install`, restart your Claude Code s
 markspot uninstall
 ```
 
-This also deletes your notes, except in a folder chosen with `--data-dir`. To keep them, export them first: right-click the Markspot icon, then "Export notes". Then remove the extension in `chrome://extensions` and run `npm uninstall -g markspot`.
+This also deletes your notes, except in a folder chosen with `--data-dir`. To keep them, first copy the `local` folder of the notes folder somewhere else (`markspot doctor` shows the notes folder). "Export notes" does not replace this copy: it only holds the notes the local program has not received yet. Then remove the extension in `chrome://extensions` and run `npm uninstall -g markspot`.
 
 ## Troubleshooting
 

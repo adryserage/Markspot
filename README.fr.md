@@ -119,7 +119,7 @@ Les options sont dans le [guide des fonctions](docs/features.fr.md#les-commandes
 
 - Une extension Chrome (Manifest V3) marque la page et prend les captures.
 - Un programme local, `markspot host`, lancé par le navigateur par native messaging, écrit les notes en fichiers JSON et PNG sur ton ordinateur. Il n'ouvre aucun port réseau.
-- Un serveur MCP, `markspot mcp`, lancé par Claude Code, lit les notes et les résout.
+- Un serveur MCP, `markspot mcp`, lancé par Claude Code, lit les notes et les règle.
 
 ## Confidentialité et sécurité
 
@@ -140,7 +140,7 @@ Lis [ce qui est gardé et ce qui n'est pas protégé](docs/privacy-and-security.
 
 ## Contribuer
 
-Signale les bogues dans les [issues](https://github.com/adryserage/Markspot/issues). Pose tes questions et propose tes idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Seuls les collaborateurs peuvent ouvrir une pull request : commence par là. [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) explique pourquoi, et comment construire depuis un clone.
+Signale les bogues dans les [issues](https://github.com/adryserage/Markspot/issues). Pose tes questions et propose tes idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Seuls les collaborateurs peuvent ouvrir une pull request : commence par là. [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) explique pourquoi, et comment construire depuis un clone.
 
 ## Licence
 

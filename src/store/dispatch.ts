@@ -240,7 +240,7 @@ function asListener(raw: unknown): Listener | null {
   };
 }
 
-/** Dispatches claimed by a listener dead for more than a minute: put back in the queue. */
+/** Claims older than this whose listener is gone go back in the queue. */
 const ABANDONED_CLAIM_MS = 60_000;
 
 async function readJsonFile<T>(path: string): Promise<T | null> {
@@ -309,7 +309,7 @@ export async function removeBeat(dataDir: string, id: string): Promise<void> {
 
 /**
  * Claims the next dispatch for this listener, or null. Only the chosen listener takes it
- * during GRACE_MS; after that, any listener whose prefix matches.
+ * during GRACE_MS; after that, any listener that matches the prefix and the target (to, toHost, toDir).
  */
 export async function claimNext(dataDir: string, me: Listener, auth: DispatchAuth | null): Promise<Dispatch | null> {
   if (!auth) return null; // without a key, no dispatch can be verified
@@ -368,7 +368,7 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
       await rm(claimed, { force: true });
       continue;
     }
-    // Another listener may have taken a copy at the same moment: the smallest one keeps the dispatch.
+    // Another listener may have taken a copy at the same moment: the smallest listener id keeps it.
     const twins = (await readdir(paths.claimed).catch(() => [] as string[])).filter(
       (n) => n.startsWith(`${dispatch.id}-`) && n !== `${dispatch.id}-${me.id}.json`,
     );
@@ -437,7 +437,7 @@ export async function completeClaim(dataDir: string, dispatch: Dispatch, me: Lis
   await rm(join(dispatchPaths(dataDir).claimed, `${dispatch.id}-${me.id}.json`), { force: true });
 }
 
-/** Refreshes a claim still in progress: it does not pass for abandoned or expired. */
+/** Refreshes a claim still in progress, so that it is not taken for abandoned or expired. */
 export async function touchClaim(dataDir: string, dispatch: Dispatch, me: Listener): Promise<void> {
   const at = new Date();
   await utimes(join(dispatchPaths(dataDir).claimed, `${dispatch.id}-${me.id}.json`), at, at).catch(() => undefined);

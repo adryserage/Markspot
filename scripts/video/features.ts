@@ -2,7 +2,7 @@
 //   node build.mjs --out <dir> && node scripts/video/features.ts <dir> <en|fr> [clip…]
 // Writes docs/clips/<clip>.gif (English) and docs/clips/<clip>.fr.gif. GIFs: npm does not show
 // video in a README. Throwaway notes (see openDemo), fake claude command, computer name
-// replaced: nothing from the computer that films shows. Linux and macOS. ffmpeg: FFMPEG.
+// replaced: nothing from the filming computer is visible. Linux and macOS. ffmpeg: FFMPEG.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";

@@ -31,7 +31,7 @@ export interface SetupStep {
 /** PowerShell 5.1, the one in Windows, does not know "&&". */
 export const installCommand = (windows: boolean): string => `npm install -g markspot${windows ? ";" : " &&"} markspot install`;
 
-/** The local program keeps up with the extension if it has at least its version, down to the second number. */
+/** The local program is recent enough if its major.minor version is at least the extension's. */
 export function hostIsRecent(host: string, extension: string): boolean {
   const parse = (v: string) => v.split(/[.-]/).slice(0, 2).map((n) => Number.parseInt(n, 10) || 0) as [number, number];
   const [[hostMajor, hostMinor], [major, minor]] = [parse(host), parse(extension)];

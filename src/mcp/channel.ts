@@ -1,7 +1,7 @@
 // Claude Code channel: the MCP server of a session listens itself for "Send to Claude"
 // dispatches and pushes them into the session, which wakes up even when idle.
 // Active only when the session was started with the channels flag (MARKSPOT_CHANNEL=1,
-// set by `markspot claude`).
+// set by `markspot claude` and `markspot launch`).
 //
 // Claude Code does not confirm receipt and can drop a message without an error (channel refused,
 // channels disabled). So a pushed dispatch stays claimed until Claude opens or resolves
@@ -100,7 +100,7 @@ export function startChannel(options: ChannelOptions): Channel {
         deaf = true; // the channel does not work: stay silent until the next tool call
         await removeBeat(dataDir, me.id);
       } else {
-        await touchClaim(dataDir, entry.dispatch, me); // do not pass for an abandoned claim
+        await touchClaim(dataDir, entry.dispatch, me); // so that it is not taken for an abandoned claim
       }
     }
   };

@@ -1,4 +1,4 @@
-// The only module that touches the notes folder.
+// The notes, their resolutions and the options in the notes folder. dispatch.ts handles .dispatch and .listeners.
 //
 //   <dataDir>/<scope>/<id>/annotation.json   created once, replaced when the comment is edited
 //                         /zone.png, context.png
@@ -16,7 +16,7 @@
 // resolves the note by hand): it is created by exclusive link, the first one wins. For the rest,
 // no file has two kinds of writers: no lock. Two hosts (Brave and Chrome open together)
 // can create at the same time: the number is reserved with an exclusive file.
-// Removing a note (MCP server, or host for a resolved note) goes through an atomic rename
+// Removing a note (MCP server or host) goes through an atomic rename
 // of the folder to .trash: of two concurrent deletions, the second finds nothing left.
 
 import { randomBytes } from "node:crypto";
@@ -99,8 +99,9 @@ interface NoteWriter {
   create(annotation: NewAnnotation, pngs: CapturePngs): Promise<Thread>;
   /**
    * "Send to Claude": drops a dispatch for the project `to`. Without `to`, the only project
-   * listening to this address; if there are several, or none, nothing is dropped. Nothing either
-   * if `to` means two folders with the same name, or a silent folder while a namesake listens.
+   * listening to this address; if there are several, or none, nothing is dropped. Nothing is dropped
+   * either if `to` matches two folders with the same name, or if the chosen folder is not
+   * listening while another one with the same name is.
    */
   send(ids: AnnotationId[], url: string, to?: string, host?: string, dir?: string): Promise<SendOutcome>;
   /** The sessions listening to this address, for the choice in the page. */
@@ -124,7 +125,7 @@ export interface HostStore extends ThreadReader, NoteWriter {
    * replaced it in the meantime, nothing is removed (changed).
    */
   reopen(id: AnnotationId, resolvedAt: string): Promise<ReopenOutcome>;
-  /** Calls onChange for each note created, resolved or removed by another process. */
+  /** Calls onChange for each note created, edited, resolved, reopened or removed, by this process or another. */
   watch(onChange: (change: ThreadChange) => void): { close(): void };
   wakeUp(): Promise<WakeUp>;
   /** Writes the choice for the whole folder, then returns the value read back. */
@@ -279,7 +280,7 @@ export async function renameRetry(from: string, to: string): Promise<void> {
 }
 
 /**
- * An old, unreadable resolution.json comes from a stop during the fallback write:
+ * An old, unreadable resolution.json is left by a process that stopped during the fallback write:
  * it is removed, otherwise nobody could resolve the note any more.
  */
 async function dropStaleResolution(file: string): Promise<void> {

@@ -26,7 +26,7 @@ function context2d(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
   return ctx;
 }
 
-/** Merges the strokes into a PNG (base64) and returns the new PNG. */
+/** Burns the strokes into a PNG (base64) and returns the new PNG. */
 export async function burnStrokes(png: string, strokes: Stroke[]): Promise<string> {
   const image = await createImageBitmap(new Blob([fromBase64(png)], { type: "image/png" }));
   const canvas = new OffscreenCanvas(image.width, image.height);
