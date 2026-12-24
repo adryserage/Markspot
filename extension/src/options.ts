@@ -13,6 +13,7 @@ const NAMES = ["alwaysListen", "wakeUp", "desktopSend"] as const;
 
 const saved = document.getElementById("saved") as HTMLParagraphElement;
 const noHost = document.getElementById("no-host") as HTMLElement;
+const oldHost = document.getElementById("old-host") as HTMLElement;
 const inputs = (name: string) => [...document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)];
 
 /** Changes sent and not answered yet: until then, a periodic read would show the old value. */
@@ -24,6 +25,8 @@ function show(options: HostOptions): void {
     document.getElementById(name)!.hidden = value === null;
     for (const input of inputs(name)) input.checked = input.type === "radio" ? input.value === value : value === true;
   }
+  // The local program answers, but is older than this extension.
+  oldHost.hidden = options.alwaysListen !== null || NAMES.every((name) => options[name] === null);
   noHost.hidden = !__MARKSPOT_NATIVE__ || NAMES.some((name) => options[name] !== null);
 }
 

@@ -135,7 +135,7 @@ Right-click the Markspot icon, then "Options". The language is kept in the brows
 
 ### Permanent listening
 
-With "Permanent listening", a session that runs `markspot listen` stays available for as long as it is open, and wakes up when notes are sent. The option is off by default: the session then stops listening after an hour without notes. A change applies to the sessions that already listen. `--timeout` always wins over the option.
+With "Permanent listening", a session that runs `markspot listen` stays available for as long as it is open, and wakes up when notes are sent. The option is off by default: the session then stops listening after an hour without notes. A change applies to the sessions that already listen. `--timeout` always wins over the option. It needs the local program 0.6.1 or later on the computer that listens.
 
 ### Choosing the automatic wake-up
 

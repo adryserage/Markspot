@@ -1,6 +1,6 @@
 // The "Options" page, in its own Chrome, profile and notes folder: each choice reaches the notes folder,
 // a session that listens follows "Permanent listening", and the page says when the local program is missing.
-// Run: npm run build && node tests/e2e/options.e2e.ts [folder for the screenshots]
+// Run: npm run build && node tests/e2e/options.e2e.ts [folder for the screenshots] [dist/cli.js of an older version]
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -75,6 +75,16 @@ await withOptions(resolve("dist/cli.js"), async ({ page, dataDir, dispatchKey, e
   if (shots) await page.screenshot({ path: join(shots, "options-fr-narrow.png"), fullPage: true });
   console.log("ok: language, reload, narrow window");
 });
+
+const older = process.argv[3]; // dist/cli.js of an older version, when given
+if (older) {
+  await withOptions(older, async ({ page }) => {
+    await page.getByText("Update the local program").waitFor();
+    assert.equal(await page.getByLabel("Permanent listening").isVisible(), false);
+    assert.equal(await page.getByLabel("Ask each time").isChecked(), true);
+    console.log("ok: with an older local program, the options it knows and a word about the update");
+  });
+}
 
 await withOptions(null, async ({ page }) => {
   await page.getByRole("link", { name: "Open setup" }).waitFor();

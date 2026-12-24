@@ -197,6 +197,7 @@ export const en = {
   "options.desktopTitle": "Claude Desktop",
   "options.desktopSend": "Claude Desktop can send notes",
   "options.desktopSendHelp": "Claude Desktop can prepare notes on a page and send them to a Claude Code session.",
+  "options.oldHost": "Update the local program to turn on permanent listening.",
   "options.noHost": "The other options need the local program, which does not answer.",
   "options.openSetup": "Open setup",
 
@@ -455,6 +456,7 @@ export const fr = {
   "options.desktopTitle": "Claude Desktop",
   "options.desktopSend": "Claude Desktop peut envoyer des notes",
   "options.desktopSendHelp": "Claude Desktop peut préparer des notes sur une page et les envoyer à une session Claude Code.",
+  "options.oldHost": "Mets à jour le programme local pour activer l'écoute permanente.",
   "options.noHost": "Les autres options ont besoin du programme local, qui ne répond pas.",
   "options.openSetup": "Ouvrir l'installation",
 

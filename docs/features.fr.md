@@ -133,7 +133,7 @@ Clic droit sur l'icône Markspot, puis « Options ». La langue est gardée dans
 
 ### Écoute permanente
 
-Avec « Écoute permanente », une session qui lance `markspot listen` reste disponible tant qu'elle est ouverte, et se réveille quand des notes sont envoyées. L'option est désactivée par défaut : la session cesse alors d'écouter après une heure sans note. Un changement s'applique aux sessions qui écoutent déjà. `--timeout` passe toujours avant l'option.
+Avec « Écoute permanente », une session qui lance `markspot listen` reste disponible tant qu'elle est ouverte, et se réveille quand des notes sont envoyées. L'option est désactivée par défaut : la session cesse alors d'écouter après une heure sans note. Un changement s'applique aux sessions qui écoutent déjà. `--timeout` passe toujours avant l'option. Il faut le programme local 0.6.1 ou plus récent sur le poste qui écoute.
 
 ### Choisir le réveil automatique
 

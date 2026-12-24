@@ -93,6 +93,19 @@ try {
   await store.setAlwaysListen(false);
   assert.equal(await forever.exit, 2, "turned off: the session stops listening");
 
+  // Like Claude Code: a session, its shell, then listen. The session is killed and its shell survives.
+  if (process.platform !== "win32") {
+    const session = spawn("sh", ["-c", `sh -c '"${process.execPath}" dist/cli.js listen --name orphan --timeout 60; echo "code $?"' & wait`], { env, stdio: ["ignore", "pipe", "ignore"] });
+    let said = "";
+    session.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
+    const listeners = async () => (await store.listeners("http://localhost:3000/prix")).filter((l) => l.name === "orphan").length;
+    while ((await listeners()) === 0) await new Promise((r) => setTimeout(r, 200));
+    session.kill("SIGKILL");
+    for (let i = 0; i < 80 && !said.includes("code"); i++) await new Promise((r) => setTimeout(r, 200));
+    assert.match(said, /code 3/, "a killed session no longer listens");
+    assert.equal(await listeners(), 0);
+  }
+
   const quiet = await run(["listen", "--timeout", "5"], env);
   assert.equal(quiet.code, 2);
   console.error("listen smoke test passed");
