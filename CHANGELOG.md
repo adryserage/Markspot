@@ -2,7 +2,9 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
-## Unreleased
+## 0.6.1 (unreleased)
+
+After the update, run `markspot install`.
 
 ### Changed
 
