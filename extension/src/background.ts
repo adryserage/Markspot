@@ -360,7 +360,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       const ids = request.ids.filter((id) => {
         const thread = threads.get(id);
         return thread && !thread.resolution && fromSite(sender, thread.annotation.page.url);
-      });
+      }).slice(0, 500); // au-delà, asDispatch refuse tout l'envoi
       if (ids.length === 0) return { ok: false, error: t("worker.noOpenNote") };
       const to = await chosenTarget(sender.url);
       const reply = await host.request({
