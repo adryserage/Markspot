@@ -65,11 +65,12 @@ export function remotePort(url: string): OpenPort {
     const call = (path: string, init: RequestInit) => fetch(url + path, { ...FETCH, ...init, headers, signal: abort.signal });
     async function send(message: ExtensionToHost): Promise<void> {
       await opened;
-      const { ok, status } = await call("/send", { method: "POST", body: JSON.stringify(message) });
-      if (ok || over) return;
-      if (status === 401 || status === 409) throw new Error(`HTTP ${status}`);
-      // Refusé en route, comme un 413 d'un proxy : rouvrir la connexion renverrait la même requête sans fin.
-      onMessage({ type: "rejected", requestId: message.requestId, reason: `HTTP ${status}` });
+      const reply = await call("/send", { method: "POST", body: JSON.stringify(message) }).catch(() => null);
+      if (reply?.ok || over) return;
+      if (reply?.status === 401 || reply?.status === 409) throw new Error(`HTTP ${reply.status}`);
+      // Refusé en route : le 413 d'un proxy arrive sans CORS, donc comme une panne de réseau. Rouvrir la
+      // connexion renverrait la même requête sans fin ; une vraie coupure se voit sur /events.
+      onMessage({ type: "rejected", requestId: message.requestId, reason: reply ? `HTTP ${reply.status}` : "request not delivered" });
     }
     async function read(body: ReadableStream<Uint8Array>): Promise<void> {
       const reader = body.pipeThrough(new TextDecoderStream() as ReadableWritablePair<string, Uint8Array>).getReader();
