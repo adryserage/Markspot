@@ -206,9 +206,10 @@ The key is kept outside the notes folder: `~/.config/markspot/dispatch.key` on L
 ## Privacy and security
 
 - Markspot itself sends nothing outside your computer. It has no telemetry and no server. Notes and screenshots reach the model only through your own Claude Code session, when it reads them. The full policy is in [PRIVACY.md](PRIVACY.md).
+- To report a vulnerability in private, and to read what Markspot protects and what it does not, see [SECURITY.md](SECURITY.md).
 - No process listens on the network. The browser lets only the Markspot extension, recognized by its fixed id, talk to the local program.
 - Screenshots are not masked yet ([issue #22](https://github.com/adryserage/Markspot/issues/22)). Whatever the screen shows at capture time, such as a password shown in clear or a token, goes into the image and on to the model. The preview in the comment box lets you cancel. Text typed in form fields is never stored in the note's data.
-- On third-party sites, the page's own scripts can read what you type in the comment box ([issue #23](https://github.com/adryserage/Markspot/issues/23)).
+- You type your comment in a frame of the extension, which the page cannot read. On a page that forbids scripts in frames, Markspot uses a plain field and warns that the page can see what you type.
 - On a site in development (Vue, Svelte, React), the note keeps the component name and its source file path as the build tool reports it. That path can contain your user name. It stays in the notes folder and in exports.
 - On macOS and Linux, files are created with mode 0600 and folders with 0700. On a network share, the share's permissions apply, and anyone who can write to it can drop a note. Such a note is not signed: Claude is told so and must ask you before acting on it. The reply and the "resolved" state of a note are not signed.
 - With "Claude Desktop can send notes" on, any program on this computer that starts the Markspot MCP server can create notes and wake a listening session (see [Using Markspot from Claude Desktop](#using-markspot-from-claude-desktop)).
