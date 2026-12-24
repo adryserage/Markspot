@@ -7,6 +7,7 @@ export interface Cdp {
 }
 
 export async function connectCdp(httpUrl: string): Promise<Cdp> {
+  if (typeof WebSocket === "undefined") throw new Error(`a debugging port needs Node 22 or later (this is ${process.version})`);
   let version: { webSocketDebuggerUrl: string };
   try {
     version = (await (await fetch(`${httpUrl}/json/version`)).json()) as typeof version;

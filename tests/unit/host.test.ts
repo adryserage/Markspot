@@ -69,6 +69,7 @@ const options = (input: PassThrough, output: PassThrough, store = fakeStore()) =
   input,
   output,
   openStore: async () => store,
+  status: async (full: boolean) => ({ notesWritable: true, sessions: 0, steps: full ? [] : null }),
 });
 
 test("decoder joins split frames and reports invalid JSON without throwing", () => {
@@ -196,4 +197,28 @@ test("host reads and saves the Claude Desktop option, and refuses anything but a
     { type: "rejected", requestId: 3, reason: "invalid message" },
     { type: "desktopSend", requestId: 4, on: true },
   ]);
+});
+
+test("a slow install status does not hold back the notes", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received = collect(output);
+  let finish: () => void = () => {};
+  const slow = new Promise<void>((resolve) => (finish = resolve));
+  const done = runHost({
+    ...options(input, output),
+    status: async () => {
+      await slow;
+      return { notesWritable: true, sessions: 2, steps: [{ name: "skill", ok: false }] };
+    },
+  });
+  input.write(frame({ type: "status", requestId: 1, full: true }));
+  input.write(frame({ type: "getWakeUp", requestId: 2 }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(received(), [{ type: "wakeUp", requestId: 2, wakeUp: "ask" }], "the next request is answered first");
+  finish();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(received()[1], { type: "status", requestId: 1, status: { notesWritable: true, sessions: 2, steps: [{ name: "skill", ok: false }] } });
+  input.end();
+  await done;
 });

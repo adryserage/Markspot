@@ -27,7 +27,7 @@ interface Pending {
 export interface HostLink {
   readonly connected: boolean;
   readonly lastError: string | null;
-  request(message: HostRequest): Promise<HostReply>;
+  request(message: HostRequest, timeoutMs?: number): Promise<HostReply>;
   onPush(listener: (push: HostPush) => void): void;
   /** Appelé à chaque ouverture réussie du port (après le premier message reçu). */
   onConnected(listener: () => void): void;
@@ -41,6 +41,7 @@ export function createHostLink(enabled: boolean): HostLink {
   let ready = false;
   let lastError: string | null = enabled ? null : "native host disabled in this build";
   let retryMs = RETRY_MIN_MS;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let nextId = 0;
   const pending = new Map<number, Pending>();
   const pushListeners: Array<(push: HostPush) => void> = [];
@@ -82,7 +83,9 @@ export function createHostLink(enabled: boolean): HostLink {
       ready = false;
       failAll(lastError);
       if (wasReady) for (const listener of disconnectedListeners) listener();
-      setTimeout(connect, retryMs);
+      // Une seule reprise en attente, même si la page « Installation » essaie toutes les 2 secondes.
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(connect, retryMs);
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
     });
     // Le port s'ouvre sans erreur même si l'hôte est absent : un ping confirme la connexion.
@@ -102,7 +105,7 @@ export function createHostLink(enabled: boolean): HostLink {
     get lastError() {
       return lastError;
     },
-    request(message) {
+    request(message, timeoutMs = REPLY_TIMEOUT_MS) {
       connect();
       const current = port;
       if (!current) return Promise.reject(new Error(lastError ?? "no native port"));
@@ -111,7 +114,7 @@ export function createHostLink(enabled: boolean): HostLink {
         const timer = setTimeout(() => {
           pending.delete(requestId);
           reject(new Error(lastError ?? "no reply from the native host"));
-        }, REPLY_TIMEOUT_MS);
+        }, timeoutMs);
         pending.set(requestId, { resolve, reject, timer });
         current.postMessage({ ...message, requestId });
       });

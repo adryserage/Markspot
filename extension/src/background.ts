@@ -21,6 +21,7 @@ import {
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type Key, type LangChoice } from "../../src/core/i18n.ts";
 import type { SendTarget, WakeUp } from "../../src/core/protocol.ts";
+import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { sourceHintFor } from "./source-hint.ts";
@@ -41,7 +42,7 @@ import {
   putDraft,
   removeFromOutbox,
 } from "./local-store.ts";
-import { OVERLAY_PORT, type NoteView, type OverlayPush, type OverlayReply, type OverlayRequest } from "./messages.ts";
+import { OVERLAY_PORT, type NoteView, type OverlayPush, type OverlayReply, type OverlayRequest, type ShortcutPush } from "./messages.ts";
 import { createSyncGate } from "./sync-gate.ts";
 
 declare const __MARKSPOT_NATIVE__: boolean;
@@ -248,6 +249,8 @@ async function saveTarget(url: string, target: SendTarget | null): Promise<void>
 
 // ------------------------------------------------------------------ overlay
 
+const SETUP_URL = chrome.runtime.getURL("dist/setup.html");
+
 async function injectOverlay(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (tab?.id === undefined) return;
   try {
@@ -261,7 +264,11 @@ async function injectOverlay(tab: chrome.tabs.Tab | undefined): Promise<void> {
 }
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
-  if (command === "toggle-annotate") await injectOverlay(tab);
+  if (command !== "toggle-annotate") return;
+  if (tab?.url?.startsWith(SETUP_URL)) {
+    const push: ShortcutPush = { type: "shortcut" };
+    await chrome.runtime.sendMessage(push).catch(() => undefined);
+  } else await injectOverlay(tab);
 });
 chrome.action.onClicked.addListener(injectOverlay);
 
@@ -279,6 +286,21 @@ function fromSite(sender: chrome.runtime.MessageSender, url: string | undefined)
   return sameSite(sender.url, url);
 }
 
+/** Windows lance PowerShell deux fois pour un contrôle complet : bien plus que le délai habituel. */
+const FULL_STATUS_TIMEOUT_MS = 60_000;
+
+async function setupState(full: boolean): Promise<SetupState> {
+  const pong = await host.request({ type: "ping" }).catch(() => null);
+  const reply = pong ? await host.request({ type: "status", full }, full ? FULL_STATUS_TIMEOUT_MS : undefined).catch(() => null) : null;
+  const command = (await chrome.commands.getAll()).find((c) => c.name === "toggle-annotate");
+  return {
+    extensionVersion: chrome.runtime.getManifest().version,
+    host: pong?.type === "pong" ? { version: pong.version, status: reply?.type === "status" ? reply.status : null } : null,
+    hostError: host.lastError,
+    shortcut: command?.shortcut ?? "",
+  };
+}
+
 /** La page d'une note. La file d'abord : une note qui la quitte est déjà dans threads. */
 async function pageOf(id: AnnotationId): Promise<string | undefined> {
   const find = async () => ((await allAnnotations()).find((a) => a.id === id) ?? threads.get(id)?.annotation)?.page.url;
@@ -291,6 +313,11 @@ async function pageOf(id: AnnotationId): Promise<string | undefined> {
 
 async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSender): Promise<OverlayReply> {
   await ready; // la langue est lue avant le premier texte rendu à la page
+  if (request.type === "setup") {
+    // Réservé à la page de l'extension : une page web n'a pas à connaître l'état du poste.
+    if (!sender.url?.startsWith(SETUP_URL)) return { ok: false, error: t("worker.unknownPage") };
+    return { ok: true, type: "setup", state: await setupState(request.full) };
+  }
   if (request.type !== "capture") await threadsSync.ready();
   if ("url" in request && !fromSite(sender, request.url)) return { ok: false, error: t("worker.unknownPage") };
   if ("id" in request && !fromSite(sender, await pageOf(request.id))) return { ok: false, error: t("worker.noteNotFound") };
@@ -436,6 +463,9 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       for (const note of site) if (ids.includes(note.annotation.id)) broadcast({ type: "note", note }, note.annotation.page.url);
       return { ok: true, type: "notes", notes: site };
     }
+    case "openSetup":
+      await openSetupPage(sender.tab);
+      return { ok: true, type: "done" };
     case "discard":
       await discardDraft(request.draftId);
       return { ok: true, type: "done" };
@@ -468,6 +498,7 @@ chrome.runtime.onMessage.addListener((request: OverlayRequest, sender, sendRespo
 
 // --------------------------------------------------------- icon menu
 
+const SETUP_MENU = "markspot-setup";
 const EXPORT_MENU = "markspot-export";
 const LANG_MENU = "markspot-lang";
 const LANG_ITEMS: ReadonlyArray<{ id: string; choice: LangChoice; title: Key }> = [
@@ -503,6 +534,7 @@ function buildMenus(): Promise<void> {
   menus = menus
     .then(async () => {
       await chrome.contextMenus.removeAll();
+      if (__MARKSPOT_NATIVE__) await create({ id: SETUP_MENU, title: t("worker.setupMenu"), contexts: ["action"] });
       await create({ id: EXPORT_MENU, title: t("worker.exportMenu"), contexts: ["action"] });
       await create({ id: LANG_MENU, title: t("worker.langMenu"), contexts: ["action"] });
       for (const item of LANG_ITEMS) {
@@ -573,15 +605,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (choice !== langChoice) void ready.then(() => applyLangChoice(choice));
 });
 
-async function openExportPage(nextTo?: chrome.tabs.Tab): Promise<void> {
-  await chrome.tabs.create({
-    url: chrome.runtime.getURL("dist/export.html"),
-    ...(nextTo?.index !== undefined ? { index: nextTo.index + 1 } : {}),
-  });
+async function openPage(url: string, nextTo?: chrome.tabs.Tab): Promise<void> {
+  await chrome.tabs.create({ url, ...(nextTo?.index !== undefined ? { index: nextTo.index + 1 } : {}) });
 }
+const openExportPage = (nextTo?: chrome.tabs.Tab) => openPage(chrome.runtime.getURL("dist/export.html"), nextTo);
+const openSetupPage = (nextTo?: chrome.tabs.Tab) => openPage(SETUP_URL, nextTo);
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === EXPORT_MENU) return openExportPage(tab);
+  if (info.menuItemId === SETUP_MENU) return openSetupPage(tab);
   const wake = WAKE_ITEMS.find((i) => i.id === info.menuItemId);
   if (wake) return chooseWakeUp(wake.choice);
   if (info.menuItemId === DESKTOP_MENU) return chooseDesktopSend(info.checked === true);
@@ -610,7 +642,11 @@ declare global {
 globalThis.markspot = api;
 
 chrome.runtime.onStartup.addListener(host.connect);
-chrome.runtime.onInstalled.addListener(host.connect);
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  host.connect();
+  // À l'ajout seulement : jamais à une mise à jour de l'extension ou du navigateur.
+  if (reason === "install" && __MARKSPOT_NATIVE__) void openSetupPage();
+});
 // Au réveil, les réponses attendent le sync de cette connexion ; sans hôte, rien à attendre.
 if (__MARKSPOT_NATIVE__) threadsSync.expect();
 host.connect();
