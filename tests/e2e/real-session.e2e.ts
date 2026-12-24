@@ -1,7 +1,7 @@
-// Essai réel de toute la chaîne, à la main (pas en CI, coûte quelques tours de Claude) : une vraie
-// session Claude Code démarrée par `markspot launch`, le Chrome dédié, une note, « Rafraîchir », le
-// choix de la session, « Envoyer à Claude », puis le réveil de la session et la résolution de la note.
-// Lancer : npm run build && node tests/e2e/real-session.e2e.ts
+// Real test of the whole chain, by hand (not in CI, costs a few Claude turns): a real
+// Claude Code session started by `markspot launch`, the dedicated Chrome, a note, "Refresh",
+// choosing the session, "Send to Claude", then the session wakes up and the note gets resolved.
+// Run: npm run build && node tests/e2e/real-session.e2e.ts
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -30,11 +30,11 @@ const attr = (n: FlatNode, name: string) => {
   const i = a.indexOf(name);
   return i >= 0 && i % 2 === 0 ? (a[i + 1] ?? "") : null;
 };
-/** Le texte d'un nœud : dans la vue aplatie, ses nœuds texte sont des entrées à part (parentId). */
+/** A node's text: in the flattened view, its text nodes are separate entries (parentId). */
 let textByParent = new Map<number, string>();
 const textOf = (n: FlatNode) => textByParent.get(n.nodeId) ?? "";
 
-/** Les nœuds de l'overlay : CDP traverse sa racine shadow fermée (pierce). */
+/** The overlay's nodes: CDP goes through its closed shadow root (pierce). */
 async function flat(cdp: CDPSession): Promise<FlatNode[]> {
   const nodes = ((await cdp.send("DOM.getFlattenedDocument", { depth: -1, pierce: true })) as { nodes: Array<FlatNode & { nodeType?: number; nodeValue?: string }> }).nodes;
   textByParent = new Map();
@@ -50,8 +50,8 @@ async function centerOf(cdp: CDPSession, node: FlatNode | undefined) {
   return { x: (x1 + x2) / 2, y: (y1 + y3) / 2 };
 }
 
-// 1. Une vraie session Claude Code, lancée comme par la fonction `claude` du shell. Les outils de
-//    Markspot sont permis d'avance : la session ne s'arrête pas sur une demande de permission.
+// 1. A real Claude Code session, started as by the shell's `claude` function. The Markspot
+//    tools are allowed in advance: the session does not stop on a permission request.
 const projectDir = join(tmpdir(), PROJECT);
 await mkdir(projectDir, { recursive: true });
 await writeFile(join(projectDir, "README.md"), "Projet d'essai de Markspot.\n");
@@ -104,7 +104,7 @@ try {
   assert.ok(listed, `the session never announced itself.\n${screen.slice(-1500)}`);
   log("la session écoute (battement vu)");
 
-  // 2. Le Chrome dédié : extension à jour, page d'essai, une note.
+  // 2. The dedicated Chrome: up-to-date extension, test page, one note.
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
@@ -126,7 +126,7 @@ try {
   const noteId = mine.annotation.id;
   log(`note ${mine.annotation.seq} écrite`);
 
-  // 3. Le menu, comme une personne : ouvrir, « Rafraîchir », choisir la session, « Envoyer à Claude ».
+  // 3. The menu, like a person: open, "Refresh", choose the session, "Send to Claude".
   const pageCdp = await context.newCDPSession(page);
   await pageCdp.send("DOM.enable");
   const clickNode = async (pick: (n: FlatNode) => boolean, what: string) => {
@@ -144,18 +144,18 @@ try {
   log(`« Envoyer à » propose : ${options.join(" | ")}`);
   const index = options.findIndex((o) => o.startsWith(PROJECT));
   assert.ok(index > 0, "the listening session is not in the picker");
-  // Au clavier, la liste fermée : des événements de confiance, comme une personne.
+  // Choose with the keyboard, without opening the list: trusted events, like a person.
   await pageCdp.send("DOM.focus", { nodeId: select.nodeId });
   const current = options.findIndex((_, i) => i === 0);
   for (let i = current; i < index; i++) await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Tab"); // quitter la liste : le menu ignore l'envoi tant qu'elle a le focus
+  await page.keyboard.press("Tab"); // leave the list: the menu ignores the send while it has the focus
   await page.waitForTimeout(500);
   await clickNode((n) => n.nodeName === "BUTTON" && textOf(n) === "Envoyer à Claude" && (attr(n, "class") ?? "").includes("primary"), "Envoyer à Claude");
   await mkdir(ARTIFACTS, { recursive: true });
   await page.screenshot({ path: join(ARTIFACTS, "reel-1-envoye.png") });
   log("« Envoyer à Claude » cliqué");
 
-  // 4. La session se réveille et règle la note.
+  // 4. The session wakes up and resolves the note.
   let woke = false;
   for (let i = 0; i < 120 && !woke; i++) {
     woke = /Markspot:\d+notes?sentwith/.test(flatScreen());

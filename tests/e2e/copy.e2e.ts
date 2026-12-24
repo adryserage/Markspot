@@ -1,7 +1,7 @@
-// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : « Copier pour Claude ». Écrit une note, la copie
-// depuis la boîte, le menu et la fiche, et lit le presse-papiers comme le ferait la personne.
-// Marche avec ou sans programme local : sans lui, « Envoyer à Claude » est désactivé et le dit.
-// Lancer : npm run build && node tests/e2e/copy.e2e.ts
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): "Copy for Claude". Writes a note, copies it
+// from the box, the menu and the card, and reads the clipboard as the person would.
+// Works with or without the local program: without it, "Send to Claude" is disabled and says so.
+// Run: npm run build && node tests/e2e/copy.e2e.ts
 
 import assert from "node:assert/strict";
 import { chromium, type CDPSession, type Page } from "playwright-core";
@@ -38,7 +38,7 @@ async function openNote(selector: string): Promise<void> {
 }
 const states = async (dom: CDPSession) => (await flat(dom)).filter((n) => classes(n).includes("state")).map(textOf);
 const cls = (name: string) => (n: FlatNode) => n.nodeName === "BUTTON" && classes(n).includes(name);
-/** Celui de la boîte ou de la fiche, pas le bouton express du même nom. */
+/** The one in the box or the card, not the express button of the same name. */
 const copyButton = (n: FlatNode, text: string) => button("Copier pour Claude")(n, text) && !classes(n).includes("quick-button");
 const starts = (label: string) => (n: FlatNode, text: string) => n.nodeName === "BUTTON" && text.startsWith(label);
 
@@ -54,7 +54,7 @@ try {
   await startAnnotating(cdp, page);
   dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
-  // Sans programme local, l'extension l'attend quelques secondes avant de montrer le menu.
+  // Without the local program, the extension waits for it a few seconds before showing the menu.
   const menuShown = () => flat(dom).then((nodes) => {
     const toggle = nodes.find(cls("menu-toggle"));
     return toggle ? dom.send("DOM.getBoxModel", { nodeId: toggle.nodeId }).then(() => true, () => false) : false;
@@ -63,11 +63,11 @@ try {
   const connected = (await inWorker("markspot.status().connected")) as boolean;
   console.log(`local program: ${connected ? "present" : "missing"}`);
 
-  // La boîte : l'image d'abord, puis le texte. « Copier pour Claude » garde aussi la note.
+  // The box: the image first, then the text. "Copy for Claude" also keeps the note.
   await openNote("#acheter");
   await page.keyboard.type("Le bouton déborde");
   await click(page, dom, button("Copier la capture"), "Copier la capture in the box");
-  // Chrome encode l'image après coup.
+  // Chrome encodes the image afterwards.
   await until(() => page!.evaluate(async () => (await navigator.clipboard.read())[0]?.types.includes("image/png") ?? false));
   const image = await page.evaluate(async () => {
     const [item] = await navigator.clipboard.read();
@@ -82,7 +82,7 @@ try {
     assert.ok(first.includes(part), `copied text has ${part}:\n${first}`);
   }
 
-  // Un formulaire : ce qui est tapé dans un champ ne part pas.
+  // A form: what is typed in a field is not copied.
   await openNote("input");
   await page.keyboard.type("Champ trop petit");
   await page.keyboard.press("Enter");
@@ -107,7 +107,7 @@ try {
   assert.equal(json.format, "markspot-export");
   assert.deepEqual(json.annotations.map((a) => [a.comment, a.png.zone]), [["Le bouton déborde", null], ["Champ trop petit", null]]);
 
-  // La fiche.
+  // The card.
   await click(page, dom, cls("menu-toggle"), "menu toggle");
   await click(page, dom, cls("pin"), "pin");
   await click(page, dom, copyButton, "Copier pour Claude in the card");
@@ -117,7 +117,7 @@ try {
   console.log("copy test passed");
 } finally {
   if (page) {
-    // Retire les notes de l'essai, en file ou chez le programme local, par le même chemin que le menu.
+    // Removes the test's notes, queued or in the local program, by the same path as the menu.
     await click(page, dom, button("Tout effacer"), "Tout effacer")
       .then(() => click(page!, dom, button("Oui, effacer"), "Oui, effacer"))
       .catch((error: Error) => console.error(`warning: clear ${url} by hand (${error.message})`));

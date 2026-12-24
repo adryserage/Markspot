@@ -1,5 +1,7 @@
 # Markspot privacy policy
 
+Français : [PRIVACY.fr.md](PRIVACY.fr.md)
+
 Effective date: December 24, 2026.
 
 Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
@@ -8,22 +10,22 @@ Markspot is a Chrome extension and a local program. You use them to leave notes 
 
 When you annotate a page, Markspot records:
 
-- the page address;
+- the page address and title;
 - the element you marked: its selector, visible text, useful attributes and computed styles;
 - the size of the browser window;
 - two screenshots of the visible tab: a close-up of the area and the whole screen with the area framed;
 - your comment, and any drawing you add to the screenshot;
 - on a site in development, the component name and source file path that the build tool exposes.
 
-Markspot does not record text typed in form fields. It does not read pages you have not annotated, and it does not track your browsing.
+Markspot does not record text typed in form fields in the note itself, but a screenshot shows the ordinary fields as they are on screen (a name, an email). It does not read pages you have not annotated, and it does not track your browsing.
 
-Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel.
+Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop adds to the notes it writes are not covered.
 
 ## Where the data goes
 
 - The extension keeps a note in the browser's local extension storage until the local program receives it.
 - The local program, started by the browser through native messaging, writes notes as JSON and PNG files in a folder on your computer: `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS, `%LOCALAPPDATA%\markspot` on Windows, or the folder you chose with `--data-dir`.
-- Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot.
+- Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot. If you connect Claude Desktop, it can read the notes too, under the same terms.
 
 - If you paste a link from `markspot link` in the Setup page, the extension sends your notes and screenshots to that other computer of yours instead, at the address in the link. It accepts only HTTPS addresses and addresses of this computer, such as the entry of an SSH tunnel. You can undo it on the same page.
 
@@ -31,7 +33,7 @@ Markspot sends nothing to the developer or to any other server. It has no teleme
 
 ## Sharing and sale
 
-The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code session.
+The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code session, and to Claude Desktop if you connect it.
 
 ## Keeping and deleting data
 

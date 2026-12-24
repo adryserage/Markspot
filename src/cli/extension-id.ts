@@ -1,5 +1,5 @@
-// Identifiant Chrome d'une extension à partir de la clé publique du manifeste (champ « key ») :
-// sha256 de la clé DER, 32 premiers chiffres hexadécimaux transposés en a-p.
+// Chrome id of an extension from the public key of the manifest ("key" field):
+// sha256 of the DER key, first 32 hexadecimal digits mapped to a-p.
 
 import { createHash } from "node:crypto";
 

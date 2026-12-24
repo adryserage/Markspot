@@ -1,10 +1,10 @@
-// Calculs de découpe des captures. Pur, testé dans tests/unit/geometry.test.ts.
+// Calculations to crop the captures. Pure, tested in tests/unit/geometry.test.ts.
 
 import type { Rect } from "./model.ts";
 
 export const CONTEXT_MAX_WIDTH = 1600;
 
-/** Partie du rectangle visible dans la fenêtre, ou null s'il est entièrement dehors. */
+/** Part of the rectangle visible in the window, or null if it is entirely outside. */
 export function visiblePart(rect: Rect, viewportWidth: number, viewportHeight: number): Rect | null {
   const x = Math.max(0, rect.x);
   const y = Math.max(0, rect.y);
@@ -14,16 +14,16 @@ export function visiblePart(rect: Rect, viewportWidth: number, viewportHeight: n
   return { x, y, width: right - x, height: bottom - y };
 }
 
-/** Vrai si la partie visible du rectangle couvre plus de la moitié de la fenêtre. */
+/** True if the visible part of the rectangle covers more than half of the window. */
 export function coversMost(rect: Rect, viewportWidth: number, viewportHeight: number): boolean {
   const visible = visiblePart(rect, viewportWidth, viewportHeight);
   return visible !== null && visible.width * visible.height > (viewportWidth * viewportHeight) / 2;
 }
 
 /**
- * Rectangle en pixels de l'image pour une zone en px CSS de la fenêtre.
- * L'échelle vient de la taille réelle de l'image (Windows à 125 %, zoom de la page),
- * pas du seul devicePixelRatio. Origine arrondie vers le bas, fin vers le haut, bornée à l'image.
+ * Rectangle in image pixels for an area in CSS px of the window.
+ * The scale comes from the image's real size (Windows at 125%, page zoom),
+ * not from devicePixelRatio alone. Start rounded down, end rounded up, bounded to the image.
  */
 export function cropBox(
   zone: Rect,
@@ -39,13 +39,13 @@ export function cropBox(
   return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
 }
 
-/** Taille de l'image de contexte : la capture entière, réduite à CONTEXT_MAX_WIDTH de large au plus. */
+/** Size of the context image: the full capture, scaled down to at most CONTEXT_MAX_WIDTH wide. */
 export function contextSize(image: { width: number; height: number }): { width: number; height: number; scale: number } {
   const scale = Math.min(1, CONTEXT_MAX_WIDTH / image.width);
   return { width: Math.round(image.width * scale), height: Math.round(image.height * scale), scale };
 }
 
-/** Position d'un panneau de width×height gardée dans la fenêtre, avec une marge. */
+/** Position of a width×height panel kept inside the window, with a margin. */
 export function clampToViewport(
   x: number,
   y: number,
@@ -58,7 +58,7 @@ export function clampToViewport(
   return { x: Math.min(Math.max(margin, x), maxX), y: Math.min(Math.max(margin, y), maxY) };
 }
 
-/** Le plus petit rectangle qui contient les deux. */
+/** The smallest rectangle that contains both. */
 export function union(a: Rect, b: Rect): Rect {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);

@@ -1,14 +1,14 @@
-// Presse-papiers, après un clic de la personne : aucune permission de l'extension n'est demandée.
+// Clipboard, after a click by the person: no extension permission is requested.
 
 import { t } from "../../../src/core/i18n.ts";
 
-/** Copie un texte. Rend un message d'erreur, ou null. */
+/** Copies a text. Returns an error message, or null. */
 export async function copyText(text: string): Promise<string | null> {
   try {
     await navigator.clipboard.writeText(text);
     return null;
   } catch {
-    // Page en http (hors localhost) ou qui interdit le presse-papiers : l'ancienne commande marche encore.
+    // Page on http (other than localhost) or that forbids the clipboard: the old command still works.
     return copyByCommand(text) ? null : t("copy.refused");
   }
 }
@@ -27,7 +27,7 @@ function copyByCommand(text: string): boolean {
   return accepted && done;
 }
 
-/** Copie une image PNG. Le navigateur ne l'accepte que sur une page en https ou sur localhost. */
+/** Copies a PNG image. The browser only accepts it on an https page or on localhost. */
 export async function copyPng(png: Blob): Promise<string | null> {
   if (!navigator.clipboard) return t("copy.imageInsecure");
   try {

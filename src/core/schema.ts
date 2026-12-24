@@ -1,7 +1,7 @@
-// Validation des données qui entrent dans l'hôte ou le serveur MCP : trames de l'extension
-// et fichiers relus. Les champs venus de la page sont tronqués plutôt que refusés, pour
-// qu'une ancienne note (version d'essai, sans bornes) passe quand même.
-// N'est pas importé par l'extension : zod reste hors de son paquet.
+// Validation of the data that enters the host or the MCP server: frames from the extension
+// and files read back. Fields from the page are truncated rather than refused, so that
+// an old note (trial version, without bounds) still gets through.
+// Not imported by the extension: zod stays out of its bundle.
 
 import { cleanSourceHint } from "./source-hint.ts";
 import * as z from "zod/v4";
@@ -15,7 +15,7 @@ export const MAX_ATTRIBUTES = 40;
 export const REPLY_MAX = 4000;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-/** Empreinte du dossier d'un projet (projectOf, src/store/dispatch.ts). */
+/** Fingerprint of a project's folder (projectOf, src/store/dispatch.ts). */
 export const PROJECT_DIR = /^[0-9a-f]{12}$/;
 
 const clip = (max: number) => z.string().transform((s) => s.slice(0, max));
@@ -27,7 +27,7 @@ export function parseAnnotationId(raw: unknown): AnnotationId | null {
 
 export const AnnotationIdSchema = z.string().regex(ULID).transform((s) => s as AnnotationId);
 
-/** Une portée devient un nom de dossier : seuls lettres, chiffres, tiret et point sont gardés. */
+/** A scope becomes a folder name: only letters, digits, hyphen and dot are kept. */
 export function scopeDir(scope: ScopeId): string {
   const safe = scope.replace(/[^A-Za-z0-9.-]/g, "_");
   if (safe === "" || safe.startsWith(".")) throw new Error(`invalid scope ${scope}`);
@@ -56,7 +56,7 @@ const AttributesSchema = z
     ),
   );
 
-/** Rectangles gardés par image ; au-delà, l'image est couverte quand même. */
+/** Rectangles kept per image; beyond that, the image is covered all the same. */
 export const MAX_REDACTIONS = 100;
 
 const CaptureMetaSchema = z.object({
@@ -85,7 +85,7 @@ export const NewAnnotationSchema = z.object({
       text: clip(80),
       attributes: AttributesSchema,
       styles: StylesSchema,
-      // Un indice mal formé ne refuse jamais la note : il devient null.
+      // A malformed hint never refuses the note: it becomes null.
       sourceHint: z.unknown().optional().transform((raw) => (raw === undefined ? undefined : cleanSourceHint(raw))),
     }),
     rect: RectSchema,
@@ -150,9 +150,9 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     ids: z.array(AnnotationIdSchema).min(1).max(500),
     url: z.string().max(2000),
     to: z.string().min(1).max(80).optional(),
-    /** Poste visé : deux dossiers de même nom sous Linux et Windows restent deux choix. */
+    /** Target computer: two folders with the same name on Linux and Windows stay two choices. */
     host: z.string().min(1).max(80).optional(),
-    /** Dossier visé : deux projets de même nom sur un poste restent deux choix. */
+    /** Target folder: two projects with the same name on one computer stay two choices. */
     dir: z.string().regex(PROJECT_DIR).optional(),
   }),
   z.object({ type: z.literal("listeners"), requestId: z.number().int(), url: z.string().max(2000) }),
@@ -162,11 +162,11 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("setDesktopSend"), requestId: z.number().int(), on: z.boolean() }),
 ]);
 
-/** <dataDir>/settings.json. Tout autre contenu, ou une signature fausse, se lit comme absent (réveil « ask »). */
+/** <dataDir>/settings.json. Any other content, or a wrong signature, reads as absent (wake-up "ask"). */
 export const SettingsSchema = z.strictObject({ schemaVersion: z.literal(1), wakeUp: z.enum(WAKE_UPS), sig: z.string() });
 
 /**
- * <dataDir>/features.json, à part de settings.json : la 0.4.0 lit settings.json en strict et
- * remettrait le réveil à « ask » devant une clé inconnue. Tout autre contenu se lit comme « off ».
+ * <dataDir>/features.json, separate from settings.json: 0.4.0 reads settings.json strictly and
+ * would set the wake-up back to "ask" on an unknown key. Any other content reads as "off".
  */
 export const FeaturesSchema = z.strictObject({ schemaVersion: z.literal(1), desktopSend: z.boolean(), sig: z.string() });

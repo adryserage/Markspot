@@ -1,23 +1,23 @@
-// Seul module qui touche au dossier des notes.
+// The notes, their resolutions and the options in the notes folder. dispatch.ts handles .dispatch and .listeners.
 //
-//   <dataDir>/<scope>/<id>/annotation.json   écrit une fois par un hôte
+//   <dataDir>/<scope>/<id>/annotation.json   created once, replaced when the comment is edited
 //                         /zone.png, context.png
-//                         /resolution.json   écrit une fois par un serveur MCP (link exclusif)
-//   <dataDir>/<scope>/.seq/<n>               numéro de pastille réservé (création exclusive)
-//   <dataDir>/.staging/<pid>-<id>/           note en cours d'écriture, invisible des lecteurs
-//   <dataDir>/.trash/                        notes en cours de suppression
-//   <dataDir>/settings.json                  réglages du dossier (réveil automatique), remplacé par rename
-//   <dataDir>/features.json                  option « Claude Desktop peut envoyer des notes », remplacé par rename
+//                         /resolution.json   created once (exclusive link)
+//   <dataDir>/<scope>/.seq/<n>               reserved pin number (exclusive creation)
+//   <dataDir>/.staging/<pid>-<id>/           note being written, invisible to readers
+//   <dataDir>/.trash/                        notes being deleted
+//   <dataDir>/settings.json                  settings of the folder (automatic wake-up), replaced by rename
+//   <dataDir>/features.json                  "Claude Desktop can send notes" option, replaced by rename
 //
-// Une note est créée par un hôte (l'extension) ou par un serveur MCP (outil de Claude Desktop,
-// seulement si features.json le permet) : même écriture dans .staging puis rename.
+// A note is created by a host (the extension) or by an MCP server (Claude Desktop tool, only
+// if features.json allows it): same write in .staging, then rename.
 //
-// resolution.json a deux écrivains possibles, un serveur MCP (Claude) ou l'hôte (la personne
-// règle la note à la main) : il est créé par link exclusif, le premier gagne. Pour le reste,
-// aucun fichier n'a deux sortes d'écrivains : pas de verrou. Deux hôtes (Brave et Chrome
-// ouverts ensemble) peuvent créer en même temps : le numéro se réserve par fichier exclusif.
-// Retirer une note (serveur MCP, ou hôte pour une note réglée) passe par un rename atomique
-// du dossier vers .trash : de deux suppressions concurrentes, la seconde ne trouve plus rien.
+// resolution.json has two possible writers, an MCP server (Claude) or the host (the person
+// resolves the note by hand): it is created by exclusive link, the first one wins. For the rest,
+// no file has two kinds of writers: no lock. Two hosts (Brave and Chrome open together)
+// can create at the same time: the number is reserved with an exclusive file.
+// Removing a note (MCP server or host) goes through an atomic rename
+// of the folder to .trash: of two concurrent deletions, the second finds nothing left.
 
 import { randomBytes } from "node:crypto";
 import { watch as fsWatch } from "node:fs";
@@ -46,15 +46,15 @@ import { optionSigned, sha256, signNote, signOption, verifyNote } from "./integr
 export interface StoreConfig {
   dataDir: string;
   scope: ScopeId;
-  /** Pour les tests : remplace fs.link (un partage SMB vu de Windows peut le refuser). */
+  /** For the tests: replaces fs.link (an SMB share seen from Windows can refuse it). */
   linkFile?: (existing: string, target: string) => Promise<void>;
-  /** Clé qui signe et vérifie les notes, les options et les envois ; null : aucun envoi n'est écrit ni pris. */
+  /** Key that signs and verifies the notes, the options and the dispatches; null: no dispatch is written or taken. */
   dispatchKey?: Buffer | null;
-  /** Envois déjà transmis par ce poste (contre une copie rejouée), à côté de la clé. */
+  /** Dispatches already delivered by this computer (against a replayed copy), next to the key. */
   consumedDir?: string;
 }
 
-/** Le dossier vient de config.json (clé dataDir) s'il est donné, sinon du système. */
+/** The folder comes from config.json (dataDir key) if given, otherwise from the system. */
 export async function loadConfig(): Promise<StoreConfig> {
   const paths = pathsFor(currentPlatform(), process.env, homedir());
   let dataDir = paths.dataDir;
@@ -62,7 +62,7 @@ export async function loadConfig(): Promise<StoreConfig> {
     const saved = JSON.parse(await readFile(join(paths.configDir, "config.json"), "utf8")) as { dataDir?: unknown };
     if (typeof saved.dataDir === "string" && saved.dataDir !== "") dataDir = saved.dataDir;
   } catch {
-    // pas de réglage : dossier par défaut
+    // no setting: default folder
   }
   const { readDispatchKey } = await import("./dispatch.ts");
   return { dataDir, scope: LOCAL_SCOPE, dispatchKey: await readDispatchKey(paths.keyFile), consumedDir: consumedDirOf(paths.keyFile) };
@@ -70,16 +70,16 @@ export async function loadConfig(): Promise<StoreConfig> {
 
 export interface ThreadFilter {
   state?: ThreadState;
-  /** Préfixe de l'adresse (underUrl) : « http://localhost:3000 » prend toute l'application. */
+  /** Address prefix (underUrl): "http://localhost:3000" takes the whole app. */
   urlPrefix?: string;
 }
 
 export interface ThreadReader {
   list(filter?: ThreadFilter): Promise<Thread[]>;
   get(id: AnnotationId): Promise<Thread | null>;
-  /** null si elle manque, ou si elle a changé depuis la signature de la note. mustBeSigned : la note a déjà été vérifiée, elle doit l'être encore. */
+  /** null if it is missing, or if it changed since the note was signed. mustBeSigned: the note was already verified, it must still be. */
   capture(id: AnnotationId, kind: CaptureKind, mustBeSigned?: boolean): Promise<Uint8Array | null>;
-  /** Chemin du fichier de capture, pour le donner à Claude. */
+  /** Path of the capture file, to give it to Claude. */
   capturePath(id: AnnotationId, kind: CaptureKind): string;
 }
 
@@ -90,46 +90,47 @@ export type EditOutcome =
   | { kind: "already_resolved"; thread: Thread }
   | { kind: "not_found" };
 
-/** Une image par capture décrite dans annotation.captures, ni plus ni moins. */
+/** One image per capture described in annotation.captures, no more and no less. */
 export type CapturePngs = Partial<Record<CaptureKind, Uint8Array>>;
 
-/** Ce que l'hôte (la page) et le serveur MCP (Claude Desktop) écrivent de la même façon. */
+/** What the host (the page) and the MCP server (Claude Desktop) write the same way. */
 interface NoteWriter {
-  /** Idempotent sur annotation.id. La note apparaît entière ou pas du tout. */
+  /** Idempotent on annotation.id. The note appears whole or not at all. */
   create(annotation: NewAnnotation, pngs: CapturePngs): Promise<Thread>;
   /**
-   * « Envoyer à Claude » : dépose un envoi pour le projet `to`. Sans `to`, le seul projet
-   * qui écoute cette adresse ; s'il y en a plusieurs, ou aucun, rien n'est déposé. Rien non plus
-   * si `to` désigne deux dossiers de même nom, ou un dossier muet alors qu'un homonyme écoute.
+   * "Send to Claude": drops a dispatch for the project `to`. Without `to`, the only project
+   * listening to this address; if there are several, or none, nothing is dropped. Nothing is dropped
+   * either if `to` matches two folders with the same name, or if the chosen folder is not
+   * listening while another one with the same name is.
    */
   send(ids: AnnotationId[], url: string, to?: string, host?: string, dir?: string): Promise<SendOutcome>;
-  /** Les sessions qui écoutent cette adresse, pour le choix dans la page. */
+  /** The sessions listening to this address, for the choice in the page. */
   listeners(url: string): Promise<PublicListener[]>;
-  /** L'option « Claude Desktop peut envoyer des notes » de ce dossier. */
+  /** The "Claude Desktop can send notes" option of this folder. */
   desktopSend(): Promise<boolean>;
 }
 
 export interface HostStore extends ThreadReader, NoteWriter {
-  /** Remplace le commentaire d'une note ouverte. Une note réglée ne change plus. */
+  /** Replaces the comment of an open note. A resolved note no longer changes. */
   editComment(id: AnnotationId, comment: string): Promise<EditOutcome>;
   /**
-   * Retire ces notes (boutons du menu de la page) : les réglées seulement, ou toutes avec
-   * includeOpen. Rend les identifiants retirés.
+   * Removes these notes (menu buttons in the page): only the resolved ones, or all of them with
+   * includeOpen. Returns the removed ids.
    */
   clearNotes(ids: AnnotationId[], options: { includeOpen: boolean }): Promise<AnnotationId[]>;
-  /** La personne règle la note à la main (même règle : la première réponse gagne). */
+  /** The person resolves the note by hand (same rule: the first reply wins). */
   resolve(id: AnnotationId, reply: string, by: Author): Promise<ResolveOutcome>;
   /**
-   * Rouvre une note réglée. resolvedAt est la résolution que la personne a vue : si une autre
-   * réponse l'a remplacée entre-temps, rien n'est retiré (changed).
+   * Reopens a resolved note. resolvedAt is the resolution the person saw: if another reply
+   * replaced it in the meantime, nothing is removed (changed).
    */
   reopen(id: AnnotationId, resolvedAt: string): Promise<ReopenOutcome>;
-  /** Appelle onChange pour chaque note créée, réglée ou retirée par un autre processus. */
+  /** Calls onChange for each note created, edited, resolved, reopened or removed, by this process or another. */
   watch(onChange: (change: ThreadChange) => void): { close(): void };
   wakeUp(): Promise<WakeUp>;
-  /** Écrit le choix pour tout le dossier, puis rend la valeur relue. */
+  /** Writes the choice for the whole folder, then returns the value read back. */
   setWakeUp(value: WakeUp): Promise<WakeUp>;
-  /** Coche ou décoche l'option pour tout le dossier, puis rend la valeur relue. */
+  /** Checks or unchecks the option for the whole folder, then returns the value read back. */
   setDesktopSend(on: boolean): Promise<boolean>;
 }
 
@@ -137,9 +138,9 @@ export type SendOutcome =
   | { kind: "sent"; to: string; host?: string; dir?: string; listening: number }
   | { kind: "choose"; listeners: PublicListener[] }
   | { kind: "nobody" }
-  /** Pas de clé sur ce poste : markspot install la crée. */
+  /** No key on this computer: markspot install creates it. */
   | { kind: "nokey" }
-  /** La session agit sans demander, et une des notes n'est pas de la personne. */
+  /** The session acts without asking, and one of the notes is not from the person. */
   | { kind: "unsafe" };
 
 export type ReopenOutcome =
@@ -155,7 +156,7 @@ export type ResolveOutcome =
 
 export interface AgentStore extends ThreadReader, NoteWriter {
   resolve(id: AnnotationId, reply: string, by: Author): Promise<ResolveOutcome>;
-  /** Rend les identifiants retirés. Relancé, il ne retire rien de plus. */
+  /** Returns the removed ids. Run again, it removes nothing more. */
   clear(filter: { state: ThreadState | "all"; urlPrefix?: string }): Promise<AnnotationId[]>;
 }
 
@@ -184,7 +185,7 @@ async function readJson(path: string): Promise<unknown | undefined> {
     return JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
     if (code(error) === "ENOENT") return undefined;
-    if (error instanceof SyntaxError) return undefined; // fichier en cours d'écriture ou abîmé
+    if (error instanceof SyntaxError) return undefined; // file being written, or damaged
     throw error;
   }
 }
@@ -258,12 +259,12 @@ async function reserveSeq(paths: Layout, id: AnnotationId): Promise<number> {
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-/** Large : l'horloge du serveur de partage peut différer de celle de ce poste. */
+/** Generous: the clock of the share's server can differ from this computer's. */
 const STALE_RESOLUTION_MS = 60_000;
 
 /**
- * Rename avec trois essais : sous Windows, un fichier tenu (antivirus, indexation) rend
- * EPERM, EBUSY ou EACCES pendant quelques instants.
+ * Rename with three tries: on Windows, a file in use (antivirus, indexing) returns
+ * EPERM, EBUSY or EACCES for a few moments.
  */
 export async function renameRetry(from: string, to: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
@@ -279,8 +280,8 @@ export async function renameRetry(from: string, to: string): Promise<void> {
 }
 
 /**
- * Un resolution.json illisible et ancien vient d'un arrêt pendant l'écriture de repli :
- * on le retire, sinon plus personne ne pourrait régler la note.
+ * An old, unreadable resolution.json is left by a process that stopped during the fallback write:
+ * it is removed, otherwise nobody could resolve the note any more.
  */
 async function dropStaleResolution(file: string): Promise<void> {
   let text: string;
@@ -289,21 +290,21 @@ async function dropStaleResolution(file: string): Promise<void> {
     age = Date.now() - (await stat(file)).mtimeMs;
     text = await readFile(file, "utf8");
   } catch {
-    return; // absent, ou erreur passagère du partage : ne rien retirer
+    return; // absent, or a passing error of the share: remove nothing
   }
   if (age < STALE_RESOLUTION_MS) return;
   try {
     JSON.parse(text);
   } catch {
-    // Seul un fichier vide ou illisible et ancien est retiré.
+    // Only an old file that is empty or unreadable is removed.
     await unlink(file).catch(() => undefined);
   }
 }
 
 /**
- * Écrit la résolution d'une note de façon exclusive : la première réponse gagne.
- * D'abord par link (atomique, contenu complet). Si le système de fichiers le refuse
- * (partage SMB vu de Windows), repli sur une création exclusive (wx).
+ * Writes the resolution of a note exclusively: the first reply wins.
+ * First by link (atomic, complete content). If the file system refuses it
+ * (SMB share seen from Windows), falls back to an exclusive creation (wx).
  */
 async function writeResolution(
   paths: Layout,
@@ -330,7 +331,7 @@ async function writeResolution(
   };
   const body = JSON.stringify(resolution, null, 2);
   const lost = async (): Promise<ResolveOutcome> => {
-    // L'autre écrivain peut être en train d'écrire (repli wx) : relire un peu plus tard.
+    // The other writer may be in the middle of writing (wx fallback): read again a little later.
     let now = await read.get(id);
     if (now && !now.resolution) {
       await sleep(200);
@@ -346,7 +347,7 @@ async function writeResolution(
     } catch (error) {
       if (code(error) === "EEXIST") return await lost();
       if (code(error) === "ENOENT") return { kind: "not_found" };
-      // link refusé (EPERM, ENOTSUP, EISDIR, UNKNOWN… selon le système) : création exclusive.
+      // link refused (EPERM, ENOTSUP, EISDIR, UNKNOWN… depending on the system): exclusive creation.
       try {
         await writeFile(target, body, { flag: "wx", mode: FILE_MODE });
       } catch (fallback) {
@@ -365,21 +366,21 @@ async function writeResolution(
   return done ? { kind: "resolved", thread: done } : { kind: "not_found" };
 }
 
-/** Retire une note : rename vers .trash puis suppression. false si elle n'existait plus. */
+/** Removes a note: rename to .trash, then deletion. false if it no longer existed. */
 async function removeNote(paths: Layout, id: AnnotationId): Promise<boolean> {
   await mkdir(paths.trash, { recursive: true, mode: DIR_MODE });
   const trashed = join(paths.trash, `${id}-${randomBytes(4).toString("hex")}`);
   try {
     await renameRetry(paths.note(id), trashed);
   } catch (error) {
-    if (code(error) === "ENOENT") return false; // retirée par un autre processus
+    if (code(error) === "ENOENT") return false; // removed by another process
     throw error;
   }
   await rm(trashed, { recursive: true, force: true });
   return true;
 }
 
-/** Retire les dossiers d'écriture abandonnés depuis plus d'une heure (un autre hôte peut écrire). */
+/** Removes the write folders abandoned for more than an hour (another host may be writing). */
 async function purgeStale(dir: string): Promise<void> {
   let names: string[];
   try {
@@ -392,7 +393,7 @@ async function purgeStale(dir: string): Promise<void> {
     try {
       if (Date.now() - (await stat(path)).mtimeMs > STALE_STAGING_MS) await rm(path, { recursive: true, force: true });
     } catch {
-      // déjà retiré par un autre processus
+      // already removed by another process
     }
   }
 }
@@ -400,7 +401,7 @@ async function purgeStale(dir: string): Promise<void> {
 const settingsFile = (dataDir: string) => join(dataDir, "settings.json");
 const featuresFile = (dataDir: string) => join(dataDir, "features.json");
 
-/** Remplace un fichier du dossier par un temporaire de .staging (purgé s'il reste) : un lecteur voit l'ancien ou le nouveau. */
+/** Replaces a file of the folder with a temporary one from .staging (purged if left behind): a reader sees the old or the new one. */
 async function replaceFile(paths: Layout, file: string, body: string): Promise<void> {
   await mkdir(paths.staging, { recursive: true, mode: DIR_MODE });
   const tmp = join(paths.staging, `replace.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
@@ -413,7 +414,7 @@ async function replaceFile(paths: Layout, file: string, body: string): Promise<v
   }
 }
 
-/** L'option « Claude Desktop peut envoyer des notes ». Absente, illisible, d'une autre forme ou non signée : décochée. */
+/** The "Claude Desktop can send notes" option. Absent, unreadable, of another shape or not signed: unchecked. */
 export async function readDesktopSend(dataDir: string, key: Buffer | null | undefined): Promise<boolean> {
   const raw = await readJson(featuresFile(dataDir)).catch(() => undefined);
   const features = FeaturesSchema.safeParse(raw);
@@ -446,7 +447,7 @@ async function createNote(paths: Layout, read: ThreadReader, key: Buffer | null 
     await renameRetry(staging, paths.note(input.id));
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
-    // Sous Windows, une cible déjà là rend EPERM : la note existe, c'est un rejeu.
+    // On Windows, a target that is already there returns EPERM: the note exists, this is a replay.
     if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes(code(error) ?? "") || !(await read.get(input.id))) {
       throw error;
     }
@@ -461,7 +462,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
     create: (input, pngs) => createNote(paths, read, config.dispatchKey, input, pngs),
 
     async send(ids, rawUrl, to, host, dir) {
-      // L'adresse vient de l'onglet telle quelle : ses secrets ne vont pas dans le dossier, qui peut être partagé.
+      // The address comes from the tab as is: its secrets do not go in the folder, which can be shared.
       const url = redactUrl(rawUrl);
       const { cleanName, commentHash, publicListeners, purgeDispatch, writeDispatch } = await import("./dispatch.ts");
       const key = config.dispatchKey;
@@ -473,7 +474,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       const named = live.filter((l) => (!name || l.name === name) && (!onHost || l.host === onHost));
       const targets = dir ? named.filter((l) => l.dir === dir) : named;
       if (!name && targets.length === 0) return { kind: "nobody" };
-      // Une écoute = un dossier sur un poste. Plusieurs, ou un homonyme du dossier choisi : la personne choisit.
+      // One listener = one folder on one computer. Several, or a namesake of the chosen folder: the person chooses.
       if (new Set(targets.map((l) => `${l.name}\n${l.host}\n${l.dir ?? ""}`)).size > 1 || (targets.length === 0 && named.length > 0)) {
         return { kind: "choose", listeners: live };
       }
@@ -483,14 +484,14 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
           if (thread && !isUsersOwn(thread)) return { kind: "unsafe" };
         }
       }
-      // L'envoi nomme le poste et le dossier : ni une copie ni un projet de même nom ne peut le prendre.
+      // The dispatch names the computer and the folder: neither a copy nor a project with the same name can take it.
       const target = targets[0];
       const aimed = {
         to: target?.name ?? name,
         ...(target?.host || onHost ? { host: target?.host || onHost } : {}),
         ...(target?.dir || dir ? { dir: (target?.dir || dir)! } : {}),
       };
-      // Le commentaire de chaque note est signé avec l'envoi : changé ensuite sur le partage, la note ne part pas.
+      // Each note's comment is signed with the dispatch: if it is changed later on the share, the note does not go out.
       const hashes: string[] = [];
       for (const id of ids) hashes.push(commentHash((await read.get(id))?.annotation.comment ?? ""));
       await writeDispatch(config.dataDir, key, {
@@ -506,7 +507,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
 
     async listeners(url) {
       const { publicListeners } = await import("./dispatch.ts");
-      return publicListeners(config.dataDir, redactUrl(url)); // la même adresse que dans l'envoi
+      return publicListeners(config.dataDir, redactUrl(url)); // the same address as in the dispatch
     },
 
     desktopSend: () => readDesktopSend(config.dataDir, config.dispatchKey),
@@ -514,8 +515,8 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
 }
 
 /**
- * Le réveil automatique de ce dossier. Absent, illisible ou d'une autre forme : « ask ».
- * Le partage peut être écrit par d'autres : une valeur que la clé n'a pas signée se lit aussi « ask ».
+ * The automatic wake-up of this folder. Absent, unreadable or of another shape: "ask".
+ * Others may be able to write to the share: a value the key did not sign also reads as "ask".
  */
 export async function readWakeUp(dataDir: string, key: Buffer | null | undefined): Promise<WakeUp> {
   const raw = await readJson(settingsFile(dataDir)).catch(() => undefined);
@@ -557,7 +558,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       for (const id of ids) {
         const thread = await read.get(id);
         if (!thread || (!includeOpen && !thread.resolution)) continue;
-        // Rename atomique : un resolve ou un editComment en même temps échoue en « not found ».
+        // Atomic rename: a resolve or an editComment at the same time fails with "not found".
         if (await removeNote(paths, id)) removed.push(id);
       }
       return removed;
@@ -569,7 +570,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       if (thread.resolution) return { kind: "already_resolved", thread };
       if (thread.annotation.comment === comment) return { kind: "edited", thread };
       const file = join(paths.note(id), "annotation.json");
-      // Les empreintes déjà signées sont reprises : une capture ou une note changée entre-temps n'est pas signée ici.
+      // The hashes already signed are reused: a capture or a note changed in the meantime is not signed here.
       const hashes = verifyNote(config.dispatchKey, await readJson(file), id);
       const next: Annotation = {
         ...thread.annotation,
@@ -633,9 +634,9 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
         timer = setTimeout(() => void rescan(), 150);
       };
       void rescan();
-      // fs.watch n'est qu'un déclencheur : il peut manquer un événement, d'où la relecture régulière.
+      // fs.watch is only a trigger: it can miss an event, hence the regular rescan.
       const watcher = fsWatch(paths.scope, { recursive: true }, schedule);
-      // Partage réseau coupé : on garde la relecture régulière au lieu de faire tomber l'hôte.
+      // Network share cut off: the regular rescan goes on instead of bringing the host down.
       watcher.on("error", () => undefined);
       const interval = setInterval(() => void rescan(), RESCAN_MS);
       return {

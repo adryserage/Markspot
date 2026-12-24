@@ -1,13 +1,13 @@
-// Barrière du service worker : Chrome l'endort, et il se réveille avec sa liste de notes vide,
-// remplie par le sync qui suit la connexion à l'hôte. Une réponse qui lit cette liste attend le
-// sync, au plus waitMs si l'hôte ne répond pas (programme absent, version d'essai).
+// The service worker's gate: Chrome puts it to sleep, and it wakes up with its list of notes empty,
+// filled by the sync that follows the connection to the host. A reply that reads this list waits for
+// the sync, at most waitMs if the host does not answer (program absent, trial version).
 
 export interface SyncGate {
-  /** Une connexion commence : les lectures attendent le prochain sync. */
+  /** A connection starts: reads wait for the next sync. */
   expect(): void;
-  /** Le sync est fini : les lectures passent. */
+  /** The sync is done: reads go through. */
   done(): void;
-  /** Attend le sync ; après un délai dépassé, les lectures suivantes ne réattendent plus. */
+  /** Waits for the sync; once a timeout has passed, later reads do not wait again. */
   ready(): Promise<void>;
 }
 

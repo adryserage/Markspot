@@ -1,8 +1,8 @@
-// L'outil markspot_wait_for_annotations comme écoute : une session qui l'appelle (« écoute mes
-// annotations » sans canal) s'annonce dans « Envoyer à » et reçoit les envois qui la visent.
-// Le retour de l'outil confirme la réception : pas d'accusé à attendre, comme `markspot listen`.
-// Le battement dure pendant l'attente et WAIT_LINGER_MS après : une session qui ne rappelle plus
-// l'outil disparaît de la page au lieu d'y rester sans jamais prendre les envois.
+// The markspot_wait_for_annotations tool as a listener: a session that calls it ("listen to my
+// annotations" without a channel) announces itself in "Send to" and gets the dispatches meant for it.
+// The tool's return confirms receipt: no receipt to wait for, like `markspot listen`.
+// The heartbeat lasts during the wait and WAIT_LINGER_MS after: a session that no longer calls the
+// tool disappears from the page instead of staying there without ever taking the dispatches.
 
 import { hostname } from "node:os";
 import { ulid } from "ulid";
@@ -27,11 +27,11 @@ export const WAIT_LINGER_MS = 10 * 60 * 1000;
 const BEAT_MS = 10_000;
 
 export interface WaitListener {
-  /** Un envoi pour cette session et ses notes encore ouvertes, ou null. Annonce la session. */
+  /** A dispatch for this session and its notes still open, or null. Announces the session. */
   next(): Promise<{ dispatch: Dispatch; open: Thread[] } | null>;
-  /** L'appel a rendu ces notes : l'envoi est transmis. */
+  /** The call returned these notes: the dispatch is delivered. */
   complete(dispatch: Dispatch): Promise<void>;
-  /** L'appel a été annulé : l'envoi revient dans la file. */
+  /** The call was cancelled: the dispatch goes back in the queue. */
   release(dispatch: Dispatch): Promise<void>;
   stop(): Promise<void>;
 }
@@ -41,7 +41,7 @@ export function startWaitListener(options: {
   store: AgentStore;
   name: string;
   auth: DispatchAuth;
-  /** La session agit sans demander (--dangerously-skip-permissions). */
+  /** The session acts without asking (--dangerously-skip-permissions). */
   bypass?: boolean;
   lingerMs?: number;
   beatMs?: number;
@@ -52,7 +52,7 @@ export function startWaitListener(options: {
   let me: Listener | null = null;
   let timer: NodeJS.Timeout | undefined;
   let lastCall = 0;
-  /** Le battement en cours d'écriture : stop l'attend, sinon il réécrirait le fichier que stop retire. */
+  /** The heartbeat being written: stop waits for it, otherwise it would rewrite the file that stop removes. */
   let beating: Promise<void> = Promise.resolve();
 
   const tick = async () => {
@@ -61,7 +61,7 @@ export function startWaitListener(options: {
       clearInterval(timer);
       timer = undefined;
       const gone = me;
-      me = null; // le prochain appel se réannonce
+      me = null; // the next call announces itself again
       await removeBeat(dataDir, gone.id).catch(() => undefined);
       return;
     }
@@ -87,14 +87,14 @@ export function startWaitListener(options: {
         timer = setInterval(() => void tick(), beatMs);
         timer.unref();
       }
-      // File vide : une lecture du dossier, sans écrire sur le partage toutes les 2 s.
+      // Empty queue: one read of the folder, without writing to the share every 2 s.
       if ((await pendingWork(dataDir)) === "") return null;
       for (;;) {
         const dispatch = await claimNext(dataDir, me, auth);
         if (!dispatch) return null;
         const open = await notesToDeliver(store, dispatch, me);
         if (open.length > 0) return { dispatch, open };
-        await completeClaim(dataDir, dispatch, me, auth); // déjà réglées : on passe au suivant
+        await completeClaim(dataDir, dispatch, me, auth); // already resolved: move on to the next one
       }
     },
     async complete(dispatch) {
@@ -107,7 +107,7 @@ export function startWaitListener(options: {
     async stop() {
       clearInterval(timer);
       await beating;
-      if (me) await removeBeat(dataDir, me.id).catch(() => undefined); // un second stop attend aussi le retrait
+      if (me) await removeBeat(dataDir, me.id).catch(() => undefined); // a second stop also waits for the removal
       me = null;
     },
   };

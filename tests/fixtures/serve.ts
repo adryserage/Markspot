@@ -1,6 +1,6 @@
-// Sert tests/fixtures/page.html à toute adresse, sur 127.0.0.1, port libre au hasard.
-// /csp-sandbox interdit tout script, même celui de l'iframe de l'extension ; /csp-frame-src interdit
-// les iframes, sauf celles des extensions.
+// Serves tests/fixtures/page.html at any address, on 127.0.0.1, random free port.
+// /csp-sandbox forbids all scripts, even those of the extension's iframe; /csp-frame-src forbids
+// iframes, except those of extensions.
 
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";

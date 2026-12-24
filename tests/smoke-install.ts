@@ -1,5 +1,5 @@
-// Lancer : npm run build && node --test tests/smoke-install.ts
-// install, puis le contrôle du programme lancé par le navigateur, avec une fausse commande claude.
+// Run: npm run build && node --test tests/smoke-install.ts
+// install, then the check of the program started by the browser, with a fake claude command.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -11,7 +11,7 @@ test("install follows CLAUDE_CONFIG_DIR and the checks remember it", { skip: pro
   const home = await mkdtemp(join(tmpdir(), "markspot-profile-"));
   try {
     const profile = join(home, "profile-2");
-    // Garde l'enregistrement dans le profil reçu, comme Claude Code.
+    // Keeps the registration in the profile it receives, like Claude Code.
     const fake = `#!/bin/sh
 f="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/mcp"
 case "$2" in
@@ -34,10 +34,10 @@ esac
     assert.match(await readFile(join(profile, "mcp"), "utf8"), /cli\.js mcp/);
     await assert.rejects(lstat(join(home, ".claude")), "the default profile is left alone");
 
-    // Sans la variable, comme le programme lancé par le navigateur.
+    // Without the variable, like the program started by the browser.
     assert.match(markspot("doctor"), /ok {7}MCP server[^\n]*\n(.*\n)*ok {7}skill \(.*profile-2/);
 
-    // Deux profils : chaque uninstall défait le sien, le dernier installé puis celui du terminal.
+    // Two profiles: each uninstall undoes its own, the last one installed then the terminal's.
     const other = { CLAUDE_CONFIG_DIR: join(home, "profile-3") };
     markspot("install", other);
     markspot("uninstall");
@@ -48,7 +48,7 @@ esac
     await assert.rejects(lstat(join(profile, "skills", "markspot")));
     await assert.rejects(lstat(join(profile, "mcp")));
 
-    // Une installation depuis un terminal sans la variable vise le profil par défaut.
+    // An install from a terminal without the variable targets the default profile.
     assert.match(markspot("install"), /applied {2}skill \(.*\.claude\/skills/);
     assert.match(markspot("doctor"), /ok {7}skill \(.*\.claude\/skills/);
   } finally {

@@ -1,5 +1,5 @@
-// Valeurs injectées par build.mjs (esbuild `define`). L'identifiant vient de la clé
-// publique de extension/manifest.json : une seule source, rien à recopier à la main.
+// Values injected by build.mjs (esbuild `define`). The id comes from the public key in
+// extension/manifest.json: a single source, nothing to copy by hand.
 
 declare const __MARKSPOT_EXTENSION_ID__: string;
 declare const __MARKSPOT_VERSION__: string;

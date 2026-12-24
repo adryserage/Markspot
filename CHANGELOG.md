@@ -7,6 +7,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 ### Changed
 
 - The README is shorter, starts with what Markspot does and shows its features in short animations. The details moved to guides in `docs/`, in English and in French: installation and troubleshooting, sending notes, another computer, privacy and security. ([#99](https://github.com/adryserage/Markspot/issues/99))
+- English is the default language of the documentation, and each document has a French version next to it, named `.fr.md`: the privacy policy, the security policy, the contribution guide and the design notes now have both. ([#105](https://github.com/adryserage/Markspot/issues/105))
 
 ## 0.6.0 (2026-12-24)
 

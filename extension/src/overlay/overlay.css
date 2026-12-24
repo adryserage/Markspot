@@ -1,5 +1,5 @@
-/* Overlay Markspot. Le surligneur du correcteur : jaune fluo sur encre, lisible
-   par-dessus n'importe quel site, clair ou foncé. */
+/* Markspot overlay. The proofreader's highlighter: fluorescent yellow on ink, readable
+   on top of any site, light or dark. */
 
 :host {
   --ink: #151821;
@@ -62,8 +62,8 @@
   font: 600 12px/1.4 var(--font);
 }
 
-/* La rangée du haut : la barre d'aide au centre, le menu à droite. Quand la place manque, la
-   barre glisse vers la gauche, puis passe à la ligne, sans jamais passer sous le menu. */
+/* The top row: the help bar in the center, the menu on the right. When space runs out, the
+   bar slides to the left, then wraps, without ever going under the menu. */
 .top {
   position: fixed;
   top: 14px;
@@ -167,7 +167,7 @@ kbd {
   font: 15px/1.45 var(--font);
 }
 
-/* L'iframe déborde de 4 px : la place du contour de focus, dessiné dans l'iframe. */
+/* The iframe sticks out by 4 px: room for the focus outline, drawn inside the iframe. */
 .comment-frame {
   display: block;
   width: calc(100% + 8px);
@@ -291,7 +291,7 @@ button:focus-visible,
   color: var(--ink);
 }
 
-/* État des notes : en attente (pas encore écrite par l'hôte), ouverte, réglée par Claude. */
+/* Note states: pending (not yet written by the host), copied, open, resolved. */
 .pin.pending {
   background: var(--paper);
   border-style: dashed;
@@ -345,7 +345,7 @@ button:focus-visible,
   font-size: 13px;
 }
 
-/* Menu des notes, coin haut droit. */
+/* Notes menu, top right corner. */
 .menu {
   grid-column: 3;
   justify-self: end;
@@ -357,7 +357,7 @@ button:focus-visible,
   font: 15px/1.4 var(--font);
 }
 
-/* Ouverts sous les boutons, ils débordent à gauche sans élargir le menu ni pousser la barre. */
+/* Open under the buttons, they extend to the left without widening the menu or pushing the bar. */
 .menu-panel,
 .quick-undo {
   margin-left: -100vw;
@@ -392,7 +392,7 @@ button:focus-visible,
   box-shadow: 0 14px 36px rgb(21 24 33 / 0.3);
 }
 
-/* Seule la liste défile : les actions du bas restent visibles. */
+/* Only the list scrolls: the actions at the bottom stay visible. */
 .menu-panel > * {
   flex: none;
 }
@@ -403,7 +403,7 @@ button:focus-visible,
   overflow: auto;
 }
 
-/* « Cette page » et « Tout le site ». */
+/* "This page" and "Whole site". */
 .menu-views {
   display: flex;
   gap: 4px;
@@ -551,7 +551,7 @@ button.menu-go:hover {
   margin: 0 0 6px;
 }
 
-/* Les actions d'une note, sur une rangée sous son commentaire. */
+/* The actions of a note, on a row under its comment. */
 .menu-side {
   display: flex;
   flex: 1 0 100%;
@@ -584,7 +584,7 @@ button.small {
   font-size: 13px;
 }
 
-/* Dessin sur la capture. */
+/* Drawing on the screenshot. */
 .panel.wide {
   width: min(600px, calc(100vw - 20px));
 }
@@ -642,7 +642,7 @@ button.small {
   box-shadow: 0 0 0 4px var(--ink);
 }
 
-/* Effacement de toutes les notes de la page, avec confirmation. */
+/* Clearing all the notes of the page, with confirmation. */
 button.danger {
   border-color: #b3261e;
   color: #b3261e;
@@ -668,7 +668,7 @@ button.danger:hover {
   justify-content: flex-start;
 }
 
-/* Barre de prise des panneaux : glisser pour déplacer, double-clic pour remettre en place. */
+/* Handle bar of the panels: drag to move, double-click to put back in place. */
 .panel-bar {
   display: flex;
   align-items: center;
@@ -698,7 +698,7 @@ button.danger:hover {
   font-size: 14px;
 }
 
-/* Poignée : six points en deux colonnes, dessinés par dégradés. */
+/* Grip: six dots in two columns, drawn with gradients. */
 .grip {
   flex: none;
   width: 14px;
@@ -713,7 +713,7 @@ button.danger:hover {
   margin-right: auto;
 }
 
-/* Boutons express, à gauche de « N notes ». Masqués sur écran étroit : les actions restent dans le menu. */
+/* Quick buttons, to the left of "N notes". Hidden on a narrow screen: the actions stay in the menu. */
 .menu-top {
   display: flex;
   align-items: center;
@@ -791,7 +791,7 @@ button.danger:hover {
   background: #2a2f3d;
 }
 
-/* « Envoyer à » : la session Claude qui reçoit les envois de ce site. */
+/* "Send to": the Claude session that receives what this site sends. */
 .menu-target-row {
   display: flex;
   align-items: center;
@@ -824,7 +824,7 @@ button.danger:hover {
   outline-offset: 1px;
 }
 
-/* Programme local absent : comment l'installer. */
+/* Local program missing: how to install it. */
 .menu-install {
   margin: 0 0 10px;
   padding: 10px;
@@ -838,7 +838,7 @@ button.danger:hover {
 }
 
 
-/* Supprimer une note : texte rouge, et une confirmation qui se voit. */
+/* Deleting a note: red text, and a confirmation that stands out. */
 button.danger-text {
   color: #b42318;
 }

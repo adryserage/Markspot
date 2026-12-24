@@ -1,5 +1,6 @@
-// Serveur MCP stdio, un par session Claude Code. Il lit le dossier des notes et n'écrit
-// que les résolutions : plusieurs sessions peuvent tourner en même temps.
+// MCP stdio server, one per Claude Code session. It reads the notes folder,
+// writes the resolutions and removes notes on request. With the Claude Desktop option, desktop.ts
+// adds the tools that create and send notes. Several sessions can run at the same time.
 
 import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -13,7 +14,7 @@ import type { WaitListener } from "./wait-listener.ts";
 
 const AGENT = { kind: "agent", id: "claude-code", name: "Claude" } as const;
 const CHARACTER_LIMIT = 25_000;
-/** Une image plus grosse n'est pas jointe : Claude reçoit son chemin à la place. */
+/** A larger image is not attached: Claude gets its path instead. */
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
 function idOrThrow(raw: string): AnnotationId {
@@ -28,13 +29,13 @@ export function createServer(
   options: {
     listenCommand?: string;
     channel?: boolean;
-    /** Chaque appel d'outil ; avec l'id de la note ouverte ou réglée. Accusé de réception du canal. */
+    /** Each tool call; with the id of the note opened or resolved. Receipt for the channel. */
     onActivity?: (id?: AnnotationId) => void;
-    /** Sans canal : l'outil d'attente annonce la session et reçoit les envois « Envoyer à Claude ». */
+    /** Without a channel: the wait tool announces the session and receives the "Send to Claude" dispatches. */
     dispatches?: WaitListener | undefined;
-    /** L'option « Claude Desktop peut envoyer des notes » au démarrage : la première liste d'outils en tient compte. */
+    /** The "Claude Desktop can send notes" option at startup: the first list of tools takes it into account. */
     desktopSend?: boolean;
-    /** Relecture de l'option pour montrer ou cacher les outils de Claude Desktop (3 s). */
+    /** How often the option is read again to show or hide the Claude Desktop tools (3 s). */
     featurePollMs?: number;
   } = {},
 ): McpServer {
@@ -43,7 +44,7 @@ export function createServer(
     try {
       options.onActivity?.(id);
     } catch {
-      // l'accusé de réception ne doit jamais faire échouer un outil
+      // the receipt must never make a tool fail
     }
   };
   const instructions = channel
@@ -129,13 +130,13 @@ export function createServer(
       activity();
       const signal = (ctx as { mcpReq?: { signal?: AbortSignal } } | undefined)?.mcpReq?.signal;
       const filter = url ? { urlPrefix: url } : {};
-      // Par numéro de pastille, pas par date : les horloges du navigateur et de ce poste peuvent différer.
+      // By pin number, not by date: the clocks of the browser and of this computer can differ.
       const baseline = after_seq;
       const deadline = Date.now() + timeout_seconds * 1000;
       while (Date.now() < deadline && !signal?.aborted) {
         const fresh = (await store.list({ ...filter, state: "open" })).filter((t) => t.annotation.seq > baseline && isUsersOwn(t));
         if (fresh.length > 0) {
-          // 20 au plus ; last_seq est celui de la dernière rendue, pour que l'appel suivant prenne la suite.
+          // 20 at most; last_seq is that of the last one returned, so that the next call carries on from there.
           const batch = fresh.slice(0, 20);
           const result = {
             last_seq: batch[batch.length - 1]!.annotation.seq,
@@ -147,8 +148,8 @@ export function createServer(
             structuredContent: result,
           };
         }
-        // Un envoi « Envoyer à Claude » pour cette session. last_seq ne bouge pas : ces notes peuvent
-        // avoir un numéro plus petit, et le suivre ferait sauter des notes.
+        // A "Send to Claude" dispatch for this session. last_seq does not move: these notes can
+        // have a smaller number, and following it would skip notes.
         const sent = options.dispatches ? await options.dispatches.next() : null;
         if (sent) {
           if (signal?.aborted) {
@@ -197,7 +198,7 @@ export function createServer(
       const thread = await store.get(noteId);
       if (!thread) throw new Error(`No note ${id}. It may have been cleared; list again.`);
       const token = randomBytes(8).toString("hex");
-      // Seules les captures que la note décrit : une note de Claude Desktop peut n'en avoir aucune.
+      // Only the captures the note describes: a note from Claude Desktop may have none.
       const pngs = new Map<CaptureKind, Uint8Array>();
       const missing: CaptureKind[] = [];
       for (const kind of CAPTURE_KINDS) {

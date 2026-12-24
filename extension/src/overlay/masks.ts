@@ -1,5 +1,5 @@
-// Ce qu'il faut couvrir avant une capture : champs sensibles, secrets écrits dans la page, et
-// cadres d'un autre site, dont Markspot ne peut pas lire le contenu. Tourne dans la page.
+// What must be covered before a screenshot: sensitive fields, secrets written in the page, and
+// frames from another site, whose content Markspot cannot read. Runs in the page.
 
 import { union, visiblePart } from "../../../src/core/geometry.ts";
 import type { Rect } from "../../../src/core/model.ts";
@@ -12,8 +12,8 @@ const NOT_TEXT = new Set(["checkbox", "radio", "button", "submit", "reset", "ima
 type ToWindow = (rect: Rect) => Rect;
 
 /**
- * L'intérieur d'un élément, sans sa bordure : la capture montre encore la forme du champ.
- * Bordure lue dans les styles : pour un input, clientLeft compte aussi la marge intérieure.
+ * The inside of an element, without its border: the screenshot still shows the shape of the field.
+ * Border read from the styles: for an input, clientLeft also counts the padding.
  */
 function inside(element: HTMLElement): { box: Rect; scale: number } {
   const outer = element.getBoundingClientRect();
@@ -35,7 +35,7 @@ function labelledBy(field: Element): string[] {
 
 function reasonOf(field: HTMLInputElement): MaskReason | null {
   if (NOT_TEXT.has(field.type)) return null;
-  // Un champ vide ne cache rien, sauf si le navigateur y montre déjà ce qu'il a rempli.
+  // An empty field hides nothing, unless the browser already shows what it filled in there.
   if (field.value === "" && !field.matches(":autofill")) return null;
   const labels = [...(field.labels ?? [])].map((label) => label.textContent ?? "");
   const names = [field.name, field.id, field.placeholder ?? "", field.getAttribute("aria-label") ?? "", ...labels, ...labelledBy(field)];
@@ -46,7 +46,7 @@ function shadowOf(element: Element): ShadowRoot | null {
   try {
     return chrome.dom.openOrClosedShadowRoot(element as HTMLElement);
   } catch {
-    return element.shadowRoot; // SVG, ou API absente
+    return element.shadowRoot; // SVG, or API missing
   }
 }
 
@@ -83,7 +83,7 @@ function scan(root: Node, toWindow: ToWindow, skip: Element, found: MaskBox[]): 
       const reason = reasonOf(element as HTMLInputElement);
       if (reason && element.checkVisibility({ visibilityProperty: true })) add(inside(element).box, reason);
     } else if (element.localName === "iframe" || element.localName === "frame") {
-      // Un cadre transparent en plein écran (publicité) ne montre rien : le couvrir noircirait la page.
+      // A transparent full-screen frame (an ad) shows nothing: covering it would black out the page.
       if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       const { box, scale } = inside(element);
       const inner = (element as HTMLIFrameElement).contentDocument;
@@ -100,10 +100,10 @@ function scan(root: Node, toWindow: ToWindow, skip: Element, found: MaskBox[]): 
   for (const rect of secretRects(texts)) add(rect, "secret");
 }
 
-/** Les parties visibles à couvrir, en px CSS de la fenêtre. host : l'élément de Markspot, à ignorer. */
+/** The visible parts to cover, in CSS px of the window. host: Markspot's own element, to ignore. */
 export function findMasks(host: Element): MaskBox[] {
   const found: MaskBox[] = [];
-  // Zoom au pincement : l'image montre la partie agrandie.
+  // Pinch zoom: the image shows the magnified part.
   const zoom = visualViewport;
   const toWindow: ToWindow = (r) =>
     zoom && zoom.scale !== 1
@@ -116,7 +116,7 @@ export function findMasks(host: Element): MaskBox[] {
   });
 }
 
-/** Vrai si tout ce qui est à couvrir maintenant l'était déjà, à un pixel près. */
+/** True if everything to cover now was already covered, to within one pixel. */
 export function covered(now: MaskBox[], painted: MaskBox[]): boolean {
   return now.every(({ rect: a }) =>
     painted.some(({ rect: b }) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1),
@@ -124,8 +124,8 @@ export function covered(now: MaskBox[], painted: MaskBox[]): boolean {
 }
 
 /**
- * Les rectangles d'une page en mouvement : chacun couvre son trajet entre deux lectures, et autant
- * de chaque côté, car l'image vient après la seconde.
+ * The rectangles of a moving page: each one covers its path between two reads, and as much again
+ * on each side, because the image comes after the second one.
  */
 export function swept(before: MaskBox[], after: MaskBox[]): MaskBox[] {
   if (before.length !== after.length) return [...before, ...after];

@@ -7,6 +7,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 ### Changements
 
 - Le README est plus court, commence par ce que fait Markspot et montre ses fonctions en courtes animations. Les détails sont dans des guides du dossier `docs/`, en anglais et en français : installation et dépannage, envoi des notes, autre ordinateur, confidentialité et sécurité. ([#99](https://github.com/adryserage/Markspot/issues/99))
+- L'anglais est la langue par défaut de la documentation, et chaque document a sa version française à côté, nommée `.fr.md` : la politique de confidentialité, la politique de sécurité, le guide de contribution et les notes de conception existent maintenant dans les deux langues. ([#105](https://github.com/adryserage/Markspot/issues/105))
 
 ## 0.6.0 (2026-12-24)
 
@@ -88,7 +89,7 @@ Après la mise à jour, lance `markspot install`, relance tes sessions Claude Co
 ### Ajouts
 
 - Des icônes dans la barre d'outils et dans `chrome://extensions`. ([#26](https://github.com/adryserage/Markspot/pull/26))
-- Une politique de confidentialité, [PRIVACY.md](PRIVACY.md). ([#26](https://github.com/adryserage/Markspot/pull/26))
+- Une politique de confidentialité, [PRIVACY.fr.md](PRIVACY.fr.md). ([#26](https://github.com/adryserage/Markspot/pull/26))
 - Une section du README sur la mise à jour d'un poste. ([#28](https://github.com/adryserage/Markspot/pull/28))
 
 ## 0.2.0 (2026-11-14)
@@ -107,7 +108,7 @@ Première version publique.
 - Chaque note garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs, styles calculés) et deux images. Sur un site en développement avec Vue, Svelte ou React, elle garde aussi le composant et son fichier source. ([#15](https://github.com/adryserage/Markspot/pull/15))
 - Un menu des notes dans la page pour aller à une note, la modifier ou la supprimer, la marquer réglée ou la rouvrir, exporter les notes en JSON et les effacer. Des boutons express à côté font la même chose en un clic. ([#6](https://github.com/adryserage/Markspot/pull/6), [#20](https://github.com/adryserage/Markspot/pull/20))
 - La boîte de commentaire et la fiche d'une note se déplacent par leur barre du haut. ([#5](https://github.com/adryserage/Markspot/pull/5))
-- Un serveur MCP local et un skill. Dis « règle mes annotations » et Claude lit, corrige et résout les notes, et sa réponse s'affiche sur la page.
+- Un serveur MCP local et un skill. Dis « règle mes annotations » et Claude lit, corrige et règle les notes, et sa réponse s'affiche sur la page.
 - « Envoyer à Claude » envoie les notes ouvertes à la session choisie dans « Envoyer à ». Quand un projet écoute sur deux postes, la liste montre le nom du poste. ([#8](https://github.com/adryserage/Markspot/pull/8), [#9](https://github.com/adryserage/Markspot/pull/9), [#13](https://github.com/adryserage/Markspot/pull/13))
 - Le mode écoute. « écoute mes annotations » fait attendre la session avec `markspot listen`, qui n'use aucun jeton pendant l'attente. ([#7](https://github.com/adryserage/Markspot/pull/7), [#18](https://github.com/adryserage/Markspot/pull/18))
 - Le réveil automatique. Une session lancée avec `claude` après `markspot install`, ou avec `markspot claude`, se réveille à « Envoyer à Claude » par les canaux de Claude Code, en aperçu de recherche. ([#10](https://github.com/adryserage/Markspot/pull/10), [#17](https://github.com/adryserage/Markspot/pull/17))

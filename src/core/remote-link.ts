@@ -1,7 +1,7 @@
-// Le lien que `markspot link` affiche et que la personne colle dans la page « Installation ».
+// The link that `markspot link` shows and that the person pastes in the "Setup" page.
 
 export interface RemoteLink {
-  /** Origine seule, sans barre finale : https://hôte ou http://localhost:port. */
+  /** Origin only, without a trailing slash: https://host or http://localhost:port. */
   url: string;
   token: string;
 }
@@ -9,8 +9,8 @@ export interface RemoteLink {
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
- * L'origine d'une adresse où des notes peuvent partir, ou null. En clair seulement vers ce poste
- * (l'entrée d'un tunnel) : partout ailleurs, il faut https.
+ * The origin of an address where notes may go, or null. In clear text only to this computer
+ * (the entrance of a tunnel): everywhere else, https is required.
  */
 export function remoteOrigin(address: string): string | null {
   let url: URL;

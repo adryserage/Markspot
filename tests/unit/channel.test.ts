@@ -85,7 +85,7 @@ test("with no sign from Claude, the send goes back to the queue and the session 
   assert.ok(await until(async () => (await t.queued()).length === 1), "released after ackMs");
   assert.ok(await until(async () => (await liveListeners(t.dataDir)).length === 0), "and no longer listed in the page");
   assert.equal(t.pushed.length, 1, "quiet: no second push while nobody answers");
-  t.channel.seen(); // Claude appelle un outil : la session est de nouveau là
+  t.channel.seen(); // Claude calls a tool: the session is there again
   assert.ok(await until(() => t.pushed.length === 2), "the send is pushed again");
   t.channel.seen(t.note.id as AnnotationId);
   assert.ok(await until(async () => (await t.claimed()).length === 0 && (await t.queued()).length === 0));

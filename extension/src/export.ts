@@ -1,6 +1,6 @@
-// Page d'export, ouverte par le menu de l'icône. Elle lit les notes, crée le fichier
-// et le propose : un téléchargement automatique, plus un lien si le premier a été annulé.
-// Les textes fixes portent data-i18n : ils sont remplis dans la langue choisie.
+// Export page, opened from the icon's menu. It reads the notes, creates the file and
+// offers it: an automatic download, plus a link if the first one was cancelled.
+// Fixed texts carry data-i18n: they are filled in the chosen language.
 
 import { exportFileName } from "../../src/core/export.ts";
 import { setLang, t, type Key } from "../../src/core/i18n.ts";

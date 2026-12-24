@@ -1,10 +1,10 @@
-// Lire et cliquer l'overlay comme une personne : il est dans une racine shadow fermée, CDP la
-// traverse (pierce) et on clique aux coordonnées.
+// Read and click the overlay like a person: it is in a closed shadow root, CDP goes
+// through it (pierce) and we click at coordinates.
 
 import assert from "node:assert/strict";
 import type { CDPSession, Page } from "playwright-core";
 
-/** Attend au plus 10 s que check soit vrai ; l'assertion qui suit dit ce qui manque. */
+/** Waits at most 10 s for check to be true; the assertion that follows says what is missing. */
 export async function until(check: () => Promise<boolean>) {
   for (let i = 0; i < 100 && !(await check()); i++) await new Promise((r) => setTimeout(r, 100));
 }
@@ -17,7 +17,7 @@ export async function flat(cdp: CDPSession): Promise<FlatNode[]> {
   for (const n of nodes) if (n.nodeType === 3 && n.parentId !== undefined) texts.set(n.parentId, (texts.get(n.parentId) ?? "") + (n.nodeValue ?? ""));
   return nodes;
 }
-/** Le texte posé directement dans ce nœud, lu par le dernier flat(). */
+/** The text placed directly in this node, read by the last flat(). */
 export const textOf = (n: FlatNode): string => texts.get(n.nodeId) ?? "";
 export const classes = (n: FlatNode) => {
   const a = n.attributes ?? [];
@@ -28,7 +28,7 @@ export async function click(page: Page, cdp: CDPSession, pick: (n: FlatNode, tex
   for (const n of await flat(cdp)) {
     if (!pick(n, texts.get(n.nodeId) ?? "")) continue;
     try {
-      await cdp.send("DOM.scrollIntoViewIfNeeded", { nodeId: n.nodeId }); // une liste longue défile
+      await cdp.send("DOM.scrollIntoViewIfNeeded", { nodeId: n.nodeId }); // a long list scrolls
       const { model } = (await cdp.send("DOM.getBoxModel", { nodeId: n.nodeId })) as { model: { content: number[] } };
       const [x1, y1, x2, , , y3] = model.content as [number, number, number, number, number, number];
       if (x2 <= x1) continue;
@@ -36,7 +36,7 @@ export async function click(page: Page, cdp: CDPSession, pick: (n: FlatNode, tex
       await page.waitForTimeout(700);
       return;
     } catch {
-      // nœud caché : le suivant
+      // hidden node: next one
     }
   }
   assert.fail(`${what} not found`);

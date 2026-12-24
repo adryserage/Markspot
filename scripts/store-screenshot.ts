@@ -1,9 +1,9 @@
-// Captures du Chrome Web Store (1280×800) sur la page de démo, avec le programme local installé
-// (notes jetables, voir openDemo) et l'extension complète construite dans un dossier local.
+// Chrome Web Store screenshots (1280×800) on the demo page, with the local program installed
+// (throwaway notes, see openDemo) and the full extension built in a local folder.
 //   node build.mjs --out <dir> && node scripts/store-screenshot.ts <dir> [en|fr]
-// Sans langue : les deux. Écrit store-assets/screenshot-<n>.png (anglais) et
-// store-assets/fr/screenshot-<n>.png : 1 la boîte de commentaire avec une flèche, 2 le
-// surlignage au survol, 3 les pastilles et la note réglée par Claude, 4 le menu, 5 l'export.
+// Without a language: both. Writes store-assets/screenshot-<n>.png (English) and
+// store-assets/fr/screenshot-<n>.png: 1 the comment box with an arrow, 2 the
+// highlight on hover, 3 the pins and the note resolved by Claude, 4 the menu, 5 the export.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -11,16 +11,16 @@ import { join } from "node:path";
 import { capture, openDemo, overlayBox, type Box, type Demo, type Lang } from "./demo-browser.ts";
 import { SCRIPTS } from "./video/storyboard.ts";
 
-// Fenêtre très large : la barre d'aide centrée y laisse le menu des notes libre (voir
-// video/film.ts), et le menu, cadré seul à droite, ne touche ni la barre ni la page. Chaque
-// image en garde 1088×680 px CSS, qui sortent à 1280×800.
+// Very wide window: the centered help bar leaves the notes menu clear there (see
+// video/film.ts), and the menu, framed alone on the right, touches neither the bar nor the page. Each
+// image keeps 1088×680 CSS px of it, which come out at 1280×800.
 const WINDOW = { width: 3100, height: 1000, scale: 1280 / 1088 };
 const CENTER: Box = { x: (WINDOW.width - 1088) / 2, y: 0, width: 1088, height: 680 };
 const RIGHT: Box = { x: WINDOW.width - 1088, y: 0, width: 1088, height: 680 };
 
 const center = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
-/** Une capture sans fenêtre ne dessine pas le pointeur : une flèche est posée dans la page. */
+/** A headless capture does not draw the pointer: an arrow is placed in the page. */
 async function showCursor(demo: Demo, at: { x: number; y: number }): Promise<void> {
   await demo.page.evaluate(({ x, y }) => {
     const cursor = document.getElementById("demo-cursor") ?? document.documentElement.appendChild(document.createElement("div"));
@@ -56,7 +56,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
   const demo = await openDemo({ extensionDir, lang, native: true, ...WINDOW });
   try {
     const { page } = demo;
-    // Page resserrée : la fiche de la note 1, la plus haute, tient dans l'image avec ses boutons.
+    // Tightened page: the card of note 1, the tallest, fits in the image with its buttons.
     await page.addStyleTag({ content: "header { padding-top: 52px } main { padding-top: 8px } main > p { margin-top: 0 } .plan { padding-block: 16px } .price { margin-bottom: 12px }" });
     const button = await page.locator("#buy-starter").boundingBox();
     const intro = await page.locator("main > p").boundingBox();
@@ -65,8 +65,8 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     await demo.toggleAnnotate();
 
     const overflow = { x: button.x + button.width - 16, y: button.y + button.height / 2 };
-    // Le surlignage reste sur le dernier élément survolé (un <main> survolé jaunit toute la
-    // page) : avant une capture, il revient sur le bouton de la note 1.
+    // The highlight stays on the last hovered element (a hovered <main> turns the whole page
+    // yellow): before a capture, it goes back to the button of note 1.
     const parkHighlight = async () => {
       await page.mouse.move(button.x + 40, button.y + button.height / 2);
       await page.waitForTimeout(200);
@@ -93,7 +93,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
 
     await note(demo, { x: intro.x + 120, y: intro.y + intro.height / 2 }, text.otherNotes[0]);
     await note(demo, { x: team.x + 20, y: team.y + team.height / 2 }, text.otherNotes[1]);
-    // Claude règle la note 1, comme dans la vidéo.
+    // Claude resolves note 1, as in the video.
     const store = await demo.notes();
     const first = (await store.list({ urlPrefix: demo.url })).find((t) => t.annotation.comment === text.comment);
     assert.ok(first, "note 1 did not reach the local program");
@@ -105,7 +105,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     await page.mouse.click(pin.x, pin.y);
     await page.waitForTimeout(1200);
     await save(3, await capture(demo, CENTER));
-    // Échap ferme la fiche et sort du mode : le mode revient pour le menu.
+    // Escape closes the card and leaves the mode: the mode comes back for the menu.
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     await demo.toggleAnnotate();
@@ -116,7 +116,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     await page.waitForTimeout(600);
     await save(4, await capture(demo, RIGHT));
 
-    // La page d'export lance un téléchargement : refusé, la page affiche quand même son lien.
+    // The export page starts a download: when refused, the page still shows its link.
     const cdp = await demo.browser.newBrowserCDPSession();
     await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
     await page.goto(`chrome-extension://${demo.extensionId}/dist/export.html`);

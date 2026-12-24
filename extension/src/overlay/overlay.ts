@@ -1,7 +1,7 @@
-// Overlay injecté dans la page par le service worker (Alt+C ou clic sur l'icône).
-// Une seule instance par onglet : une nouvelle injection bascule le mode.
-// Tout vit dans une racine shadow fermée, posée dans la couche supérieure (popover),
-// pour que la page ne lise ni ne modifie les notes, et que ses styles ne s'y appliquent pas.
+// Overlay injected into the page by the service worker (Alt+C or a click on the icon).
+// One instance per tab: a new injection toggles the mode.
+// Everything lives in a closed shadow root, placed in the top layer (popover),
+// so the page can neither read nor change the notes, and its styles do not apply there.
 
 import { fromBase64 } from "../../../src/core/base64.ts";
 import { buildExport } from "../../../src/core/export.ts";
@@ -74,18 +74,18 @@ function loadFonts(): void {
     const face = new FontFace(FONT_FAMILY, `url(${url})`, { weight: String(weight) });
     document.fonts.add(face);
     face.load().catch(() => {
-      // Police refusée par la page (CSP) : la pile de repli du CSS prend le relais.
+      // Font refused by the page (CSP): the CSS fallback stack takes over.
     });
   }
 }
 
 /**
- * Le pointeur est dans un vide de la page : l'élément trouvé n'est qu'un grand conteneur.
- * Il ne se marque pas d'un clic ; une zone tracée dessus reste possible.
+ * The pointer is in an empty part of the page: the element found is only a large container.
+ * It cannot be marked with a click; an area can still be drawn over it.
  */
 function isBackdrop(element: Element): boolean {
   if (element === document.body) return true;
-  // Une vidéo, un dessin, un lien ou un bouton en plein écran se marque, même avec des enfants.
+  // A full-screen video, drawing, link or button can be marked, even with children.
   if (element.childElementCount === 0 || element.matches("a, button, video, canvas, object, svg")) return false;
   if ([...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim())) return false;
   return element.localName === "main" || coversMost(toRect(element.getBoundingClientRect()), innerWidth, innerHeight);
@@ -101,21 +101,21 @@ class Overlay {
   readonly #bar = el("div", "bar");
   readonly #pins = el("div", "pins");
   #panel: HTMLElement | null = null;
-  /** Retire les écouteurs du panneau ouvert quand il se ferme. */
+  /** Removes the listeners of the open panel when it closes. */
   #panelListeners: AbortController | null = null;
   readonly #menu: NotesMenu;
 
   #mode: Mode = "idle";
-  /** Annule une modification ou une suppression en cours dans la fiche (Échap). */
+  /** Cancels an edit or a deletion in progress in the card (Escape). */
   #cardCancel: (() => void) | null = null;
-  /** La note dont la fiche est ouverte : rouverte dans la nouvelle langue si elle change. */
+  /** The note whose card is open: reopened in the new language if the language changes. */
   #cardNote: NoteView | null = null;
-  /** Le message de la barre, relu si la langue change. */
+  /** The message of the bar, read again if the language changes. */
   #barMessage: (() => string) | null = null;
   #barKey = false;
-  /** Les notes de la page ouverte : les seules qui ont une pastille. */
+  /** The notes of the open page: the only ones that have a pin. */
   #notes: NoteView[] = [];
-  /** Toutes les notes du site, celles de la page comprises. */
+  /** All the notes of the site, including those of the page. */
   #site: NoteView[] = [];
   #page = "";
   #port: chrome.runtime.Port | null = null;
@@ -190,12 +190,12 @@ class Overlay {
     this.#layer.addEventListener("pointermove", (e) => this.#onMove(e));
     this.#layer.addEventListener("pointerdown", (e) => this.#onDown(e));
     this.#layer.addEventListener("pointerup", (e) => this.#onUp(e));
-    // Le pointeur sort de la page, ou passe sur le menu ou une pastille.
+    // The pointer leaves the page, or moves over the menu or a pin.
     this.#layer.addEventListener("pointerleave", () => this.#clearTarget());
-    // Ce qu'on tape dans l'overlay ne remonte pas aux écouteurs de la page (raccourcis, saisie).
-    // Le commentaire se tape dans une iframe de l'extension, que la page ne voit pas du tout. Ceci
-    // sert au reste (barre, boutons) et au champ de repli, qu'un écouteur en capture sur window voit
-    // quand même (#announceField lui dit alors qu'un champ est ouvert).
+    // What is typed in the overlay does not bubble up to the page's listeners (shortcuts, input).
+    // The comment is typed in an extension iframe, which the page does not see at all. This is
+    // for the rest (bar, buttons) and for the fallback field, which a capture listener on window
+    // still sees (#announceField then tells it that a field is open).
     for (const type of [
       "keydown",
       "keyup",
@@ -221,13 +221,13 @@ class Overlay {
     addEventListener("keydown", (e) => this.#onKey(e), true);
     addEventListener("scroll", () => this.#schedule(), { capture: true, passive: true });
     addEventListener("resize", () => this.#schedule(), { passive: true });
-    // Une application d'une seule page change d'adresse sans se recharger : les pastilles suivent.
+    // A single-page app changes address without reloading: the pins follow.
     navigation?.addEventListener("currententrychange", () => {
       if (this.#mode === "idle" || pageKeyOf(location.href) === this.#page) return;
       if (this.#cardNote) this.#closePanel();
       this.#setSite(this.#site);
     });
-    // Repli si le port est fermé (service worker endormi) : le choix gardé change aussi ici.
+    // Fallback if the port is closed (service worker asleep): the saved choice changes here too.
     chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes[LANG_KEY];
       if (area === "local" && change) this.#applyLang(langOf(parseLangChoice(change.newValue)));
@@ -236,8 +236,8 @@ class Overlay {
   }
 
   /**
-   * La racine est fermée : la page ne voit pas qu'un champ a le focus et peut prendre les lettres
-   * pour elle. Tant qu'un champ est affiché, l'élément hôte se déclare donc boîte modale.
+   * The root is closed: the page does not see that a field has the focus and may take the letters
+   * for itself. So as long as a field is shown, the host element declares itself a modal dialog.
    */
   #announceField(): void {
     const open = [...this.#root.querySelectorAll("textarea, iframe")].some((field) => !field.closest("[hidden]"));
@@ -266,8 +266,8 @@ class Overlay {
   }
 
   /**
-   * Change la langue de ce qui est affiché : la barre, le menu, la fiche ouverte. Une boîte de
-   * nouvelle note ou une modification en cours restent telles quelles : le texte tapé ne se perd pas.
+   * Changes the language of what is on screen: the bar, the menu, the open card. A new note box
+   * or an edit in progress stays as is: the typed text is not lost.
    */
   #applyLang(lang: Lang): void {
     if (lang === currentLang()) return;
@@ -317,16 +317,16 @@ class Overlay {
     this.#escape();
   }
 
-  /** Échap, tapé dans la page ou dans l'iframe du commentaire. */
+  /** Escape, typed in the page or in the comment iframe. */
   #escape(): void {
-    // Une modification ou une suppression en cours dans la fiche s'annule d'abord.
+    // An edit or a deletion in progress in the card is cancelled first.
     if (this.#cardCancel) {
       const cancel = this.#cardCancel;
       this.#cardCancel = null;
       cancel();
       return;
     }
-    // Une modification en cours dans le menu s'annule d'abord, sans quitter le mode.
+    // An edit in progress in the menu is cancelled first, without leaving the mode.
     if (this.#menu.editing) {
       this.#menu.cancelEdit();
       return;
@@ -388,7 +388,7 @@ class Overlay {
   #onDown(event: PointerEvent): void {
     if (!event.isTrusted || this.#mode !== "picking" || event.button !== 0) return;
     event.preventDefault();
-    // Un clic peut venir sans mouvement avant lui : après Échap, ou au doigt.
+    // A click can come with no movement before it: after Escape, or by touch.
     this.#hover(event);
     this.#dragStart = { x: event.clientX, y: event.clientY };
     this.#dragging = false;
@@ -421,7 +421,7 @@ class Overlay {
     return this.#compose(element, box, "element", { x: 0, y: 0, width: box.width, height: box.height });
   }
 
-  /** Une zone garde le plus petit élément qui la contient : Claude a toujours un texte et un sélecteur. */
+  /** An area keeps the smallest element that contains it: Claude always has a text and a selector. */
   #markRegion(region: Rect): Promise<void> {
     let anchor: Element | null = this.#pick(region.x + region.width / 2, region.y + region.height / 2);
     while (anchor && anchor.parentElement && !contains(toRect(anchor.getBoundingClientRect()), region)) {
@@ -454,7 +454,7 @@ class Overlay {
     const reply = await this.#capture(zone, pageZone, viewport).catch((error: Error): OverlayReply => ({ ok: false, error: error.message }));
     this.#host.style.setProperty("visibility", "visible", "important");
 
-    // Échap pendant la capture : la personne est sortie, on jette le brouillon.
+    // Escape during the screenshot: the person has left, the draft is thrown away.
     if (this.#mode !== "composing") {
       if (reply.ok && reply.type === "captured") void ask({ type: "discard", draftId: reply.draftId });
       return;
@@ -470,14 +470,14 @@ class Overlay {
     await this.#openComposer(mark, viewport, zone, reply.png, reply.masked);
   }
 
-  /** Une capture où tout ce qui est sensible est couvert, ou aucune. */
+  /** A screenshot where everything sensitive is covered, or none. */
   async #capture(zone: Rect, pageZone: PageRect, viewport: Viewport): Promise<OverlayReply> {
     const capture = (masks: MaskBox[]) => ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport, masks });
     let seen = findMasks(this.#host);
     let masks = seen;
     let reply = await capture(masks);
-    // La page a pu bouger entre la lecture et l'image. Une seconde fois, en couvrant le trajet ;
-    // si un secret en sort encore, aucune image n'est gardée.
+    // The page may have moved between the read and the image. A second try, covering the path;
+    // if a secret still gets out of it, no image is kept.
     for (let left = 1; reply.ok && reply.type === "captured"; left--) {
       const moved = findMasks(this.#host);
       if (moved.length >= seen.length && covered(moved, masks)) break;
@@ -489,7 +489,7 @@ class Overlay {
     return reply;
   }
 
-  /** La boîte s'ouvre directement sur la capture, prête pour le dessin. */
+  /** The box opens directly on the screenshot, ready for drawing. */
   async #openComposer(mark: Mark, viewport: Viewport, zone: Rect, png: string, masked: number): Promise<void> {
     const panel = el("form", "panel composer wide");
     const bar = el("div", "panel-bar");
@@ -501,13 +501,13 @@ class Overlay {
       pad = new DrawingPad(bitmap, Math.min(560, innerWidth - 60));
       capture = pad.element;
     } catch {
-      // Image illisible : simple vignette, sans dessin.
+      // Unreadable image: a simple thumbnail, without drawing.
       const preview = el("canvas", "preview");
       void drawPng(preview, png, 316, 160);
       capture = preview;
       panel.classList.remove("wide");
     }
-    // Échap pendant le décodage : la personne est sortie.
+    // Escape during decoding: the person has left.
     if (this.#mode !== "composing") {
       this.#discardDraft();
       return;
@@ -544,7 +544,7 @@ class Overlay {
       if (e.isTrusted) void submit(true);
     });
 
-    /** andCopy : la note est gardée, puis copiée. */
+    /** andCopy: the note is saved, then copied. */
     const submit = async (andCopy = false) => {
       if (save.disabled) return;
       const comment = field.value.trim();
@@ -588,11 +588,11 @@ class Overlay {
     const pageZone = mark.rect;
     const home = () => ({ ...pageZone, x: pageZone.x - scrollX, y: pageZone.y - scrollY });
     this.#openPanel(panel, home, bar);
-    // La boîte apparaît quand on peut y écrire. L'iframe charge aussi dans un élément invisible.
+    // The box appears when one can type in it. The iframe also loads in an invisible element.
     panel.style.visibility = "hidden";
     await field.ready;
     if (this.#panel !== panel) return;
-    this.#placePanel(panel, home()); // l'avertissement du champ de repli a pu l'agrandir
+    this.#placePanel(panel, home()); // the warning of the fallback field may have made it taller
     panel.style.visibility = "";
     field.focus();
   }
@@ -604,10 +604,9 @@ class Overlay {
 
   // ------------------------------------------------------------ panels
 
-  /** Place le panneau sous la zone s'il y a la place, sinon au-dessus, sans sortir de la fenêtre. */
   /**
-   * Ouvre un panneau près de « home() » et le rend déplaçable par sa barre.
-   * home est relu au double-clic : la zone ou la pastille a pu bouger avec le défilement.
+   * Opens a panel near "home()" and makes it draggable by its bar.
+   * home is read again on double-click: the area or the pin may have moved with scrolling.
    */
   #openPanel(panel: HTMLElement, home: () => Rect, bar: HTMLElement): void {
     this.#closePanel();
@@ -634,7 +633,7 @@ class Overlay {
     bar.tabIndex = 0;
     bar.setAttribute("role", "button");
     bar.setAttribute("aria-label", t("overlay.movePanel"));
-    // Garde le focus dans le champ de commentaire pendant le glissement.
+    // Keeps the focus in the comment field during the drag.
     bar.addEventListener("mousedown", (e) => e.preventDefault());
     bar.addEventListener("pointerdown", (e) => {
       if (!e.isTrusted || e.button !== 0) return;
@@ -662,7 +661,7 @@ class Overlay {
       e.preventDefault();
       moveTo(panel.offsetLeft + delta[0]!, panel.offsetTop + delta[1]!);
     });
-    // Le panneau grandit après coup (vignette, champ agrandi) ou la fenêtre rétrécit : il reste visible.
+    // The panel grows afterwards (thumbnail, enlarged field) or the window shrinks: it stays visible.
     const keepInside = () => {
       if (panel.isConnected) moveTo(panel.offsetLeft, panel.offsetTop);
     };
@@ -674,6 +673,7 @@ class Overlay {
     addEventListener("resize", keepInside, { passive: true, signal: listeners.signal });
   }
 
+  /** Places the panel below the area if there is room, otherwise above, without leaving the window. */
   #placePanel(panel: HTMLElement, near: Rect): void {
     const width = panel.offsetWidth;
     const height = panel.offsetHeight;
@@ -694,7 +694,7 @@ class Overlay {
     this.#panel = null;
   }
 
-  /** message est relu à chaque rendu : la barre suit un changement de langue. */
+  /** message is read again on every render: the bar follows a language change. */
   #showBar(message: () => string, withKey: boolean): void {
     this.#barMessage = message;
     this.#barKey = withKey;
@@ -718,7 +718,7 @@ class Overlay {
     if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
   }
 
-  /** Garde les notes du site, et en tire celles de la page ouverte. */
+  /** Keeps the notes of the site, and picks out those of the open page. */
   #setSite(site: NoteView[]): void {
     this.#page = pageKeyOf(location.href);
     this.#site = site;
@@ -727,7 +727,7 @@ class Overlay {
     this.#menu.update(this.#notes, this.#site);
   }
 
-  /** Coin haut-gauche de la zone, recalculé depuis l'ancre si elle est encore là. */
+  /** Top left corner of the area, recomputed from the anchor if it is still there. */
   #pinPosition(annotation: Annotation): { x: number; y: number } {
     const { anchor, rect, rectInAnchor } = annotation.mark;
     let found: Element | null = null;
@@ -743,7 +743,7 @@ class Overlay {
     return { x: rect.x - scrollX, y: rect.y - scrollY };
   }
 
-  /** Le service worker pousse les notes réglées ou retirées pendant que la page est ouverte. */
+  /** The service worker pushes the notes resolved or removed while the page is open. */
   #listen(): void {
     if (this.#port) return;
     const port = chrome.runtime.connect({ name: OVERLAY_PORT });
@@ -772,7 +772,7 @@ class Overlay {
     this.#setSite(this.#site.filter((n) => !gone.has(n.annotation.id)));
   }
 
-  /** Défile jusqu'à l'élément de la note, puis ouvre sa fiche près de la pastille. */
+  /** Scrolls to the note's element, then opens its card near the pin. */
   async #goTo(note: NoteView): Promise<void> {
     let anchor: Element | null = null;
     try {
@@ -795,7 +795,7 @@ class Overlay {
     return null;
   }
 
-  /** Une seule note : si elle n'a pas été retirée, c'est un échec (déjà effacée ailleurs ?). */
+  /** A single note: if it was not removed, it is a failure (already cleared elsewhere?). */
   async #clearOne(note: NoteView): Promise<string | null> {
     const reply = await ask({ type: "clear", ids: [note.annotation.id], includeOpen: true });
     if (!reply.ok) return reply.error;
@@ -805,14 +805,14 @@ class Overlay {
     return reply.error ?? t("overlay.noteNotFound");
   }
 
-  /** « Copier pour Claude » : marche sans programme local. Les notes copiées changent d'état. */
+  /** "Copy for Claude": works without the local program. The copied notes change state. */
   async #copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }> {
     const annotations = notes.map((n) => n.annotation);
     const resolutions = new Map(notes.map((n) => [n.annotation.id, n.resolution]));
     const text =
       format === "markdown"
         ? renderMarkdown(annotations)
-        : // Sans les images : trop lourdes pour un collage.
+        : // Without the images: too heavy for a paste.
           JSON.stringify(buildExport(annotations, () => null, new Date(), (a) => resolutions.get(a.id) ?? null), null, 2);
     const error = await copyText(text);
     if (error) return { text: t("copy.failed", { error }), error: true };
@@ -825,12 +825,12 @@ class Overlay {
     const reply = await ask({ type: "clear", ids: notes.map((n) => n.annotation.id), includeOpen });
     if (!reply.ok) return reply.error;
     if (reply.type !== "cleared") return t("common.unexpected");
-    // Même en erreur, les notes déjà retirées disparaissent de la page.
+    // Even on error, the notes already removed disappear from the page.
     this.#remove(reply.ids);
     return reply.error ? t("overlay.partlyCleared", { count: reply.ids.length, error: reply.error }) : null;
   }
 
-  /** Une à une, dans l'ordre : le worker sait si chaque note est en file ou chez le programme local. */
+  /** One by one, in order: the worker knows whether each note is queued or with the local program. */
   async #resolveAll(notes: NoteView[]): Promise<{ done: NoteView[]; error: string | null }> {
     const done: NoteView[] = [];
     for (const note of notes) {
@@ -887,7 +887,7 @@ class Overlay {
     const stateTag = el("span", `state ${state}`, stateLabel(state));
     head.append(el("strong", "", t("overlay.note", { seq: annotation.seq })), stateTag);
     const comment = el("p", "card-comment", annotation.comment);
-    // Une note préparée par Claude Desktop : la personne la distingue des siennes.
+    // A note prepared by Claude Desktop: the person can tell it from their own.
     const author = annotation.author.kind === "agent" ? el("p", "card-author", t("overlay.author", { name: annotation.author.name })) : null;
     const answer = resolution ? el("div", "card-reply") : null;
     if (answer && resolution) {
@@ -906,7 +906,7 @@ class Overlay {
     const close = el("button", "ghost", t("common.close"));
     close.type = "button";
     close.addEventListener("click", () => this.#closePanel());
-    // « Modifier » : le commentaire devient un champ ; enregistré, la fiche se rouvre à jour.
+    // "Edit": the comment becomes a field; once saved, the card reopens up to date.
     const editButton = resolution ? null : el("button", "ghost", t("common.edit"));
     if (editButton) {
       editButton.type = "button";
@@ -933,7 +933,7 @@ class Overlay {
         this.#cardCancel = restore;
       });
     }
-    // « Supprimer » : un second clic confirme ; Échap, « Modifier » ou 5 s sans clic annulent.
+    // "Delete": a second click confirms; Escape, "Edit" or 5 s without a click cancel.
     const remove = el("button", "ghost danger-text", t("common.delete"));
     remove.type = "button";
     const problem = el("p", "hint error");
@@ -1020,7 +1020,7 @@ class Overlay {
       copyImage.hidden = false;
       await drawPng(preview, png, 316, 160);
     } else preview.remove();
-    // Fiche déjà fermée : le lien ne se montre qu'une fois, il attend la prochaine.
+    // Card already closed: the link shows only once, so it waits for the next one.
     if (!answer || resolution?.author.kind !== "agent" || !panel.isConnected) return;
     const rate = await ask({ type: "rate" });
     if (!rate.ok || rate.type !== "rate" || !rate.show) return;

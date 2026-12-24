@@ -1,6 +1,6 @@
 # Markspot features
 
-Français : [fonctions.md](fonctions.md)
+Français : [features.fr.md](features.fr.md) · [Back to the README](../README.md)
 
 This guide describes each feature, first on the page, then in Claude Code. Installation is in [Installing Markspot](installation.md).
 
@@ -27,7 +27,7 @@ Browser pages (`chrome://`, the extension store) cannot be annotated: the icon s
 - A click marks an element. On hover, the element is framed with its name.
 - A drag draws an area, of any size.
 
-Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is never kept. In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
+Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is not kept in the note, but the screenshots show the ordinary fields as they are on screen (a name, an email). In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
 
 ### Writing the note
 
@@ -121,13 +121,13 @@ A copied note shows "Copied". The mark stays in this browser.
 
 ### Exporting notes
 
-Right-click the Markspot icon, then "Export notes", or use the "Export" button. An extension page gathers each note, its two screenshots, its state and Claude's reply in a JSON file (format `markspot-export`), then downloads it. If the download is cancelled, the page keeps a link to try again.
+Right-click the Markspot icon, then "Export notes", or use the "Export" button. An extension page gathers the notes the local program has not received yet, each with its two screenshots and its state, in a JSON file (format `markspot-export`), then downloads it. The notes already received are in the notes folder. If the download is cancelled, the page keeps a link to try again.
 
 ### Changing the language
 
 The interface is in English by default, and also in French. Right-click the Markspot icon, then "Language": "Auto (browser language)" uses French when the browser is in French and English otherwise, and "English" and "Français" set the language. The choice is kept in the browser. Pages where annotation mode is on switch at once: the bar, the notes menu and the open card. A new note being written and an edit in progress keep their text. A note resolved by hand gets "Resolved by hand." or « Réglée à la main. », depending on the language at that moment.
 
-The question that `markspot launch` asks follows the terminal language (`LC_ALL`, `LC_MESSAGES`, then `LANG`): French when it starts with `fr`, English otherwise.
+The question that `markspot launch` asks follows the terminal language (`LC_ALL`, `LC_MESSAGES`, then `LANG`), or the system language if none is set: French when it starts with `fr`, English otherwise.
 
 ### Choosing the automatic wake-up
 

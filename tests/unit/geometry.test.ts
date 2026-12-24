@@ -52,7 +52,7 @@ test("clampToViewport keeps a dragged panel inside the window", () => {
   assert.deepEqual(clampToViewport(-50, -20, size, vp), { x: 6, y: 6 });
   assert.deepEqual(clampToViewport(900, 700, size, vp), { x: 654, y: 494 });
   assert.deepEqual(clampToViewport(100, 100, size, vp), { x: 100, y: 100 });
-  // Panneau plus grand que la fenêtre : collé à la marge haut-gauche.
+  // Panel larger than the window: held at the top left margin.
   assert.deepEqual(clampToViewport(300, 300, { width: 1200, height: 900 }, vp), { x: 6, y: 6 });
 });
 

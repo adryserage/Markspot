@@ -49,7 +49,7 @@ Pour mettre à jour, relance les deux mêmes commandes. Ne lance pas `markspot u
 
 Claude lit chaque note, corrige le code source, vérifie le résultat dans le navigateur (avec le serveur MCP `chrome-devtools`) et répond dans la pastille.
 
-Chaque bouton est décrit dans le [guide des fonctions](docs/fonctions.md).
+Chaque bouton est décrit dans le [guide des fonctions](docs/features.fr.md).
 
 ## Fonctions
 
@@ -113,13 +113,13 @@ Quand Claude Code tourne sur un serveur, lances-y `markspot link` et colle le li
 | `markspot link` | Prend les notes d'un navigateur sur un autre ordinateur |
 | `markspot uninstall` | Défait l'installation et supprime tes notes |
 
-Les options sont dans le [guide des fonctions](docs/fonctions.md#les-commandes).
+Les options sont dans le [guide des fonctions](docs/features.fr.md#les-commandes).
 
 ## Comment ça marche
 
 - Une extension Chrome (Manifest V3) marque la page et prend les captures.
 - Un programme local, `markspot host`, lancé par le navigateur par native messaging, écrit les notes en fichiers JSON et PNG sur ton ordinateur. Il n'ouvre aucun port réseau.
-- Un serveur MCP, `markspot mcp`, lancé par Claude Code, lit les notes et les résout.
+- Un serveur MCP, `markspot mcp`, lancé par Claude Code, lit les notes et les règle.
 
 ## Confidentialité et sécurité
 
@@ -127,12 +127,12 @@ Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les li
 
 Le masquage des captures ne reconnaît pas tout : un secret sans forme connue reste visible. Regarde l'aperçu avant d'enregistrer.
 
-Lis [ce qui est gardé et ce qui n'est pas protégé](docs/privacy-and-security.fr.md), la [politique de confidentialité](PRIVACY.md) (en anglais) et la [politique de sécurité](SECURITY.md#politique-de-sécurité), qui dit comment signaler une faille en privé.
+Lis [ce qui est gardé et ce qui n'est pas protégé](docs/privacy-and-security.fr.md), la [politique de confidentialité](PRIVACY.fr.md) et la [politique de sécurité](SECURITY.fr.md), qui dit comment signaler une faille en privé.
 
 ## Documentation
 
 - [Installation, mises à jour et dépannage](docs/installation.fr.md)
-- [Guide des fonctions](docs/fonctions.md)
+- [Guide des fonctions](docs/features.fr.md)
 - [Envoi des notes, réveil automatique et Claude Desktop](docs/sending-notes.fr.md)
 - [Utiliser Markspot avec un autre ordinateur](docs/other-computers.fr.md)
 - [Confidentialité et sécurité](docs/privacy-and-security.fr.md)
@@ -140,7 +140,7 @@ Lis [ce qui est gardé et ce qui n'est pas protégé](docs/privacy-and-security.
 
 ## Contribuer
 
-Signale les bogues dans les [issues](https://github.com/adryserage/Markspot/issues). Pose tes questions et propose tes idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Seuls les collaborateurs peuvent ouvrir une pull request : commence par là. [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) explique pourquoi, et comment construire depuis un clone.
+Signale les bogues dans les [issues](https://github.com/adryserage/Markspot/issues). Pose tes questions et propose tes idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Seuls les collaborateurs peuvent ouvrir une pull request : commence par là. [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) explique pourquoi, et comment construire depuis un clone.
 
 ## Licence
 

@@ -1,15 +1,15 @@
-// Fichier d'export des notes : tout ce qu'il faut pour que Claude les lise sans l'extension.
-// Pur, testé dans tests/unit/export.test.ts.
+// Notes export file: everything Claude needs to read them without the extension.
+// Pure, tested in tests/unit/export.test.ts.
 
 import type { Annotation, CaptureKind, Resolution, ThreadState } from "./model.ts";
 
 export const EXPORT_FORMAT = "markspot-export";
 
 export interface ExportedAnnotation extends Annotation {
-  /** « resolved » si la personne ou Claude a réglé la note. */
+  /** "resolved" if the person or Claude has resolved the note. */
   state: ThreadState;
   resolution: Resolution | null;
-  /** PNG en base64, null si la capture manque. */
+  /** PNG in base64, null if the screenshot is missing. */
   png: Record<CaptureKind, string | null>;
 }
 
@@ -41,7 +41,7 @@ export function buildExport(
   };
 }
 
-/** markspot-notes-2026-11-12-0805.json, heure locale, sans caractère interdit sous Windows. */
+/** markspot-notes-2026-11-12-0805.json, local time, without any character forbidden on Windows. */
 export function exportFileName(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

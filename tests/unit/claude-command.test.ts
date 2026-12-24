@@ -90,7 +90,7 @@ test("a program started by a shell of the session sees that the session acts wit
   assert.equal(actsWithoutAsking({ MARKSPOT_BYPASS: "0" }), false);
   const dir = mkdtempSync(join(tmpdir(), "markspot-claude-"));
   try {
-    // Un faux « claude » (Node sous ce nom) lance un shell, qui lance le programme, comme pour markspot listen.
+    // A fake "claude" (Node under that name) starts a shell, which starts the program, as for markspot listen.
     const claude = join(dir, "claude");
     symlinkSync(process.execPath, claude);
     const program = `import(${JSON.stringify(resolve("src/cli/claude-command.ts"))}).then((m) => console.log(m.actsWithoutAsking({})))`;
@@ -98,7 +98,7 @@ test("a program started by a shell of the session sees that the session acts wit
     const run = (...options: string[]) =>
       spawnSync(claude, ["-e", shell, "--", ...options], { encoding: "utf8", env: { ...process.env, PROGRAM: program } }).stdout.trim();
     assert.equal(run("--dangerously-skip-permissions"), "true");
-    // La session qui lance ces essais peut elle-même agir sans demander.
+    // The session that runs these tests may itself act without asking.
     assert.equal(run("--permission-mode", "default"), String(actsWithoutAsking({})));
   } finally {
     rmSync(dir, { recursive: true, force: true });

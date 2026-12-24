@@ -1,12 +1,12 @@
-// Envois « Envoyer à Claude » et sessions qui écoutent, dans le dossier des notes.
+// "Send to Claude" dispatches and listening sessions, in the notes folder.
 //
-//   <dataDir>/.dispatch/<id>.json              envoi écrit par l'hôte (fichier temporaire puis rename)
-//   <dataDir>/.dispatch/.claimed/<id>-<l>.json  envoi réclamé par l'écoute <l> (rename exclusif)
-//   <dataDir>/.listeners/<l>.json              battement d'une écoute, réécrit toutes les 10 s
+//   <dataDir>/.dispatch/<id>.json              dispatch written by the host (temporary file, then rename)
+//   <dataDir>/.dispatch/.claimed/<id>-<l>.json  dispatch claimed by listener <l> (exclusive rename)
+//   <dataDir>/.listeners/<l>.json              heartbeat of a listener, rewritten every 10 s
 //
-// Le rename d'un envoi vers un nom unique ne réussit que pour une écoute : l'autre reçoit
-// ENOENT. Les âges se mesurent contre l'horloge du système de fichiers (mtime d'un fichier
-// qu'on vient d'écrire) : deux postes sur un partage n'ont pas la même heure.
+// Renaming a dispatch to a unique name succeeds for one listener only: the other gets
+// ENOENT. Ages are measured against the clock of the file system (mtime of a file just
+// written): two computers on a share do not have the same time.
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
@@ -20,43 +20,43 @@ import { DIR_MODE, FILE_MODE, renameRetry, type ThreadReader } from "./store.ts"
 export interface Dispatch {
   id: string;
   ids: AnnotationId[];
-  /** Adresse de la page d'où l'envoi est parti. */
+  /** Address of the page the dispatch was sent from. */
   url: string;
   at: string;
-  /** Nom du projet visé : seules les écoutes de ce nom le prennent. Absent dans les anciens envois. */
+  /** Name of the target project: only listeners with this name take it. Absent in old dispatches. */
   to?: string;
-  /** Poste visé, avec to : seule l'écoute de ce nom sur ce poste le prend. */
+  /** Target computer, with to: only the listener with this name on this computer takes it. */
   toHost?: string;
-  /** Dossier visé, quand l'écoute choisie a donné le sien : un autre projet de même nom ne le prend pas. */
+  /** Target folder, when the chosen listener gave its own: another project with the same name does not take it. */
   toDir?: string;
-  /** commentHash du commentaire de chaque note, dans l'ordre de ids. */
+  /** commentHash of each note's comment, in the order of ids. */
   hashes: string[];
-  /** HMAC-SHA256 de l'envoi par la clé du poste (signPayload). */
+  /** HMAC-SHA256 of the dispatch with the computer's key (signPayload). */
   sig: string;
 }
 
-// ------------------------------------------------------------------- signature des envois
+// ------------------------------------------------------------------- dispatch signing
 //
-// Le dossier des notes peut être un partage réseau : toute personne qui y écrit pourrait y
-// déposer un envoi et réveiller une session Claude. Seul un envoi signé par la clé des postes
-// du propriétaire (gardée hors du dossier des notes) est pris.
+// The notes folder can be a network share: anyone who can write to it could drop a dispatch
+// there and wake a Claude session. Only a dispatch signed with the key of the owner's
+// computers (kept outside the notes folder) is taken.
 
 export const KEY_BYTES = 32;
 
-/** Ce qu'il faut pour prendre un envoi : la clé, et la liste locale des envois déjà transmis. */
+/** What it takes to accept a dispatch: the key, and the local list of dispatches already delivered. */
 export interface DispatchAuth {
   key: Buffer;
-  /** Dossier local, à côté de la clé : un envoi transmis recopié plus tard n'est jamais repris. */
+  /** Local folder, next to the key: a delivered dispatch that is copied back later is never taken again. */
   consumedDir: string;
 }
 
-/** Au-delà, un envoi signé est trop vieux (ou daté dans le futur) : une copie rejouée est refusée. */
+/** Beyond this, a signed dispatch is too old (or dated in the future): a replayed copy is refused. */
 const MAX_DISPATCH_AGE_MS = 25 * 60 * 60 * 1000;
 
-/** Le double de la fenêtre de date : les horloges des deux postes peuvent différer. */
+/** Twice the date window: the clocks of the two computers can differ. */
 const CONSUMED_KEEP_MS = 2 * MAX_DISPATCH_AGE_MS;
 
-/** Un fichier vide par envoi transmis, dans un dossier local : aucune écriture partagée à perdre. */
+/** One empty file per delivered dispatch, in a local folder: no shared write to lose. */
 async function isConsumed(dir: string, id: string): Promise<boolean> {
   try {
     const at = (await stat(join(dir, id))).mtimeMs;
@@ -71,19 +71,19 @@ async function markConsumed(dir: string, id: string): Promise<void> {
   await writeFile(join(dir, id), "", { mode: FILE_MODE });
 }
 
-/** Retire les marques de plus de 25 heures : la date signée d'un tel envoi le refuse déjà. */
+/** Removes the marks older than CONSUMED_KEEP_MS: the signed date of such a dispatch already refuses it. */
 async function pruneConsumed(dir: string): Promise<void> {
   for (const name of await readdir(dir).catch(() => [] as string[])) {
     const file = join(dir, name);
     try {
       if (Date.now() - (await stat(file)).mtimeMs > CONSUMED_KEEP_MS) await rm(file, { force: true });
     } catch {
-      // déjà retirée
+      // already removed
     }
   }
 }
 
-/** La clé lue dans son fichier (base64), ou null si elle manque ou n'a pas la bonne taille. */
+/** The key read from its file (base64), or null if it is missing or has the wrong size. */
 export async function readDispatchKey(file: string): Promise<Buffer | null> {
   try {
     const key = Buffer.from((await readFile(file, "utf8")).trim(), "base64");
@@ -97,9 +97,9 @@ export const newDispatchKey = () => randomBytes(KEY_BYTES).toString("base64");
 
 export const commentHash = (comment: string) => createHash("sha256").update(comment, "utf8").digest("hex");
 
-/** Les champs signés, dans un ordre fixe, tels qu'ils sont écrits dans le fichier. */
+/** The signed fields, in a fixed order, as they are written in the file. */
 export function signPayload(key: Buffer, d: { id: string; ids: string[]; url: string; at: string; to?: string; toHost?: string; toDir?: string; hashes: string[] }): string {
-  // toDir seulement s'il est là : un poste resté à une version sans dossier vérifie encore les autres envois.
+  // toDir only if present: a computer still on a version without the folder can still verify the other dispatches.
   const payload = JSON.stringify([
     "markspot-dispatch-v1", d.id, d.ids, d.url, d.at, d.to ?? null, d.toHost ?? null, d.hashes,
     ...(d.toDir === undefined ? [] : [d.toDir]),
@@ -114,7 +114,7 @@ function signedBy(key: Buffer, raw: Partial<Dispatch>): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** Crée le dossier en 0700, et resserre un dossier créé avant en 0755 (sauf sous Windows). */
+/** Creates the folder with 0700, and tightens a folder created earlier with 0755 (except on Windows). */
 async function privateDir(dir: string): Promise<void> {
   await mkdir(dir, { recursive: true, mode: DIR_MODE });
   if (process.platform !== "win32") await chmod(dir, DIR_MODE).catch(() => undefined);
@@ -122,19 +122,19 @@ async function privateDir(dir: string): Promise<void> {
 
 export interface Listener {
   id: string;
-  /** Nom du projet de la session (par défaut le nom de son dossier). */
+  /** Name of the session's project (by default the name of its folder). */
   name: string;
-  /** Préfixe d'adresse écouté ; vide = toutes les pages. */
+  /** Address prefix it listens to; empty = every page. */
   urlPrefix: string;
   startedAt: string;
   pid: number;
   host: string;
-  /** Dossier de la session : reste dans le battement, jamais rendu à la page. */
+  /** Folder of the session: stays in the heartbeat, never given to the page. */
   cwd?: string;
-  /** Voir projectOf. Absents pour une écoute d'une version plus ancienne. */
+  /** See projectOf. Absent for a listener from an older version. */
   dir?: string;
   parent?: string;
-  /** La session a été lancée avec --dangerously-skip-permissions. */
+  /** The session was started with --dangerously-skip-permissions. */
   bypass?: boolean;
 }
 
@@ -142,15 +142,15 @@ export type { PublicListener };
 
 export const NAME_MAX = 80;
 
-/** Nom de projet affichable : sans caractère de contrôle, borné. */
+/** Project name fit for display: no control characters, limited length. */
 export function cleanName(raw: string): string {
   return raw.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, NAME_MAX);
 }
 
 /**
- * Le dossier du projet d'une écoute : le plus proche dossier qui porte ce nom en remontant depuis cwd
- * (markspot listen peut partir d'un sous-dossier), sinon cwd. dir distingue deux projets de même nom
- * sans donner leur chemin à la page ; parent est le nom affiché pour les reconnaître.
+ * The project folder of a listener: the closest folder with this name going up from cwd
+ * (markspot listen can start from a subfolder), otherwise cwd. dir tells apart two projects with the
+ * same name without giving their path to the page; parent is the name shown to recognize them.
  */
 export function projectOf(name: string, cwd: string): { cwd: string; dir: string; parent: string } {
   let root = cwd;
@@ -163,7 +163,7 @@ export function projectOf(name: string, cwd: string): { cwd: string; dir: string
 const LISTENER_ALIVE_MS = 30_000;
 const UNCLAIMED_MAX_MS = 24 * 60 * 60 * 1000;
 const CLAIMED_MAX_MS = 60 * 60 * 1000;
-/** Un envoi que l'écoute choisie n'a pas pris après ce délai est ouvert à toute écoute qui correspond. */
+/** A dispatch that the chosen listener has not taken after this delay is open to any matching listener. */
 export const GRACE_MS = 5_000;
 
 export function dispatchPaths(dataDir: string) {
@@ -173,7 +173,7 @@ export function dispatchPaths(dataDir: string) {
 
 export const matches = (prefix: string, url: string) => prefix === "" || underUrl(prefix, url);
 
-/** L'écoute qui doit prendre un envoi : préfixe le plus long, puis la plus ancienne, puis l'identifiant. */
+/** The listener that must take a dispatch: longest prefix, then the oldest, then the id. */
 export function chooseListener(listeners: Listener[], url: string): Listener | undefined {
   return listeners
     .filter((l) => matches(l.urlPrefix, url))
@@ -183,7 +183,7 @@ export function chooseListener(listeners: Listener[], url: string): Listener | u
     )[0];
 }
 
-/** Heure du système de fichiers : mtime d'un fichier qu'on vient d'écrire. */
+/** Time of the file system: mtime of a file just written. */
 async function fsNow(dir: string): Promise<number> {
   await privateDir(dir);
   const probe = join(dir, `.probe-${randomBytes(4).toString("hex")}`);
@@ -197,14 +197,14 @@ async function fsNow(dir: string): Promise<number> {
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-/** Un envoi lu sur un dossier partagé n'est pas fiable : forme, puis signature, avant tout usage. */
+/** A dispatch read from a shared folder is not trusted: shape, then signature, before any use. */
 function asDispatch(raw: unknown, key: Buffer | null): Dispatch | null {
   const d = raw as Partial<Dispatch> | null;
   if (!d || typeof d.id !== "string" || !ULID.test(d.id) || typeof d.url !== "string") return null;
   if (!Array.isArray(d.ids) || d.ids.length === 0 || d.ids.length > 500) return null;
   if (!d.ids.every((id) => typeof id === "string" && ULID.test(id))) return null;
   if (typeof d.at !== "string" || !Array.isArray(d.hashes) || d.hashes.length !== d.ids.length) return null;
-  // Vérifiée sur les champs bruts, avant toute normalisation.
+  // Verified on the raw fields, before any normalization.
   if (!key || !signedBy(key, d)) return null;
   const signedAt = Date.parse(d.at);
   if (!Number.isFinite(signedAt) || Math.abs(Date.now() - signedAt) > MAX_DISPATCH_AGE_MS) return null;
@@ -240,7 +240,7 @@ function asListener(raw: unknown): Listener | null {
   };
 }
 
-/** Envois réclamés par une écoute morte depuis plus d'une minute : remis dans la file. */
+/** Claims older than this whose listener is gone go back in the queue. */
 const ABANDONED_CLAIM_MS = 60_000;
 
 async function readJsonFile<T>(path: string): Promise<T | null> {
@@ -251,7 +251,7 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
   }
 }
 
-/** Écrit un envoi entier ou rien : une écoute ne lit jamais un JSON à moitié écrit. */
+/** Writes a whole dispatch or nothing: a listener never reads half-written JSON. */
 export async function writeDispatch(
   dataDir: string,
   key: Buffer,
@@ -259,7 +259,7 @@ export async function writeDispatch(
 ): Promise<Dispatch> {
   const paths = dispatchPaths(dataDir);
   await privateDir(paths.dispatch);
-  // Les champs sont normalisés avant la signature : le lecteur vérifie exactement ce qui est écrit.
+  // The fields are normalized before signing: the reader verifies exactly what is written.
   const fields = {
     id: ulid(),
     ids: input.ids,
@@ -308,11 +308,11 @@ export async function removeBeat(dataDir: string, id: string): Promise<void> {
 }
 
 /**
- * Réclame le prochain envoi pour cette écoute, ou null. Seule l'écoute choisie le prend
- * pendant GRACE_MS ; ensuite, toute écoute dont le préfixe correspond.
+ * Claims the next dispatch for this listener, or null. Only the chosen listener takes it
+ * during GRACE_MS; after that, any listener that matches the prefix and the target (to, toHost, toDir).
  */
 export async function claimNext(dataDir: string, me: Listener, auth: DispatchAuth | null): Promise<Dispatch | null> {
-  if (!auth) return null; // sans clé, aucun envoi ne peut être vérifié
+  if (!auth) return null; // without a key, no dispatch can be verified
   const { key } = auth;
   await pruneConsumed(auth.consumedDir);
   const paths = dispatchPaths(dataDir);
@@ -320,18 +320,18 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
   await privateDir(paths.claimed);
   const now = await fsNow(paths.dispatch);
   const others = (await liveListeners(dataDir)).filter((l) => l.id !== me.id);
-  // Avant la lecture de la file : une réclamation abandonnée y revient même si la file était vide.
+  // Before reading the queue: an abandoned claim comes back to it even if the queue was empty.
   await requeueAbandoned(dataDir, now, new Set([me.id, ...others.map((l) => l.id)]));
   const names = (await readdir(paths.dispatch).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).sort();
   if (names.length === 0) return null;
   for (const name of names) {
     const file = join(paths.dispatch, name);
-    const dispatch = asDispatch(await readJsonFile(file), key); // non signé : laissé en place, la purge le retire
+    const dispatch = asDispatch(await readJsonFile(file), key); // not signed: left in place, the purge removes it
     if (!dispatch || !matches(me.urlPrefix, dispatch.url)) continue;
-    if (await isConsumed(auth.consumedDir, dispatch.id)) continue; // déjà transmis par ce poste : une copie rejouée
-    // Déjà réclamé (l'original attend son accusé de réception) : une copie déposée à côté est ignorée.
+    if (await isConsumed(auth.consumedDir, dispatch.id)) continue; // already delivered by this computer: a replayed copy
+    // Already claimed (the original is waiting for its receipt): a copy dropped beside it is ignored.
     if ((await readdir(paths.claimed).catch(() => [] as string[])).some((n) => n.startsWith(`${dispatch.id}-`))) continue;
-    // Envoi visé : seules les écoutes de ce nom, même après le délai de grâce.
+    // Targeted dispatch: only listeners with this name, even after the grace period.
     if (dispatch.to !== undefined && dispatch.to !== me.name) continue;
     if (dispatch.toHost !== undefined && dispatch.toHost !== cleanName(me.host)) continue;
     if (dispatch.toDir !== undefined && dispatch.toDir !== me.dir) continue;
@@ -352,23 +352,23 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
     try {
       await renameRetry(file, claimed);
     } catch {
-      continue; // une autre écoute l'a pris (ENOENT) : on passe
+      continue; // another listener took it (ENOENT): move on
     }
-    // rename garde l'heure d'écriture de l'envoi : l'âge d'une réclamation part de maintenant.
+    // rename keeps the time the dispatch was written: the age of a claim starts now.
     const at = new Date();
     await utimes(claimed, at, at).catch(() => undefined);
     const mine = asDispatch(await readJsonFile(claimed), key);
     if (!mine) {
-      // Lecture ratée (partage coupé) : l'envoi revient dans la file plutôt que d'être perdu.
+      // Failed read (share cut off): the dispatch goes back in the queue instead of being lost.
       await rename(claimed, file).catch(() => undefined);
       continue;
     }
-    // Le fichier a pu être remplacé entre la lecture et le rename : seul celui qui a été vérifié passe.
+    // The file may have been replaced between the read and the rename: only the one that was verified passes.
     if (mine.sig !== dispatch.sig) {
       await rm(claimed, { force: true });
       continue;
     }
-    // Une copie a pu être prise au même instant par une autre écoute : la plus petite garde l'envoi.
+    // Another listener may have taken a copy at the same moment: the smallest listener id keeps it.
     const twins = (await readdir(paths.claimed).catch(() => [] as string[])).filter(
       (n) => n.startsWith(`${dispatch.id}-`) && n !== `${dispatch.id}-${me.id}.json`,
     );
@@ -382,14 +382,14 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
 }
 
 /**
- * Y a-t-il un envoi en attente ou réclamé ? Lecture seule : une session qui écoute en
- * permanence ne lance claimNext (qui écrit sur le partage) que s'il y a du travail.
+ * Is a dispatch waiting or claimed? Read only: a session that listens all the time
+ * runs claimNext (which writes to the share) only if there is work.
  */
 export async function hasWork(dataDir: string): Promise<boolean> {
   return (await pendingWork(dataDir)) !== "";
 }
 
-/** Les envois en attente ou réclamés, par nom : vide s'il n'y en a pas. Lecture seule. */
+/** The waiting or claimed dispatches, by name: empty if there are none. Read only. */
 export async function pendingWork(dataDir: string): Promise<string> {
   const paths = dispatchPaths(dataDir);
   const names: string[] = [];
@@ -399,26 +399,26 @@ export async function pendingWork(dataDir: string): Promise<string> {
   return names.sort().join("\n");
 }
 
-/** Une écoute tuée entre la réclamation et la sortie ne doit pas perdre l'envoi. */
+/** A listener killed between the claim and the exit must not lose the dispatch. */
 async function requeueAbandoned(dataDir: string, now: number, alive: Set<string>): Promise<void> {
   const paths = dispatchPaths(dataDir);
   for (const name of await readdir(paths.claimed).catch(() => [] as string[])) {
-    const owner = name.slice(27, -".json".length); // après l'ULID de l'envoi et son tiret : l'écoute peut avoir des tirets
+    const owner = name.slice(27, -".json".length); // after the dispatch's ULID and its dash: the listener can contain dashes
     if (!owner || alive.has(owner)) continue;
     const file = join(paths.claimed, name);
     try {
       if (now - (await stat(file)).mtimeMs < ABANDONED_CLAIM_MS) continue;
       await renameRetry(file, join(paths.dispatch, `${name.split("-")[0]}.json`));
     } catch {
-      // déjà repris par une autre écoute
+      // already taken back by another listener
     }
   }
 }
 
 /**
- * Les notes d'un envoi à donner à la session : encore ouvertes, au commentaire inchangé depuis l'envoi.
- * Une session qui agit sans demander ne reçoit que celles de la personne : store.send le refuse déjà,
- * mais un envoi peut attendre qu'elle démarre.
+ * The notes of a dispatch to give to the session: still open, with a comment unchanged since the dispatch.
+ * A session that acts without asking only gets the person's own notes: store.send already refuses the others,
+ * but a dispatch can wait for the session to start.
  */
 export async function notesToDeliver(store: Pick<ThreadReader, "get">, dispatch: Dispatch, me: Listener): Promise<Thread[]> {
   const open: Thread[] = [];
@@ -431,19 +431,19 @@ export async function notesToDeliver(store: Pick<ThreadReader, "get">, dispatch:
   return open;
 }
 
-/** L'envoi a été transmis à la session : il disparaît, il ne peut plus revenir dans la file. */
+/** The dispatch was delivered to the session: it disappears and can no longer go back in the queue. */
 export async function completeClaim(dataDir: string, dispatch: Dispatch, me: Listener, auth: DispatchAuth): Promise<void> {
   await markConsumed(auth.consumedDir, dispatch.id);
   await rm(join(dispatchPaths(dataDir).claimed, `${dispatch.id}-${me.id}.json`), { force: true });
 }
 
-/** Rajeunit une réclamation encore en cours : elle ne passe pas pour abandonnée ni périmée. */
+/** Refreshes a claim still in progress, so that it is not taken for abandoned or expired. */
 export async function touchClaim(dataDir: string, dispatch: Dispatch, me: Listener): Promise<void> {
   const at = new Date();
   await utimes(join(dispatchPaths(dataDir).claimed, `${dispatch.id}-${me.id}.json`), at, at).catch(() => undefined);
 }
 
-/** Les écoutes vivantes pour cette adresse, telles que la page peut les voir. */
+/** The live listeners for this address, as the page may see them. */
 export async function publicListeners(dataDir: string, url: string): Promise<PublicListener[]> {
   return (await liveListeners(dataDir))
     .filter((l) => matches(l.urlPrefix, url))
@@ -459,7 +459,7 @@ export async function publicListeners(dataDir: string, url: string): Promise<Pub
     }));
 }
 
-/** Remet un envoi réclamé dans la file (l'écoute n'a pas pu le transmettre). */
+/** Puts a claimed dispatch back in the queue (the listener could not deliver it). */
 export async function releaseClaim(dataDir: string, dispatch: Dispatch, me: Listener): Promise<void> {
   const paths = dispatchPaths(dataDir);
   await rename(join(paths.claimed, `${dispatch.id}-${me.id}.json`), join(paths.dispatch, `${dispatch.id}.json`)).catch(
@@ -467,7 +467,7 @@ export async function releaseClaim(dataDir: string, dispatch: Dispatch, me: List
   );
 }
 
-/** Retire les envois jamais réclamés (24 h), les réclamés (1 h) et les battements morts. */
+/** Removes the dispatches never claimed (24 h), the claimed ones (1 h) and the dead heartbeats. */
 export async function purgeDispatch(dataDir: string): Promise<void> {
   const paths = dispatchPaths(dataDir);
   for (const [dir, maxAge] of [
@@ -483,7 +483,7 @@ export async function purgeDispatch(dataDir: string): Promise<void> {
       try {
         if (now - (await stat(file)).mtimeMs > maxAge) await rm(file, { force: true });
       } catch {
-        // déjà retiré par un autre processus
+        // already removed by another process
       }
     }
   }

@@ -1,4 +1,4 @@
-// Base64 sans Buffer, pour le service worker et la page.
+// Base64 without Buffer, for the service worker and the page.
 
 export function toBase64(bytes: Uint8Array): string {
   let binary = "";

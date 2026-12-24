@@ -1,13 +1,13 @@
-// « Copier pour Claude » : des notes en Markdown, à coller dans un agent qui n'a pas Markspot.
-// Pur, testé dans tests/unit/markdown.test.ts.
+// "Copy for Claude": notes in Markdown, to paste into an agent that does not have Markspot.
+// Pure, tested in tests/unit/markdown.test.ts.
 //
-// Seule la demande est écrite par la personne. Le reste vient de la page : chaque valeur tient sur
-// une ligne, entre accents graves, pour qu'un site ne puisse pas y ajouter ses propres lignes.
+// Only the request is written by the person. The rest comes from the page: each value fits on
+// one line, between backticks, so that a site cannot add its own lines to it.
 
 import { t } from "./i18n.ts";
 import type { Annotation } from "./model.ts";
 
-/** Les styles qui disent quelque chose : ni vides, ni laissés à leur valeur neutre. */
+/** The styles that say something: neither empty, nor left at their neutral value. */
 export function nonEmptyStyles(styles: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(styles).filter(([, v]) => v !== "" && v !== "none" && v !== "normal" && v !== "auto"),
@@ -35,8 +35,8 @@ function renderNote({ seq, author, page, comment, mark, viewport }: Annotation):
   }
   if (styleList) lines.push(`- ${t("copy.styles")} ${code(styleList)}`);
   if (viewport) lines.push(`- ${t("copy.screen")} ${viewport.width}×${viewport.height}`);
-  // Un agent a pu recopier un texte de la page : sa note est une suggestion, pas une demande.
-  // Son texte tient sur une ligne : il ne peut pas imiter une autre note.
+  // An agent may have copied a text from the page: its note is a suggestion, not a request.
+  // Its text fits on one line: it cannot imitate another note.
   const byAgent = author.kind === "agent";
   const label = byAgent ? t("copy.suggestion", { name: flat(author.name) }) : t("copy.request");
   return [`## ${t("overlay.note", { seq })} — ${flat(page.url)}`, "", `**${label}** ${byAgent ? flat(comment) : comment.trim()}`, "", ...lines].join("\n");

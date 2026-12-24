@@ -1,5 +1,5 @@
-// install, uninstall et doctor. Chaque étape lit l'état avant d'écrire :
-// relancer install ne change rien, uninstall défait chaque étape.
+// install, uninstall and doctor. Each step reads the state before writing:
+// running install again changes nothing, uninstall undoes each step.
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -17,22 +17,22 @@ import { hasBlock, psBlock, rcTargets, removeBlock, shBlock, upsertBlock } from 
 import { newDispatchKey, readDispatchKey } from "../store/dispatch.ts";
 
 export interface Settings {
-  /** Navigateurs où déclarer l'hôte natif (voir browsers.ts). */
+  /** Browsers where the native host is registered (see browsers.ts). */
   browsers: BrowserId[];
-  /** Profil lancé avec --user-data-dir (Chrome dédié aux essais, par exemple). */
+  /** Profile started with --user-data-dir (a Chrome set aside for tests, for example). */
   chromeProfile?: string;
-  /** Port de débogage d'un Chrome, pour y charger l'extension et la vérifier sans clic. */
+  /** Debugging port of a Chrome, to load the extension there and check it without a click. */
   cdpUrl?: string;
   /**
-   * Dossier des notes, s'il n'est pas celui du système : par exemple un dossier partagé
-   * entre deux postes. Le lanceur et le manifeste de l'hôte restent toujours en local.
+   * Notes folder, if it is not the system's one: for example a folder shared between
+   * two computers. The launcher and the host manifest always stay local.
    */
   dataDir?: string;
-  /** false : ne pas ajouter la fonction `claude` aux fichiers de démarrage du shell (--no-shell). */
+  /** false: do not add the `claude` function to the shell startup files (--no-shell). */
   shell?: false;
   /**
-   * CLAUDE_CONFIG_DIR du terminal qui a lancé install : le profil Claude Code qui a reçu le serveur
-   * MCP et le skill. Gardé, car le programme lancé par le navigateur n'a pas cette variable.
+   * CLAUDE_CONFIG_DIR of the terminal that ran install: the Claude Code profile that got the MCP
+   * server and the skill. Kept, because the program started by the browser does not have this variable.
    */
   claudeConfigDir?: string;
 }
@@ -42,9 +42,9 @@ export interface Context extends Settings {
   extensionDir: string;
   cliPath: string;
   nodePath: string;
-  /** Dossier skill/ du paquet, lié dans skills/markspot du dossier de Claude Code. */
+  /** skill/ folder of the package, linked in skills/markspot of the Claude Code folder. */
   skillDir: string;
-  /** Clé d'envoi recopiée de l'autre poste (--key-file), en base64. */
+  /** Dispatch key copied from the other computer (--key-file), in base64. */
   importKey?: string;
 }
 
@@ -53,7 +53,7 @@ export interface InstallStep {
   satisfied(): Promise<boolean>;
   apply(): Promise<void>;
   revert(): Promise<void>;
-  /** Étape à faire à la main : install affiche ce texte au lieu d'écrire. */
+  /** Step to do by hand: install shows this text instead of writing. */
   manual?: string;
 }
 
@@ -64,7 +64,7 @@ const CONFIG_FILE = join(PATHS.configDir, "config.json");
 export const KEY_FILE = PATHS.keyFile;
 export const HOST_STATUS_FILE = join(PATHS.dataDir, "host-status.json");
 const BIN_DIR = binDirOf(PATHS.keyFile);
-/** La commande markspot pour les sessions Claude Code (markspot listen), toujours sur le poste. */
+/** The markspot command for Claude Code sessions (markspot listen), always local to this computer. */
 export const CLI_LAUNCHER = join(BIN_DIR, launcherFor(PLATFORM, "", "", "cli").fileName);
 
 export const DEFAULT_SETTINGS: Settings = { browsers: [...BROWSER_IDS] };
@@ -108,7 +108,7 @@ async function writePrivate(path: string, content: string, mode = 0o600): Promis
   if (PLATFORM !== "win32") await chmod(path, mode);
 }
 
-/** Demande au service worker un aller-retour avec l'hôte. Rend la réponse ou la raison de l'échec. */
+/** Asks the service worker for a round trip with the host. Returns the answer or the reason of the failure. */
 export async function pingThroughChrome(cdpUrl: string, extensionId: string): Promise<{ ok: boolean; detail: string }> {
   let cdp;
   try {
@@ -140,23 +140,23 @@ async function reg(args: string[]): Promise<{ ok: boolean; out: string }> {
 }
 
 export function installSteps(ctx: Context): InstallStep[] {
-  // Le ménage en dernier : tout pointe déjà vers les nouveaux lanceurs quand les anciens partent.
+  // Cleanup last: everything already points to the new launchers when the old ones go away.
   return [...browserSteps(ctx), ...shellSteps(ctx), ...claudeSteps(ctx), oldLaunchersStep(PATHS.dataDir)];
 }
 
 /**
- * Jusqu'à la 0.5.0, les lanceurs étaient dans le dossier des notes. Partagé sur le réseau, ce dossier
- * laissait toute personne qui y écrit changer un programme que ce poste exécute.
+ * Up to 0.5.0, the launchers were in the notes folder. Shared on the network, this folder
+ * let anyone who can write to it change a program that this computer runs.
  */
 export function oldLaunchersStep(dataDir: string): InstallStep {
   const bin = join(dataDir, "bin");
   const files = [
     ...["markspot", "markspot-host", "markspot.bat", "markspot-host.bat"].map((name) => join(bin, name)),
-    join(dataDir, `${HOST_NAME}.json`), // déclaration de l'hôte sous Windows : elle nomme le programme à lancer
+    join(dataDir, `${HOST_NAME}.json`), // host manifest on Windows: it names the program to start
   ];
   const remove = async () => {
     for (const file of files) await rm(file, { force: true });
-    await rmdir(bin).catch(() => undefined); // absent, ou d'autres fichiers y sont
+    await rmdir(bin).catch(() => undefined); // absent, or other files are in it
   };
   return {
     name: `no launcher left in the notes folder (${dataDir})`,
@@ -170,8 +170,8 @@ export function oldLaunchersStep(dataDir: string): InstallStep {
 }
 
 /**
- * La fonction `claude` qui passe par `markspot launch`, dans chaque fichier de démarrage du shell.
- * Avec --no-shell, install n'y touche pas ; uninstall retire toujours le bloc.
+ * The `claude` function that goes through `markspot launch`, in each shell startup file.
+ * With --no-shell, install does not touch them; uninstall always removes the block.
  */
 function shellSteps(ctx: Context): InstallStep[] {
   const wanted = ctx.shell !== false;
@@ -186,7 +186,7 @@ function shellSteps(ctx: Context): InstallStep[] {
       if (!wanted) return;
       for (const file of await files()) {
         await mkdir(dirname(file), { recursive: true });
-        // writeFile garde un fichier lié (dotfiles) : le lien reste un lien.
+        // writeFile keeps a linked file (dotfiles): the link stays a link.
         await writeFile(file, upsertBlock((await readOr(file)) ?? "", block, { bomIfNonAscii }));
       }
     },
@@ -204,7 +204,7 @@ function shellSteps(ctx: Context): InstallStep[] {
   return rcFiles.map((file) => step(`shell: claude function (${file})`, async () => [file], shBlock(CLI_LAUNCHER)));
 }
 
-/** Le profil de chaque PowerShell installé (7 et 5.1), tel qu'il le donne lui-même. */
+/** The profile of each installed PowerShell (7 and 5.1), as it reports it itself. */
 async function powershellProfiles(): Promise<string[]> {
   const found: string[] = [];
   for (const exe of ["pwsh", "powershell"]) {
@@ -216,7 +216,7 @@ async function powershellProfiles(): Promise<string[]> {
       const path = stdout.trim();
       if (path && !found.includes(path)) found.push(path);
     } catch {
-      // ce PowerShell n'est pas installé
+      // this PowerShell is not installed
     }
   }
   return found;
@@ -252,9 +252,9 @@ function browserSteps(ctx: Context): InstallStep[] {
       2,
     ) + "\n";
 
-  // Le dossier des notes peut être partagé : la clé n'y est jamais.
+  // The notes folder can be shared: the key is never in it.
   const notesDir = ctx.dataDir ?? PATHS.dataDir;
-  const fold = (p: string) => (PLATFORM === "win32" ? p.toLowerCase() : p); // Windows ignore la casse
+  const fold = (p: string) => (PLATFORM === "win32" ? p.toLowerCase() : p); // Windows ignores case
   const keyInsideNotes = fold(KEY_FILE).startsWith(fold(`${notesDir.replace(/[\\/]+$/, "")}${PLATFORM === "win32" ? "\\" : "/"}`));
   const steps: InstallStep[] = [
     {
@@ -272,7 +272,7 @@ function browserSteps(ctx: Context): InstallStep[] {
       },
       apply: async () => {
         if (keyInsideNotes) throw new Error(`the dispatch key ${KEY_FILE} must not sit inside the notes folder`);
-        // Jamais de nouvelle clé par-dessus une bonne : l'autre poste a la même.
+        // Never a new key over a good one: the other computer has the same.
         if (!ctx.importKey && (await readDispatchKey(KEY_FILE))) return;
         await writePrivate(KEY_FILE, `${ctx.importKey ?? newDispatchKey()}\n`);
       },
@@ -297,7 +297,7 @@ function browserSteps(ctx: Context): InstallStep[] {
       const file = join(target.path, `${HOST_NAME}.json`);
       steps.push({
         name: `host manifest (${file})`,
-        // Un navigateur absent (pas de dossier de profil) est sauté au lieu d'être créé.
+        // A missing browser (no profile folder) is skipped instead of being created.
         satisfied: async () => !(await exists(target.root)) || (await readOr(file)) === hostManifest,
         apply: () => writePrivate(file, hostManifest, 0o644),
         revert: () => rm(file, { force: true }),
@@ -347,7 +347,7 @@ function browserSteps(ctx: Context): InstallStep[] {
   } else {
     steps.push({
       name: "extension in the browser",
-      // L'hôte écrit host-status.json à chaque connexion de l'extension.
+      // The host writes host-status.json at each connection of the extension.
       satisfied: () => exists(HOST_STATUS_FILE),
       apply: async () => {},
       revert: async () => {},
@@ -359,10 +359,10 @@ function browserSteps(ctx: Context): InstallStep[] {
   return steps;
 }
 
-/** Lance la CLI de Claude Code. ok=false si elle échoue ou n'est pas installée ; out est sa sortie. */
+/** Runs the Claude Code CLI. ok=false if it fails or is not installed; out is its output. */
 async function claude(ctx: Context, args: string[]): Promise<{ ok: boolean; missing: boolean; out: string }> {
   try {
-    // Dans le try : cmdQuote refuse un chemin qui contient " % ou ! (installation claude.cmd).
+    // Inside the try: cmdQuote refuses a path that contains " % or ! (claude.cmd install).
     const command = claudeCommand(args, realProbe());
     if (!command) return { ok: false, missing: true, out: "" };
     const { stdout } = await run(command.file, command.args, {
@@ -377,7 +377,7 @@ async function claude(ctx: Context, args: string[]): Promise<{ ok: boolean; miss
   }
 }
 
-/** La commande et les arguments que `claude mcp get markspot` affiche, ou null si la sortie n'a pas cette forme. */
+/** The command and arguments that `claude mcp get markspot` shows, or null if the output does not have this shape. */
 export function registeredMcpCommand(output: string): { command: string; args: string } | null {
   const field = (name: string) => output.match(new RegExp(`^[ \t]*${name}:[ \t]*(.*?)[ \t\r]*$`, "m"))?.[1];
   const command = field("Command");
@@ -386,8 +386,8 @@ export function registeredMcpCommand(output: string): { command: string; args: s
 }
 
 /**
- * Le serveur enregistré lance-t-il ce node et ce cli.js ? Claude Code affiche les arguments
- * joints par une espace : on compare la même jointure. Sous Windows, sans tenir compte de la casse.
+ * Does the registered server run this node and this cli.js? Claude Code shows the arguments
+ * joined with a space: compare the same join. On Windows, case is ignored.
  */
 export function mcpCommandMatches(output: string, nodePath: string, cliPath: string, ignoreCase: boolean): boolean {
   const got = registeredMcpCommand(output);
@@ -401,7 +401,7 @@ function claudeSteps(ctx: Context): InstallStep[] {
   return [
     {
       name: "MCP server in Claude Code (claude mcp add --scope user markspot)",
-      // Enregistré, mais avec un autre chemin (un clone supprimé, une autre installation) : à refaire.
+      // Registered, but with another path (a deleted clone, another installation): to redo.
       satisfied: async () => {
         const registered = await claude(ctx, ["mcp", "get", "markspot"]);
         return registered.ok && mcpCommandMatches(registered.out, ctx.nodePath, ctx.cliPath, PLATFORM === "win32");
@@ -437,7 +437,7 @@ function claudeSteps(ctx: Context): InstallStep[] {
         try {
           if ((await lstat(skillLink)).isSymbolicLink()) await unlink(skillLink);
         } catch {
-          // déjà absent
+          // already absent
         }
       },
     },
@@ -474,10 +474,10 @@ export async function uninstall(ctx: Context, log: Log): Promise<void> {
 }
 
 /**
- * Après les étapes : les notes, les envois consommés et les dossiers de Markspot.
- * Un dossier de notes choisi avec --data-dir peut servir à un autre poste : il reste.
- * Le dossier de configuration et celui de la clé ne partent que vides, car sous Linux
- * le dossier de configuration peut garder d'autres fichiers (la clé privée de l'extension).
+ * After the steps: the notes, the consumed dispatches and Markspot's folders.
+ * A notes folder chosen with --data-dir may be used by another computer: it stays.
+ * The configuration folder and the key's folder are only removed when empty, because on Linux
+ * the configuration folder can hold other files (the extension's private key).
  */
 export async function removeLeftovers(paths: Paths, customDataDir: string | undefined, log: Log): Promise<void> {
   for (const dir of [paths.dataDir, consumedDirOf(paths.keyFile)]) {
@@ -503,7 +503,7 @@ export async function removeLeftovers(paths: Paths, customDataDir: string | unde
   }
 }
 
-/** Rend true si tout est en place et que l'extension parle à l'hôte. */
+/** Returns true if everything is in place and the extension talks to the host. */
 export async function doctor(ctx: Context, log: Log): Promise<boolean> {
   let healthy = true;
   for (const step of installSteps(ctx)) {

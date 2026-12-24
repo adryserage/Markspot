@@ -1,9 +1,9 @@
-// Service worker de l'extension.
-// - Alt+C ou clic sur l'icône : injecte l'overlay dans l'onglet (activeTab), qui bascule le mode.
-// - Une note enregistrée entre dans la file d'envoi (local-store), puis part à l'hôte natif
-//   s'il répond. L'hôte devient alors son seul propriétaire, et la note quitte la file.
-// - L'hôte pousse les changements (note réglée par Claude, retirée) : le worker les relaie
-//   aux overlays ouverts sur la page concernée.
+// The extension's service worker.
+// - Alt+C or a click on the icon: injects the overlay into the tab (activeTab), which toggles the mode.
+// - A saved note enters the send queue (local-store), then goes to the native host if it
+//   answers. The host then becomes its only owner, and the note leaves the queue.
+// - The host pushes changes (note resolved by Claude, removed): the worker relays them
+//   to the overlays open on the page concerned.
 
 import { ulid } from "ulid";
 import {
@@ -53,7 +53,7 @@ declare const __MARKSPOT_NATIVE__: boolean;
 // --------------------------------------------------------------- host link
 
 const localPort = __MARKSPOT_NATIVE__ ? nativePort : null;
-/** L'adresse de l'autre ordinateur, ou null : les notes vont au programme de ce poste. */
+/** The address of the other computer, or null: notes go to the program on this computer. */
 let remote: string | null = null;
 const host = createHostLink(
   savedRemote().then(
@@ -61,39 +61,39 @@ const host = createHostLink(
     () => localPort,
   ),
 );
-/** Notes écrites par l'hôte, tenues à jour par sync et par ses poussées. */
+/** Notes written by the host, kept up to date by sync and by its pushes. */
 const threads = new Map<AnnotationId, Thread>();
 const overlays = new Set<chrome.runtime.Port>();
-/** Une réponse qui lit threads attend le sync qui suit chaque connexion (voir sync-gate.ts). */
+/** A reply that reads threads waits for the sync that follows each connection (see sync-gate.ts). */
 const threadsSync = createSyncGate(3000);
 
-/** Aux overlays du même site : chacun range la note dans « Cette page » ou « Tout le site ». */
+/** To the overlays of the same site: each one files the note under "This page" or "Whole site". */
 function broadcast(push: OverlayPush, url: string): void {
   for (const port of overlays) {
     const portUrl = port.sender?.url;
     if (!portUrl || !sameSite(portUrl, url)) continue;
-    // Un message ouvre le menu : seulement sur la page de la note.
+    // A message opens the menu: only on the note's page.
     if (push.type === "notice" && pageKeyOf(portUrl) !== pageKeyOf(url)) continue;
     port.postMessage(push);
   }
 }
 
-/** À tous les overlays ouverts, quelle que soit leur page. */
+/** To all open overlays, whatever their page. */
 function broadcastAll(push: OverlayPush): void {
   for (const port of overlays) port.postMessage(push);
 }
 
-/** Le lien d'avis se montre une fois, à partir de cette note réglée par Claude. Lu au démarrage (voir ready). */
+/** The review link shows once, from this many notes resolved by Claude. Read at startup (see ready). */
 const RATE_AFTER = 3;
 const RATE_KEY = "rateShown";
 let rateShown = true;
 
-/** Les notes copiées pour être collées ailleurs. Lues au démarrage (voir ready). */
+/** The notes copied to be pasted elsewhere. Read at startup (see ready). */
 let copied = new Set<string>();
 
 /**
- * Une note non signée ne passe pas pour celle de la personne, ni dans la page ni une fois copiée.
- * Un programme local d'avant la 0.6.0 ne dit rien : la note garde alors son auteur.
+ * An unsigned note does not pass for one written by the person, neither on the page nor once copied.
+ * A local program older than 0.6.0 says nothing: the note then keeps its author.
  */
 function hostView(thread: Thread): NoteView {
   const annotation: Annotation =
@@ -126,15 +126,15 @@ host.onPush((push) => {
 });
 
 let flushing: Promise<void> = Promise.resolve();
-/** Change avec l'ordinateur relié : un envoi commencé avant s'arrête, la note reste en file pour le nouveau. */
+/** Changes when the linked computer changes: a send already in progress stops, and its note stays queued for the new computer. */
 let hostTurn = 0;
-/** Deux captures par un tunnel lent : bien plus que le délai habituel. */
+/** Two screenshots through a slow tunnel: much more than the usual timeout. */
 const CREATE_TIMEOUT_MS = 120_000;
 
 /**
- * Passe après l'envoi de la file en cours. Toute écriture dans la file (modifier, régler,
- * rouvrir une note en file) y passe : sinon l'envoi lirait la note avant le changement et le
- * perdrait en la retirant de la file.
+ * Runs after the queue send in progress. Every write to the queue (editing, resolving,
+ * reopening a queued note) goes through here: otherwise the send would read the note before the
+ * change and lose the change when it removes the note from the queue.
  */
 function afterFlush<T>(fn: () => Promise<T>): Promise<T> {
   const run = flushing.then(fn);
@@ -145,9 +145,9 @@ function afterFlush<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Envoie la file à l'hôte, dans l'ordre. create est idempotent : une coupure ne double rien. */
+/** Sends the queue to the host, in order. create is idempotent: a dropped connection duplicates nothing. */
 function flushOutbox(): Promise<void> {
-  // Par afterFlush : une erreur pendant l'envoi ne bloque pas les opérations suivantes.
+  // Through afterFlush: an error during the send does not block the operations that follow.
   return afterFlush(async () => {
     if (!host.connected) return;
     const turn = hostTurn;
@@ -156,17 +156,17 @@ function flushOutbox(): Promise<void> {
       if (!pngs) continue;
       const { schemaVersion: _version, seq: _seq, ...annotation } = note;
       const reply = await host.request({ type: "create", annotation, pngs }, CREATE_TIMEOUT_MS).catch(() => null);
-      if (reply?.type !== "created" || turn !== hostTurn) return; // hôte parti ou note refusée : on réessaiera
+      if (reply?.type !== "created" || turn !== hostTurn) return; // host gone or note refused: we will try again
       let thread = reply.thread;
-      // Réglée à la main pendant qu'elle était en file : la résolution part aussi.
+      // Resolved by hand while it was queued: the resolution goes too.
       const queuedResolution = (await queuedResolutions()).get(note.id);
       if (turn !== hostTurn) return;
       if (queuedResolution && !thread.resolution) {
         const resolved = await host.request({ type: "resolve", id: note.id, reply: queuedResolution.reply }).catch(() => null);
-        if (resolved === null || turn !== hostTurn) return; // hôte parti : la note reste en file avec sa résolution
+        if (resolved === null || turn !== hostTurn) return; // host gone: the note stays queued with its resolution
         if (resolved.type === "resolved") thread = resolved.thread;
         else {
-          // Hôte plus ancien qui refuse : la note part ouverte, et on le dit au lieu de se taire.
+          // Older host that refuses: the note goes as open, and we say so instead of staying silent.
           await ready;
           broadcast({ type: "notice", text: t("worker.arrivedOpen", { seq: thread.annotation.seq }) }, thread.annotation.page.url);
         }
@@ -188,7 +188,7 @@ host.onConnected(async () => {
 });
 host.onDisconnected(() => void showHostMenus(null, null));
 
-/** Change d'ordinateur : les notes de l'ancien quittent les pages, le sync du nouveau amène les siennes. */
+/** Switches computer: the old one's notes leave the pages, the new one's sync brings its own. */
 async function changeHost(url: string | null): Promise<void> {
   remote = url;
   hostTurn++;
@@ -209,8 +209,8 @@ async function connectRemote(text: string): Promise<OverlayReply> {
 }
 
 /**
- * Retire ces notes, seulement si elles sont de ce site. Passe après l'envoi de la file en
- * cours : sinon une note en route serait recréée par l'hôte juste après son retrait.
+ * Removes these notes, only if they belong to this site. Runs after the queue send in
+ * progress: otherwise the host would recreate a note on its way right after its removal.
  */
 function clearOnSite(
   site: string,
@@ -234,7 +234,7 @@ function clearOnSite(
     });
     if (onHost.length > 0) {
       const reply = await host.request({ type: "clear", ids: onHost, includeOpen }).catch(() => null);
-      // Les notes déjà retirées de la file le restent : on dit lesquelles, avec l'erreur.
+      // Notes already removed from the queue stay removed: we say which ones, with the error.
       if (reply?.type !== "cleared") return { ids: removed, error: t("worker.noAnswer") };
       for (const id of reply.ids) {
         const known = threads.get(id);
@@ -248,7 +248,7 @@ function clearOnSite(
   });
 }
 
-/** Vue d'une note encore en file, avec sa résolution locale. Diffusée aux onglets de sa page. */
+/** View of a note still queued, with its local resolution. Broadcast to the open overlays of its site. */
 async function queuedView(id: AnnotationId): Promise<NoteView> {
   const annotation = (await allAnnotations()).find((a) => a.id === id);
   if (!annotation) throw new Error(t("worker.noteNotFound"));
@@ -266,12 +266,12 @@ async function notesForSite(url: string): Promise<NoteView[]> {
   return [...fromHost, ...queued].sort((a, b) => a.annotation.seq - b.annotation.seq);
 }
 
-// ----------------------------------------------------- Envoyer à Claude
+// ----------------------------------------------------- Send to Claude
 
-/** Le projet qui reçoit les envois d'un site, gardé par origine (jamais une valeur venue de la page). */
+/** The project that receives a site's sends, kept per origin (never a value from the page). */
 const targetKey = (url: string) => `target:${new URL(url).origin}`;
 
-/** Le choix gardé : { name, host }, ou une simple chaîne (nom seul) avant le choix par poste. */
+/** The saved choice: { name, host }, or a plain string (name only) from before the choice per computer. */
 async function chosenTarget(url: string): Promise<SendTarget | null> {
   const key = targetKey(url);
   const saved: unknown = (await chrome.storage.local.get(key))[key];
@@ -329,14 +329,14 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 /**
- * L'adresse et l'id viennent de la page : un onglet n'agit que sur les notes de son site. Par
- * origine et non par chemin : une application d'une seule page change d'adresse sans se recharger.
+ * The address and the id come from the page: a tab acts only on the notes of its site. By
+ * origin and not by path: a single-page app changes address without reloading.
  */
 function fromSite(sender: chrome.runtime.MessageSender, url: string | undefined): boolean {
   return sameSite(sender.url, url);
 }
 
-/** Windows lance PowerShell deux fois pour un contrôle complet : bien plus que le délai habituel. */
+/** Windows starts PowerShell twice for a full check: much more than the usual timeout. */
 const FULL_STATUS_TIMEOUT_MS = 60_000;
 
 async function setupState(full: boolean): Promise<SetupState> {
@@ -352,20 +352,20 @@ async function setupState(full: boolean): Promise<SetupState> {
   };
 }
 
-/** La page d'une note. La file d'abord : une note qui la quitte est déjà dans threads. */
+/** A note's page. The queue first: a note that leaves it is already in threads. */
 async function pageOf(id: AnnotationId): Promise<string | undefined> {
   const find = async () => ((await allAnnotations()).find((a) => a.id === id) ?? threads.get(id)?.annotation)?.page.url;
   const known = await find();
   if (known) return known;
-  // Inconnue : le sync du réveil a pu dépasser son délai (partage lent). On relit une fois.
+  // Unknown: the wake-up sync may have run past its timeout (slow share). We read again once.
   await host.request({ type: "sync" }).catch(() => null);
   return find();
 }
 
 async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSender): Promise<OverlayReply> {
-  await ready; // la langue est lue avant le premier texte rendu à la page
+  await ready; // the language is read before the first text sent back to the page
   if (request.type === "setup" || request.type === "connectRemote" || request.type === "disconnectRemote") {
-    // Réservé à la page de l'extension : une page web n'a ni à connaître l'état du poste, ni à choisir où vont les notes.
+    // Only for the extension's page: a web page has no business knowing the computer's state, or choosing where notes go.
     if (!sender.url?.startsWith(SETUP_URL)) return { ok: false, error: t("worker.unknownPage") };
     if (request.type === "connectRemote") return connectRemote(request.link);
     if (request.type === "disconnectRemote") {
@@ -381,7 +381,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
   switch (request.type) {
     case "capture": {
       const windowId = sender.tab?.windowId;
-      // La capture prend l'onglet visible : un onglet passé derrière aurait l'image d'un autre site.
+      // The capture takes the visible tab: a tab that moved to the background would get the image of another site.
       if (windowId === undefined || !sender.tab?.active) return { ok: false, error: t("worker.noTab") };
       const capture = await captureTab(windowId, request.zone, request.pageZone, request.viewport, request.masks);
       const draftId = ulid();
@@ -413,7 +413,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       const wasCopied = copied.has(request.id);
       const queued = await afterFlush(() => editQueued(request.id, request.comment.slice(0, 4000)));
       if (queued === "resolved") return { ok: false, error: t("worker.reopenFirst") };
-      // Le texte copié n'est plus celui de la note : elle redevient à traiter.
+      // The copied text is no longer the note's text: the note is to be handled again.
       if (queued) {
         if (wasCopied) await markCopied([request.id], false);
         const note = outboxView(queued, null);
@@ -435,7 +435,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "cleared", ...result };
     }
     case "resolve": {
-      // Écrite dans la langue choisie au moment où la note est réglée.
+      // Written in the language chosen at the time the note is resolved.
       const reply = request.reply.trim().slice(0, 4000) || t("worker.resolvedByHand");
       const resolution: Resolution = {
         schemaVersion: 1,
@@ -454,7 +454,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "state", note: hostView(answer.thread) };
     }
     case "reopen": {
-      await markCopied([request.id], false); // rouverte : la correction est à refaire, donc à recopier
+      await markCopied([request.id], false); // reopened: the fix has to be done again, so copied again
       if (await afterFlush(() => setQueuedResolution(request.id, null))) {
         return { ok: true, type: "state", note: await queuedView(request.id) };
       }
@@ -471,11 +471,11 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     case "send": {
       if (!__MARKSPOT_NATIVE__) return { ok: false, error: t("worker.trialNoHost") };
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
-      await flushOutbox(); // les notes encore en file partent d'abord au programme local
+      await flushOutbox(); // notes still queued go to the local program first
       const ids = request.ids.filter((id) => {
         const thread = threads.get(id);
         return thread && !thread.resolution && fromSite(sender, thread.annotation.page.url);
-      }).slice(0, 500); // au-delà, asDispatch refuse tout l'envoi
+      }).slice(0, 500); // beyond that, asDispatch refuses the whole dispatch
       if (ids.length === 0) return { ok: false, error: t("worker.noOpenNote") };
       const to = await chosenTarget(sender.url);
       const reply = await host.request({
@@ -541,7 +541,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     case "rate": {
       const byClaude = [...threads.values()].filter((thread) => thread.resolution?.author.kind === "agent");
       if (rateShown || byClaude.length < RATE_AFTER) return { ok: true, type: "rate", show: false };
-      rateShown = true; // avant l'écriture : deux fiches ouvertes ensemble n'en montrent qu'un
+      rateShown = true; // before the write: two cards opened together show only one
       await chrome.storage.local.set({ [RATE_KEY]: true });
       return { ok: true, type: "rate", show: true };
     }
@@ -551,7 +551,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         type: "status",
         native: __MARKSPOT_NATIVE__,
         connected: host.connected,
-        // Message de Chrome quand aucun programme local n'est déclaré : pas un simple réveil lent.
+        // Chrome's message when no local program is declared: not just a slow wake-up.
         missing: __MARKSPOT_NATIVE__ && /native messaging host not found/i.test(host.lastError ?? ""),
         lang: currentLang(),
       };
@@ -581,20 +581,20 @@ const WAKE_ITEMS: ReadonlyArray<{ id: string; choice: WakeUp; title: Key }> = [
 ];
 const DESKTOP_MENU = "markspot-desktop-send";
 
-/** Le choix gardé dans le stockage (« auto » : la langue du navigateur). */
+/** The choice kept in storage ("auto": the browser's language). */
 let langChoice: LangChoice = "auto";
-/** Le réveil automatique lu par le programme local ; null : pas de programme local, pas de sous-menu. */
+/** The automatic wake-up setting, as reported by the local program; null: no local program, no submenu. */
 let wakeUp: WakeUp | null = null;
-/** L'option « Claude Desktop peut envoyer des notes » lue par le programme local ; null : pas de case à cocher. */
+/** The "Claude Desktop can send notes" option, as reported by the local program; null: no checkbox. */
 let desktopSend: boolean | null = null;
 let menus: Promise<void> = Promise.resolve();
 
-/** Refait le menu de l'icône dans la langue courante. En file : deux reconstructions ne se croisent pas. */
+/** Rebuilds the icon's menu in the current language. Queued: two rebuilds never overlap. */
 function buildMenus(): Promise<void> {
   const create = (props: chrome.contextMenus.CreateProperties) =>
     new Promise<void>((resolve) => {
       chrome.contextMenus.create(props, () => {
-        void chrome.runtime.lastError; // déjà là : rien à faire
+        void chrome.runtime.lastError; // already there: nothing to do
         resolve();
       });
     });
@@ -621,7 +621,7 @@ function buildMenus(): Promise<void> {
   return menus;
 }
 
-/** Applique un choix de langue : textes du worker, menu et titre de l'icône, overlays ouverts. */
+/** Applies a language choice: the worker's texts, the icon's menu and title, open overlays. */
 async function applyLangChoice(choice: LangChoice): Promise<void> {
   const lang = langOf(choice);
   const changed = lang !== currentLang();
@@ -632,7 +632,7 @@ async function applyLangChoice(choice: LangChoice): Promise<void> {
   await buildMenus();
 }
 
-/** Montre les réglages du programme local avec ces valeurs cochées, ou les cache (null). */
+/** Shows the local program's settings with these values checked, or hides them (null). */
 async function showHostMenus(wake: WakeUp | null, desktop: boolean | null): Promise<void> {
   await ready;
   wakeUp = wake;
@@ -641,13 +641,13 @@ async function showHostMenus(wake: WakeUp | null, desktop: boolean | null): Prom
 }
 
 async function loadHostMenus(): Promise<void> {
-  // Un programme local plus ancien refuse la demande : pas de sous-menu, pas de case.
+  // An older local program refuses the request: no submenu, no checkbox.
   const wake = await host.request({ type: "getWakeUp" }).catch(() => null);
   const desktop = await host.request({ type: "getDesktopSend" }).catch(() => null);
   await showHostMenus(wake?.type === "wakeUp" ? wake.wakeUp : null, desktop?.type === "desktopSend" ? desktop.on : null);
 }
 
-/** Chrome coche l'élément cliqué tout de suite : le menu est refait avec la valeur gardée, ou l'ancienne en cas d'échec. */
+/** Chrome checks the clicked item right away: the menu is rebuilt with the saved value, or the old one on failure. */
 async function chooseWakeUp(choice: WakeUp): Promise<void> {
   const reply = await host.request({ type: "setWakeUp", wakeUp: choice }).catch(() => null);
   await showHostMenus(reply?.type === "wakeUp" ? reply.wakeUp : wakeUp, desktopSend);
@@ -658,14 +658,14 @@ async function chooseDesktopSend(on: boolean): Promise<void> {
   await showHostMenus(wakeUp, reply?.type === "desktopSend" ? reply.on : desktopSend);
 }
 
-/** La langue et les notes copiées sont lues au démarrage du worker : answer() les attend avant de produire un texte. */
+/** The language and the copied notes are read when the worker starts: answer() waits for them before producing any text. */
 const ready: Promise<void> = Promise.all([
   readLangChoice().then(applyLangChoice).catch(() => undefined),
   copiedNotes().then((ids) => (copied = ids), () => undefined),
   chrome.storage.local.get(RATE_KEY).then((kept) => void (rateShown = kept[RATE_KEY] === true), () => undefined),
 ]).then(() => undefined);
 
-// Changé ailleurs (un autre worker, un essai par CDP) : on suit le stockage.
+// Changed elsewhere (another worker, a test over CDP): we follow the storage.
 chrome.storage.onChanged.addListener((changes, area) => {
   const change = changes[LANG_KEY];
   if (area !== "local" || !change) return;
@@ -688,14 +688,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const item = LANG_ITEMS.find((i) => i.id === info.menuItemId);
   if (!item) return;
   await ready;
-  // Appliqué avant d'écrire : onChanged voit alors le même choix et ne refait rien.
+  // Applied before writing: onChanged then sees the same choice and does not apply it a second time.
   if (item.choice !== langChoice) await applyLangChoice(item.choice);
   await chrome.storage.local.set({ [LANG_KEY]: item.choice });
 });
 
 // ---------------------------------------------------- doctor and tests
 
-/** Point d'accès pour `markspot doctor` et les tests, par CDP. */
+/** Access point for `markspot doctor` and the tests, over CDP. */
 const api = {
   ping: () => host.request({ type: "ping" }),
   status: () => ({ native: __MARKSPOT_NATIVE__, connected: host.connected, lastError: host.lastError }),
@@ -712,10 +712,10 @@ globalThis.markspot = api;
 chrome.runtime.onStartup.addListener(host.connect);
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   host.connect();
-  // À l'ajout seulement : jamais à une mise à jour de l'extension ou du navigateur.
+  // Only when the extension is added: never on an update of the extension or the browser.
   if (reason === "install" && __MARKSPOT_NATIVE__) void openSetupPage();
 });
-// Au réveil, les réponses attendent le sync de cette connexion ; sans hôte, rien à attendre.
+// On wake-up, replies wait for this connection's sync; without a host, nothing to wait for.
 if (__MARKSPOT_NATIVE__) threadsSync.expect();
 host.connect();
 void purgeOldDrafts(Date.now());

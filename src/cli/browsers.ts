@@ -1,15 +1,15 @@
-// Où chaque navigateur cherche l'hôte natif, par système. Pour ajouter un navigateur
-// basé sur Chromium (Edge, Vivaldi, Arc…), ajoute une entrée à BROWSERS : install,
-// uninstall et doctor la prennent d'eux-mêmes. Pur, testé dans tests/unit/browsers.test.ts.
+// Where each browser looks for the native host, per system. To add a Chromium-based
+// browser (Edge, Vivaldi, Arc…), add an entry to BROWSERS: install, uninstall and
+// doctor pick it up by themselves. Pure, tested in tests/unit/browsers.test.ts.
 
 import { posix, win32 } from "node:path";
 import type { Platform } from "../core/paths.ts";
 import { HOST_NAME } from "../core/protocol.ts";
 
 /**
- * dir : dossier NativeMessagingHosts où poser le manifeste ; root dit si le navigateur
- *       est installé (son dossier de profil existe).
- * registry : clé HKCU dont la valeur par défaut est le chemin du manifeste (Windows).
+ * dir: NativeMessagingHosts folder where the manifest goes; root tells whether the browser
+ *       is installed (its profile folder exists).
+ * registry: HKCU key whose default value is the path of the manifest (Windows).
  */
 export type HostLocation =
   | { kind: "dir"; path: string; root: string }
@@ -50,10 +50,10 @@ export const BROWSERS = {
     label: "Brave",
     locations: (platform, home) => {
       switch (platform) {
-        // Brave lit la clé de Chrome sous Windows (code de Chromium, sans surcharge dans Brave).
+        // Brave reads Chrome's key on Windows (Chromium code, not overridden in Brave).
         case "win32":
           return [{ kind: "registry", key: CHROME_KEY }];
-        // Sources contradictoires sous macOS : on écrit dans les deux dossiers.
+        // Conflicting sources on macOS: write in both folders.
         case "darwin":
           return [macDir(home, "BraveSoftware", "Brave-Browser"), macDir(home, "Google", "Chrome")];
         case "linux":
@@ -70,7 +70,7 @@ export function isBrowserId(value: string): value is BrowserId {
   return value in BROWSERS;
 }
 
-/** Emplacements à écrire, sans doublon. customProfile : profil lancé avec --user-data-dir. */
+/** Locations to write, without duplicates. customProfile: profile started with --user-data-dir. */
 export function hostTargets(
   browsers: readonly BrowserId[],
   platform: Platform,

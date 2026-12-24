@@ -1,17 +1,17 @@
-// Texte donné à Claude pour une note. Pur, testé dans tests/unit/render.test.ts.
+// Text given to Claude for a note. Pure, tested in tests/unit/render.test.ts.
 //
-// Seul le commentaire est écrit par la personne qui annote. Tout le reste (adresse, titre,
-// texte de l'élément, attributs, styles) vient de la page et peut contenir du texte écrit
-// par le site : il est placé dans un bloc de données, entre deux délimiteurs qui portent un
-// jeton aléatoire par appel, pour qu'une page ne puisse pas fermer le bloc elle-même. Le commentaire
-// d'un agent ou d'une note non signée a son propre bloc : il ne peut pas imiter une autre note.
+// Only the comment is written by the person who annotates. Everything else (address, title,
+// text of the element, attributes, styles) comes from the page and can contain text written
+// by the site: it is put in a data block, between two delimiters that carry a random
+// token per call, so that a page cannot close the block itself. The comment of an agent
+// or of an unsigned note has its own block: it cannot imitate another note.
 
 import { nonEmptyStyles } from "../core/markdown.ts";
 import { isUsersOwn, stateOf, type Annotation, type CaptureKind, type Thread } from "../core/model.ts";
 import type { MaskReason } from "../core/secrets.ts";
 import { describeSourceHint } from "../core/source-hint.ts";
 
-/** Le chemin de chaque capture que la note a. */
+/** The path of each capture the note has. */
 export type RenderPaths = Partial<Record<CaptureKind, string>>;
 
 const CAPTURE_LABELS: Record<CaptureKind, string> = {
@@ -21,7 +21,7 @@ const CAPTURE_LABELS: Record<CaptureKind, string> = {
 
 const MASKS_LISTED = 20;
 
-/** Motifs du masquage : des mots de Markspot, jamais un texte de la page. */
+/** Reasons for the masking: Markspot's words, never text from the page. */
 const MASK_LABELS: Record<MaskReason, string> = {
   password: "password field",
   code: "one-time code field",
@@ -43,16 +43,16 @@ function maskLines(captures: Annotation["captures"], kinds: CaptureKind[]): stri
 
 const STATE_FR = { open: "ouverte", resolved: "réglée" } as const;
 
-/** Retire toute occurrence du jeton dans les données de la page (cas d'un site qui le devinerait). */
+/** Removes every occurrence of the token in the page's data (in case a site guesses it). */
 function guard(text: string, token: string): string {
   return text.replaceAll(token, "[…]");
 }
 
-/** « user » pour la personne devant le navigateur, sinon le nom de l'agent (Claude Desktop). Une note non signée n'a pas d'auteur sûr. */
+/** "user" for the person at the browser, otherwise the name of the agent (Claude Desktop). An unsigned note has no reliable author. */
 const authorOf = ({ verified, annotation: { author } }: Thread) =>
   verified !== true ? "unknown (note not signed)" : author.kind === "user" ? "user" : author.name;
 
-/** Une liste ou un envoi ne donne que les mots de la personne : le reste se lit avec son avertissement, par markspot_get_annotation. */
+/** A list or a dispatch only gives the person's words: the rest is read with its warning, through markspot_get_annotation. */
 const commentOf = (thread: Thread) =>
   isUsersOwn(thread) ? thread.annotation.comment : "[not the user's words: read it with markspot_get_annotation]";
 
@@ -63,8 +63,8 @@ export function renderSummary(thread: Thread): string {
 }
 
 /**
- * Texte d'un envoi « Envoyer à Claude », le même par `markspot listen` et par le canal.
- * Numéro, identifiant et commentaire de la personne seulement : aucune donnée de la page.
+ * Text of a "Send to Claude" dispatch, the same through `markspot listen` and through the channel.
+ * Only the number, the id and the person's comment: no data from the page.
  */
 export function renderDispatch(dispatchId: string, threads: Thread[]): string {
   const result = { dispatch: dispatchId, annotations: threads.map(summary) };
@@ -79,7 +79,7 @@ export function renderDispatch(dispatchId: string, threads: Thread[]): string {
   ].join("\n");
 }
 
-/** missing : les captures que la note décrit mais qui manquent ou ne sont plus celles qui ont été signées. */
+/** missing: the captures the note describes but that are missing or are no longer the ones that were signed. */
 export function renderThread(thread: Thread, paths: RenderPaths, token: string, missing: CaptureKind[] = []): string {
   const { annotation, resolution } = thread;
   const { mark, viewport, page } = annotation;
@@ -131,7 +131,7 @@ export function renderThread(thread: Thread, paths: RenderPaths, token: string, 
   return lines.join("\n");
 }
 
-/** Origine seule (schéma, hôte, port) : une donnée du site, sans chemin ni requête. */
+/** Origin only (scheme, host, port): data from the site, without path or query. */
 function siteOrigin(url: string): string {
   try {
     return new URL(url).origin.slice(0, 80);
@@ -141,8 +141,8 @@ function siteOrigin(url: string): string {
 }
 
 /**
- * Résumé d'une note pour la liste. Rien de ce que la page contrôle (chemin, titre, texte,
- * sélecteur) n'y figure : ces données passent par markspot_get_annotation, dans un bloc délimité.
+ * Summary of a note for the list. Nothing the page controls (path, title, text,
+ * selector) is in it: that data goes through markspot_get_annotation, in a delimited block.
  */
 export function summary(thread: Thread) {
   const { annotation } = thread;

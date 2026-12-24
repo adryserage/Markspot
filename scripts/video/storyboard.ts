@@ -1,12 +1,12 @@
-// Le découpage de la vidéo de démo : scènes, durées et textes, en anglais et en français.
+// The storyboard of the demo video: scenes, durations and texts, in English and in French.
 
 import type { Lang } from "../demo-browser.ts";
 
 export const FPS = 30;
-/** Fondu entre deux scènes, en secondes. Chaque scène dure d'autant plus pour que son texte reste lisible. */
+/** Crossfade between two scenes, in seconds. Each scene lasts that much longer so that its text stays readable. */
 export const FADE = 0.4;
 
-/** Scènes filmées dans le navigateur ; « resolved » demande le programme local (film.ts --native). */
+/** Scenes filmed in the browser; "resolved" needs the local program (film.ts --native). */
 export type TakeId = "hover" | "comment" | "save" | "resolved";
 export type CardId = "title" | "terminal" | "local" | "end";
 
@@ -17,16 +17,16 @@ export type Scene =
 export interface Script {
   scenes: Scene[];
   tagline: string;
-  /** Commentaire tapé dans la boîte, et les deux autres notes des captures de la boutique. */
+  /** Comment typed in the box, and the two other notes of the store screenshots. */
   comment: string;
   otherNotes: [string, string];
   prompt: string;
-  /** Réponse de Claude sur la note 1, tournée avec le programme local. */
+  /** Claude's reply on note 1, filmed with the local program. */
   reply: string;
   claudeSteps: string[];
   local: [string, string];
   openSource: string;
-  /** Carte provisoire de la scène 6, tant qu'elle n'est pas filmée avec le programme local. */
+  /** Placeholder card for scene 6, until it is filmed with the local program. */
   pending: string;
 }
 

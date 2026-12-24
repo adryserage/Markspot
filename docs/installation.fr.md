@@ -79,7 +79,7 @@ Si tu viens de la 0.5.0 ou d'avant, lance `markspot install`, relance tes sessio
 markspot uninstall
 ```
 
-Cette commande supprime aussi tes notes, sauf dans un dossier choisi avec `--data-dir`. Pour les garder, exporte-les d'abord : clic droit sur l'icône Markspot, puis « Exporter les notes ». Retire ensuite l'extension dans `chrome://extensions` et lance `npm uninstall -g markspot`.
+Cette commande supprime aussi tes notes, sauf dans un dossier choisi avec `--data-dir`. Pour les garder, copie d'abord ailleurs le dossier `local` du dossier des notes (`markspot doctor` montre le dossier des notes). « Exporter les notes » ne remplace pas cette copie : l'export ne contient que les notes que le programme local n'a pas encore reçues. Retire ensuite l'extension dans `chrome://extensions` et lance `npm uninstall -g markspot`.
 
 ## Dépannage
 

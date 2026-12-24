@@ -1,7 +1,7 @@
-// Essai de bout en bout de l'annotation, sur le Chrome dédié (CDP 127.0.0.1:9223).
-// Lancer : node tests/e2e/annotate.e2e.ts   (après npm run build)
-// Ouvre la page d'essai dans une fenêtre neuve, active le mode par l'action de l'extension
-// (même effet qu'Alt+C, avec activeTab), marque le bouton, écrit une note, puis vérifie le stockage.
+// End-to-end test of annotating, on the dedicated Chrome (CDP 127.0.0.1:9223).
+// Run: node tests/e2e/annotate.e2e.ts   (after npm run build)
+// Opens the test page in a new window, turns the mode on through the extension's action
+// (same effect as Alt+C, with activeTab), marks the button, writes a note, then checks the storage.
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -24,7 +24,7 @@ const cdp = await browser.newBrowserCDPSession();
 const context = browser.contexts()[0];
 assert.ok(context, "no browser context");
 
-/** Brouillons, notes en file et résolutions gardés par le navigateur : le profil peut en avoir d'avant. */
+/** Drafts, queued notes and resolutions kept by the browser: the profile may hold older ones. */
 async function keptInBrowser(): Promise<string[]> {
   const direct = await connectCdp(CDP_URL);
   try {
@@ -56,7 +56,7 @@ try {
   await mkdir(ARTIFACTS, { recursive: true });
   await page.screenshot({ path: join(ARTIFACTS, "1-survol.png") });
 
-  // La surbrillance suit l'élément et s'efface dans un vide de la page et hors de la page.
+  // The highlight follows the element and goes away in an empty part of the page and outside the page.
   const dom = await context.newCDPSession(page);
   const highlighted = async (): Promise<boolean> => {
     type DomNode = { attributes?: string[]; children?: DomNode[]; shadowRoots?: DomNode[] };
@@ -105,13 +105,13 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(ARTIFACTS, "3-pastille.png") });
 
-  // La pastille est au coin haut-gauche du bouton : un clic ouvre la note.
+  // The pin is at the button's top left corner: a click opens the note.
   await page.mouse.click(box.x, box.y);
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(ARTIFACTS, "4-note.png") });
   await page.keyboard.press("Escape");
 
-  // Une 2e note sur un élément sans classe ni id : sélecteur court, pas de chemin depuis html.
+  // A 2nd note on an element with no class or id: short selector, no path from html.
   const second = await page.getByText("52 projets").boundingBox();
   assert.ok(second, "fixture list item not visible");
   await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId });
@@ -122,18 +122,18 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
 
-  // Échap pendant la capture d'une 3e note : aucun brouillon ne doit rester.
+  // Escape during the capture of a 3rd note: no draft may remain.
   await page.mouse.click(second.x + 5, second.y + second.height / 2 + 30);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(800);
 
-  // Après Échap, plus rien de Markspot ne couvre la page : le coin du bouton rend le bouton.
+  // After Escape, nothing of Markspot covers the page any more: the button's corner returns the button.
   const atPin = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.localName, [box.x + 2, box.y + 2]);
   assert.equal(atPin, "button", "a pin is still covering the page after Escape");
   const direct = await connectCdp(CDP_URL);
   try {
-    // Les notes partent à l'hôte natif : on les lit dans ses fichiers, comme le fera Claude.
+    // The notes go to the native host: they are read from its files, as Claude will do.
     const agentStore = await openAgentStore(await loadConfig());
     const stored = (await agentStore.list({ urlPrefix: url })).map((t) => t.annotation);
     const note = stored.find((n) => n.comment.startsWith("Le bouton"));
@@ -159,8 +159,8 @@ try {
     assert.ok((await agentStore.capture(note.id, "zone"))?.length, "zone capture missing on disk");
     console.log(`ok: note ${note.seq} written by the host, selector ${note.mark.anchor.selector}`);
 
-    // Un onglet pris par un attaquant parle au worker sous le nom de sa page : il ne voit ni ne
-    // change les notes d'un autre site. localhost et 127.0.0.1 sont deux origines.
+    // A tab taken over by an attacker talks to the worker under its page's name: it neither sees nor
+    // changes another site's notes. localhost and 127.0.0.1 are two origins.
     const other = await context.newPage();
     try {
       await other.goto(url.replace("127.0.0.1", "localhost"));
@@ -196,7 +196,7 @@ try {
       const kept = await agentStore.get(note.id);
       assert.equal(kept?.annotation.comment, note.comment);
       assert.equal(kept?.resolution, null);
-      // Passé derrière un autre onglet, il ne capture pas ce que l'autre montre.
+      // Once behind another tab, it does not capture what the other one shows.
       await page.bringToFront();
       const viewport = { width: 100, height: 100, devicePixelRatio: 1, scrollX: 0, scrollY: 0 };
       const rect = { x: 0, y: 0, width: 50, height: 50 };
@@ -207,7 +207,7 @@ try {
       await page.bringToFront();
     }
 
-    // Claude règle la note : la pastille passe à « réglée » et la fiche montre la réponse.
+    // Claude resolves the note: the pin turns to "resolved" and the card shows the reply.
     await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId });
     await page.waitForTimeout(500);
     const outcome = await agentStore.resolve(note.id, "Largeur du bouton ramenée à 100 % de la carte.", {
@@ -229,12 +229,12 @@ try {
     await page.keyboard.press("Escape");
     console.log("ok: resolution pushed to the page");
 
-    // La page d'export s'ouvre et compte les notes ; téléchargements refusés pendant l'essai.
+    // The export page opens and counts the notes; downloads refused during the test.
     await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
     try {
       const exportPage = await context.newPage();
       await exportPage.goto(`chrome-extension://${EXTENSION_ID}/dist/export.html`);
-      // Le texte d'attente est d'abord celui du HTML (anglais), puis celui de la langue choisie.
+      // The waiting text is first the one in the HTML (English), then the one in the chosen language.
       await exportPage.waitForFunction(() => !/^(Lecture|Reading)/.test(document.getElementById("status")?.textContent ?? ""));
       const status = await exportPage.locator("#status").textContent();
       assert.match(status ?? "", /déjà dans le dossier Markspot/);
@@ -248,8 +248,8 @@ try {
     direct.close();
   }
 } finally {
-  // Retire toutes les notes de la page d'essai, dans les fichiers de l'hôte et dans la file
-  // du navigateur (reconnues par leur titre), même après un échec. La langue d'avant revient d'abord.
+  // Removes all the test page's notes, from the host's files and from the browser's queue
+  // (recognized by their title), even after a failure. The previous language comes back first.
   await restoreLang?.().catch((error: Error) => console.error(`warning: language not restored (${error.message})`));
   await (await openAgentStore(await loadConfig())).clear({ state: "all", urlPrefix: url });
   const cleanup = await connectCdp(CDP_URL);

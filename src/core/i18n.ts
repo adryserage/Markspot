@@ -1,19 +1,19 @@
-// Textes de l'interface, en anglais (la source) et en français. Pur : aucune API de Chrome.
-// Une entrée est une chaîne, ou une paire one/other choisie par Intl.PluralRules selon {count}.
-// Les variables s'écrivent {nom}. La langue courante vit dans ce module : setLang la change.
+// Interface texts, in English (the source) and in French. Pure: no Chrome API.
+// An entry is a string, or a one/other pair chosen by Intl.PluralRules from {count}.
+// Variables are written {name}. The current language lives in this module: setLang changes it.
 
 export type Entry = string | { readonly one: string; readonly other: string };
 export type Lang = "en" | "fr";
 export type LangChoice = "auto" | Lang;
 
 export const en = {
-  // États d'une note
+  // States of a note
   "state.pending": "Pending",
   "state.open": "Open",
   "state.copied": "Copied",
   "state.resolved": "Resolved",
 
-  // Boutons communs
+  // Shared buttons
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.close": "Close",
@@ -29,7 +29,7 @@ export const en = {
   "common.notDeleted": "Not deleted: {error}",
   "common.exportFailed": "Export failed: {error}",
 
-  // Menu des notes
+  // Notes menu
   "menu.commentLabel": "Comment for note {seq}",
   "menu.count": { one: "{count} note", other: "{count} notes" },
   "menu.sendToClaude": "Send to Claude",
@@ -81,7 +81,7 @@ export const en = {
   "menu.confirmDelete": "Delete note {seq}?",
   "menu.yesDelete": "Yes, delete",
 
-  // Overlay et fiche d'une note
+  // Overlay and note card
   "overlay.notSent": "Not sent: {error}",
   "overlay.chooseSession": "Several sessions are listening: pick one in “Send to”, then send again.",
   "overlay.sent": { one: "{count} note sent to {to}.", other: "{count} notes sent to {to}." },
@@ -117,7 +117,7 @@ export const en = {
   "overlay.unsigned": "an unknown author (note not signed)",
   "overlay.confirmDelete": "Confirm delete",
 
-  // « Copier pour Claude » : le bouton, et le texte collé
+  // "Copy for Claude": the button, and the pasted text
   "copy.request": "Request:",
   "copy.suggestion": "Suggestion from {name}, an AI agent, to check with the user first:",
   "copy.element": "Element:",
@@ -141,7 +141,7 @@ export const en = {
   "copy.refused": "the browser refused the clipboard. Try again from the note",
   "copy.imageInsecure": "the browser only copies images on an https or localhost page",
 
-  // Dessin
+  // Drawing
   "draw.arrow": "Arrow",
   "draw.rect": "Rectangle",
   "draw.pen": "Pen",
@@ -151,7 +151,7 @@ export const en = {
   "draw.tools": "Drawing tools",
   "draw.undo": "Undo stroke",
 
-  // Service worker : erreurs et messages rendus à la page
+  // Service worker: errors and messages sent back to the page
   "worker.noTab": "No tab to capture.",
   "worker.arrivedOpen": "Note {seq} arrived open: the local program did not take your resolution. Update markspot, then resolve it again.",
   "worker.noAnswer": "the local program did not answer",
@@ -186,7 +186,7 @@ export const en = {
   "worker.wakeOff": "Never",
   "worker.desktopSend": "Claude Desktop can send notes",
 
-  // Page « Installation »
+  // "Setup" page
   "setup.pageTitle": "Set up Markspot",
   "setup.heading": "Set up Markspot",
   "setup.again": "Check again",
@@ -244,7 +244,7 @@ export const en = {
   "setup.nextWithHost": "Open the page to fix, use {shortcut}, click what is wrong and write what you want. Then click “Send to Claude”.",
   "setup.nextWithoutHost": "You can start now: open a page, use {shortcut}, click what is wrong, write what you want, then “Copy for Claude” and paste it in Claude Code.",
 
-  // Page d'export
+  // Export page
   "export.pageTitle": "Export Markspot notes",
   "export.heading": "Export notes",
   "export.reading": "Reading notes…",
@@ -499,13 +499,13 @@ export const fr = {
 
 const tables: Record<Lang, Record<Key, Entry>> = { en, fr };
 
-/** « auto » suit la langue du navigateur : le français pour fr, fr-CA…, l'anglais sinon. */
+/** "auto" follows the browser's language: French for fr, fr-CA…, English otherwise. */
 export function resolveLang(choice: LangChoice, uiLanguage: string): Lang {
   if (choice !== "auto") return choice;
   return uiLanguage.toLowerCase().startsWith("fr") ? "fr" : "en";
 }
 
-/** Une valeur lue du stockage : tout ce qui n'est pas en ou fr vaut auto. */
+/** A value read from storage: anything other than en or fr means auto. */
 export function parseLangChoice(value: unknown): LangChoice {
   return value === "en" || value === "fr" ? value : "auto";
 }
@@ -522,7 +522,7 @@ export function currentLang(): Lang {
 
 export type Params = Record<string, string | number>;
 
-/** Le texte de key dans la langue courante, variables remplacées. Une variable absente reste {nom}. */
+/** The text of key in the current language, variables replaced. A missing variable stays {name}. */
 export function t(key: Key, params: Params = {}): string {
   const entry = tables[lang][key];
   const text = typeof entry === "string" ? entry : new Intl.PluralRules(lang).select(Number(params.count ?? 0)) === "one" ? entry.one : entry.other;

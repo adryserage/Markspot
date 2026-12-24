@@ -1,12 +1,12 @@
-// Tourne les scènes réelles de la vidéo : l'extension d'essai sur la page de démo.
+// Films the real scenes of the video: the trial extension on the demo page.
 //   node scripts/video/film.ts <extension dir> <en|fr> <work dir> [--native] [--zoom]
-// Chaque prise est une suite d'images, chacune tenue un nombre d'images de vidéo : le temps
-// de la vidéo ne dépend pas de la vitesse du navigateur. Le curseur est noté à part (une
-// capture sans fenêtre ne le dessine pas) et ajouté au montage.
-// --zoom : des images deux fois plus fines, pour le montage qui se rapproche de l'action.
-// --native : l'extension complète (node build.mjs --out <dossier local>) et le programme local
-// installé, avec des notes jetables (voir openDemo). Les pastilles sont alors « ouvertes » et la
-// scène « resolved », où Claude répond, est tournée aussi.
+// Each take is a series of images, each held for a number of video frames: the video's
+// timing does not depend on the browser's speed. The cursor is recorded separately (a
+// headless capture does not draw it) and added during editing.
+// --zoom: images twice as fine, for the edit that moves closer to the action.
+// --native: the full extension (node build.mjs --out <local folder>) and the installed local
+// program, with throwaway notes (see openDemo). The pins are then "open" and the
+// "resolved" scene, where Claude replies, is filmed too.
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -14,13 +14,13 @@ import { join } from "node:path";
 import { capture, openDemo, overlayBox, type Box, type Demo, type Lang } from "../demo-browser.ts";
 import { SCRIPTS, type TakeId } from "./storyboard.ts";
 
-// Sous ~1850 px de large en français, le menu des notes (coin haut droit) pousse la barre d'aide
-// hors du centre. La fenêtre est donc très large et l'image n'en garde que le centre, où la page
-// de démo pose son contenu : la barre y est, le menu non.
+// Below ~1850 px wide in French, the notes menu (top right corner) pushes the help bar off
+// center. So the window is very wide and the image keeps only its center, where the demo
+// page puts its content: the bar is in it, the menu is not.
 export const FILM = { width: 2400, height: 1000, scale: 1.5 };
 export const CROP = { x: (FILM.width - 1088) / 2, y: 0, width: 1088, height: 680 };
 
-/** x, y : le pointeur, en px CSS de l'image (0..width, 0..height). look : ce que la vidéo zoomée cadre, sinon le pointeur. */
+/** x, y: the pointer, in CSS px of the image (0..width, 0..height). look: what the zoomed video frames, else the pointer. */
 export interface Shot { file: string; x: number; y: number; click: boolean; hold: number; look?: { x: number; y: number } }
 export interface Take { width: number; height: number; shots: Shot[] }
 
@@ -33,7 +33,7 @@ class Reel {
   readonly dir: string;
   x: number;
   y: number;
-  /** Le centre du cadre zoomé, en px CSS de la page ; null : il suit le pointeur. */
+  /** The center of the zoomed frame, in CSS px of the page; null: it follows the pointer. */
   look: { x: number; y: number } | null = null;
   constructor(demo: Demo, dir: string, at: { x: number; y: number }) {
     this.demo = demo;
@@ -43,7 +43,7 @@ class Reel {
   }
 
   async shot(hold = 1, click = false): Promise<void> {
-    // Deux images d'animation : le surlignage suit le pointeur au rafraîchissement suivant.
+    // Two animation frames: the highlight follows the pointer on the next refresh.
     await this.demo.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const file = join(this.dir, `${String(this.shots.length).padStart(4, "0")}.png`);
     await writeFile(file, await capture(this.demo, CROP));
@@ -67,7 +67,7 @@ class Reel {
     }
   }
 
-  /** opens : le panneau que ce clic ouvre ; la vidéo zoomée le cadre jusqu'au prochain clic. */
+  /** opens: the panel this click opens; the zoomed video frames it until the next click. */
   async click(wait: number, hold: number, opens?: { tag: string; cls: string }): Promise<void> {
     await this.demo.page.mouse.down();
     await this.demo.page.mouse.up();
@@ -89,11 +89,11 @@ class Reel {
   }
 }
 
-/** La fiche d'une note, et la boîte de commentaire. */
+/** A note's card, and the comment box. */
 const PANEL = { tag: "div", cls: "panel" };
 const COMPOSER = { tag: "form", cls: "panel" };
 
-// Sous <main> : le pointeur au repos n'y surligne rien (sur <main>, toute la page jaunit).
+// Below <main>: the resting pointer highlights nothing there (on <main>, the whole page turns yellow).
 const START = { x: CROP.x + 800, y: 600 };
 let pointer = START;
 let look: Reel["look"] = null;
@@ -102,7 +102,7 @@ async function take(demo: Demo, work: string, id: TakeId, act: (reel: Reel) => P
   const dir = join(work, id);
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
-  // Le pointeur et le cadre reprennent où la prise précédente les a laissés.
+  // The pointer and the frame start again where the previous take left them.
   const reel = new Reel(demo, dir, pointer);
   reel.look = look;
   await act(reel);
@@ -155,16 +155,16 @@ export async function film(extensionDir: string, lang: Lang, work: string, nativ
     await take(demo, work, "save", async (reel) => {
       await reel.moveTo(center(await overlayBox(demo, { tag: "button", cls: "primary", text: labels.save })), 14);
       await reel.click(900, 30);
-      // Par le bouton : le surlignage reste sur lui, pas sur <main> qui jaunirait toute la page.
+      // Through the button: the highlight stays on it, not on <main>, which would turn the whole page yellow.
       await reel.moveTo({ x: button.x + 60, y: button.y + button.height / 2 }, 12);
       await reel.moveTo(center(await overlayBox(demo, { tag: "button", cls: "pin" })), 6);
       await reel.click(1200, 30, PANEL);
     });
 
     if (native) {
-      // Claude règle la note par le programme local, comme le fait le skill.
+      // Claude resolves the note through the local program, as the skill does.
       const store = await demo.notes();
-      // Échap ferme la fiche et sort du mode ; le mode revient pour montrer les pastilles.
+      // Escape closes the card and leaves the mode; the mode comes back to show the pins.
       await page.keyboard.press("Escape");
       look = null;
       await page.waitForTimeout(400);
@@ -173,7 +173,7 @@ export async function film(extensionDir: string, lang: Lang, work: string, nativ
       assert.ok(note, "the note did not reach the local program");
       await take(demo, work, "resolved", async (reel) => {
         await reel.shot(20);
-        // La correction elle-même : la page de démo n'a pas de code source à modifier.
+        // The fix itself: the demo page has no source code to change.
         await page.addStyleTag({ content: ".buy { width: 100% !important; }" });
         await store.resolve(note.annotation.id, text.reply, { kind: "agent", id: "claude-code", name: "Claude" });
         await page.waitForTimeout(1500);
