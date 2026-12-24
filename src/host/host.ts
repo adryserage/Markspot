@@ -181,6 +181,12 @@ async function handle(
     case "setDesktopSend":
       send({ type: "desktopSend", requestId: message.requestId, on: await store.setDesktopSend(message.on) });
       return;
+    case "getAlwaysListen":
+      send({ type: "alwaysListen", requestId: message.requestId, on: await store.alwaysListen() });
+      return;
+    case "setAlwaysListen":
+      send({ type: "alwaysListen", requestId: message.requestId, on: await store.setAlwaysListen(message.on) });
+      return;
     case "capture": {
       const png = await store.capture(message.id, "zone");
       const fits = png !== null && png.length * 1.34 < MAX_CAPTURE_TO_EXTENSION;

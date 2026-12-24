@@ -1,7 +1,7 @@
 // Claude Desktop tools: prepare notes on a page, then send them to a Claude Code session
 // that listens, with the same signed dispatch as "Send to Claude".
 // Visible only when the "Claude Desktop can send notes" option is checked in the icon's
-// menu (features.json); each call also reads it again, in case the list is behind.
+// options (features.json); each call also reads it again, in case the list is behind.
 
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
@@ -14,8 +14,8 @@ import type { AgentStore, CapturePngs } from "../store/store.ts";
 export const DESKTOP_TOOLS = ["markspot_list_sessions", "markspot_create_annotation", "markspot_send"] as const;
 
 const OFF =
-  'Markspot refuses: the option "Claude Desktop can send notes" is off. The user turns it on in the menu of the ' +
-  "Markspot icon in the browser (right-click the icon).";
+  'Markspot refuses: the option "Claude Desktop can send notes" is off. The user turns it on in the options of the ' +
+  "Markspot extension in the browser (right-click its icon, then Options).";
 
 /** A larger image is refused (10 MB once decoded). */
 const MAX_PNG_BASE64 = 14 * 1024 * 1024;

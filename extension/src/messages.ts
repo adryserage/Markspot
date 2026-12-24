@@ -2,7 +2,7 @@
 
 import type { Stroke } from "../../src/core/drawing.ts";
 import type { Lang } from "../../src/core/i18n.ts";
-import type { PublicListener, SendTarget } from "../../src/core/protocol.ts";
+import type { PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import type { Annotation, AnnotationId, Mark, Rect, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
@@ -20,6 +20,10 @@ export interface NoteView {
   pending: boolean;
   copied: boolean;
 }
+
+/** The options kept in the notes folder. null: no local program, or one too old to know this option. */
+export interface HostOptions { wakeUp: WakeUp | null; desktopSend: boolean | null; alwaysListen: boolean | null }
+export type HostOption = { name: "wakeUp"; value: WakeUp } | { name: "desktopSend" | "alwaysListen"; value: boolean };
 
 export type OverlayRequest =
   /** Captures the tab, covers masks (masked: how many in the close-up), keeps the draft, returns the close-up's thumbnail. */
@@ -50,6 +54,9 @@ export type OverlayRequest =
   /** The link from `markspot link`, pasted in the "Setup" page: notes go to that computer. */
   | { type: "connectRemote"; link: string }
   | { type: "disconnectRemote" }
+  /** The local program's options, for the "Options" page only; setOption changes one, then answers the same. */
+  | { type: "options" }
+  | { type: "setOption"; option: HostOption }
   /** "Send to Claude": these open notes of this site, to the project chosen for it. */
   | { type: "send"; ids: AnnotationId[] }
   /** The sessions that listen to this page, and the project chosen for this site. */
@@ -86,6 +93,7 @@ export type OverlayReply =
    */
   | { ok: true; type: "status"; native: boolean; connected: boolean; missing: boolean; lang: Lang }
   | { ok: true; type: "setup"; state: SetupState }
+  | { ok: true; type: "options"; options: HostOptions }
   | { ok: true; type: "done" }
   | { ok: false; error: string };
 

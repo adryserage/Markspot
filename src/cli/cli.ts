@@ -40,6 +40,7 @@ const USAGE = `markspot ${VERSION}
                                wakes the session up (research preview, asks for confirmation)
   markspot listen [--name <project>] [--url <prefix>] [--timeout <s>]
                                wait for notes sent with "Send to Claude" (exit 0), or time out (exit 2)
+                               after an hour; never with the "Permanent listening" option
   markspot link [--port <n>] [--url <https address>]
                                take the notes of a browser on another computer: shows a link to
                                paste in the extension's Setup page (works once, for 10 minutes)
@@ -232,8 +233,8 @@ async function main(argv: string[]): Promise<number> {
         options: { url: { type: "string" }, timeout: { type: "string" }, name: { type: "string" } },
       });
       const { listen } = await import("./listen.ts");
-      const timeout = Number(values.timeout ?? 3600);
-      if (!Number.isFinite(timeout) || timeout < 5) throw new Error("--timeout must be a number of seconds, 5 or more");
+      const timeout = values.timeout === undefined ? null : Number(values.timeout);
+      if (timeout !== null && (!Number.isFinite(timeout) || timeout < 5)) throw new Error("--timeout must be a number of seconds, 5 or more");
       // Project name shown in the page: by default the folder of the session.
       const name = values.name ?? basename(process.cwd());
       return listen({ urlPrefix: values.url ?? "", timeoutSeconds: timeout, name });

@@ -88,7 +88,7 @@ Elle s'ouvre à l'ajout de l'extension, donne la commande qui manque et se met �
 
 ### Laisser Claude Desktop revoir un site
 
-Coche « Claude Desktop peut envoyer des notes » (clic droit sur l'icône Markspot ; décoché par défaut) et [ajoute le serveur MCP de Markspot à Claude Desktop](docs/sending-notes.fr.md#utiliser-markspot-depuis-claude-desktop). Puis demande :
+Coche « Claude Desktop peut envoyer des notes » (clic droit sur l'icône Markspot, puis « Options » ; décoché par défaut) et [ajoute le serveur MCP de Markspot à Claude Desktop](docs/sending-notes.fr.md#utiliser-markspot-depuis-claude-desktop). Puis demande :
 
 ```text
 Analyse ce site et envoie-le à une de mes sessions.

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="options.pageTitle">Markspot options</title>
+  <link rel="icon" href="../icons/icon-32.png">
+  <link rel="stylesheet" href="setup.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1 data-i18n="options.heading">Markspot options</h1>
+    <p id="saved" role="status"></p>
+    <fieldset id="lang">
+      <legend data-i18n="options.lang">Language</legend>
+      <label><input type="radio" name="lang" value="auto"><span data-i18n="options.langAuto"></span></label>
+      <label><input type="radio" name="lang" value="en"><span data-i18n="options.langEn"></span></label>
+      <label><input type="radio" name="lang" value="fr"><span data-i18n="options.langFr"></span></label>
+    </fieldset>
+    <fieldset id="alwaysListen" hidden>
+      <legend data-i18n="options.listenTitle">Listening</legend>
+      <label><input type="checkbox" name="alwaysListen" aria-describedby="alwaysListen-help"><span data-i18n="options.alwaysListen"></span></label>
+      <p id="alwaysListen-help" class="help" data-i18n="options.alwaysListenHelp"></p>
+    </fieldset>
+    <fieldset id="wakeUp" aria-describedby="wakeUp-help" hidden>
+      <legend data-i18n="options.wake">Automatic wake-up</legend>
+      <p id="wakeUp-help" class="help" data-i18n="options.wakeHelp"></p>
+      <label><input type="radio" name="wakeUp" value="ask"><span data-i18n="options.wakeAsk"></span></label>
+      <label><input type="radio" name="wakeUp" value="on"><span data-i18n="options.wakeOn"></span></label>
+      <label><input type="radio" name="wakeUp" value="off"><span data-i18n="options.wakeOff"></span></label>
+    </fieldset>
+    <fieldset id="desktopSend" hidden>
+      <legend data-i18n="options.desktopTitle">Claude Desktop</legend>
+      <label><input type="checkbox" name="desktopSend" aria-describedby="desktopSend-help"><span data-i18n="options.desktopSend"></span></label>
+      <p id="desktopSend-help" class="help" data-i18n="options.desktopSendHelp"></p>
+    </fieldset>
+    <section id="no-host" hidden>
+      <p data-i18n="options.noHost">The other options need the local program, which does not answer.</p>
+      <p><a href="setup.html" data-i18n="options.openSetup">Open setup</a></p>
+    </section>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

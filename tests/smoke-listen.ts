@@ -77,6 +77,22 @@ try {
   assert.match(got.out, /Le bouton déborde/);
   assert.doesNotMatch(got.out, /#acheter|\/prix/, "no page data in the summary");
 
+  // In these processes one second counts as an hour. The option is read while they listen.
+  const fast = "data:text/javascript,const now=Date.now,start=now();Date.now=()=>start+(now()-start)*3600";
+  const hours = (...args: string[]) => {
+    const child = spawn(process.execPath, ["--import", fast, "dist/cli.js", "listen", ...args], { env, stdio: "ignore" });
+    return { child, exit: new Promise<number | null>((done) => child.on("exit", done)) };
+  };
+  assert.equal(await hours().exit, 2, "an hour without a note, option off");
+  assert.equal(await store.setAlwaysListen(true), true);
+  const limited = hours("--timeout", "3600");
+  const forever = hours();
+  assert.equal(await limited.exit, 2, "--timeout wins over the option");
+  await new Promise((r) => setTimeout(r, 6000));
+  assert.equal(forever.child.exitCode, null, "still listening after hours without a note");
+  await store.setAlwaysListen(false);
+  assert.equal(await forever.exit, 2, "turned off: the session stops listening");
+
   const quiet = await run(["listen", "--timeout", "5"], env);
   assert.equal(quiet.code, 2);
   console.error("listen smoke test passed");

@@ -7,7 +7,7 @@ import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type NewAnnotation } from 
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
 import { beat, commentHash, notesToDeliver, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
 import { signOption } from "../../src/store/integrity.ts";
-import { openAgentStore, openHostStore, readDesktopSend, readWakeUp, type StoreConfig } from "../../src/store/store.ts";
+import { openAgentStore, openHostStore, readAlwaysListen, readDesktopSend, readWakeUp, type StoreConfig } from "../../src/store/store.ts";
 
 const dirs: string[] = [];
 after(async () => {
@@ -318,6 +318,21 @@ test("Claude Desktop option: a missing folder, or a features file of any other s
   await rm(file);
   await mkdir(file);
   assert.equal(await readDesktopSend(cfg.dataDir, cfg.dispatchKey), false, "a folder in its place");
+});
+
+test("permanent listening: off until turned on, in its own file, and only when the key signed it", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  await store.setDesktopSend(true);
+  assert.equal(await store.alwaysListen(), false);
+  assert.equal(await store.setAlwaysListen(true), true);
+  assert.equal(await (await openAgentStore(cfg)).alwaysListen(), true, "markspot listen reads the same folder");
+  assert.equal(await store.desktopSend(), true, "features.json keeps the shape that 0.6.0 reads");
+  assert.equal(await store.setAlwaysListen(false), false);
+  for (const sig of [undefined, "", signOption(cfg.dispatchKey!, "alwaysListen", false), signOption(cfg.dispatchKey!, "desktopSend", true)]) {
+    await writeFile(join(cfg.dataDir, "listening.json"), JSON.stringify({ schemaVersion: 1, alwaysListen: true, sig }));
+    assert.equal(await readAlwaysListen(cfg.dataDir, cfg.dispatchKey), false, String(sig));
+  }
 });
 
 test("a note without screenshots is written, read back and listed; a capture without its image is refused", async () => {

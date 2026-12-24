@@ -1,0 +1,58 @@
+/* On top of setup.css, which holds the colors, the font and the page's width. */
+[hidden] {
+  display: none;
+}
+
+#saved {
+  min-height: 1.5em;
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+fieldset {
+  margin: 0;
+  padding: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+legend + * {
+  clear: both;
+}
+
+fieldset label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 36px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+fieldset input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.help {
+  margin: 0 0 4px;
+  color: var(--muted);
+}
+
+a {
+  color: inherit;
+  font-weight: 700;
+}

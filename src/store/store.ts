@@ -8,6 +8,7 @@
 //   <dataDir>/.trash/                        notes being deleted
 //   <dataDir>/settings.json                  settings of the folder (automatic wake-up), replaced by rename
 //   <dataDir>/features.json                  "Claude Desktop can send notes" option, replaced by rename
+//   <dataDir>/listening.json                 "Permanent listening" option, replaced by rename
 //
 // A note is created by a host (the extension) or by an MCP server (Claude Desktop tool, only
 // if features.json allows it): same write in .staging, then rename.
@@ -39,7 +40,7 @@ import type {
 import { CAPTURE_KINDS, LOCAL_SCOPE, isUsersOwn, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import type { WakeUp } from "../core/protocol.ts";
-import { AnnotationSchema, FeaturesSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
+import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
 import { optionSigned, sha256, signNote, signOption, verifyNote } from "./integrity.ts";
 
@@ -108,6 +109,8 @@ interface NoteWriter {
   listeners(url: string): Promise<PublicListener[]>;
   /** The "Claude Desktop can send notes" option of this folder. */
   desktopSend(): Promise<boolean>;
+  /** The "Permanent listening" option of this folder. */
+  alwaysListen(): Promise<boolean>;
 }
 
 export interface HostStore extends ThreadReader, NoteWriter {
@@ -132,6 +135,7 @@ export interface HostStore extends ThreadReader, NoteWriter {
   setWakeUp(value: WakeUp): Promise<WakeUp>;
   /** Checks or unchecks the option for the whole folder, then returns the value read back. */
   setDesktopSend(on: boolean): Promise<boolean>;
+  setAlwaysListen(on: boolean): Promise<boolean>;
 }
 
 export type SendOutcome =
@@ -400,6 +404,7 @@ async function purgeStale(dir: string): Promise<void> {
 
 const settingsFile = (dataDir: string) => join(dataDir, "settings.json");
 const featuresFile = (dataDir: string) => join(dataDir, "features.json");
+const listeningFile = (dataDir: string) => join(dataDir, "listening.json");
 
 /** Replaces a file of the folder with a temporary one from .staging (purged if left behind): a reader sees the old or the new one. */
 async function replaceFile(paths: Layout, file: string, body: string): Promise<void> {
@@ -419,6 +424,13 @@ export async function readDesktopSend(dataDir: string, key: Buffer | null | unde
   const raw = await readJson(featuresFile(dataDir)).catch(() => undefined);
   const features = FeaturesSchema.safeParse(raw);
   return features.success && features.data.desktopSend && optionSigned(key, "desktopSend", true, features.data.sig);
+}
+
+/** The "Permanent listening" option: `markspot listen` waits without a limit. Read like the one above. */
+export async function readAlwaysListen(dataDir: string, key: Buffer | null | undefined): Promise<boolean> {
+  const raw = await readJson(listeningFile(dataDir)).catch(() => undefined);
+  const listening = ListeningSchema.safeParse(raw);
+  return listening.success && listening.data.alwaysListen && optionSigned(key, "alwaysListen", true, listening.data.sig);
 }
 
 async function createNote(paths: Layout, read: ThreadReader, key: Buffer | null | undefined, input: NewAnnotation, pngs: CapturePngs): Promise<Thread> {
@@ -511,6 +523,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
     },
 
     desktopSend: () => readDesktopSend(config.dataDir, config.dispatchKey),
+    alwaysListen: () => readAlwaysListen(config.dataDir, config.dispatchKey),
   };
 }
 
@@ -598,6 +611,12 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       const sig = config.dispatchKey ? signOption(config.dispatchKey, "desktopSend", on) : "";
       await replaceFile(paths, featuresFile(config.dataDir), JSON.stringify({ schemaVersion: 1, desktopSend: on, sig }, null, 2));
       return readDesktopSend(config.dataDir, config.dispatchKey);
+    },
+
+    async setAlwaysListen(on) {
+      const sig = config.dispatchKey ? signOption(config.dispatchKey, "alwaysListen", on) : "";
+      await replaceFile(paths, listeningFile(config.dataDir), JSON.stringify({ schemaVersion: 1, alwaysListen: on, sig }, null, 2));
+      return readAlwaysListen(config.dataDir, config.dispatchKey);
     },
 
     watch(onChange) {
