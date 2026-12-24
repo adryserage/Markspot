@@ -2,6 +2,12 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## 0.6.1 (2026-12-24)
+
+### Changed
+
+- The README is shorter and starts with what Markspot does. The details moved to guides in `docs/`, in English and in French: installation and troubleshooting, sending notes, another computer, privacy and security. ([#99](https://github.com/adryserage/Markspot/issues/99))
+
 ## 0.6.0 (2026-12-24)
 
 After the update, run `markspot install`, restart your Claude Code sessions, and choose "Automatic wake-up" and "Claude Desktop can send notes" again: both went back to their default.

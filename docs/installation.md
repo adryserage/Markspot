@@ -1,0 +1,101 @@
+# Installing Markspot
+
+Français : [installation.fr.md](installation.fr.md) · [Back to the README](../README.md)
+
+## Requirements
+
+- Node 20 or later.
+- Claude Code.
+- Chrome or Brave.
+
+Markspot is tested on Linux and Windows. The install on macOS has not been tried on a real machine yet.
+
+## Install
+
+```sh
+npm install -g markspot
+markspot install
+```
+
+`install` cannot add the extension to your browser by itself, so it ends with a "to do" line:
+
+1. Add Markspot from the [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave installs it from the same page.
+2. Open a new terminal, so that your shell picks up the `claude` function that `install` added.
+3. Open a web page and press Alt+C. The extension connects to the local program.
+4. Run `markspot doctor` to check every step.
+
+You can also start with the extension: its setup page opens when you add it, shows each missing step with the command to copy, and updates by itself. To open it again, right-click the Markspot icon, then "Setup".
+
+If Alt+C does nothing, set the shortcut in `chrome://extensions/shortcuts`.
+
+## Install options
+
+- `--browser chrome`, `--browser brave`, `--browser chrome,brave` or `--browser all` (the default).
+- `--chrome-profile <folder>` for a Chrome started with `--user-data-dir`.
+- `--cdp http://127.0.0.1:9222` for a Chrome started with a debugging port. `install` loads the extension there, and `doctor` checks the round trip between the extension and the local program.
+- `--data-dir <absolute path>` keeps the notes in another folder, for example a network share. By default, notes are JSON and PNG files in `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS and `%LOCALAPPDATA%\markspot` on Windows.
+- `--key-file <file>` uses the dispatch key of your other computer.
+- `--no-shell` leaves your shell startup files alone. `--shell` adds the `claude` function again after an earlier `--no-shell`.
+
+`install` saves these options in `config.json`, and the next `install`, `doctor` or `uninstall` reuses them.
+
+## What install does
+
+`install` runs these steps in order:
+
+1. Settings. It writes `config.json` with the options you passed.
+2. Dispatch key. It creates the key that signs "Send to Claude" dispatches (see [Two machines, one notes folder](other-computers.md#two-machines-one-notes-folder)). An existing key is kept, unless you pass `--key-file`.
+3. Host launcher. A small script starts the local program with the full path of Node, because a browser started from a menu does not always have your shell's `PATH`. When Node comes from mise, the path is the folder of its major version (`…/mise/installs/node/26/`), which mise keeps up to date. After a new major version of Node, run `install` again.
+4. Markspot command. A second launcher, `markspot`, that Claude Code sessions use to run `markspot listen`.
+5. Host manifest for each browser. On Linux and macOS it is a file in the browser's `NativeMessagingHosts` folder, and a browser that is not installed is skipped. On Windows it is a registry key that Chrome and Brave share.
+6. Extension. With `--cdp`, `install` loads the extension in that Chrome. Otherwise this step is the "to do" line above, and it counts as done once the extension has connected to the local program.
+7. Shell. A `claude` function goes into your shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` on macOS, and the PowerShell profiles on Windows), between a `# >>> markspot >>>` line and a `# <<< markspot <<<` line. Each Claude Code session you start with `claude` can then listen to Markspot (see [Automatic wake-up](sending-notes.md#automatic-wake-up-research-preview)). Fish and cmd.exe are not supported.
+8. MCP server. It runs `claude mcp add --scope user markspot`. When the registered server points to another Node or another `cli.js` (an old clone, for example), it removes it and adds it again.
+9. Skill. It links `~/.claude/skills/markspot` to the skill in the package. With `CLAUDE_CONFIG_DIR` set in the terminal, the MCP server and the skill go to that Claude Code profile; run `install` from each profile that needs them. `uninstall` undoes one profile at a time: the one set in the terminal, or else the last one installed.
+10. Cleanup. It removes the launchers that versions up to 0.5.0 kept in the notes folder.
+
+You can run `install` again, and it skips the steps that are already done. `markspot doctor` checks each step, checks that the notes folder is writable and shows when the extension last connected. `markspot uninstall` undoes every step, then deletes the notes and Markspot's folders. A notes folder chosen with `--data-dir` stays, since another computer may use it, and a configuration folder that holds files Markspot did not create stays too.
+
+## Updating
+
+```sh
+npm install -g markspot
+markspot install
+```
+
+`install` redoes only the steps that changed. The Chrome Web Store updates the extension on its own. Do not run `markspot uninstall` to update, because it also deletes your notes.
+
+If you loaded the extension with "Load unpacked" before it was on the Chrome Web Store, remove that copy in `chrome://extensions`, then add Markspot from the store. The notes the local program has received stay in place. A note that still shows "Pending" is only in the browser, and removing the extension deletes it: check that no note shows "Pending" before you remove the extension.
+
+A beta (`npm install -g markspot@next`) can need a newer extension than the one on the store. The package includes it: in `chrome://extensions`, turn on developer mode, click "Load unpacked" and choose `$(npm root -g)/markspot/extension`.
+
+### After an update to 0.6.0 or later
+
+Coming from 0.5.0 or earlier, run `markspot install`, restart your Claude Code sessions, then choose "Automatic wake-up" and "Claude Desktop can send notes" again: both went back to their default. If you share the notes folder, update every computer.
+
+## Uninstalling
+
+```sh
+markspot uninstall
+```
+
+This also deletes your notes, except in a folder chosen with `--data-dir`. To keep them, export them first: right-click the Markspot icon, then "Export notes". Then remove the extension in `chrome://extensions` and run `npm uninstall -g markspot`.
+
+## Troubleshooting
+
+Start with the setup page (right-click the Markspot icon, then "Setup") and `markspot doctor`. Both show the install step that is missing. The setup page also checks the shortcut and the listening session.
+
+| What you see | What to do |
+| --- | --- |
+| Alt+C does nothing | Set the shortcut in `chrome://extensions/shortcuts` (`brave://extensions/shortcuts` in Brave). Browser pages and the extension store cannot be annotated: the icon says so when you hover it. |
+| A note stays "Pending" | The local program has not received it. Run `markspot install`. With a link to another computer, check that the tunnel is open and that `markspot link` still runs. |
+| It stopped working after a Node update | Run `markspot install` again: the launchers keep the path of Node. |
+| "Local program too old" on the setup page | The program is older than the extension. Update it with `npm install -g markspot@latest`, then run `markspot install`. |
+| "Notes folder not writable" | Most often a network share that is not mounted, or a full disk. `markspot doctor` shows the folder. |
+| "No session is listening" | Say "listen to my annotations" in a Claude Code session, then click "Refresh". |
+| `claude` does not ask the Markspot question | Open a new terminal. Fish and cmd.exe are not supported: use `markspot claude`. If you installed with `--no-shell`, run `markspot install --shell`. The question is also skipped when a session already listens to this project, or when "Automatic wake-up" is on "Always" or "Never". |
+| A session started with Markspot gets no notes | Check that `DO_NOT_TRACK` and `DISABLE_TELEMETRY` are not set ([details](sending-notes.md#automatic-wake-up-research-preview)), or say "listen to my annotations". |
+| Claude Code does not know Markspot in one of your profiles | Run `markspot install` in a terminal where `CLAUDE_CONFIG_DIR` points to that profile. |
+| Claude says the author of a note is unknown | The note is not signed with this computer's key: it was written before 0.6.0, comes from a computer with another key, or was added or changed in the notes folder by someone else. Read it before you let Claude act ([details](other-computers.md#two-machines-one-notes-folder)). |
+
+Still stuck? Open an [issue](https://github.com/adryserage/Markspot/issues/new) with your system, your browser, the Markspot version and what `markspot doctor` prints. Remove anything private from it first.

@@ -2,7 +2,7 @@
 
 Français : [fonctions.md](fonctions.md)
 
-This guide describes each feature, first on the page, then in Claude Code. Installation is in the [README](../README.md#install).
+This guide describes each feature, first on the page, then in Claude Code. Installation is in [Installing Markspot](installation.md).
 
 ## Setup page
 
@@ -27,7 +27,7 @@ Browser pages (`chrome://`, the extension store) cannot be annotated: the icon s
 - A click marks an element. On hover, the element is framed with its name.
 - A drag draws an area, of any size.
 
-Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is never kept. In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](../README.md#privacy-and-security)).
+Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is never kept. In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
 
 ### Writing the note
 
@@ -157,7 +157,7 @@ A note it cannot fix stays open, with the reason.
 
 ### Receiving dispatches
 
-A session receives "Send to Claude" dispatches in two ways, described in the [README](../README.md#sending-notes-to-claude):
+A session receives "Send to Claude" dispatches in two ways, described in [Sending notes to Claude](sending-notes.md):
 
 - listen mode: say "listen to my annotations". Claude runs `markspot listen` as a background command, which uses no tokens while it waits;
 - automatic wake-up: after `markspot install`, start `claude` as usual and answer `y` (no answer within 5 s means no) to "Should Markspot listen to this session?", or run `markspot claude`. To skip the question, see [Choosing the automatic wake-up](#choosing-the-automatic-wake-up). The session shows in "Send to" on its own and wakes up at each dispatch (Claude Code channels, research preview). A dispatch that Claude does not open within 2 minutes goes back in the queue.
@@ -176,7 +176,7 @@ The page data (address, title, text, attributes) arrives in a separate block: Cl
 
 ## In Claude Desktop
 
-With the Markspot MCP server added to Claude Desktop and "Claude Desktop can send notes" checked, you can ask Claude Desktop to review a site and send its notes to a Claude Code session that listens. The setup is in the [README](../README.md#using-markspot-from-claude-desktop).
+With the Markspot MCP server added to Claude Desktop and "Claude Desktop can send notes" checked, you can ask Claude Desktop to review a site and send its notes to a Claude Code session that listens. The setup is in [Sending notes to Claude](sending-notes.md#using-markspot-from-claude-desktop).
 
 Claude Desktop gets three tools:
 
@@ -192,7 +192,7 @@ The tools show up within a few seconds after you check the option and disappear 
 
 After `npm install -g markspot`, the `markspot` command is on your `PATH`. `install` also writes a launcher: `~/.config/markspot/bin/markspot` on Linux, `~/Library/Application Support/markspot-key/bin/markspot` on macOS and `%LOCALAPPDATA%\markspot-key\bin\markspot.bat` on Windows. From a clone of the repository, `node dist/cli.js` does the same.
 
-- `markspot install`: installs the local program for Chrome and Brave, the `claude` shell function, the MCP server in Claude Code, the skill and the key that signs dispatches. Options: `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` to reuse the key of the other computer, `--no-shell` and `--shell` (see the [README](../README.md#options)). Run it again after each update: it redoes only the steps that changed;
+- `markspot install`: installs the local program for Chrome and Brave, the `claude` shell function, the MCP server in Claude Code, the skill and the key that signs dispatches. Options: `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` to reuse the key of the other computer, `--no-shell` and `--shell` (see the [install options](installation.md#install-options)). Run it again after each update: it redoes only the steps that changed;
 - `markspot key`: prints this computer's dispatch key, to copy once to the other one. Keep it secret;
 - `markspot doctor`: checks each install step, write access to the notes folder and, with `--cdp`, the round trip between the extension and the local program;
 - `markspot uninstall`: undoes each step, then deletes the notes and Markspot's folders (a notes folder chosen with `--data-dir` stays);
@@ -204,6 +204,6 @@ After `npm install -g markspot`, the `markspot` command is on your `PATH`. `inst
 
 ## Two computers
 
-The Setup page has a "Claude Code on another computer" part: paste the link printed by `markspot link` there, and your notes go to that computer. The steps are in the [README](../README.md#claude-code-on-another-computer).
+The Setup page has a "Claude Code on another computer" part: paste the link printed by `markspot link` there, and your notes go to that computer. The steps are in [Using Markspot with another computer](other-computers.md#claude-code-on-another-computer).
 
-With a shared folder instead: To annotate on Windows and let Claude Code fix the notes from Linux (or the other way round), both computers use the same notes folder on a network share: install with `--data-dir <path of the share>` on the computer that does not hold the folder. The details are in the [README](../README.md#two-machines-one-notes-folder).
+With a shared folder instead: to annotate on Windows and let Claude Code fix the notes from Linux (or the other way round), both computers use the same notes folder on a network share: install with `--data-dir <path of the share>` on the computer that does not hold the folder. The details are in [Two machines, one notes folder](other-computers.md#two-machines-one-notes-folder).

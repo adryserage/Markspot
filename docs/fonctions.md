@@ -2,7 +2,7 @@
 
 English: [features.md](features.md)
 
-Ce guide décrit chaque fonction, dans la page puis dans Claude Code. L'installation est dans le [README](../README.fr.md#installer).
+Ce guide décrit chaque fonction, dans la page puis dans Claude Code. L'installation est dans [Installer Markspot](installation.fr.md).
 
 ## Page d'installation
 
@@ -27,7 +27,7 @@ Les pages du navigateur (`chrome://`, la boutique d'extensions) ne s'annotent pa
 - Un clic marque un élément. Au survol, l'élément est encadré avec son nom.
 - Un glisser trace une zone, de la taille que tu veux.
 
-Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est jamais gardé. Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](../README.fr.md#confidentialité-et-sécurité)).
+Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est jamais gardé. Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](privacy-and-security.fr.md)).
 
 ### Écrire la note
 
@@ -155,7 +155,7 @@ Une note qu'il ne peut pas régler reste ouverte, avec la raison.
 
 ### Recevoir les envois
 
-Une session reçoit les envois de « Envoyer à Claude » de deux façons, décrites dans le [README](../README.fr.md#envoyer-les-notes-à-claude) :
+Une session reçoit les envois de « Envoyer à Claude » de deux façons, décrites dans [Envoyer les notes à Claude](sending-notes.fr.md) :
 
 - le mode écoute : dis « écoute mes annotations ». Claude lance `markspot listen` en tâche de fond, qui n'use aucun jeton pendant l'attente ;
 - le réveil automatique : après `markspot install`, lance `claude` comme d'habitude et réponds `o` (sans réponse en 5 s, c'est non) à « Markspot écoute cette session ? », ou lance `markspot claude`. Pour ne plus voir la question, voir [Choisir le réveil automatique](#choisir-le-réveil-automatique). La session apparaît d'elle-même dans « Envoyer à » et se réveille à chaque envoi (canaux de Claude Code, aperçu de recherche). Un envoi que Claude n'ouvre pas en 2 minutes revient dans la file.
@@ -174,7 +174,7 @@ Les données de la page (adresse, titre, texte, attributs) arrivent dans un bloc
 
 ## Dans Claude Desktop
 
-Une fois le serveur MCP de Markspot ajouté à Claude Desktop et « Claude Desktop peut envoyer des notes » coché, tu peux demander à Claude Desktop de revoir un site et d'envoyer ses notes à une session Claude Code qui écoute. La mise en place est dans le [README](../README.fr.md#utiliser-markspot-depuis-claude-desktop).
+Une fois le serveur MCP de Markspot ajouté à Claude Desktop et « Claude Desktop peut envoyer des notes » coché, tu peux demander à Claude Desktop de revoir un site et d'envoyer ses notes à une session Claude Code qui écoute. La mise en place est dans [Envoyer les notes à Claude](sending-notes.fr.md#utiliser-markspot-depuis-claude-desktop).
 
 Claude Desktop reçoit trois outils :
 
@@ -190,7 +190,7 @@ Les outils apparaissent quelques secondes après que tu as coché l'option et di
 
 Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `install` écrit aussi un lanceur : `~/.config/markspot/bin/markspot` sous Linux, `~/Library/Application Support/markspot-key/bin/markspot` sous macOS et `%LOCALAPPDATA%\markspot-key\bin\markspot.bat` sous Windows. Depuis un clone du dépôt, `node dist/cli.js` fait la même chose.
 
-- `markspot install` : installe le programme local pour Chrome et Brave, la fonction `claude` du shell, le serveur MCP dans Claude Code, le skill et la clé qui signe les envois. Options : `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` pour reprendre la clé de l'autre poste, `--no-shell` et `--shell` (voir le [README](../README.fr.md#options)). Relance-le après chaque mise à jour : il refait seulement les étapes qui ont changé ;
+- `markspot install` : installe le programme local pour Chrome et Brave, la fonction `claude` du shell, le serveur MCP dans Claude Code, le skill et la clé qui signe les envois. Options : `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` pour reprendre la clé de l'autre poste, `--no-shell` et `--shell` (voir les [options d'installation](installation.fr.md#options-dinstallation)). Relance-le après chaque mise à jour : il refait seulement les étapes qui ont changé ;
 - `markspot key` : affiche la clé d'envoi de ce poste, à recopier une fois sur l'autre. Garde-la secrète ;
 - `markspot doctor` : vérifie chaque étape de l'installation, l'accès en écriture au dossier des notes et, avec `--cdp`, l'aller-retour entre l'extension et le programme local ;
 - `markspot uninstall` : défait chaque étape, puis supprime les notes et les dossiers de Markspot (un dossier de notes choisi avec `--data-dir` reste) ;
@@ -202,6 +202,6 @@ Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `in
 
 ## Deux postes
 
-La page « Installation » a une partie « Claude Code sur un autre ordinateur » : colles-y le lien affiché par `markspot link`, et tes notes vont à cet ordinateur. Les étapes sont dans le [README](../README.fr.md#claude-code-sur-un-autre-ordinateur).
+La page « Installation » a une partie « Claude Code sur un autre ordinateur » : colles-y le lien affiché par `markspot link`, et tes notes vont à cet ordinateur. Les étapes sont dans [Utiliser Markspot avec un autre ordinateur](other-computers.fr.md#claude-code-sur-un-autre-ordinateur).
 
-Avec un dossier partagé : Pour annoter sous Windows et laisser Claude Code régler les notes depuis Linux (ou l'inverse), les deux postes utilisent le même dossier de notes sur un partage réseau : installe avec `--data-dir <chemin du partage>` sur le poste qui ne garde pas le dossier. Le détail est dans le [README](../README.fr.md#deux-postes-un-seul-dossier-de-notes).
+Avec un dossier partagé : pour annoter sous Windows et laisser Claude Code régler les notes depuis Linux (ou l'inverse), les deux postes utilisent le même dossier de notes sur un partage réseau : installe avec `--data-dir <chemin du partage>` sur le poste qui ne garde pas le dossier. Le détail est dans [Deux postes, un seul dossier de notes](other-computers.fr.md#deux-postes-un-seul-dossier-de-notes).

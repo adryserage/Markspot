@@ -2,7 +2,7 @@
 
 Tout ce qu'il faut remplir dans le tableau de bord développeur du Chrome Web Store pour Markspot. Les textes à coller sont dans des blocs de code pour garder leurs retours à la ligne (la boutique n'affiche pas le Markdown).
 
-Dernière mise à jour : 2026-12-23. Version publiée sur le Chrome Web Store : 0.5.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
+Dernière mise à jour : 2026-12-24. Version publiée sur le Chrome Web Store : 0.5.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
 
 ## Paquet
 
@@ -162,7 +162,7 @@ Code distant : non. Tout le code de l'extension est dans le paquet.
 
 ## Confidentialité
 
-URL de la politique : `https://github.com/adryserage/Markspot/blob/main/PRIVACY.md` (en ligne après la fusion de la PR qui l'ajoute).
+URL de la politique : `https://github.com/adryserage/Markspot/blob/main/PRIVACY.md`.
 
 Formulaire de données. Le développeur ne reçoit aucune donnée. L'extension traite toutefois le contenu des pages annotées et le garde sur l'ordinateur ; cocher la catégorie évite un écart entre le formulaire et la politique :
 
