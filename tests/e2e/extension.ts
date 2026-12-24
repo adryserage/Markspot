@@ -13,11 +13,11 @@ export const WINDOW = { newWindow: true, width: 1280, height: 900 };
  * loadUnpacked restarts the service worker, but the old one still answers for a moment. It is marked
  * beforehand: only a worker without the mark is the new one.
  */
-export async function loadExtension(cdp: CDPSession, cdpUrl: string): Promise<void> {
+export async function loadExtension(cdp: CDPSession, cdpUrl: string, folder = "extension"): Promise<void> {
   const direct = await connectCdp(cdpUrl);
   try {
     await evaluateInExtension(direct, EXTENSION_ID, "void (globalThis.beforeReload = true)").catch(() => null);
-    await cdp.send("Extensions.loadUnpacked", { path: resolve("extension") });
+    await cdp.send("Extensions.loadUnpacked", { path: resolve(folder) });
     for (let i = 0; i < 60; i++) {
       const fresh = await evaluateInExtension(direct, EXTENSION_ID, "!globalThis.beforeReload && Boolean(globalThis.markspot)").catch(() => false);
       if (fresh) return closeSetupPage(cdp);

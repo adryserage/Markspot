@@ -32,13 +32,14 @@
     "node": ">=20"
   },
   "scripts": {
-    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run e2e:store",
     "build": "node build.mjs",
     "store": "node build.mjs --store",
     "icons": "node scripts/icons.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/unit/",
     "smoke": "node tests/smoke-mcp.ts && node tests/smoke-listen.ts && node tests/smoke-desktop.ts && node --test tests/smoke-install.ts",
+    "e2e:store": "node tests/e2e/store-extension.e2e.ts",
     "e2e:real": "npm run build && node tests/e2e/real-session.e2e.ts",
     "e2e": "node tests/e2e/annotate.e2e.ts && node tests/e2e/edit-delete.e2e.ts && node tests/e2e/site-notes.e2e.ts && node tests/e2e/copy.e2e.ts && node tests/e2e/setup.e2e.ts && node tests/e2e/rate.e2e.ts && node tests/e2e/masks.e2e.ts && node tests/e2e/top-row.e2e.ts && node tests/e2e/send-target.e2e.ts && node tests/e2e/remote-link.e2e.ts"
   },
