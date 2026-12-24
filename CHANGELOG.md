@@ -21,6 +21,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ### Security
 
+- The two launchers that the browser, the shell and Claude Code sessions run are no longer in the notes folder, which can be shared over the network. Anyone who could write to that share could change them. Run `markspot install` after the update to move them, then restart your Claude Code sessions. If you share the notes folder, do it on every computer. ([#81](https://github.com/adryserage/Markspot/issues/81))
 - You now type a comment in a frame that belongs to the extension. The page cannot see any key, paste or text, not even with a capturing listener on `window`. On a page that forbids scripts in frames (`Content-Security-Policy: sandbox`), Markspot goes back to a plain field and warns that the page can see what you type. The field grows with the text. ([#39](https://github.com/adryserage/Markspot/issues/39))
 - "Send to Claude" wrote the page address as is in the notes folder, including any token in it. Sensitive parameters are now masked there too, as they already were in the note. A user name and password in an address are removed.
 - Attributes of the marked element whose name announces a secret (`data-csrf-token`, `data-api-key`) are masked in the note.

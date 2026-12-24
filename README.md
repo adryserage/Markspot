@@ -56,6 +56,7 @@ If Alt+C does nothing, set the shortcut in `chrome://extensions/shortcuts`.
 7. Shell. A `claude` function goes into your shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` on macOS, and the PowerShell profiles on Windows), between a `# >>> markspot >>>` line and a `# <<< markspot <<<` line. Each Claude Code session you start with `claude` can then listen to Markspot (see [Automatic wake-up](#automatic-wake-up-research-preview)). Fish and cmd.exe are not supported.
 8. MCP server. It runs `claude mcp add --scope user markspot`. When the registered server points to another Node or another `cli.js` (an old clone, for example), it removes it and adds it again.
 9. Skill. It links `~/.claude/skills/markspot` to the skill in the package.
+10. Cleanup. It removes the launchers that versions up to 0.5.0 kept in the notes folder.
 
 You can run `install` again, and it skips the steps that are already done. `markspot doctor` checks each step, checks that the notes folder is writable and shows when the extension last connected. `markspot uninstall` undoes every step, then deletes the notes and Markspot's folders. A notes folder chosen with `--data-dir` stays, since another computer may use it, and a configuration folder that holds files Markspot did not create stays too.
 
@@ -186,7 +187,7 @@ To annotate on one computer and let Claude Code fix the notes from another, both
 markspot install --data-dir \\server\markspot-notes
 ```
 
-The launchers and the host manifest stay on each computer. Only the notes, and the automatic wake-up choice, go through the share.
+The launchers and the host manifest stay on each computer, outside the notes folder, next to the key. Up to version 0.5.0 the launchers were in the `bin` folder of the notes folder: anyone who could write to the share could change a program this computer runs. Run `markspot install` after the update to move them, then restart your Claude Code sessions. Only the notes, and the automatic wake-up choice, go through the share.
 
 Both computers sign their "Send to Claude" dispatches with the same key. A session only accepts dispatches that are signed, less than 25 hours old and never seen before, so a file dropped or copied on the share cannot wake it up. `install` creates the key on the first computer. Copy it once to the second:
 

@@ -7,7 +7,7 @@ import { chmod, lstat, mkdir, readFile, readlink, rm, rmdir, stat, symlink, unli
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { consumedDirOf, currentPlatform, pathsFor, type Paths } from "../core/paths.ts";
+import { binDirOf, consumedDirOf, currentPlatform, pathsFor, type Paths } from "../core/paths.ts";
 import { HOST_NAME } from "../core/protocol.ts";
 import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browsers.ts";
 import { connectCdp, evaluateInExtension } from "./cdp.ts";
@@ -58,8 +58,9 @@ const PATHS = pathsFor(PLATFORM, process.env, HOME);
 const CONFIG_FILE = join(PATHS.configDir, "config.json");
 export const KEY_FILE = PATHS.keyFile;
 export const HOST_STATUS_FILE = join(PATHS.dataDir, "host-status.json");
+const BIN_DIR = binDirOf(PATHS.keyFile);
 /** La commande markspot pour les sessions Claude Code (markspot listen), toujours sur le poste. */
-export const CLI_LAUNCHER = join(PATHS.dataDir, "bin", launcherFor(PLATFORM, "", "", "cli").fileName);
+export const CLI_LAUNCHER = join(BIN_DIR, launcherFor(PLATFORM, "", "", "cli").fileName);
 
 export const DEFAULT_SETTINGS: Settings = { browsers: [...BROWSER_IDS] };
 
@@ -133,7 +134,33 @@ async function reg(args: string[]): Promise<{ ok: boolean; out: string }> {
 }
 
 export function installSteps(ctx: Context): InstallStep[] {
-  return [...browserSteps(ctx), ...shellSteps(ctx), ...claudeSteps(ctx)];
+  // Le ménage en dernier : tout pointe déjà vers les nouveaux lanceurs quand les anciens partent.
+  return [...browserSteps(ctx), ...shellSteps(ctx), ...claudeSteps(ctx), oldLaunchersStep(PATHS.dataDir)];
+}
+
+/**
+ * Jusqu'à la 0.5.0, les lanceurs étaient dans le dossier des notes. Partagé sur le réseau, ce dossier
+ * laissait toute personne qui y écrit changer un programme que ce poste exécute.
+ */
+export function oldLaunchersStep(dataDir: string): InstallStep {
+  const bin = join(dataDir, "bin");
+  const files = [
+    ...["markspot", "markspot-host", "markspot.bat", "markspot-host.bat"].map((name) => join(bin, name)),
+    join(dataDir, `${HOST_NAME}.json`), // déclaration de l'hôte sous Windows : elle nomme le programme à lancer
+  ];
+  const remove = async () => {
+    for (const file of files) await rm(file, { force: true });
+    await rmdir(bin).catch(() => undefined); // absent, ou d'autres fichiers y sont
+  };
+  return {
+    name: `no launcher left in the notes folder (${dataDir})`,
+    satisfied: async () => {
+      for (const file of files) if (await exists(file)) return false;
+      return true;
+    },
+    apply: remove,
+    revert: remove,
+  };
 }
 
 /**
@@ -203,7 +230,7 @@ function browserSteps(ctx: Context): InstallStep[] {
       2,
     ) + "\n";
   const launcher = launcherFor(PLATFORM, ctx.nodePath, ctx.cliPath);
-  const launcherPath = join(PATHS.dataDir, "bin", launcher.fileName);
+  const launcherPath = join(BIN_DIR, launcher.fileName);
   const cliLauncher = launcherFor(PLATFORM, ctx.nodePath, ctx.cliPath, "cli");
   const hostManifest =
     JSON.stringify(
@@ -269,7 +296,7 @@ function browserSteps(ctx: Context): InstallStep[] {
         revert: () => rm(file, { force: true }),
       });
     } else {
-      const file = join(PATHS.dataDir, `${HOST_NAME}.json`);
+      const file = join(BIN_DIR, `${HOST_NAME}.json`);
       steps.push({
         name: `host manifest (${file}, registry ${target.key})`,
         satisfied: async () =>
@@ -451,7 +478,7 @@ export async function removeLeftovers(paths: Paths, customDataDir: string | unde
       log(`skipped  ${dir}: ${(error as Error).message}`);
     }
   }
-  for (const dir of [dirname(paths.keyFile), paths.configDir]) {
+  for (const dir of [binDirOf(paths.keyFile), dirname(paths.keyFile), paths.configDir]) {
     if (!(await exists(dir))) continue;
     try {
       await rmdir(dir);

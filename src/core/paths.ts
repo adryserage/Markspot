@@ -8,7 +8,7 @@ export type Platform = "linux" | "darwin" | "win32";
 export interface Paths {
   /** Réglages (config.json). */
   configDir: string;
-  /** Notes, captures et lanceur de l'hôte. */
+  /** Notes et captures. Peut être partagé sur le réseau : rien de ce que ce poste exécute n'y va. */
   dataDir: string;
   /**
    * Clé qui signe les envois « Envoyer à Claude ». Jamais dans le dossier des notes, qui peut
@@ -19,6 +19,9 @@ export interface Paths {
 
 /** Les envois déjà transmis par ce poste, à côté de la clé (hors du partage). */
 export const consumedDirOf = (keyFile: string) => keyFile.replace(/dispatch\.key$/, "dispatch-consumed");
+
+/** Les lanceurs que le navigateur, le shell et les sessions exécutent : à côté de la clé, hors du partage. */
+export const binDirOf = (keyFile: string) => keyFile.replace(/dispatch\.key$/, "bin");
 
 export function pathsFor(platform: Platform, env: Record<string, string | undefined>, home: string): Paths {
   switch (platform) {

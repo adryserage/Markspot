@@ -56,6 +56,7 @@ Si Alt+C ne fait rien, règle le raccourci dans `chrome://extensions/shortcuts`.
 7. Le shell. Une fonction `claude` va dans les fichiers de démarrage de ton shell (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` sous macOS, et les profils PowerShell sous Windows), entre une ligne `# >>> markspot >>>` et une ligne `# <<< markspot <<<`. Chaque session Claude Code lancée avec `claude` peut alors écouter Markspot (voir [Réveil automatique](#réveil-automatique-aperçu-de-recherche)). Fish et cmd.exe ne sont pas pris.
 8. Le serveur MCP. Il lance `claude mcp add --scope user markspot`. Quand le serveur enregistré pointe vers un autre Node ou un autre `cli.js` (un ancien clone, par exemple), il le retire et le remet.
 9. Le skill. Il relie `~/.claude/skills/markspot` au skill du paquet.
+10. Le ménage. Il retire les lanceurs que les versions jusqu'à la 0.5.0 gardaient dans le dossier des notes.
 
 Tu peux relancer `install` : il saute les étapes déjà faites. `markspot doctor` vérifie chaque étape, vérifie qu'on peut écrire dans le dossier des notes et montre la dernière connexion de l'extension. `markspot uninstall` défait chaque étape, puis supprime les notes et les dossiers de Markspot. Un dossier de notes choisi avec `--data-dir` reste, car un autre poste peut s'en servir, et un dossier de configuration qui contient des fichiers que Markspot n'a pas créés reste aussi.
 
@@ -186,7 +187,7 @@ Pour annoter sur un poste et laisser Claude Code régler les notes depuis un aut
 markspot install --data-dir \\serveur\markspot-notes
 ```
 
-Les lanceurs et la déclaration du programme local restent sur chaque poste. Seuls les notes et le choix du réveil automatique passent par le partage.
+Les lanceurs et la déclaration du programme local restent sur chaque poste, hors du dossier des notes, à côté de la clé. Jusqu'à la version 0.5.0, les lanceurs étaient dans le dossier `bin` du dossier des notes : une personne qui pouvait écrire dans le partage pouvait changer un programme que ce poste exécute. Lance `markspot install` après la mise à jour pour les déplacer, puis relance tes sessions Claude Code. Seuls les notes et le choix du réveil automatique passent par le partage.
 
 Les deux postes signent leurs envois « Envoyer à Claude » avec la même clé. Une session n'accepte que les envois signés, datés de moins de 25 heures et jamais vus, pour qu'un fichier déposé ou recopié sur le partage ne puisse pas la réveiller. `install` crée la clé sur le premier poste. Recopie-la une fois sur le second :
 

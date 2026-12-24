@@ -21,6 +21,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ### Sécurité
 
+- Les deux lanceurs que le navigateur, le shell et les sessions Claude Code exécutent ne sont plus dans le dossier des notes, qui peut être partagé sur le réseau. Une personne qui pouvait écrire dans ce partage pouvait les changer. Lance `markspot install` après la mise à jour pour les déplacer, puis relance tes sessions Claude Code. Si tu partages le dossier des notes, fais-le sur chaque poste. ([#81](https://github.com/adryserage/Markspot/issues/81))
 - Un commentaire se tape maintenant dans une iframe de l'extension. La page ne voit aucune touche, aucun collage ni aucun texte, même avec un écouteur en capture sur `window`. Sur une page qui interdit les scripts des iframes (`Content-Security-Policy: sandbox`), Markspot revient à un champ ordinaire et avertit que la page peut voir la saisie. Le champ grandit avec le texte. ([#39](https://github.com/adryserage/Markspot/issues/39))
 - « Envoyer à Claude » écrivait l'adresse de la page telle quelle dans le dossier des notes, avec un éventuel jeton. Les paramètres sensibles y sont maintenant masqués, comme ils l'étaient déjà dans la note. Un nom d'utilisateur et un mot de passe dans une adresse sont retirés.
 - Les attributs de l'élément marqué dont le nom annonce un secret (`data-csrf-token`, `data-api-key`) sont masqués dans la note.
