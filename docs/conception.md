@@ -12,7 +12,7 @@ Base : candidat 2 (fable). Greffes des candidats 1 (opus), 3 (sonnet) et 4 (haik
 - Greffe du candidat 4 : le texte d'ancre n'est jamais lu dans un champ sensible et il est borné à 80 caractères.
 - Rejeté : journal d'événements (candidats 1 et 3), trop lourd pour une seule transition ; le dossier par annotation laisse la place d'en ajouter un plus tard sans migration. File `inbox/` pour `clear` (candidat 4) : un `clear` appliqué en retard efface des notes créées entre-temps.
 - Ajouts du propriétaire : deux images par annotation (gros plan de la zone et écran visible avec la zone encadrée), styles calculés de l'élément, et fichier source quand le framework l'expose en mode développement.
-- Choix du propriétaire : native messaging plutôt qu'un serveur HTTP avec jeton ; données dans `~/.local/share/markspot` ; aucun masquage des captures en phase 1 (reporté, issue à part). La vignette avant envoi reste : l'utilisateur voit ce que Claude recevra.
+- Choix du propriétaire : native messaging plutôt qu'un serveur HTTP avec jeton ; données dans `~/.local/share/markspot` ; masquage des captures ajouté après la phase 1 (issue #22). La vignette avant envoi reste : l'utilisateur voit ce que Claude recevra.
 - Erreurs corrigées : `commands` est une clé du manifeste, pas une permission. Une portée `hub:<ws>/<projet>` contient `/` : la portée passe par `scopeDir()`, qui l'encode en un seul nom de dossier.
 
 ## Lien extension vers stockage : native messaging
@@ -97,7 +97,7 @@ export interface NewAnnotation {       // ce que l'extension envoie
   };
 }
 
-export interface CaptureMeta { rect: PageRect; width: number; height: number } // le masquage (reporté) ajoutera un champ et passera schemaVersion à 2
+export interface CaptureMeta { rect: PageRect; width: number; height: number; redactions?: Redaction[] } // redactions : rectangles peints, en px de l'image
 export type CaptureKind = keyof NewAnnotation["captures"]; // "zone" | "context" : fichiers zone.png et context.png
 
 export interface Annotation extends NewAnnotation { schemaVersion: 1; seq: number } // seq = numéro de pastille, donné par l'hôte
@@ -224,7 +224,7 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 
 - On accepte un processus node qui vit tant que Chrome est ouvert, en échange de la poussée immédiate des résolutions vers la page.
 - On accepte une liste en O(n) fichiers lus, sans index, en échange d'aucun fichier partagé à verrouiller.
-- On accepte qu'en phase 1 les captures ne soient pas masquées : ce qui est à l'écran (champ mot de passe affiché en clair, code, numéro de carte, jeton) va dans l'image et jusqu'au modèle. La vignette avant envoi permet d'annuler. Le masquage est une issue à part.
+- Les parties sensibles sont couvertes avant la découpe (issue #22) : l'overlay donne les rectangles (`masks.ts`), `capture.ts` les peint sur la capture entière, et la note en garde la liste (`redactions`). Un secret sans forme connue passe : la vignette avant envoi permet d'annuler.
 - On accepte que les essais lisent l'overlay par `self.markspot.inspect(tabId)` dans le service worker, puisque la racine shadow est fermée.
 
 ## Risques et premier pas

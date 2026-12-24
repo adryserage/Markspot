@@ -4,7 +4,11 @@ import type { Stroke } from "../../src/core/drawing.ts";
 import type { Lang } from "../../src/core/i18n.ts";
 import type { PublicListener, SendTarget } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
-import type { Annotation, AnnotationId, Mark, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
+import type { Annotation, AnnotationId, Mark, Rect, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
+import type { MaskReason } from "../../src/core/secrets.ts";
+
+/** Une partie de la fenêtre à couvrir dans la capture, en px CSS. */
+export interface MaskBox { rect: Rect; reason: MaskReason }
 
 /**
  * Ce que la page affiche d'une note. pending : pas encore écrite par l'hôte.
@@ -18,8 +22,8 @@ export interface NoteView {
 }
 
 export type OverlayRequest =
-  /** Capture l'onglet, garde le brouillon, rend la vignette du gros plan. */
-  | { type: "capture"; zone: ViewportRect; pageZone: Mark["rect"]; viewport: Viewport }
+  /** Capture l'onglet, couvre masks (masked : combien dans le gros plan), garde le brouillon, rend la vignette du gros plan. */
+  | { type: "capture"; zone: ViewportRect; pageZone: Mark["rect"]; viewport: Viewport; masks: MaskBox[] }
   | {
       type: "save";
       draftId: string;
@@ -58,7 +62,7 @@ export type OverlayRequest =
   | { type: "status" };
 
 export type OverlayReply =
-  | { ok: true; type: "captured"; draftId: string; png: string }
+  | { ok: true; type: "captured"; draftId: string; png: string; masked: number }
   | { ok: true; type: "saved"; note: NoteView }
   | { ok: true; type: "edited"; note: NoteView }
   /** error : une partie seulement a été effacée (ids dit lesquelles). */

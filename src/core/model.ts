@@ -2,6 +2,7 @@
 
 import type { SourceHint } from "./source-hint.ts";
 import type { Stroke } from "./drawing.ts";
+import { MASK, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
 // Voir docs/conception.md pour le rôle de chaque champ.
 
 type Brand<T, B extends string> = T & { readonly __brand: B };
@@ -78,7 +79,14 @@ export interface Viewport {
 }
 
 /** rect : la partie de la page que montre l'image, de taille nulle quand elle n'est pas connue. */
-export interface CaptureMeta { rect: PageRect; width: number; height: number }
+export interface CaptureMeta {
+  rect: PageRect;
+  width: number;
+  height: number;
+  /** Rectangles pleins peints par l'extension sur ce qui est sensible, en px de l'image. Absent : aucun. */
+  redactions?: Redaction[];
+}
+export interface Redaction { rect: Rect; reason: MaskReason }
 export const CAPTURE_KINDS = ["zone", "context"] as const;
 export type CaptureKind = (typeof CAPTURE_KINDS)[number];
 
@@ -130,7 +138,9 @@ export const stateOf = (thread: Thread): ThreadState => (thread.resolution ? "re
 
 export function pageKeyOf(url: string): PageKey {
   const parsed = new URL(url);
-  const path = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, "") : parsed.pathname;
+  // Masqué comme dans la note : la page /reset/<jeton> retrouve ses notes.
+  const masked = maskPath(parsed.pathname);
+  const path = masked.length > 1 ? masked.replace(/\/+$/, "") : masked;
   return `${parsed.origin}${path}` as PageKey;
 }
 
@@ -168,9 +178,9 @@ const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp
 /** Plus étroit que pour une adresse : data-key ou data-author aident à retrouver l'élément. */
 const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signature|api-?key/i;
 
-/** La valeur d'un attribut de la page, masquée si son nom annonce un secret (data-csrf-token). */
+/** La valeur d'un attribut de la page, masquée si son nom annonce un secret (data-csrf-token) ou si elle en contient un. */
 export const redactAttribute = (name: string, value: string): string =>
-  SENSITIVE_ATTRIBUTE.test(name) ? "[masqué]" : value;
+  SENSITIVE_ATTRIBUTE.test(name) ? MASK : maskNamedValues(maskSecrets(value));
 
 /** Masque les valeurs sensibles d'une suite nom=valeur&…, sans toucher au reste. */
 function maskPairs(pairs: string): string {
@@ -185,21 +195,25 @@ function maskPairs(pairs: string): string {
       } catch {
         // nom mal encodé : jugé tel quel
       }
-      return SENSITIVE_PARAM.test(name) ? `${pair.slice(0, cut)}=${encodeURIComponent("[masqué]")}` : pair;
+      return SENSITIVE_PARAM.test(name) ? `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}` : pair;
     })
     .join("&");
 }
 
 /**
  * Retire l'identifiant et le mot de passe (https://nom:secret@site), et remplace la valeur des
- * paramètres qui ressemblent à un secret, dans la requête et dans le fragment. Le reste garde son
- * écriture : un préfixe d'adresse (markspot listen --url) correspond encore après le masquage.
+ * paramètres qui ressemblent à un secret, dans la requête et dans le fragment, et les secrets
+ * reconnus à leur forme, chemin compris (/reset/<jeton>). Le reste garde son écriture : un
+ * préfixe d'adresse (markspot listen --url) correspond encore après le masquage.
  */
 export function redactUrl(raw: string): PageUrl {
   const url = new URL(raw);
   url.username = "";
   url.password = "";
-  if (url.search) url.search = maskPairs(url.search.slice(1));
-  if (url.hash) url.hash = maskPairs(url.hash.slice(1));
+  const masked = (pairs: string) => maskPairs(maskSecrets(pairs, encodeURIComponent(MASK)));
+  const path = maskPath(url.pathname);
+  if (path !== url.pathname) url.pathname = path;
+  if (url.search) url.search = masked(url.search.slice(1));
+  if (url.hash) url.hash = masked(maskPath(url.hash.slice(1)));
   return url.toString() as PageUrl;
 }

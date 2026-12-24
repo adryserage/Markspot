@@ -9,6 +9,7 @@ import type { AnnotationId, ScopeId } from "./model.ts";
 import { MAX_STROKES, sanitizeStrokes } from "./drawing.ts";
 import { COMMENT_MAX, STYLE_PROPS } from "./model.ts";
 import { WAKE_UPS } from "./protocol.ts";
+import { MASK_REASONS } from "./secrets.ts";
 
 export const MAX_ATTRIBUTES = 40;
 export const REPLY_MAX = 4000;
@@ -55,7 +56,18 @@ const AttributesSchema = z
     ),
   );
 
-const CaptureMetaSchema = z.object({ rect: RectSchema, width: finite, height: finite });
+/** Rectangles gardés par image ; au-delà, l'image est couverte quand même. */
+export const MAX_REDACTIONS = 100;
+
+const CaptureMetaSchema = z.object({
+  rect: RectSchema,
+  width: finite,
+  height: finite,
+  redactions: z
+    .array(z.object({ rect: RectSchema, reason: z.enum(MASK_REASONS) }))
+    .transform((all) => all.slice(0, MAX_REDACTIONS))
+    .optional(),
+});
 
 export const NewAnnotationSchema = z.object({
   id: AnnotationIdSchema,

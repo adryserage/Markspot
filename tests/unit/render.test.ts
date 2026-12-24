@@ -131,3 +131,14 @@ test("a comment the user did not write cannot leave its block nor pass for anoth
   assert.equal(lines.filter((l) => l === `END-COMMENT-${TOKEN}`).length, 1);
   assert.ok(!renderThread(thread("Prix"), paths, TOKEN).includes("COMMENT-"), "the user's own notes are unchanged");
 });
+
+test("the painted rectangles are listed per image, outside the page data", () => {
+  const t = thread("Prix");
+  const box = { x: 10, y: 20, width: 30, height: 40 };
+  t.annotation.captures = { zone: {}, context: { redactions: [{ rect: box, reason: "password" }, { rect: box, reason: "frame" }] } } as never;
+  const text = renderThread(t, paths, TOKEN);
+  assert.match(text, /painted by Markspot/);
+  assert.match(text, /Image 2, in image pixels: password field x=10 y=20 w=30 h=40; frame from another site x=10/);
+  assert.ok(!text.includes("Image 1, in"));
+  assert.ok(!renderThread(thread("Prix"), paths, TOKEN).includes("painted by Markspot"));
+});

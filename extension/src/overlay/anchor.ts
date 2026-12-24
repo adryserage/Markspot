@@ -9,6 +9,7 @@ import {
   type ComputedStyles,
   type ElementAnchor,
 } from "../../../src/core/model.ts";
+import { maskSecrets } from "../../../src/core/secrets.ts";
 import { uniqueSelector } from "../../../src/core/selector.ts";
 
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
@@ -27,7 +28,8 @@ function isUnique(selector: string, element: Element): boolean {
 function visibleText(element: Element): string {
   if (FORM_FIELDS.has(element.tagName)) return "";
   const text = (element as HTMLElement).innerText ?? element.textContent ?? "";
-  return text.replace(/\s+/g, " ").trim().slice(0, ANCHOR_TEXT_MAX);
+  // Masqué avant la coupe : un jeton coupé n'a plus sa forme.
+  return maskSecrets(text.replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
 }
 
 function attributesOf(element: Element): Record<string, string> {
