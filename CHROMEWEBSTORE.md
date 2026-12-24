@@ -10,6 +10,7 @@ Dernière mise à jour : 2026-12-24. Version publiée sur le Chrome Web Store : 
 2. `npm run icons` refait les PNG de `extension/icons/` à partir des SVG de `extension/icons/src/`.
 3. Captures, avec le programme local installé : `node build.mjs --out <dossier local>` puis `node scripts/store-screenshot.ts <dossier local>` (ajoute `en` ou `fr` pour une seule langue). Brave ne charge pas l'extension depuis un lecteur réseau : le dossier doit être sur un disque local.
 4. Vidéos de démo : `node scripts/video/make.ts en`, puis `fr`, avec le programme local installé (environ 2 minutes chacune). Elles sortent dans `store/video/`. Avec `--zoom`, l'image se rapproche de l'action, pour un petit lecteur : `markspot-demo-<langue>-zoom.mp4`. Avec `--trial`, la scène de la réponse de Claude devient une carte provisoire.
+5. Animations des README : `node build.mjs --out <dossier local>` puis `node scripts/video/features.ts <dossier local> en`, puis `fr`. Elles sortent dans `docs/clips/`.
 
 ## Identifiant de l'extension
 

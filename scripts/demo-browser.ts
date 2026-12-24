@@ -27,6 +27,10 @@ export interface Demo {
   toggleAnnotate(): Promise<void>;
   /** Les notes écrites par le programme local de ce navigateur (mode native seulement). */
   notes(): Promise<AgentStore>;
+  /** Déclare le programme local ; déjà fait avec native: true. */
+  install(): void;
+  /** L'environnement jetable du programme local, pour lancer d'autres commandes markspot. */
+  env: NodeJS.ProcessEnv;
   close(): Promise<void>;
 }
 
@@ -62,7 +66,10 @@ export async function openDemo(options: {
   width: number;
   height: number;
   scale: number;
-  native?: boolean;
+  /** "later" : le programme local n'est là qu'après install(). */
+  native?: boolean | "later";
+  /** Pour l'environnement jetable : prépare son dossier personnel avant le lancement du navigateur. */
+  prepareHome?: (home: string) => Promise<void>;
 }): Promise<Demo> {
   const extensionDir = resolve(options.extensionDir);
   assert.ok(existsSync(join(extensionDir, "manifest.json")), `no built extension in ${extensionDir}`);
@@ -90,15 +97,19 @@ export async function openDemo(options: {
     : process.platform === "win32"
       ? { LOCALAPPDATA: notesHome }
       : { HOME: notesHome, XDG_CONFIG_HOME: join(notesHome, ".config"), XDG_DATA_HOME: join(notesHome, "share") };
-  if (notesHome && process.platform !== "win32") {
-    // PATH réduit et sans CLAUDE_CONFIG_DIR : install ne trouve pas Claude Code et s'arrête à l'étape
-    // MCP, une fois le programme local déclaré. La configuration de la personne ne change pas.
-    const { CLAUDE_CONFIG_DIR: _config, ...env } = process.env;
+  // PATH réduit et sans CLAUDE_CONFIG_DIR : install ne trouve pas Claude Code et s'arrête à l'étape
+  // MCP, une fois le programme local déclaré. La configuration de la personne ne change pas.
+  const { CLAUDE_CONFIG_DIR: _config, ...inherited } = process.env;
+  const env: NodeJS.ProcessEnv = { ...inherited, ...throwaway, ...(process.platform === "win32" ? {} : { PATH: "/usr/bin:/bin" }) };
+  const install = () => {
+    if (!notesHome || process.platform === "win32") return;
     spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--chrome-profile", profile, "--no-shell"], {
-      env: { ...env, ...throwaway, PATH: "/usr/bin:/bin" },
+      env: { ...env, PATH: `${join(notesHome, ".local", "bin")}:${env.PATH}` },
       stdio: "ignore",
     });
-  }
+  };
+  if (notesHome) await options.prepareHome?.(notesHome);
+  if (options.native === true) install();
   const hostsBefore = new Set(hostProcesses());
   const port = 9300 + Math.floor(Math.random() * 500);
   const child = spawn(findChromium(), [
@@ -114,7 +125,7 @@ export async function openDemo(options: {
     // propre processus, ne suit pas la simulation et sort à une autre taille.
     `--force-device-scale-factor=${options.scale}`,
     "about:blank",
-  ], { env: { ...process.env, ...throwaway } });
+  ], { env });
   const close = async () => {
     child.kill();
     server.close();
@@ -193,7 +204,7 @@ export async function openDemo(options: {
       await page.waitForFunction(() => document.querySelector("markspot-overlay") !== null);
       await page.waitForTimeout(400);
     };
-    return { browser, page, pageCdp, extensionId, url, toggleAnnotate, notes, close: async () => (await browser.close(), await close()) };
+    return { browser, page, pageCdp, extensionId, url, toggleAnnotate, notes, install, env, close: async () => (await browser.close(), await close()) };
   } catch (error) {
     await close();
     throw error;
@@ -220,9 +231,9 @@ interface DomNode {
 
 /**
  * Boîte (px CSS) du premier élément de l'overlay dont le nom et la classe correspondent, ou dont
- * le texte vaut text. L'overlay vit dans une racine shadow fermée : seul CDP (pierce) la traverse.
+ * le texte vaut text (ou lui correspond), dans la boîte within s'il y en a une. L'overlay vit dans une racine shadow fermée : seul CDP (pierce) la traverse.
  */
-export async function overlayBox(demo: Demo, match: { tag: string; cls?: string; text?: string }): Promise<Box> {
+export async function overlayBox(demo: Demo, match: { tag: string; cls?: string; text?: string | RegExp; within?: Box }): Promise<Box> {
   const { root } = (await demo.pageCdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };
   const candidates: DomNode[] = [];
   const walk = (node: DomNode) => {
@@ -242,13 +253,15 @@ export async function overlayBox(demo: Demo, match: { tag: string; cls?: string;
         functionDeclaration: "function () { return this.textContent.trim(); }",
         returnByValue: true,
       })) as { result: { value: string } };
-      if (result.value !== match.text) continue;
+      if (typeof match.text === "string" ? result.value !== match.text : !match.text.test(result.value)) continue;
     }
     const model = (await demo.pageCdp.send("DOM.getBoxModel", { nodeId: node.nodeId }).catch(() => null)) as {
       model: { border: number[] };
     } | null;
     if (!model) continue;
     const [x1, y1, x2, , , y3] = model.model.border as [number, number, number, number, number, number];
+    const w = match.within;
+    if (x2 <= x1 || (w && (x1 < w.x || y1 < w.y || x2 > w.x + w.width || y3 > w.y + w.height))) continue;
     return { x: x1, y: y1, width: x2 - x1, height: y3 - y1 };
   }
   throw new Error(`overlay element not found: ${JSON.stringify(match)}`);

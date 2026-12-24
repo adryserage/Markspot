@@ -49,9 +49,15 @@ To update, run the same two commands again. Do not run `markspot uninstall` to u
 
 Claude reads each note, fixes the source, checks the result in the browser (with the `chrome-devtools` MCP server) and answers in the pin.
 
-![The notes menu: one resolved note, two open notes and the "Send to Claude" button](https://raw.githubusercontent.com/adryserage/Markspot/main/store-assets/screenshot-4.png)
+Every button is described in the [feature guide](docs/features.md).
 
-The menu at the top right lists the notes of the page and of the whole site. Every button is described in the [feature guide](docs/features.md).
+## Features
+
+### Every note of the site in one place
+
+The menu at the top right lists the notes of the page and of the whole site. Send them together, and follow the answers from there.
+
+![Two notes from two pages of a site, sent together and resolved by Claude](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/whole-site.gif)
 
 ### Send notes without leaving the page
 
@@ -61,6 +67,24 @@ The menu at the top right lists the notes of the page and of the whole site. Eve
 - or answer `y` when `claude` starts and asks "Should Markspot listen to this session?". The session then wakes up on its own. This uses Claude Code channels, a research preview.
 
 See [Sending notes to Claude](docs/sending-notes.md).
+
+### Copy for Claude, with nothing to install
+
+The extension works alone: copy a note as text and paste it in Claude Code or any other agent.
+
+![A note copied from the page and pasted in a coding agent](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/copy.gif)
+
+### Sensitive parts are covered
+
+Filled password and card fields, known tokens and frames from another site are covered before the screenshot is kept.
+
+![A payment form: the password, the card number and the token are covered in the screenshot](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/masks.gif)
+
+### A setup page that checks each step
+
+It opens when you add the extension, gives the command that is missing and updates by itself.
+
+![The setup page turns green as the local program is installed and a session starts to listen](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/setup.gif)
 
 ### Let Claude Desktop review a site
 
@@ -75,6 +99,8 @@ Claude Desktop shows its notes as a numbered list and sends only the numbers you
 ### Claude Code on another computer
 
 When Claude Code runs on a server, run `markspot link` there and paste the link in the extension's setup page. Your notes go through your own SSH tunnel. See [Using Markspot with another computer](docs/other-computers.md).
+
+![The link of another computer pasted in the setup page, then connected](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/link.gif)
 
 ## Commands
 
