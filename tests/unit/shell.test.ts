@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BEGIN, END, hasBlock, psBlock, psQuote, rcTargets, removeBlock, shBlock, upsertBlock } from "../../src/cli/shell.ts";
 
-const block = shBlock("/home/jo/.local/share/markspot/bin/markspot");
+const block = shBlock("/home/jo/.config/markspot/bin/markspot");
 
 test("the block is added once, replaced in place, and removed leaving the rest byte for byte", () => {
   const original = "export PATH=$HOME/bin:$PATH\nalias ll='ls -l'\n";

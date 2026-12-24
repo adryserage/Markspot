@@ -186,7 +186,7 @@ The tools show up within a few seconds after you check the option and disappear 
 
 ## Commands
 
-After `npm install -g markspot`, the `markspot` command is on your `PATH`. `install` also writes a launcher: `~/.local/share/markspot/bin/markspot` on Linux, `~/Library/Application Support/markspot/bin/markspot` on macOS and `%LOCALAPPDATA%\markspot\bin\markspot.bat` on Windows. From a clone of the repository, `node dist/cli.js` does the same.
+After `npm install -g markspot`, the `markspot` command is on your `PATH`. `install` also writes a launcher: `~/.config/markspot/bin/markspot` on Linux, `~/Library/Application Support/markspot-key/bin/markspot` on macOS and `%LOCALAPPDATA%\markspot-key\bin\markspot.bat` on Windows. From a clone of the repository, `node dist/cli.js` does the same.
 
 - `markspot install`: installs the local program for Chrome and Brave, the `claude` shell function, the MCP server in Claude Code, the skill and the key that signs dispatches. Options: `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` to reuse the key of the other computer, `--no-shell` and `--shell` (see the [README](../README.md#options)). Run it again after each update: it redoes only the steps that changed;
 - `markspot key`: prints this computer's dispatch key, to copy once to the other one. Keep it secret;

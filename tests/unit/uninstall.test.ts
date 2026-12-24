@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { removeLeftovers } from "../../src/cli/install.ts";
+import { oldLaunchersStep, removeLeftovers } from "../../src/cli/install.ts";
+import { binDirOf, pathsFor } from "../../src/core/paths.ts";
 
 async function file(path: string): Promise<void> {
   await mkdir(join(path, ".."), { recursive: true });
@@ -46,11 +47,37 @@ test("uninstall leaves nothing behind when the folders hold only Markspot files"
     await file(join(dir, "config.json"));
     await file(join(dir, "local", "01J", "zone.png"));
     await file(join(keyDir, "dispatch-consumed", "abc"));
+    await mkdir(join(keyDir, "bin")); // vidé par les étapes
 
     await removeLeftovers({ configDir: dir, dataDir: dir, keyFile: join(keyDir, "dispatch.key") }, undefined, () => {});
 
     assert.equal(existsSync(dir), false);
     assert.equal(existsSync(keyDir), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the launchers sit outside the notes folder on every system", () => {
+  for (const [platform, home] of [["linux", "/home/ada"], ["darwin", "/Users/ada"]] as const) {
+    const paths = pathsFor(platform, {}, home);
+    assert.ok(!binDirOf(paths.keyFile).startsWith(`${paths.dataDir}/`), platform);
+  }
+  const windows = pathsFor("win32", { LOCALAPPDATA: "C:\\L" }, "C:\\U");
+  assert.ok(!windows.keyFile.startsWith(`${windows.dataDir}\\`));
+});
+
+test("install removes the launchers an older version left in the notes folder, and only them", async () => {
+  const root = await mkdtemp(join(tmpdir(), "markspot-launchers-"));
+  try {
+    const step = oldLaunchersStep(root);
+    assert.equal(await step.satisfied(), true, "nothing to clean on a new install");
+    for (const name of ["bin/markspot", "bin/markspot-host", "com.markspot.host.json", "local/01J/annotation.json"]) await file(join(root, name));
+    assert.equal(await step.satisfied(), false, "doctor reports it");
+    await step.apply();
+    assert.equal(await step.satisfied(), true);
+    assert.equal(existsSync(join(root, "bin")), false);
+    assert.equal(existsSync(join(root, "local/01J/annotation.json")), true, "the notes stay");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

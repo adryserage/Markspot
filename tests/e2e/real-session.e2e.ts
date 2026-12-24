@@ -20,7 +20,7 @@ import { useFrench } from "./french.ts";
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const PROJECT = `essai-reel-${Date.now().toString(36)}`;
 const ARTIFACTS = resolve(process.env.MARKSPOT_ARTIFACTS ?? "tests/e2e/artifacts");
-const LAUNCHER = join(process.env.HOME ?? "", ".local/share/markspot/bin/markspot");
+const LAUNCHER = join(process.env.HOME ?? "", ".config/markspot/bin/markspot");
 const log = (s: string) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${s}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
