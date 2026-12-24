@@ -100,6 +100,12 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   };
 }
 
+/** Pour la page « Installation » : le profil gardé, pas celui du terminal d'où le navigateur a pu partir. */
+function statusContext(): Promise<Context> {
+  delete process.env.CLAUDE_CONFIG_DIR;
+  return context({});
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   const log = (line: string) => console.log(line);
@@ -115,7 +121,7 @@ async function main(argv: string[]): Promise<number> {
         input: process.stdin,
         output: process.stdout,
         openStore: () => openHostStore(config),
-        status: installStatus(config.dataDir, () => context({})),
+        status: installStatus(config.dataDir, statusContext),
       });
     }
     case "mcp": {
@@ -253,7 +259,7 @@ async function main(argv: string[]): Promise<number> {
             input,
             output,
             openStore: () => openHostStore(config),
-            status: installStatus(config.dataDir, () => context({})),
+            status: installStatus(config.dataDir, statusContext),
           }),
       }).catch((error: NodeJS.ErrnoException) => {
         throw error.code === "EADDRINUSE" ? new Error(`port ${port} is taken: stop the other markspot link, or add --port <n>`) : error;

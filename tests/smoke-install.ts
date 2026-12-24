@@ -37,6 +37,17 @@ esac
     // Sans la variable, comme le programme lancé par le navigateur.
     assert.match(markspot("doctor"), /ok {7}MCP server[^\n]*\n(.*\n)*ok {7}skill \(.*profile-2/);
 
+    // Deux profils : chaque uninstall défait le sien, le dernier installé puis celui du terminal.
+    const other = { CLAUDE_CONFIG_DIR: join(home, "profile-3") };
+    markspot("install", other);
+    markspot("uninstall");
+    await assert.rejects(lstat(join(home, "profile-3", "skills", "markspot")));
+    await assert.rejects(lstat(join(home, "profile-3", "mcp")));
+    assert.ok(await lstat(join(profile, "mcp")), "the other profile waits for its own uninstall");
+    markspot("uninstall", { CLAUDE_CONFIG_DIR: profile });
+    await assert.rejects(lstat(join(profile, "skills", "markspot")));
+    await assert.rejects(lstat(join(profile, "mcp")));
+
     // Une installation depuis un terminal sans la variable vise le profil par défaut.
     assert.match(markspot("install"), /applied {2}skill \(.*\.claude\/skills/);
     assert.match(markspot("doctor"), /ok {7}skill \(.*\.claude\/skills/);
