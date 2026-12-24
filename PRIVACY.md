@@ -1,6 +1,6 @@
 # Markspot privacy policy
 
-Effective date: December 23, 2026.
+Effective date: December 24, 2026.
 
 Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
 
@@ -25,7 +25,9 @@ Before it keeps a screenshot, Markspot covers what looks sensitive with solid re
 - The local program, started by the browser through native messaging, writes notes as JSON and PNG files in a folder on your computer: `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS, `%LOCALAPPDATA%\markspot` on Windows, or the folder you chose with `--data-dir`.
 - Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot.
 
-Markspot sends nothing to the developer or to any other server. It has no telemetry, no analytics, no advertising and no account. The extension makes no network requests, and the local program opens no network port.
+- If you paste a link from `markspot link` in the Setup page, the extension sends your notes and screenshots to that other computer of yours instead, at the address in the link. It accepts only HTTPS addresses and addresses of this computer, such as the entry of an SSH tunnel. You can undo it on the same page.
+
+Markspot sends nothing to the developer or to any other server. It has no telemetry, no analytics, no advertising and no account. Without such a link, the extension makes no network requests. The local program opens no network port; `markspot link`, which you start yourself, listens on that computer's own address (127.0.0.1) only.
 
 ## Sharing and sale
 

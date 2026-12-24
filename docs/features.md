@@ -6,7 +6,7 @@ This guide describes each feature, first on the page, then in Claude Code. Insta
 
 ## Setup page
 
-The setup page opens once, when you add the extension. To open it again, right-click the Markspot icon, then "Setup". It shows what is done and what is missing: the extension, the local program, matching versions, write access to the notes folder, the link with Claude Code, a session that listens and the Alt+C shortcut. A missing step comes with the command or the sentence to copy. The page updates by itself while you install, and makes no network request. Press Alt+C on it to test the shortcut.
+The setup page opens once, when you add the extension. To open it again, right-click the Markspot icon, then "Setup". It shows what is done and what is missing: the extension, the local program, matching versions, write access to the notes folder, the link with Claude Code, a session that listens and the Alt+C shortcut. A missing step comes with the command or the sentence to copy. The page updates by itself while you install, and makes no network request unless you connect another computer. Press Alt+C on it to test the shortcut.
 
 ## On the page
 
@@ -197,10 +197,13 @@ After `npm install -g markspot`, the `markspot` command is on your `PATH`. `inst
 - `markspot doctor`: checks each install step, write access to the notes folder and, with `--cdp`, the round trip between the extension and the local program;
 - `markspot uninstall`: undoes each step, then deletes the notes and Markspot's folders (a notes folder chosen with `--data-dir` stays);
 - `markspot listen [--name <project>] [--url <prefix>] [--timeout <seconds>]`: waits for a dispatch. Exit code 0 when notes arrive, 2 after the timeout (one hour by default);
+- `markspot link [--port <n>] [--url <https address>]`: takes the notes of a browser on another computer. Prints the link to paste in the Setup page;
 - `markspot launch [claude options]`: what the `claude` function added by `install` runs (the question, then claude with or without Markspot);
 - `markspot claude [claude options]`: starts Claude Code with the Markspot channel, in the "ask before each command" permission mode unless you choose another one;
 - `markspot mcp` and `markspot host`: started by Claude Code and by the browser, never by hand.
 
 ## Two computers
 
-To annotate on Windows and let Claude Code fix the notes from Linux (or the other way round), both computers use the same notes folder on a network share: install with `--data-dir <path of the share>` on the computer that does not hold the folder. The details are in the [README](../README.md#two-machines-one-notes-folder).
+The Setup page has a "Claude Code on another computer" part: paste the link printed by `markspot link` there, and your notes go to that computer. The steps are in the [README](../README.md#claude-code-on-another-computer).
+
+With a shared folder instead: To annotate on Windows and let Claude Code fix the notes from Linux (or the other way round), both computers use the same notes folder on a network share: install with `--data-dir <path of the share>` on the computer that does not hold the folder. The details are in the [README](../README.md#two-machines-one-notes-folder).

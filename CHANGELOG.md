@@ -10,6 +10,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 - "Copy for Claude" works without the local program. It copies a note, or every open note, as Markdown to paste in Claude Code or any other agent. The menu also copies them as JSON, and "Copy screenshot" copies the close-up. A copied note shows "Copied". When the local program is missing, "Send to Claude" is off and the menu says why. ([#63](https://github.com/adryserage/Markspot/issues/63))
 - A setup page opens when you add the extension. It shows each step (local program, versions, notes folder, Claude Code, listening session, Alt+C shortcut), gives the command to copy for a missing one and updates by itself. Right-click the toolbar icon, then "Setup", to open it again. Node 20 is now enough to run Markspot. ([#64](https://github.com/adryserage/Markspot/issues/64))
 - The extension is now called "Markspot: annotate web pages for your coding agent" in the Chrome Web Store. The browser still shows "Markspot". Once three of your notes are resolved by Claude, the note you open shows a "Rate Markspot" link, one time only. ([#62](https://github.com/adryserage/Markspot/issues/62))
+- Claude Code can run on another computer without a shared folder. `markspot link` prints a link that works once, for 10 minutes. Paste it in the Setup page: your notes go there, through an SSH tunnel or your own HTTPS address. ([#50](https://github.com/adryserage/Markspot/issues/50))
 
 ### Fixed
 

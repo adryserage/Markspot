@@ -4,7 +4,7 @@ import type { InstallStatus } from "../../src/core/protocol.ts";
 import { hostIsRecent, installCommand, setupSteps, type SetupState, type SetupStep } from "../../src/core/setup.ts";
 
 const status: InstallStatus = { notesWritable: true, sessions: 1, steps: null };
-const ready: SetupState = { extensionVersion: "0.6.0", host: { version: "0.6.0", status }, hostError: null, shortcut: "Alt+C" };
+const ready: SetupState = { extensionVersion: "0.6.0", host: { version: "0.6.0", status }, hostError: null, remote: null, shortcut: "Alt+C" };
 const allDone = [{ name: "skill (/x)", ok: true }];
 const states = (steps: SetupStep[]) => Object.fromEntries(steps.map((s) => [s.id, s.state]));
 const step = (steps: SetupStep[], id: SetupStep["id"]) => steps.find((s) => s.id === id)!;
@@ -22,6 +22,16 @@ test("without the local program, only its step asks for something and the next o
   });
   assert.equal(step(steps, "host").command, "npm install -g markspot && markspot install");
   assert.match(step(steps, "host").detail, /Node 20/);
+});
+
+test("with another computer, the host step names it and never asks to install here", () => {
+  const remote = "http://localhost:8737";
+  assert.match(step(setupSteps({ ...ready, remote }, allDone, false, true), "host").title, /localhost:8737/);
+  const lost = step(setupSteps({ ...ready, remote, host: null, hostError: "HTTP 401" }, null, false, false), "host");
+  assert.deepEqual([lost.state, lost.command], ["missing", "markspot link"]);
+  assert.match(lost.title, /localhost:8737/);
+  const old = setupSteps({ ...ready, remote, host: { version: "0.5.0", status } }, allDone, true, true);
+  assert.match(step(old, "version").command!, / && /, "the other computer is not this Windows");
 });
 
 test("each failure of the local program has its own cause", () => {

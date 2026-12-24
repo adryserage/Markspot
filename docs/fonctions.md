@@ -6,7 +6,7 @@ Ce guide décrit chaque fonction, dans la page puis dans Claude Code. L'installa
 
 ## Page d'installation
 
-La page d'installation s'ouvre une fois, à l'ajout de l'extension. Pour la rouvrir, clic droit sur l'icône Markspot, puis « Installation ». Elle montre ce qui est fait et ce qui manque : l'extension, le programme local, les versions compatibles, l'écriture dans le dossier des notes, le lien avec Claude Code, une session à l'écoute et le raccourci Alt+C. Une étape qui manque vient avec la commande ou la phrase à copier. La page se met à jour toute seule pendant l'installation et ne fait aucune requête réseau. Appuie sur Alt+C dans cette page pour essayer le raccourci.
+La page d'installation s'ouvre une fois, à l'ajout de l'extension. Pour la rouvrir, clic droit sur l'icône Markspot, puis « Installation ». Elle montre ce qui est fait et ce qui manque : l'extension, le programme local, les versions compatibles, l'écriture dans le dossier des notes, le lien avec Claude Code, une session à l'écoute et le raccourci Alt+C. Une étape qui manque vient avec la commande ou la phrase à copier. La page se met à jour toute seule pendant l'installation et ne fait aucune requête réseau, sauf si tu relies un autre ordinateur. Appuie sur Alt+C dans cette page pour essayer le raccourci.
 
 ## Dans la page
 
@@ -195,10 +195,13 @@ Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `in
 - `markspot doctor` : vérifie chaque étape de l'installation, l'accès en écriture au dossier des notes et, avec `--cdp`, l'aller-retour entre l'extension et le programme local ;
 - `markspot uninstall` : défait chaque étape, puis supprime les notes et les dossiers de Markspot (un dossier de notes choisi avec `--data-dir` reste) ;
 - `markspot listen [--name <projet>] [--url <adresse>] [--timeout <secondes>]` : attend un envoi. Code 0 quand des notes arrivent, 2 après le délai (une heure par défaut) ;
+- `markspot link [--port <n>] [--url <adresse https>]` : prend les notes d'un navigateur sur un autre ordinateur. Affiche le lien à coller dans la page « Installation » ;
 - `markspot launch [options de claude]` : ce que lance la fonction `claude` ajoutée par `install` (la question, puis claude avec ou sans Markspot) ;
 - `markspot claude [options de claude]` : lance Claude Code avec le canal Markspot, en mode « demande avant chaque commande » sauf si tu choisis un autre mode ;
 - `markspot mcp` et `markspot host` : lancés par Claude Code et par le navigateur, jamais à la main.
 
 ## Deux postes
 
-Pour annoter sous Windows et laisser Claude Code régler les notes depuis Linux (ou l'inverse), les deux postes utilisent le même dossier de notes sur un partage réseau : installe avec `--data-dir <chemin du partage>` sur le poste qui ne garde pas le dossier. Le détail est dans le [README](../README.fr.md#deux-postes-un-seul-dossier-de-notes).
+La page « Installation » a une partie « Claude Code sur un autre ordinateur » : colles-y le lien affiché par `markspot link`, et tes notes vont à cet ordinateur. Les étapes sont dans le [README](../README.fr.md#claude-code-sur-un-autre-ordinateur).
+
+Avec un dossier partagé : Pour annoter sous Windows et laisser Claude Code régler les notes depuis Linux (ou l'inverse), les deux postes utilisent le même dossier de notes sur un partage réseau : installe avec `--data-dir <chemin du partage>` sur le poste qui ne garde pas le dossier. Le détail est dans le [README](../README.fr.md#deux-postes-un-seul-dossier-de-notes).

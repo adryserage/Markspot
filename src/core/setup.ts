@@ -10,6 +10,8 @@ export interface SetupState {
   host: { version: string; status: InstallStatus | null } | null;
   /** Message du navigateur quand le programme local ne répond pas. */
   hostError: string | null;
+  /** L'adresse de l'autre ordinateur qui reçoit les notes ; null : ce poste. */
+  remote: string | null;
   /** Raccourci attribué par le navigateur ; "" s'il n'y en a pas. */
   shortcut: string;
 }
@@ -48,15 +50,18 @@ function hostCause(error: string | null): string {
  * tested : le raccourci vient d'arriver au service worker depuis cette page.
  */
 export function setupSteps(state: SetupState, steps: InstallStatus["steps"], windows: boolean, tested: boolean): SetupStep[] {
-  const { host, extensionVersion, shortcut } = state;
-  const command = installCommand(windows);
+  const { host, extensionVersion, remote, shortcut } = state;
+  // Un autre ordinateur est le plus souvent un serveur : pas la forme de Windows.
+  const command = installCommand(windows && !remote);
   const result: SetupStep[] = [
     { id: "extension", state: "ok", title: t("setup.extension"), detail: t("setup.versionIs", { version: extensionVersion }) },
   ];
   const wait = (id: SetupStep["id"], title: string): SetupStep => ({ id, state: "wait", title, detail: t("setup.waiting") });
 
-  if (host) result.push({ id: "host", state: "ok", title: t("setup.host"), detail: t("setup.versionIs", { version: host.version }) });
-  else result.push({ id: "host", state: "missing", title: t("setup.hostMissing"), detail: hostCause(state.hostError), command });
+  if (host) result.push({ id: "host", state: "ok", title: remote ? t("setup.remoteHost", { address: remote }) : t("setup.host"), detail: t("setup.versionIs", { version: host.version }) });
+  else if (remote) {
+    result.push({ id: "host", state: "missing", title: t("setup.remoteMissing", { address: remote }), detail: t("setup.remoteLost"), command: "markspot link" });
+  } else result.push({ id: "host", state: "missing", title: t("setup.hostMissing"), detail: hostCause(state.hostError), command });
 
   const recent = host !== null && hostIsRecent(host.version, extensionVersion);
   if (!host) result.push(wait("version", t("setup.version")));
