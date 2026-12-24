@@ -38,7 +38,13 @@ export function installStatus(notesDir: string, context: () => Promise<Context>)
   let running: Promise<NonNullable<InstallStatus["steps"]>> | null = null;
 
   async function checkSteps(): Promise<NonNullable<InstallStatus["steps"]>> {
-    const { cdpUrl: _debugPort, ...ctx } = await context();
+    let ctx: Context;
+    try {
+      const { cdpUrl: _debugPort, ...rest } = await context();
+      ctx = rest;
+    } catch (error) {
+      return [{ name: `settings (${(error as Error).message})`, ok: false }];
+    }
     widenPath(ctx.nodePath);
     if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
     return Promise.all(
@@ -50,7 +56,8 @@ export function installStatus(notesDir: string, context: () => Promise<Context>)
     const steps = full ? await (running ??= checkSteps().finally(() => (running = null))) : null;
     return {
       notesWritable: await canWrite(notesDir, full),
-      sessions: (await liveListeners(notesDir)).length,
+      // Un dossier fermé en écriture fait échouer la lecture des écoutes : la page doit quand même le dire.
+      sessions: (await liveListeners(notesDir).catch(() => [])).length,
       steps,
     };
   };

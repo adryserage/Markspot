@@ -24,6 +24,8 @@ let steps: InstallStatus["steps"] = null;
 let lastFull = 0;
 let tested = false;
 let busy = false;
+/** Un contrôle complet demandé pendant une autre lecture : fait juste après. */
+let fullAsked = false;
 /** Ce que montre chaque ligne : une ligne inchangée n'est pas refaite, et garde le focus. */
 const shown = new Map<string, string>();
 
@@ -93,7 +95,10 @@ function render(): void {
 }
 
 async function refresh(full: boolean): Promise<void> {
-  if (busy) return;
+  if (busy) {
+    fullAsked ||= full;
+    return;
+  }
   busy = true;
   again.disabled = full;
   try {
@@ -107,15 +112,20 @@ async function refresh(full: boolean): Promise<void> {
     if (last.host?.status && (full || appeared || (failing && Date.now() - lastFull > FULL_RETRY_MS))) {
       lastFull = Date.now();
       const checked = await ask({ type: "setup", full: true });
-      if (checked.ok && checked.type === "setup") {
+      // Sans réponse à temps, on garde la lecture rapide : le programme n'est pas trop ancien pour autant.
+      if (checked.ok && checked.type === "setup" && checked.state.host?.status) {
         last = checked.state;
-        steps = checked.state.host?.status?.steps ?? null;
+        steps = checked.state.host.status.steps;
         render();
       }
     }
   } finally {
     busy = false;
     again.disabled = false;
+  }
+  if (fullAsked) {
+    fullAsked = false;
+    await refresh(true);
   }
 }
 
