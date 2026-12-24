@@ -1,6 +1,9 @@
 {
+  "extName": {
+    "message": "Markspot: annotate web pages for your coding agent"
+  },
   "extDescription": {
-    "message": "Mark a spot on a page and leave a note for Claude Code."
+    "message": "Mark a spot on a web page and leave a note: Claude Code reads it, fixes the code and answers on the page."
   },
   "actionTitle": {
     "message": "Markspot: annotate this page (Alt+C)"

@@ -113,6 +113,7 @@ export const en = {
   "overlay.claudeReply": "Claude's reply",
   "overlay.resolvedByYou": "Resolved by you",
   "overlay.author": "From {name}",
+  "overlay.rate": "Rate Markspot",
   "overlay.unsigned": "an unknown author (note not signed)",
   "overlay.confirmDelete": "Confirm delete",
 
@@ -348,6 +349,7 @@ export const fr = {
   "overlay.claudeReply": "Réponse de Claude",
   "overlay.resolvedByYou": "Réglée par toi",
   "overlay.author": "De {name}",
+  "overlay.rate": "Donner un avis sur Markspot",
   "overlay.unsigned": "source inconnue (note non signée)",
   "overlay.confirmDelete": "Confirmer la suppression",
 

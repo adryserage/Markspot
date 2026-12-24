@@ -258,3 +258,5 @@ Les changements de chaque version sont dans [CHANGELOG.fr.md](CHANGELOG.fr.md).
 ## Licence
 
 Apache 2.0. Voir les fichiers LICENSE et NOTICE (les polices Atkinson Hyperlegible sont sous licence SIL OFL 1.1).
+
+Markspot est un outil indépendant. Il n'est ni affilié à Anthropic, ni approuvé ni parrainé par Anthropic. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC.

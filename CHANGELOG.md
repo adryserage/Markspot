@@ -9,6 +9,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 - The notes menu has two views, "This page" and "Whole site". "Whole site" lists every note of the same origin, grouped by page. A note left on a page whose address no longer exists can be sent, resolved, edited or deleted from any other page of the site. The menu now opens on a page without notes. ([#78](https://github.com/adryserage/Markspot/issues/78))
 - "Copy for Claude" works without the local program. It copies a note, or every open note, as Markdown to paste in Claude Code or any other agent. The menu also copies them as JSON, and "Copy screenshot" copies the close-up. A copied note shows "Copied". When the local program is missing, "Send to Claude" is off and the menu says why. ([#63](https://github.com/adryserage/Markspot/issues/63))
 - A setup page opens when you add the extension. It shows each step (local program, versions, notes folder, Claude Code, listening session, Alt+C shortcut), gives the command to copy for a missing one and updates by itself. Right-click the toolbar icon, then "Setup", to open it again. Node 20 is now enough to run Markspot. ([#64](https://github.com/adryserage/Markspot/issues/64))
+- The extension is now called "Markspot: annotate web pages for your coding agent" in the Chrome Web Store. The browser still shows "Markspot". Once three of your notes are resolved by Claude, the note you open shows a "Rate Markspot" link, one time only. ([#62](https://github.com/adryserage/Markspot/issues/62))
 
 ### Fixed
 

@@ -73,6 +73,11 @@ function broadcastAll(push: OverlayPush): void {
   for (const port of overlays) port.postMessage(push);
 }
 
+/** Le lien d'avis se montre une fois, à partir de cette note réglée par Claude. Lu au démarrage (voir ready). */
+const RATE_AFTER = 3;
+const RATE_KEY = "rateShown";
+let rateShown = true;
+
 /** Les notes copiées pour être collées ailleurs. Lues au démarrage (voir ready). */
 let copied = new Set<string>();
 
@@ -490,6 +495,13 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       const reply = await host.request({ type: "capture", id: request.id }).catch(() => null);
       return { ok: true, type: "thumbnail", png: reply?.type === "capture" ? reply.png : null };
     }
+    case "rate": {
+      const byClaude = [...threads.values()].filter((thread) => thread.resolution?.author.kind === "agent");
+      if (rateShown || byClaude.length < RATE_AFTER) return { ok: true, type: "rate", show: false };
+      rateShown = true; // avant l'écriture : deux fiches ouvertes ensemble n'en montrent qu'un
+      await chrome.storage.local.set({ [RATE_KEY]: true });
+      return { ok: true, type: "rate", show: true };
+    }
     case "status":
       return {
         ok: true,
@@ -607,6 +619,7 @@ async function chooseDesktopSend(on: boolean): Promise<void> {
 const ready: Promise<void> = Promise.all([
   readLangChoice().then(applyLangChoice).catch(() => undefined),
   copiedNotes().then((ids) => (copied = ids), () => undefined),
+  chrome.storage.local.get(RATE_KEY).then((kept) => void (rateShown = kept[RATE_KEY] === true), () => undefined),
 ]).then(() => undefined);
 
 // Changé ailleurs (un autre worker, un essai par CDP) : on suit le stockage.

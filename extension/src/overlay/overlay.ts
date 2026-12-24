@@ -1020,6 +1020,15 @@ class Overlay {
       copyImage.hidden = false;
       await drawPng(preview, png, 316, 160);
     } else preview.remove();
+    // Fiche déjà fermée : le lien ne se montre qu'une fois, il attend la prochaine.
+    if (!answer || resolution?.author.kind !== "agent" || !panel.isConnected) return;
+    const rate = await ask({ type: "rate" });
+    if (!rate.ok || rate.type !== "rate" || !rate.show) return;
+    const link = el("a", "card-rate", t("overlay.rate"));
+    link.href = `https://chromewebstore.google.com/detail/${chrome.runtime.id}/reviews`;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    answer.after(link);
   }
 }
 
