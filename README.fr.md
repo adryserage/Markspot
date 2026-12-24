@@ -206,9 +206,10 @@ La clé est rangée hors du dossier des notes : `~/.config/markspot/dispatch.key
 ## Confidentialité et sécurité
 
 - Markspot lui-même n'envoie rien hors de ton poste. Il n'a ni télémétrie ni serveur. Les notes et les captures n'arrivent au modèle que par ta propre session Claude Code, quand elle les lit. La politique complète est dans [PRIVACY.md](PRIVACY.md) (en anglais).
+- Pour signaler une faille en privé, et pour lire ce que Markspot protège et ce qu'il ne protège pas, voir [SECURITY.md](SECURITY.md#politique-de-sécurité).
 - Aucun processus n'écoute sur le réseau. Le navigateur ne laisse que l'extension Markspot, reconnue par son identifiant fixe, parler au programme local.
 - Les captures ne sont pas encore masquées ([issue #22](https://github.com/adryserage/Markspot/issues/22)). Ce que l'écran montre au moment de la capture, comme un mot de passe affiché en clair ou un jeton, va dans l'image et jusqu'au modèle. L'aperçu dans la boîte de commentaire permet d'annuler. Le texte tapé dans un champ de formulaire n'est jamais gardé dans les données de la note.
-- Sur un site tiers, les scripts de la page peuvent lire ce que tu tapes dans la boîte de commentaire ([issue #23](https://github.com/adryserage/Markspot/issues/23)).
+- Tu tapes ton commentaire dans une iframe de l'extension, que la page ne peut pas lire. Sur une page qui interdit les scripts des iframes, Markspot prend un champ ordinaire et avertit que la page peut voir la saisie.
 - Sur un site en développement (Vue, Svelte, React), la note garde le nom du composant et le chemin de son fichier source tel que l'outil de build le donne. Ce chemin peut contenir ton nom d'utilisateur. Il reste dans le dossier des notes et dans l'export.
 - Sous macOS et Linux, les fichiers sont créés avec les droits 0600 et les dossiers avec 0700. Sur un partage réseau, ce sont les droits du partage qui comptent, et toute personne qui peut y écrire peut y déposer une note. Une telle note n'est pas signée : Claude le sait et doit te demander avant d'agir. La réponse et l'état « réglée » d'une note ne sont pas signés.
 - Avec « Claude Desktop peut envoyer des notes » coché, tout programme de ce poste qui lance le serveur MCP de Markspot peut créer des notes et réveiller une session qui écoute (voir [Utiliser Markspot depuis Claude Desktop](#utiliser-markspot-depuis-claude-desktop)).
