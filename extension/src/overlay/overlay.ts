@@ -153,6 +153,7 @@ class Overlay {
       setTarget: async (target) => {
         await ask({ type: "setTarget", target });
       },
+      openSetup: () => void ask({ type: "openSetup" }),
       openExport: async () => {
         const reply = await ask({ type: "openExport" });
         return reply.ok ? null : reply.error;

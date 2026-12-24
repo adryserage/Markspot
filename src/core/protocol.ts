@@ -38,8 +38,19 @@ export const MAX_FRAME_TO_HOST = 64 * 1024 * 1024;
 /** Une capture plus grosse n'est pas renvoyée à l'extension (base64 + enveloppe < 1 Mo). */
 export const MAX_CAPTURE_TO_EXTENSION = 700 * 1024;
 
+/** L'état de l'installation, montré par la page « Installation » de l'extension. */
+export interface InstallStatus {
+  notesWritable: boolean;
+  /** Sessions Claude Code à l'écoute, quelle que soit la page. */
+  sessions: number;
+  /** Les étapes de doctor ; null quand le contrôle complet n'a pas été demandé. */
+  steps: { name: string; ok: boolean }[] | null;
+}
+
 export type ExtensionToHost =
   | { type: "ping"; requestId: number }
+  /** L'état de l'installation. full repasse les étapes de doctor, plus lentes. */
+  | { type: "status"; requestId: number; full: boolean }
   /** Rend un « thread » par note, puis « synced ». */
   | { type: "sync"; requestId: number }
   /** Idempotent sur annotation.id. Les PNG sont en base64. */
@@ -66,6 +77,7 @@ export type ExtensionToHost =
 
 export type HostReply =
   | { type: "pong"; requestId: number; version: string; node: string }
+  | { type: "status"; requestId: number; status: InstallStatus }
   | { type: "synced"; requestId: number }
   | { type: "created"; requestId: number; thread: Thread }
   | { type: "capture"; requestId: number; png: string | null }

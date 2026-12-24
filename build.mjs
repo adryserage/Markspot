@@ -61,7 +61,7 @@ if (!trial && !store) {
     bundle: true,
     platform: "node",
     format: "esm",
-    target: "node22",
+    target: "node20",
     banner: { js: "#!/usr/bin/env node" },
     define,
   });
@@ -72,8 +72,9 @@ const browser = { bundle: true, platform: "browser", target: "chrome130", define
 await build({ ...browser, entryPoints: ["extension/src/background.ts"], outfile: join(dist, "background.js"), format: "esm" });
 await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], outfile: join(dist, "overlay.js"), format: "iife" });
 await build({ ...browser, entryPoints: ["extension/src/export.ts"], outfile: join(dist, "export.js"), format: "esm" });
+await build({ ...browser, entryPoints: ["extension/src/setup.ts"], outfile: join(dist, "setup.js"), format: "esm" });
 await build({ ...browser, entryPoints: ["extension/src/compose-frame.ts"], outfile: join(dist, "compose-frame.js"), format: "iife" });
-for (const page of ["export.html", "export.css", "compose-frame.html", "compose-frame.css"]) await copyFile(join("extension/src", page), join(dist, page));
+for (const page of ["export.html", "export.css", "setup.html", "setup.css", "compose-frame.html", "compose-frame.css"]) await copyFile(join("extension/src", page), join(dist, page));
 
 await mkdir(join(dist, "fonts"), { recursive: true });
 for (const weight of [400, 700]) {

@@ -10,7 +10,7 @@ English: [README.md](README.md). Chaque fonction est décrite dans le [guide des
 
 ## Prérequis
 
-- Node 22.18 ou plus récent.
+- Node 20 ou plus récent.
 - Claude Code.
 - Chrome ou Brave.
 
@@ -29,6 +29,8 @@ markspot install
 2. Ouvre un nouveau terminal, pour que ton shell prenne la fonction `claude` ajoutée par `install`.
 3. Ouvre une page web et appuie sur Alt+C. L'extension se connecte au programme local.
 4. Lance `markspot doctor` pour vérifier chaque étape.
+
+Tu peux aussi commencer par l'extension : sa page d'installation s'ouvre quand tu l'ajoutes, montre chaque étape qui manque avec la commande à copier, et se met à jour toute seule. Pour la rouvrir, clic droit sur l'icône Markspot, puis « Installation ».
 
 Si Alt+C ne fait rien, règle le raccourci dans `chrome://extensions/shortcuts`.
 
