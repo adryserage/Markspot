@@ -222,9 +222,10 @@ button.primary:hover {
   background: #2a2f3d;
 }
 
-button.primary:disabled {
+button.primary:disabled,
+button.ghost:disabled {
   opacity: 0.6;
-  cursor: progress;
+  cursor: default;
 }
 
 button.ghost {
@@ -296,6 +297,12 @@ button:focus-visible,
   border-style: dashed;
 }
 
+.pin.copied,
+.state.copied,
+.menu-seq.copied {
+  background: #d6e4ff;
+}
+
 .pin.resolved {
   background: var(--done);
   border-color: var(--ink);
@@ -364,6 +371,8 @@ button:focus-visible,
 }
 
 .menu-panel {
+  display: flex;
+  flex-direction: column;
   width: 360px;
   max-width: calc(100vw - 28px);
   max-height: min(70vh, 560px);
@@ -374,6 +383,17 @@ button:focus-visible,
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 14px 36px rgb(21 24 33 / 0.3);
+}
+
+/* Seule la liste défile : les actions du bas restent visibles. */
+.menu-panel > * {
+  flex: none;
+}
+
+.menu-panel > .menu-list {
+  flex: 0 1 auto;
+  min-height: 90px;
+  overflow: auto;
 }
 
 /* « Cette page » et « Tout le site ». */
@@ -534,6 +554,16 @@ button.menu-go:hover {
 }
 
 .menu-edit {
+  flex: 1;
+}
+
+.menu-copy-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.menu-copy-row button:first-child {
   flex: 1;
 }
 
@@ -800,10 +830,14 @@ button.danger:hover {
   margin: 6px 0;
 }
 
+.menu-install-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .menu-install code {
-  display: block;
-  margin: 6px 0;
-  padding: 6px 8px;
+  flex: 1;
   border-radius: 4px;
   background: var(--paper);
   font: 13px/1.4 ui-monospace, monospace;
@@ -822,7 +856,8 @@ button.danger-text.confirming {
   border-color: #b42318;
 }
 
-.card .actions {
+.card .actions,
+.composer .actions {
   flex-wrap: wrap;
 }
 

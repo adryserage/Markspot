@@ -4,6 +4,7 @@
 //
 // Clés : ann:<id> -> Annotation ; png:<id>:<kind> -> PNG en base64 ;
 //        res:<id> -> Resolution, quand la personne règle une note encore en file ;
+//        copied -> identifiants des notes copiées pour être collées ailleurs ;
 //        draft:<id> -> captures en attente du commentaire (le worker peut s'arrêter entre-temps).
 
 import {
@@ -123,6 +124,19 @@ export async function editQueued(id: AnnotationId, comment: string): Promise<Ann
   const next: Annotation = { ...note, comment, revision: (note.revision ?? 0) + 1, updatedAt: new Date().toISOString() as IsoTime };
   await chrome.storage.local.set({ [key]: next });
   return next;
+}
+
+const COPIED = "copied";
+
+/** Les notes copiées dans le presse-papiers, en file ou déjà chez l'hôte. */
+export async function copiedNotes(): Promise<Set<string>> {
+  const saved: unknown = (await chrome.storage.local.get(COPIED))[COPIED];
+  return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []);
+}
+
+/** Les plus anciennes sortent de la liste : elle ne grandit pas sans fin. */
+export async function setCopied(ids: string[]): Promise<void> {
+  await chrome.storage.local.set({ [COPIED]: ids.slice(-2000) });
 }
 
 /** Retire une note de la file une fois que l'hôte l'a écrite. */

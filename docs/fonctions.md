@@ -52,6 +52,7 @@ Chaque note a une pastille numérotée sur la page, posée sur l'élément marqu
 Une note a un de ces états :
 
 - « En attente » : le programme local ne l'a pas encore reçue (version d'essai, ou programme pas encore lancé). Elle part toute seule à la prochaine connexion ;
+- « Copiée » : tu l'as copiée pour la coller ailleurs. Une modification lui rend son état d'avant ;
 - « Ouverte » : à régler ;
 - « Réglée » : la fiche montre « Réponse de Claude » avec sa réponse, ou « Réglée par toi ».
 
@@ -59,7 +60,7 @@ Une note a un de ces états :
 
 ### Le menu des notes
 
-Si le programme local n'est pas installé sur ce poste, le menu commence par « Installer Markspot sur ce poste », avec la commande à lancer dans un terminal (`npm install -g markspot && markspot install`) et un bouton « Copier ». Tes notes restent alors dans le navigateur jusqu'à l'installation.
+Si le programme local n'est pas installé sur ce poste, le menu commence par « Installer Markspot sur ce poste », avec la commande à lancer dans un terminal (`npm install -g markspot && markspot install`) et un bouton « Copier ». D'ici là, tes notes restent dans le navigateur, « Envoyer à Claude » est désactivé et « Copier pour Claude » marche.
 
 Le bouton en haut à droite de la page (« 1 note », « 3 notes ») compte les notes de la page et ouvre le menu. Le menu a deux vues, « Cette page » et « Tout le site ». Il s'ouvre sur « Tout le site » quand la page n'a aucune note et que le site en a.
 
@@ -71,6 +72,7 @@ Dans « Cette page » :
 - « Supprimer » retire cette note seule, après « Oui, supprimer » (« Non » ou Échap annule) ;
 - « Envoyer à » choisit la session Claude Code qui reçoit les notes, et « Rafraîchir » relit la liste (voir plus bas) ;
 - « Envoyer à Claude » envoie les notes ouvertes à cette session ;
+- « Copier », sur une note, et « Copier toutes les notes ouvertes » copient pour un autre agent (voir [Copier pour Claude](#copier-pour-claude)) ;
 - « Effacer les notes réglées » retire les notes réglées de la page ;
 - « Tout effacer sur cette page » retire toutes les notes de la page, après « Oui, effacer » (« Non, garder » annule).
 
@@ -87,7 +89,7 @@ Seules les notes de la page ouverte ont une pastille. Les notes d'un autre site 
 
 À côté du menu, des boutons font la même chose en un clic, pour la page ouverte seulement :
 
-- « Envoyer à Claude » ;
+- « Envoyer à Claude », ou « Copier pour Claude » quand le programme local n'est pas installé ;
 - « Tout régler » marque toutes les notes ouvertes réglées. « Annuler » les rouvre pendant 8 secondes ;
 - « Exporter » ouvre l'export ;
 - « Effacer réglées » ;
@@ -102,6 +104,16 @@ La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur 
 « Rafraîchir » relit la liste et dit combien de projets écoutent. « Aucune session n'écoute » veut dire qu'aucune session n'est à l'écoute : voir [Dans Claude Code](#dans-claude-code).
 
 Quand un même projet écoute sur deux postes (le même dossier sous Linux et sous Windows), la liste montre les deux avec le nom du poste, par exemple « site (PORTABLE) », et l'envoi ne va qu'au poste choisi.
+
+### Copier pour Claude
+
+« Copier pour Claude » met des notes dans le presse-papiers, prêtes à coller dans Claude Code, Codex ou un autre outil. Il marche sans le programme local : c'est ce que l'extension offre dès qu'on l'ajoute. Le bouton est dans la boîte « Nouvelle note » (il enregistre aussi la note), dans la fiche d'une note et dans le menu des notes, où « Copier toutes les notes ouvertes » fait un seul bloc numéroté.
+
+- Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles, la zone marquée, la taille de l'écran, et le composant avec son fichier source quand la page les donne. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
+- « JSON », dans le menu, copie les mêmes notes au format de l'export, sans les images.
+- « Copier la capture », dans la boîte et dans la fiche, copie le gros plan avec ton dessin. Le navigateur ne le permet que sur une page en `https` ou sur `localhost`.
+
+Une note copiée affiche « Copiée ». La marque reste dans ce navigateur.
 
 ### Exporter les notes
 

@@ -5,6 +5,7 @@
 // par le site : il est placé dans un bloc de données, entre deux délimiteurs qui portent un
 // jeton aléatoire par appel, pour qu'une page ne puisse pas fermer le bloc elle-même.
 
+import { nonEmptyStyles } from "../core/markdown.ts";
 import { stateOf, type CaptureKind, type Thread } from "../core/model.ts";
 import { describeSourceHint } from "../core/source-hint.ts";
 
@@ -17,12 +18,6 @@ const CAPTURE_LABELS: Record<CaptureKind, string> = {
 };
 
 const STATE_FR = { open: "ouverte", resolved: "réglée" } as const;
-
-function nonEmptyStyles(styles: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(styles).filter(([, v]) => v !== "" && v !== "none" && v !== "normal" && v !== "auto"),
-  );
-}
 
 /** Retire toute occurrence du jeton dans les données de la page (cas d'un site qui le devinerait). */
 function guard(text: string, token: string): string {

@@ -5,11 +5,15 @@ import type { Lang } from "../../src/core/i18n.ts";
 import type { PublicListener, SendTarget } from "../../src/core/protocol.ts";
 import type { Annotation, AnnotationId, Mark, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
 
-/** Ce que la page affiche d'une note. pending : pas encore écrite par l'hôte. */
+/**
+ * Ce que la page affiche d'une note. pending : pas encore écrite par l'hôte.
+ * copied : la personne l'a copiée pour la coller ailleurs (gardé dans ce navigateur).
+ */
 export interface NoteView {
   annotation: Annotation;
   resolution: Resolution | null;
   pending: boolean;
+  copied: boolean;
 }
 
 export type OverlayRequest =
@@ -40,6 +44,8 @@ export type OverlayRequest =
   | { type: "targets" }
   /** Le projet qui reçoit les envois de ce site (null : plus de choix gardé). */
   | { type: "setTarget"; target: SendTarget | null }
+  /** Ces notes viennent d'être copiées dans le presse-papiers. */
+  | { type: "copied"; ids: AnnotationId[] }
   | { type: "discard"; draftId: string }
   /** Toutes les notes du site de la page qui demande. */
   | { type: "list" }

@@ -52,6 +52,7 @@ Each note has a numbered pin on the page, placed on the marked element. A click 
 A note has one of these states:
 
 - "Pending": the local program has not received it yet (trial version, or local program not started yet). It leaves on its own at the next connection;
+- "Copied": you copied it to paste it somewhere else. An edit puts it back to its earlier state;
 - "Open": to be fixed;
 - "Resolved": the card shows "Claude's reply" with the reply, or "Resolved by you".
 
@@ -59,7 +60,7 @@ A note has one of these states:
 
 ### The notes menu
 
-If the local program is not installed on this computer, the menu starts with "Install Markspot on this computer", with the command to run in a terminal (`npm install -g markspot && markspot install`) and a "Copy" button. Your notes stay in the browser until then.
+If the local program is not installed on this computer, the menu starts with "Install Markspot on this computer", with the command to run in a terminal (`npm install -g markspot && markspot install`) and a "Copy" button. Your notes stay in the browser until then, "Send to Claude" is off and "Copy for Claude" works.
 
 The button at the top right of the page ("1 note", "3 notes") counts the notes of the page and opens the menu. The menu has two views, "This page" and "Whole site". It opens on "Whole site" when the page has no note and the site has some.
 
@@ -71,6 +72,7 @@ In "This page":
 - "Delete" removes this note alone, after "Yes, delete" ("No" or Esc cancels);
 - "Send to" picks the Claude Code session that receives the notes, and "Refresh" reloads the list (see below);
 - "Send to Claude" sends the open notes to that session;
+- "Copy", on a note, and "Copy all open notes" copy for another agent (see [Copy for Claude](#copy-for-claude));
 - "Clear resolved notes" removes the resolved notes of the page;
 - "Clear all on this page" removes every note of the page, after "Yes, clear" ("No, keep them" cancels).
 
@@ -87,7 +89,7 @@ Only the notes of the open page have pins. Notes of another site never show. A l
 
 Next to the menu, buttons do the same in one click, for the open page only:
 
-- "Send to Claude";
+- "Send to Claude", or "Copy for Claude" when the local program is not installed;
 - "Resolve all" marks every open note resolved. "Undo" reopens them for 8 seconds;
 - "Export" opens the export;
 - "Clear resolved";
@@ -102,6 +104,16 @@ The "Send to" picker lists the sessions that are listening, by project name (the
 "Refresh" reloads the list and says how many sessions are listening. When the list says "No session is listening", start one as described in [In Claude Code](#in-claude-code).
 
 When the same project listens on two computers (the same folder on Linux and on Windows), the list shows both with the computer name, for example "site (LAPTOP)", and the dispatch only goes to the chosen computer.
+
+### Copy for Claude
+
+"Copy for Claude" puts notes in the clipboard, ready to paste in Claude Code, Codex or any other tool. It works without the local program: this is what the extension offers right after you add it. The button is in the "New note" box (it also saves the note), in a note's card and in the notes menu, where "Copy all open notes" makes one numbered block.
+
+- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles, the marked area, the screen size, and the component with its source file when the page gives them. Secrets in the address are masked, and what is typed in a form field is never copied.
+- "JSON", in the menu, copies the same notes in the export format, without the screenshots.
+- "Copy screenshot", in the box and in the card, copies the close-up with your drawing. The browser only allows it on an `https` page or on `localhost`.
+
+A copied note shows "Copied". The mark stays in this browser.
 
 ### Exporting notes
 

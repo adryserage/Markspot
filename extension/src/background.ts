@@ -12,6 +12,7 @@ import {
   pageKeyOf,
   redactUrl,
   sameSite,
+  type Annotation,
   type AnnotationId,
   type IsoTime,
   type Resolution,
@@ -29,9 +30,11 @@ import {
   capturePng,
   createFromDraft,
   discardDraft,
+  copiedNotes,
   editQueued,
   exportAll,
   queuedResolutions,
+  setCopied,
   setQueuedResolution,
   outboxPngs,
   purgeOldDrafts,
@@ -68,8 +71,22 @@ function broadcastAll(push: OverlayPush): void {
   for (const port of overlays) port.postMessage(push);
 }
 
+/** Les notes copiées pour être collées ailleurs. Lues au démarrage (voir ready). */
+let copied = new Set<string>();
+
 function hostView(thread: Thread): NoteView {
-  return { annotation: thread.annotation, resolution: thread.resolution, pending: false };
+  return { annotation: thread.annotation, resolution: thread.resolution, pending: false, copied: copied.has(thread.annotation.id) };
+}
+
+function outboxView(annotation: Annotation, resolution: Resolution | null): NoteView {
+  return { annotation, resolution, pending: true, copied: copied.has(annotation.id) };
+}
+
+async function markCopied(ids: AnnotationId[], on: boolean): Promise<void> {
+  const changed = ids.filter((id) => copied.has(id) !== on);
+  if (changed.length === 0) return;
+  for (const id of changed) on ? copied.add(id) : copied.delete(id);
+  await setCopied([...copied]);
 }
 
 host.onPush((push) => {
@@ -175,6 +192,7 @@ function clearOnSite(
         if (known) broadcast({ type: "removed", id }, known.annotation.page.url);
       }
     }
+    await markCopied(removed, false);
     return { ids: removed };
   });
 }
@@ -183,7 +201,7 @@ function clearOnSite(
 async function queuedView(id: AnnotationId): Promise<NoteView> {
   const annotation = (await allAnnotations()).find((a) => a.id === id);
   if (!annotation) throw new Error(t("worker.noteNotFound"));
-  const note: NoteView = { annotation, resolution: (await queuedResolutions()).get(id) ?? null, pending: true };
+  const note = outboxView(annotation, (await queuedResolutions()).get(id) ?? null);
   broadcast({ type: "note", note }, annotation.page.url);
   return note;
 }
@@ -193,7 +211,7 @@ async function notesForSite(url: string): Promise<NoteView[]> {
   const resolutions = await queuedResolutions();
   const queued = (await allAnnotations())
     .filter((a) => sameSite(a.page.url, url) && !threads.has(a.id))
-    .map((annotation): NoteView => ({ annotation, resolution: resolutions.get(annotation.id) ?? null, pending: true }));
+    .map((annotation) => outboxView(annotation, resolutions.get(annotation.id) ?? null));
   return [...fromHost, ...queued].sort((a, b) => a.annotation.seq - b.annotation.seq);
 }
 
@@ -296,14 +314,17 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       }), strokes.length > 0 ? (png) => burnStrokes(png, strokes) : undefined);
       await flushOutbox();
       const written = threads.get(annotation.id);
-      const note: NoteView = written ? hostView(written) : { annotation, resolution: null, pending: true };
+      const note: NoteView = written ? hostView(written) : outboxView(annotation, null);
       return { ok: true, type: "saved", note };
     }
     case "edit": {
+      const wasCopied = copied.has(request.id);
       const queued = await afterFlush(() => editQueued(request.id, request.comment.slice(0, 4000)));
       if (queued === "resolved") return { ok: false, error: t("worker.reopenFirst") };
+      // Le texte copié n'est plus celui de la note : elle redevient à traiter.
       if (queued) {
-        const note: NoteView = { annotation: queued, resolution: null, pending: true };
+        if (wasCopied) await markCopied([request.id], false);
+        const note = outboxView(queued, null);
         broadcast({ type: "note", note }, queued.page.url);
         return { ok: true, type: "edited", note };
       }
@@ -311,6 +332,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (reply.type !== "edited") {
         return { ok: false, error: t(reply.type === "rejected" && reply.reason === "note already resolved" ? "worker.alreadyResolved" : "worker.refused") };
       }
+      if (wasCopied) await markCopied([request.id], false);
       threads.set(reply.thread.annotation.id, reply.thread);
       broadcast({ type: "note", note: hostView(reply.thread) }, reply.thread.annotation.page.url);
       return { ok: true, type: "edited", note: hostView(reply.thread) };
@@ -393,6 +415,14 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     case "openExport":
       await openExportPage(sender.tab);
       return { ok: true, type: "done" };
+    case "copied": {
+      const ids: AnnotationId[] = [];
+      for (const id of request.ids) if (fromSite(sender, await pageOf(id))) ids.push(id);
+      await markCopied(ids, true);
+      const site = await notesForSite(sender.url!);
+      for (const note of site) if (ids.includes(note.annotation.id)) broadcast({ type: "note", note }, note.annotation.page.url);
+      return { ok: true, type: "notes", notes: site };
+    }
     case "discard":
       await discardDraft(request.draftId);
       return { ok: true, type: "done" };
@@ -516,10 +546,11 @@ async function chooseDesktopSend(on: boolean): Promise<void> {
   await showHostMenus(wakeUp, reply?.type === "desktopSend" ? reply.on : desktopSend);
 }
 
-/** La langue est lue au démarrage du worker : answer() l'attend avant de produire un texte. */
-const ready: Promise<void> = readLangChoice()
-  .then(applyLangChoice)
-  .catch(() => undefined);
+/** La langue et les notes copiées sont lues au démarrage du worker : answer() les attend avant de produire un texte. */
+const ready: Promise<void> = Promise.all([
+  readLangChoice().then(applyLangChoice).catch(() => undefined),
+  copiedNotes().then((ids) => (copied = ids), () => undefined),
+]).then(() => undefined);
 
 // Changé ailleurs (un autre worker, un essai par CDP) : on suit le stockage.
 chrome.storage.onChanged.addListener((changes, area) => {

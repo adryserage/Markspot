@@ -7,6 +7,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 ### Added
 
 - The notes menu has two views, "This page" and "Whole site". "Whole site" lists every note of the same origin, grouped by page. A note left on a page whose address no longer exists can be sent, resolved, edited or deleted from any other page of the site. The menu now opens on a page without notes. ([#78](https://github.com/adryserage/Markspot/issues/78))
+- "Copy for Claude" works without the local program. It copies a note, or every open note, as Markdown to paste in Claude Code or any other agent. The menu also copies them as JSON, and "Copy screenshot" copies the close-up. A copied note shows "Copied". When the local program is missing, "Send to Claude" is off and the menu says why. ([#63](https://github.com/adryserage/Markspot/issues/63))
 
 ### Fixed
 

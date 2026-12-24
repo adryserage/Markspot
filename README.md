@@ -90,6 +90,10 @@ Notes are JSON and PNG files in `~/.local/share/markspot` on Linux, `~/Library/A
 
 A note shows "Pending" until the local program has received it, for example when Markspot is not installed on this computer yet. Pending notes go out on their own at the next connection.
 
+## Without the local program
+
+"Copy for Claude" works as soon as the extension is added. It copies your note, or every open note of the page, as text to paste in Claude Code or any other agent: your comment, the page address, the selector, the styles, and the source file when the page gives it. See [Copy for Claude](docs/features.md#copy-for-claude).
+
 ## Sending notes to Claude
 
 On the page, the "Send to Claude" button sends the open notes to a Claude Code session. The "Send to" picker lists the sessions that are listening, by project name (the name of the session's folder). The choice is kept per site, and "Refresh" reloads the list. A dispatch waits up to 24 hours for the chosen session to listen.
