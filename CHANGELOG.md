@@ -4,6 +4,10 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ## Unreleased
 
+### Added
+
+- The notes menu has two views, "This page" and "Whole site". "Whole site" lists every note of the same origin, grouped by page. A note left on a page whose address no longer exists can be sent, resolved, edited or deleted from any other page of the site. The menu now opens on a page without notes. ([#78](https://github.com/adryserage/Markspot/issues/78))
+
 ### Fixed
 
 - The help bar at the top of the page ("Note 1 saved. Click elsewhere to add another.") went under the notes menu buttons in a window under about 1600 px wide in English and 1800 px in French. It now moves to the left, then wraps, to stay clear of the buttons. ([#40](https://github.com/adryserage/Markspot/issues/40))

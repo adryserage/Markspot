@@ -61,7 +61,9 @@ A note has one of these states:
 
 If the local program is not installed on this computer, the menu starts with "Install Markspot on this computer", with the command to run in a terminal (`npm install -g markspot && markspot install`) and a "Copy" button. Your notes stay in the browser until then.
 
-The button at the top right of the page ("1 note", "3 notes") opens the menu of the page's notes:
+The button at the top right of the page ("1 note", "3 notes") counts the notes of the page and opens the menu. The menu has two views, "This page" and "Whole site". It opens on "Whole site" when the page has no note and the site has some.
+
+In "This page":
 
 - a click on a note goes to its pin;
 - "Edit" changes the comment, "Save" keeps it;
@@ -72,9 +74,18 @@ The button at the top right of the page ("1 note", "3 notes") opens the menu of 
 - "Clear resolved notes" removes the resolved notes of the page;
 - "Clear all on this page" removes every note of the page, after "Yes, clear" ("No, keep them" cancels).
 
+"Whole site" lists every note of the same origin (open, pending and resolved), grouped by page with its title and address. It is the place to find a note left on a page whose address no longer exists, like a draft. From there:
+
+- "Send", on a note of another page, sends that note alone;
+- "Send 3 notes from the whole site" sends every open note of the site;
+- "Mark resolved", "Edit" and "Delete" work as in "This page";
+- the title of another page opens it in a new tab.
+
+Only the notes of the open page have pins. Notes of another site never show. A local file (`file://`) only shows its own notes.
+
 ### Quick buttons
 
-Next to the menu, buttons do the same in one click:
+Next to the menu, buttons do the same in one click, for the open page only:
 
 - "Send to Claude";
 - "Resolve all" marks every open note resolved. "Undo" reopens them for 8 seconds;

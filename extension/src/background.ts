@@ -11,6 +11,7 @@ import {
   LOCAL_USER,
   pageKeyOf,
   redactUrl,
+  sameSite,
   type AnnotationId,
   type IsoTime,
   type Resolution,
@@ -51,11 +52,14 @@ const overlays = new Set<chrome.runtime.Port>();
 /** Une réponse qui lit threads attend le sync qui suit chaque connexion (voir sync-gate.ts). */
 const threadsSync = createSyncGate(3000);
 
+/** Aux overlays du même site : chacun range la note dans « Cette page » ou « Tout le site ». */
 function broadcast(push: OverlayPush, url: string): void {
-  const key = pageKeyOf(url);
   for (const port of overlays) {
     const portUrl = port.sender?.url;
-    if (portUrl && pageKeyOf(portUrl) === key) port.postMessage(push);
+    if (!portUrl || !sameSite(portUrl, url)) continue;
+    // Un message ouvre le menu : seulement sur la page de la note.
+    if (push.type === "notice" && pageKeyOf(portUrl) !== pageKeyOf(url)) continue;
+    port.postMessage(push);
   }
 }
 
@@ -137,11 +141,11 @@ host.onConnected(async () => {
 host.onDisconnected(() => void showHostMenus(null, null));
 
 /**
- * Retire des notes de cette page, et seulement de celle-ci. Passe après l'envoi de la file en
+ * Retire ces notes, seulement si elles sont de ce site. Passe après l'envoi de la file en
  * cours : sinon une note en route serait recréée par l'hôte juste après son retrait.
  */
-function clearOnPage(
-  page: string,
+function clearOnSite(
+  site: string,
   ids: AnnotationId[],
   includeOpen: boolean,
 ): Promise<{ ids: AnnotationId[]; error?: string }> {
@@ -150,7 +154,7 @@ function clearOnPage(
     const removed: AnnotationId[] = [];
     const resolutions = await queuedResolutions();
     for (const note of await allAnnotations()) {
-      if (!wanted.has(note.id) || pageKeyOf(note.page.url) !== page) continue;
+      if (!wanted.has(note.id) || !sameSite(note.page.url, site)) continue;
       if (!includeOpen && !resolutions.has(note.id)) continue;
       await removeFromOutbox(note.id);
       removed.push(note.id);
@@ -158,7 +162,7 @@ function clearOnPage(
     }
     const onHost = ids.filter((id) => {
       const thread = threads.get(id);
-      return thread && pageKeyOf(thread.annotation.page.url) === page && (includeOpen || thread.resolution);
+      return thread && sameSite(thread.annotation.page.url, site) && (includeOpen || thread.resolution);
     });
     if (onHost.length > 0) {
       const reply = await host.request({ type: "clear", ids: onHost, includeOpen }).catch(() => null);
@@ -184,12 +188,11 @@ async function queuedView(id: AnnotationId): Promise<NoteView> {
   return note;
 }
 
-async function notesForPage(url: string): Promise<NoteView[]> {
-  const key = pageKeyOf(url);
-  const fromHost = [...threads.values()].filter((t) => pageKeyOf(t.annotation.page.url) === key).map(hostView);
+async function notesForSite(url: string): Promise<NoteView[]> {
+  const fromHost = [...threads.values()].filter((t) => sameSite(t.annotation.page.url, url)).map(hostView);
   const resolutions = await queuedResolutions();
   const queued = (await allAnnotations())
-    .filter((a) => pageKeyOf(a.page.url) === key && !threads.has(a.id))
+    .filter((a) => sameSite(a.page.url, url) && !threads.has(a.id))
     .map((annotation): NoteView => ({ annotation, resolution: resolutions.get(annotation.id) ?? null, pending: true }));
   return [...fromHost, ...queued].sort((a, b) => a.annotation.seq - b.annotation.seq);
 }
@@ -247,14 +250,7 @@ chrome.runtime.onConnect.addListener((port) => {
  * origine et non par chemin : une application d'une seule page change d'adresse sans se recharger.
  */
 function fromSite(sender: chrome.runtime.MessageSender, url: string | undefined): boolean {
-  try {
-    const from = new URL(sender.url ?? "");
-    const target = new URL(url ?? "");
-    // file: et about: ont tous l'origine « null » : le protocole les distingue.
-    return from.origin === target.origin && from.protocol === target.protocol;
-  } catch {
-    return false;
-  }
+  return sameSite(sender.url, url);
 }
 
 /** La page d'une note. La file d'abord : une note qui la quitte est déjà dans threads. */
@@ -321,7 +317,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     }
     case "clear": {
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
-      const result = await clearOnPage(pageKeyOf(sender.url), request.ids, request.includeOpen);
+      const result = await clearOnSite(sender.url, request.ids, request.includeOpen);
       return { ok: true, type: "cleared", ...result };
     }
     case "resolve": {
@@ -360,12 +356,11 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     case "send": {
       if (!__MARKSPOT_NATIVE__) return { ok: false, error: t("worker.trialNoHost") };
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
-      const page = pageKeyOf(sender.url);
       await flushOutbox(); // les notes encore en file partent d'abord au programme local
       const ids = request.ids.filter((id) => {
         const thread = threads.get(id);
-        return thread && !thread.resolution && pageKeyOf(thread.annotation.page.url) === page;
-      });
+        return thread && !thread.resolution && fromSite(sender, thread.annotation.page.url);
+      }).slice(0, 500); // au-delà, asDispatch refuse tout l'envoi
       if (ids.length === 0) return { ok: false, error: t("worker.noOpenNote") };
       const to = await chosenTarget(sender.url);
       const reply = await host.request({
@@ -402,7 +397,8 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       await discardDraft(request.draftId);
       return { ok: true, type: "done" };
     case "list":
-      return { ok: true, type: "notes", notes: await notesForPage(request.url) };
+      if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
+      return { ok: true, type: "notes", notes: await notesForSite(sender.url) };
     case "thumbnail": {
       const queued = await capturePng(request.id, "zone");
       if (queued) return { ok: true, type: "thumbnail", png: queued };

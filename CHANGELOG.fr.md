@@ -4,6 +4,10 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## Non publié
 
+### Ajouts
+
+- Le menu des notes a deux vues, « Cette page » et « Tout le site ». « Tout le site » montre toutes les notes de la même origine, groupées par page. Une note laissée sur une page dont l'adresse n'existe plus s'envoie, se règle, se modifie ou se supprime depuis une autre page du site. Le menu s'ouvre maintenant sur une page sans note. ([#78](https://github.com/adryserage/Markspot/issues/78))
+
 ### Corrections
 
 - La barre d'aide en haut de la page (« Note 1 enregistrée. Clique ailleurs pour en ajouter une. ») passait sous les boutons du menu des notes dans une fenêtre de moins d'environ 1600 px de large en anglais et 1800 px en français. Elle glisse maintenant vers la gauche, puis passe à la ligne, pour laisser les boutons libres. ([#40](https://github.com/adryserage/Markspot/issues/40))

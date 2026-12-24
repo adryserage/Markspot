@@ -61,7 +61,9 @@ Une note a un de ces états :
 
 Si le programme local n'est pas installé sur ce poste, le menu commence par « Installer Markspot sur ce poste », avec la commande à lancer dans un terminal (`npm install -g markspot && markspot install`) et un bouton « Copier ». Tes notes restent alors dans le navigateur jusqu'à l'installation.
 
-Le bouton en haut à droite de la page (« 1 note », « 3 notes ») ouvre le menu des notes de la page :
+Le bouton en haut à droite de la page (« 1 note », « 3 notes ») compte les notes de la page et ouvre le menu. Le menu a deux vues, « Cette page » et « Tout le site ». Il s'ouvre sur « Tout le site » quand la page n'a aucune note et que le site en a.
+
+Dans « Cette page » :
 
 - un clic sur une note va à sa pastille ;
 - « Modifier » change le commentaire, « Enregistrer » le garde ;
@@ -72,9 +74,18 @@ Le bouton en haut à droite de la page (« 1 note », « 3 notes ») ouvre le me
 - « Effacer les notes réglées » retire les notes réglées de la page ;
 - « Tout effacer sur cette page » retire toutes les notes de la page, après « Oui, effacer » (« Non, garder » annule).
 
+« Tout le site » montre toutes les notes de la même origine (ouvertes, en attente et réglées), groupées par page avec son titre et son adresse. C'est là qu'on retrouve une note laissée sur une page dont l'adresse n'existe plus, comme un brouillon. De là :
+
+- « Envoyer », sur une note d'une autre page, envoie cette note seule ;
+- « Envoyer 3 notes de tout le site » envoie toutes les notes ouvertes du site ;
+- « Marquer réglée », « Modifier » et « Supprimer » marchent comme dans « Cette page » ;
+- le titre d'une autre page l'ouvre dans un nouvel onglet.
+
+Seules les notes de la page ouverte ont une pastille. Les notes d'un autre site n'apparaissent jamais. Un fichier local (`file://`) ne montre que ses propres notes.
+
 ### Les boutons express
 
-À côté du menu, des boutons font la même chose en un clic :
+À côté du menu, des boutons font la même chose en un clic, pour la page ouverte seulement :
 
 - « Envoyer à Claude » ;
 - « Tout régler » marque toutes les notes ouvertes réglées. « Annuler » les rouvre pendant 8 secondes ;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clampToViewport, contains, contextSize, coversMost, cropBox, visiblePart } from "../../src/core/geometry.ts";
-import { pageKeyOf, redactAttribute, redactUrl } from "../../src/core/model.ts";
+import { pageKeyOf, redactAttribute, redactUrl, sameSite } from "../../src/core/model.ts";
 
 const viewport = { width: 1000, height: 800 };
 
@@ -77,4 +77,14 @@ test("redactAttribute masks attributes named like a secret and keeps those that 
 test("pageKeyOf drops query, hash and trailing slash", () => {
   assert.equal(pageKeyOf("http://localhost:3000/prix/?a=1#b"), "http://localhost:3000/prix");
   assert.equal(pageKeyOf("https://site.test/"), "https://site.test/");
+});
+
+test("sameSite compares origins, and keeps pages without an origin apart", () => {
+  assert.ok(sameSite("http://localhost:3000/draft/1", "http://localhost:3000/"));
+  for (const other of ["http://localhost:3001/", "https://localhost:3000/", "http://127.0.0.1:3000/", "", undefined]) {
+    assert.ok(!sameSite("http://localhost:3000/", other), String(other));
+  }
+  assert.ok(sameSite("file:///tmp/a.html#x", "file:///tmp/a.html"));
+  assert.ok(!sameSite("file:///tmp/a.html", "file:///tmp/b.html"));
+  assert.ok(!sameSite("about:blank", "file:///tmp/a.html"));
 });
