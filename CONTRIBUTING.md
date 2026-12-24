@@ -37,9 +37,12 @@ npm test            # unit tests (node --test)
 npm run smoke       # the built MCP server, markspot listen, the Claude Desktop flow and the install
 npm run e2e         # end-to-end tests on a dedicated Chrome with CDP on 127.0.0.1:9223
 npm run e2e:real    # a real Claude Code session end to end (costs a few turns)
+npm run e2e:store   # the extension the Chrome Web Store serves now, with this local program
 ```
 
 `npm run e2e` does not build, so run `npm run build` first. Set `MARKSPOT_CDP` to use another debugging port.
+
+npm serves a new version before Google has reviewed its extension, so the local program must keep working with the extension the store serves. `npm run e2e:store` checks it in its own Chrome and notes folder, and `npm publish` stops when it fails. It needs `google-chrome` (or `MARKSPOT_CHROME`), `unzip` and a network connection.
 
 Before you open a pull request, run `npm run typecheck`, `npm test` and `npm run smoke`. Run `npm run e2e` too when you change the extension or the page overlay.
 
