@@ -6,9 +6,10 @@ import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { currentPlatform, pathsFor } from "../src/core/paths.ts";
 import { LOCAL_SCOPE, STYLE_PROPS, type NewAnnotation } from "../src/core/model.ts";
 import { NewAnnotationSchema } from "../src/core/schema.ts";
 import { openHostStore } from "../src/store/store.ts";
@@ -17,12 +18,15 @@ const home = await mkdtemp(join(tmpdir(), "markspot-smoke-"));
 try {
   // Un dossier personnel factice : le serveur y trouve config.json et le dossier des notes.
   const dataDir = join(home, "data");
-  const configDir = join(home, ".config", "markspot");
-  await mkdir(configDir, { recursive: true });
-  await writeFile(join(configDir, "config.json"), JSON.stringify({ dataDir }));
+  // LOCALAPPDATA sert sous Windows, XDG ailleurs : rien ne touche les vraies notes.
+  const env = { ...getDefaultEnvironment(), HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share") };
+  const paths = pathsFor(currentPlatform(), env, home);
+  await mkdir(paths.configDir, { recursive: true });
+  await writeFile(join(paths.configDir, "config.json"), JSON.stringify({ dataDir }));
   // La clé d'envoi du poste factice : le processus lancé la lit, le store de l'essai aussi.
   const dispatchKey = randomBytes(32);
-  await writeFile(join(configDir, "dispatch.key"), dispatchKey.toString("base64"));
+  await mkdir(dirname(paths.keyFile), { recursive: true });
+  await writeFile(paths.keyFile, dispatchKey.toString("base64"));
 
   const store = await openHostStore({ dataDir, scope: LOCAL_SCOPE, dispatchKey });
   const rect = { x: 1, y: 2, width: 3, height: 4 };
@@ -51,7 +55,7 @@ try {
     new StdioClientTransport({
       command: process.execPath,
       args: ["dist/cli.js", "mcp"],
-      env: { ...getDefaultEnvironment(), HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share") },
+      env,
     }),
   );
 
@@ -130,7 +134,7 @@ try {
       command: process.execPath,
       args: [join(process.cwd(), "dist/cli.js"), "mcp"],
       cwd: project,
-      env: { ...getDefaultEnvironment(), HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share"), MARKSPOT_CHANNEL: "1" },
+      env: { ...env, MARKSPOT_CHANNEL: "1" },
     }),
   );
   assert.ok(channelClient.getServerCapabilities()?.experimental?.["claude/channel"], "the channel capability is declared");

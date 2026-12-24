@@ -14,6 +14,7 @@ import { liveListeners } from "../../src/store/dispatch.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
+import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -104,27 +105,14 @@ try {
   log("la session écoute (battement vu)");
 
   // 2. Le Chrome dédié : extension à jour, page d'essai, une note.
-  await cdp.send("Extensions.loadUnpacked", { path: resolve("extension") });
-  const ready = await connectCdp(CDP_URL);
-  try {
-    for (let i = 0; i < 20; i++) {
-      if (await evaluateInExtension(ready, EXTENSION_ID, "globalThis.markspot?.status()").catch(() => null)) break;
-      await sleep(250);
-    }
-  } finally {
-    ready.close();
-  }
+  await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, newWindow: true });
+  await cdp.send("Target.createTarget", { url, ...WINDOW });
   page = await opened;
   await page.waitForLoadState("domcontentloaded");
   await page.bringToFront();
-  const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as { targetInfos: { targetId: string; url: string }[] };
-  const tab = targetInfos.find((t) => t.url.startsWith(url))!;
-  await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: tab.targetId });
-  await page.waitForFunction(() => document.querySelector("markspot-overlay") !== null);
-  await page.waitForTimeout(500);
+  await startAnnotating(cdp, page);
   const box = (await page.locator("#acheter").boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
