@@ -88,7 +88,7 @@ try {
   assert.ok(!sent.isError, `send failed: ${text(sent)}`);
   const code = await Promise.race([exited, new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 20000))]);
   assert.equal(code, 0, `the listener did not wake up (exit ${String(code)}): ${out}`);
-  assert.ok(out.includes(COMMENT), "the listener prints the note's comment");
+  assert.ok(out.includes(id) && !out.includes(COMMENT), "the listener names the note, without the comment Claude Desktop wrote");
   console.log("ok: the listening session woke up and received the note");
 
   assert.equal(await store.setDesktopSend(false), false);

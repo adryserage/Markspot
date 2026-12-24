@@ -407,6 +407,9 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (reply.type === "rejected" && reply.reason === "no dispatch key") {
         return { ok: false, error: t("worker.noDispatchKey") };
       }
+      if (reply.type === "rejected" && reply.reason === "session acts without asking") {
+        return { ok: false, error: t("worker.unsafeSession") };
+      }
       if (reply.type !== "sent") return { ok: false, error: t("worker.refusedUpdate") };
       await saveTarget(sender.url, {
         name: reply.to,

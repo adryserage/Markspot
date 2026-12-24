@@ -434,12 +434,15 @@ export class NotesMenu {
     const { listeners, chosen } = loaded;
     // Une option par dossier et par poste. Le poste ne s'affiche que si le nom existe sur deux postes, le
     // dossier parent que si deux dossiers d'un poste portent ce nom (suivi de l'empreinte s'il ne suffit pas).
-    const groups = new Map<string, { target: SendTarget; parent: string; count: number }>();
+    const groups = new Map<string, { target: SendTarget; parent: string; count: number; bypass: boolean }>();
     for (const l of listeners) {
       const key = `${l.name}\n${l.host}\n${l.dir ?? ""}`;
       const group = groups.get(key);
-      if (group) group.count++;
-      else groups.set(key, { target: { name: l.name, host: l.host, ...(l.dir ? { dir: l.dir } : {}) }, parent: l.parent ?? "", count: 1 });
+      if (group) {
+        group.count++;
+        group.bypass ||= l.bypass === true;
+      }
+      else groups.set(key, { target: { name: l.name, host: l.host, ...(l.dir ? { dir: l.dir } : {}) }, parent: l.parent ?? "", count: 1, bypass: l.bypass === true });
     }
     const hostsOf = (name: string) => new Set([...groups.values()].filter((g) => g.target.name === name).map((g) => g.target.host));
     const twinsOf = (t: SendTarget) => [...groups.values()].filter((g) => g.target.name === t.name && g.target.host === t.host);
@@ -461,7 +464,7 @@ export class NotesMenu {
     const options: HTMLOptionElement[] = [new Option(groups.size === 0 ? t("menu.noListener") : t("menu.chooseSession"), "")];
     this.#targetOptions = [];
     let selected = "";
-    for (const { target, count } of groups.values()) {
+    for (const { target, count, bypass } of groups.values()) {
       if (!target.name) {
         // Écoute d'une ancienne version, sans nom : on ne peut pas la viser.
         const old = new Option(t("menu.unnamedSession"), "");
@@ -470,7 +473,8 @@ export class NotesMenu {
         continue;
       }
       const value = String(this.#targetOptions.push(target) - 1);
-      options.push(new Option(count > 1 ? t("menu.sessionCount", { label: label(target), count }) : label(target), value));
+      const text = count > 1 ? t("menu.sessionCount", { label: label(target), count }) : label(target);
+      options.push(new Option(bypass ? t("menu.bypass", { label: text }) : text, value));
       if (isChosen(target)) selected = value;
     }
     const projects = this.#targetOptions.length;

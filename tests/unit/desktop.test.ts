@@ -150,6 +150,35 @@ test("send: the listening session is listed, and the signed dispatch reaches it 
   assert.deepEqual(got?.open.map((n) => n.annotation.comment), ["Premier", "Troisième"]);
 });
 
+test("a session that acts without asking is shown as such and refuses a Claude Desktop note", async () => {
+  const t = await setup(true);
+  const waiter = startWaitListener({
+    dataDir: t.config.dataDir,
+    store: await openAgentStore(t.config),
+    name: "boutique",
+    bypass: true,
+    auth: { key: t.config.dispatchKey, consumedDir: join(t.config.dataDir, "consumed") },
+    beatMs: 50,
+  });
+  closers.push(() => waiter.stop());
+  await waiter.next();
+  const listed = await t.call("markspot_list_sessions", { url: URL_ });
+  assert.equal((listed.structuredContent as { sessions: Array<{ acts_without_asking: boolean }> }).sessions[0]?.acts_without_asking, true);
+  assert.match(textOf(listed), /acts without asking/);
+  const { id } = (await t.call("markspot_create_annotation", note)).structuredContent as { id: string };
+  const sent = await t.call("markspot_send", { ids: [id], to: "boutique" });
+  assert.equal(sent.isError, true);
+  assert.match(textOf(sent), /does not take notes from Claude Desktop/);
+  assert.equal(await waiter.next(), null, "nothing reaches it");
+});
+
+test("the wait tool only returns the user's own signed notes", async () => {
+  const t = await setup(true);
+  await t.call("markspot_create_annotation", note);
+  const waited = await t.call("markspot_wait_for_annotations", { timeout_seconds: 5 });
+  assert.deepEqual((waited.structuredContent as { annotations: unknown[] }).annotations, []);
+});
+
 test("send refuses an unknown id, a resolved note and notes from two pages", async () => {
   const t = await setup(true);
   const a = ((await t.call("markspot_create_annotation", note)).structuredContent as { id: string }).id;

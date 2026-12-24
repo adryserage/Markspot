@@ -12,10 +12,10 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { ulid } from "ulid";
-import { underUrl, type AnnotationId } from "../core/model.ts";
+import { isUsersOwn, underUrl, type AnnotationId, type Thread } from "../core/model.ts";
 import type { PublicListener } from "../core/protocol.ts";
 import { PROJECT_DIR } from "../core/schema.ts";
-import { DIR_MODE, FILE_MODE, renameRetry } from "./store.ts";
+import { DIR_MODE, FILE_MODE, renameRetry, type ThreadReader } from "./store.ts";
 
 export interface Dispatch {
   id: string;
@@ -134,6 +134,8 @@ export interface Listener {
   /** Voir projectOf. Absents pour une écoute d'une version plus ancienne. */
   dir?: string;
   parent?: string;
+  /** La session a été lancée avec --dangerously-skip-permissions. */
+  bypass?: boolean;
 }
 
 export type { PublicListener };
@@ -234,6 +236,7 @@ function asListener(raw: unknown): Listener | null {
     host: typeof l.host === "string" ? l.host.slice(0, 80) : "",
     ...(typeof l.dir === "string" && PROJECT_DIR.test(l.dir) ? { dir: l.dir } : {}),
     ...(typeof l.parent === "string" ? { parent: cleanName(l.parent) } : {}),
+    ...(l.bypass === true ? { bypass: true } : {}),
   };
 }
 
@@ -412,6 +415,22 @@ async function requeueAbandoned(dataDir: string, now: number, alive: Set<string>
   }
 }
 
+/**
+ * Les notes d'un envoi à donner à la session : encore ouvertes, au commentaire inchangé depuis l'envoi.
+ * Une session qui agit sans demander ne reçoit que celles de la personne : store.send le refuse déjà,
+ * mais un envoi peut attendre qu'elle démarre.
+ */
+export async function notesToDeliver(store: Pick<ThreadReader, "get">, dispatch: Dispatch, me: Listener): Promise<Thread[]> {
+  const open: Thread[] = [];
+  for (const [i, id] of dispatch.ids.entries()) {
+    const thread = await store.get(id);
+    if (!thread || thread.resolution || commentHash(thread.annotation.comment) !== dispatch.hashes[i]) continue;
+    if (me.bypass && !isUsersOwn(thread)) continue;
+    open.push(thread);
+  }
+  return open;
+}
+
 /** L'envoi a été transmis à la session : il disparaît, il ne peut plus revenir dans la file. */
 export async function completeClaim(dataDir: string, dispatch: Dispatch, me: Listener, auth: DispatchAuth): Promise<void> {
   await markConsumed(auth.consumedDir, dispatch.id);
@@ -436,6 +455,7 @@ export async function publicListeners(dataDir: string, url: string): Promise<Pub
       since: l.startedAt,
       ...(l.dir ? { dir: l.dir } : {}),
       ...(l.parent ? { parent: l.parent } : {}),
+      ...(l.bypass ? { bypass: true } : {}),
     }));
 }
 

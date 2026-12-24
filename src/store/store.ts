@@ -36,18 +36,19 @@ import type {
   Thread,
   ThreadState,
 } from "../core/model.ts";
-import { CAPTURE_KINDS, LOCAL_SCOPE, redactUrl, stateOf, underUrl } from "../core/model.ts";
+import { CAPTURE_KINDS, LOCAL_SCOPE, isUsersOwn, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import type { WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
+import { optionSigned, sha256, signNote, signOption, verifyNote } from "./integrity.ts";
 
 export interface StoreConfig {
   dataDir: string;
   scope: ScopeId;
   /** Pour les tests : remplace fs.link (un partage SMB vu de Windows peut le refuser). */
   linkFile?: (existing: string, target: string) => Promise<void>;
-  /** Clé qui signe et vérifie les envois ; null : aucun envoi n'est écrit ni pris. */
+  /** Clé qui signe et vérifie les notes, les options et les envois ; null : aucun envoi n'est écrit ni pris. */
   dispatchKey?: Buffer | null;
   /** Envois déjà transmis par ce poste (contre une copie rejouée), à côté de la clé. */
   consumedDir?: string;
@@ -76,7 +77,8 @@ export interface ThreadFilter {
 export interface ThreadReader {
   list(filter?: ThreadFilter): Promise<Thread[]>;
   get(id: AnnotationId): Promise<Thread | null>;
-  capture(id: AnnotationId, kind: CaptureKind): Promise<Uint8Array | null>;
+  /** null si elle manque, ou si elle a changé depuis la signature de la note. mustBeSigned : la note a déjà été vérifiée, elle doit l'être encore. */
+  capture(id: AnnotationId, kind: CaptureKind, mustBeSigned?: boolean): Promise<Uint8Array | null>;
   /** Chemin du fichier de capture, pour le donner à Claude. */
   capturePath(id: AnnotationId, kind: CaptureKind): string;
 }
@@ -136,7 +138,9 @@ export type SendOutcome =
   | { kind: "choose"; listeners: PublicListener[] }
   | { kind: "nobody" }
   /** Pas de clé sur ce poste : markspot install la crée. */
-  | { kind: "nokey" };
+  | { kind: "nokey" }
+  /** La session agit sans demander, et une des notes n'est pas de la personne. */
+  | { kind: "unsafe" };
 
 export type ReopenOutcome =
   | { kind: "reopened"; thread: Thread }
@@ -185,7 +189,7 @@ async function readJson(path: string): Promise<unknown | undefined> {
   }
 }
 
-async function readThread(paths: Layout, id: AnnotationId): Promise<Thread | null> {
+async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | undefined): Promise<Thread | null> {
   const rawAnnotation = await readJson(join(paths.note(id), "annotation.json"));
   if (rawAnnotation === undefined) return null;
   const annotation = AnnotationSchema.safeParse(rawAnnotation);
@@ -198,10 +202,11 @@ async function readThread(paths: Layout, id: AnnotationId): Promise<Thread | nul
   return {
     annotation: annotation.data as unknown as Annotation,
     resolution: resolution?.success ? (resolution.data as unknown as Resolution) : null,
+    verified: verifyNote(key, rawAnnotation, id) !== null,
   };
 }
 
-function reader(paths: Layout): ThreadReader {
+function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
   return {
     async list(filter = {}) {
       let names: string[];
@@ -215,7 +220,7 @@ function reader(paths: Layout): ThreadReader {
       for (const name of names) {
         const id = parseAnnotationId(name);
         if (!id) continue;
-        const thread = await readThread(paths, id);
+        const thread = await readThread(paths, id, key);
         if (!thread) continue;
         if (filter.state && stateOf(thread) !== filter.state) continue;
         if (filter.urlPrefix && !underUrl(filter.urlPrefix, thread.annotation.page.url)) continue;
@@ -223,10 +228,13 @@ function reader(paths: Layout): ThreadReader {
       }
       return threads.sort((a, b) => a.annotation.seq - b.annotation.seq);
     },
-    get: (id) => readThread(paths, id),
-    async capture(id, kind) {
+    get: (id) => readThread(paths, id, key),
+    async capture(id, kind, mustBeSigned) {
       try {
-        return new Uint8Array(await readFile(join(paths.note(id), `${kind}.png`)));
+        const png = new Uint8Array(await readFile(join(paths.note(id), `${kind}.png`)));
+        const signed = verifyNote(key, await readJson(join(paths.note(id), "annotation.json")), id);
+        if (!signed) return mustBeSigned ? null : png;
+        return signed[kind] === sha256(png) ? png : null;
       } catch (error) {
         if (code(error) === "ENOENT") return null;
         throw error;
@@ -405,14 +413,14 @@ async function replaceFile(paths: Layout, file: string, body: string): Promise<v
   }
 }
 
-/** L'option « Claude Desktop peut envoyer des notes ». Absente, illisible ou d'une autre forme : décochée. */
-export async function readDesktopSend(dataDir: string): Promise<boolean> {
+/** L'option « Claude Desktop peut envoyer des notes ». Absente, illisible, d'une autre forme ou non signée : décochée. */
+export async function readDesktopSend(dataDir: string, key: Buffer | null | undefined): Promise<boolean> {
   const raw = await readJson(featuresFile(dataDir)).catch(() => undefined);
   const features = FeaturesSchema.safeParse(raw);
-  return features.success && features.data.desktopSend;
+  return features.success && features.data.desktopSend && optionSigned(key, "desktopSend", true, features.data.sig);
 }
 
-async function createNote(paths: Layout, read: ThreadReader, input: NewAnnotation, pngs: CapturePngs): Promise<Thread> {
+async function createNote(paths: Layout, read: ThreadReader, key: Buffer | null | undefined, input: NewAnnotation, pngs: CapturePngs): Promise<Thread> {
   for (const kind of CAPTURE_KINDS) {
     if ((input.captures[kind] === undefined) !== (pngs[kind] === undefined)) {
       throw new Error(`capture ${kind} of note ${input.id}: description and image must come together`);
@@ -427,7 +435,9 @@ async function createNote(paths: Layout, read: ThreadReader, input: NewAnnotatio
   const staging = join(paths.staging, `${process.pid}-${input.id}`);
   await rm(staging, { recursive: true, force: true });
   await mkdir(staging, { mode: DIR_MODE });
-  await writeFile(join(staging, "annotation.json"), JSON.stringify(annotation, null, 2), { mode: FILE_MODE });
+  const hashes = Object.fromEntries(CAPTURE_KINDS.flatMap((kind) => (pngs[kind] ? [[kind, sha256(pngs[kind])]] : [])));
+  const written = key ? signNote(key, annotation, hashes) : annotation;
+  await writeFile(join(staging, "annotation.json"), JSON.stringify(written, null, 2), { mode: FILE_MODE });
   for (const kind of CAPTURE_KINDS) {
     const png = pngs[kind];
     if (png) await writeFile(join(staging, `${kind}.png`), png, { mode: FILE_MODE });
@@ -448,7 +458,7 @@ async function createNote(paths: Layout, read: ThreadReader, input: NewAnnotatio
 
 function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): NoteWriter {
   return {
-    create: (input, pngs) => createNote(paths, read, input, pngs),
+    create: (input, pngs) => createNote(paths, read, config.dispatchKey, input, pngs),
 
     async send(ids, rawUrl, to, host, dir) {
       // L'adresse vient de l'onglet telle quelle : ses secrets ne vont pas dans le dossier, qui peut être partagé.
@@ -466,6 +476,12 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       // Une écoute = un dossier sur un poste. Plusieurs, ou un homonyme du dossier choisi : la personne choisit.
       if (new Set(targets.map((l) => `${l.name}\n${l.host}\n${l.dir ?? ""}`)).size > 1 || (targets.length === 0 && named.length > 0)) {
         return { kind: "choose", listeners: live };
+      }
+      if (targets.some((l) => l.bypass)) {
+        for (const id of ids) {
+          const thread = await read.get(id);
+          if (thread && !isUsersOwn(thread)) return { kind: "unsafe" };
+        }
       }
       // L'envoi nomme le poste et le dossier : ni une copie ni un projet de même nom ne peut le prendre.
       const target = targets[0];
@@ -493,18 +509,18 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       return publicListeners(config.dataDir, redactUrl(url)); // la même adresse que dans l'envoi
     },
 
-    desktopSend: () => readDesktopSend(config.dataDir),
+    desktopSend: () => readDesktopSend(config.dataDir, config.dispatchKey),
   };
 }
 
 /**
  * Le réveil automatique de ce dossier. Absent, illisible ou d'une autre forme : « ask ».
- * Le partage peut être écrit par d'autres : au pire, un fichier forgé choisit parmi les trois valeurs.
+ * Le partage peut être écrit par d'autres : une valeur que la clé n'a pas signée se lit aussi « ask ».
  */
-export async function readWakeUp(dataDir: string): Promise<WakeUp> {
+export async function readWakeUp(dataDir: string, key: Buffer | null | undefined): Promise<WakeUp> {
   const raw = await readJson(settingsFile(dataDir)).catch(() => undefined);
   const settings = SettingsSchema.safeParse(raw);
-  return settings.success ? settings.data.wakeUp : "ask";
+  return settings.success && optionSigned(key, "wakeUp", settings.data.wakeUp, settings.data.sig) ? settings.data.wakeUp : "ask";
 }
 
 export async function openHostStore(config: StoreConfig): Promise<HostStore> {
@@ -514,7 +530,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
   await mkdir(paths.staging, { recursive: true, mode: DIR_MODE });
   await purgeStale(paths.staging);
   await purgeStale(paths.trash);
-  const read = reader(paths);
+  const read = reader(paths, config.dispatchKey);
 
   return {
     ...read,
@@ -552,30 +568,35 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       if (!thread) return { kind: "not_found" };
       if (thread.resolution) return { kind: "already_resolved", thread };
       if (thread.annotation.comment === comment) return { kind: "edited", thread };
+      const file = join(paths.note(id), "annotation.json");
+      // Les empreintes déjà signées sont reprises : une capture ou une note changée entre-temps n'est pas signée ici.
+      const hashes = verifyNote(config.dispatchKey, await readJson(file), id);
       const next: Annotation = {
         ...thread.annotation,
         comment,
         revision: (thread.annotation.revision ?? 0) + 1,
         updatedAt: new Date().toISOString() as IsoTime,
       };
-      const file = join(paths.note(id), "annotation.json");
       const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-      await writeFile(tmp, JSON.stringify(next, null, 2), { mode: FILE_MODE });
+      const written = thread.verified && hashes && config.dispatchKey ? signNote(config.dispatchKey, next, hashes) : next;
+      await writeFile(tmp, JSON.stringify(written, null, 2), { mode: FILE_MODE });
       await renameRetry(tmp, file);
       const now = await read.get(id);
       return now ? { kind: "edited", thread: now } : { kind: "not_found" };
     },
 
-    wakeUp: () => readWakeUp(config.dataDir),
+    wakeUp: () => readWakeUp(config.dataDir, config.dispatchKey),
 
     async setWakeUp(value) {
-      await replaceFile(paths, settingsFile(config.dataDir), JSON.stringify({ schemaVersion: 1, wakeUp: value }, null, 2));
-      return readWakeUp(config.dataDir);
+      const sig = config.dispatchKey ? signOption(config.dispatchKey, "wakeUp", value) : "";
+      await replaceFile(paths, settingsFile(config.dataDir), JSON.stringify({ schemaVersion: 1, wakeUp: value, sig }, null, 2));
+      return readWakeUp(config.dataDir, config.dispatchKey);
     },
 
     async setDesktopSend(on) {
-      await replaceFile(paths, featuresFile(config.dataDir), JSON.stringify({ schemaVersion: 1, desktopSend: on }, null, 2));
-      return readDesktopSend(config.dataDir);
+      const sig = config.dispatchKey ? signOption(config.dispatchKey, "desktopSend", on) : "";
+      await replaceFile(paths, featuresFile(config.dataDir), JSON.stringify({ schemaVersion: 1, desktopSend: on, sig }, null, 2));
+      return readDesktopSend(config.dataDir, config.dispatchKey);
     },
 
     watch(onChange) {
@@ -631,7 +652,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
 export async function openAgentStore(config: StoreConfig): Promise<AgentStore> {
   const paths = layout(config);
   const linkFile = config.linkFile ?? link;
-  const read = reader(paths);
+  const read = reader(paths, config.dispatchKey);
 
   return {
     ...read,

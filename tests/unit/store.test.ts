@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type NewAnnotation } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
-import { beat, type Listener } from "../../src/store/dispatch.ts";
+import { beat, commentHash, notesToDeliver, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
+import { signOption } from "../../src/store/integrity.ts";
 import { openAgentStore, openHostStore, readDesktopSend, readWakeUp, type StoreConfig } from "../../src/store/store.ts";
 
 const dirs: string[] = [];
@@ -248,16 +249,16 @@ test("wake-up: ask until chosen, then the choice is kept for the whole folder", 
   const store = await openHostStore(cfg);
   assert.equal(await store.wakeUp(), "ask");
   assert.equal(await store.setWakeUp("on"), "on");
-  assert.equal(await readWakeUp(cfg.dataDir), "on", "another program reading the same folder");
+  assert.equal(await readWakeUp(cfg.dataDir, cfg.dispatchKey), "on", "another program reading the same folder");
   assert.equal(await store.setWakeUp("off"), "off");
-  assert.equal(await readWakeUp(cfg.dataDir), "off");
-  assert.deepEqual(JSON.parse(await readFile(join(cfg.dataDir, "settings.json"), "utf8")), { schemaVersion: 1, wakeUp: "off" });
+  assert.equal(await readWakeUp(cfg.dataDir, cfg.dispatchKey), "off");
+  assert.deepEqual(JSON.parse(await readFile(join(cfg.dataDir, "settings.json"), "utf8")), { schemaVersion: 1, wakeUp: "off", sig: signOption(cfg.dispatchKey!, "wakeUp", "off") });
   assert.deepEqual(await readdir(join(cfg.dataDir, ".staging")), [], "no temporary file left");
 });
 
 test("wake-up: a missing folder, or a settings file of any other shape, reads as ask", async () => {
   const cfg = await config();
-  assert.equal(await readWakeUp(join(cfg.dataDir, "absent")), "ask");
+  assert.equal(await readWakeUp(join(cfg.dataDir, "absent"), cfg.dispatchKey), "ask");
   const file = join(cfg.dataDir, "settings.json");
   for (const body of [
     "",
@@ -266,14 +267,19 @@ test("wake-up: a missing folder, or a settings file of any other shape, reads as
     JSON.stringify({ schemaVersion: 1, wakeUp: "always" }),
     JSON.stringify({ schemaVersion: 2, wakeUp: "on" }),
     JSON.stringify({ wakeUp: "on" }),
+    JSON.stringify({ schemaVersion: 1, wakeUp: "on" }),
+    JSON.stringify({ schemaVersion: 1, wakeUp: "on", sig: "" }),
+    JSON.stringify({ schemaVersion: 1, wakeUp: "on", sig: signOption(Buffer.alloc(32, 8), "wakeUp", "on") }),
+    JSON.stringify({ schemaVersion: 1, wakeUp: "on", sig: signOption(cfg.dispatchKey!, "wakeUp", "off") }),
+    JSON.stringify({ schemaVersion: 1, wakeUp: "on", sig: signOption(cfg.dispatchKey!, "wakeUp", "on"), extra: 1 }),
     JSON.stringify({ schemaVersion: 1, wakeUp: "on", command: "rm -rf /" }),
   ]) {
     await writeFile(file, body);
-    assert.equal(await readWakeUp(cfg.dataDir), "ask", body);
+    assert.equal(await readWakeUp(cfg.dataDir, cfg.dispatchKey), "ask", body);
   }
   await rm(file);
   await mkdir(file);
-  assert.equal(await readWakeUp(cfg.dataDir), "ask", "a folder in its place");
+  assert.equal(await readWakeUp(cfg.dataDir, cfg.dispatchKey), "ask", "a folder in its place");
 });
 
 test("Claude Desktop option: off until turned on, kept in its own file, settings.json untouched", async () => {
@@ -284,16 +290,16 @@ test("Claude Desktop option: off until turned on, kept in its own file, settings
   assert.equal(await store.desktopSend(), false);
   assert.equal(await store.setDesktopSend(true), true);
   assert.equal(await (await openAgentStore(cfg)).desktopSend(), true, "the MCP server reads the same folder");
-  assert.deepEqual(JSON.parse(await readFile(join(cfg.dataDir, "features.json"), "utf8")), { schemaVersion: 1, desktopSend: true });
+  assert.deepEqual(JSON.parse(await readFile(join(cfg.dataDir, "features.json"), "utf8")), { schemaVersion: 1, desktopSend: true, sig: signOption(cfg.dispatchKey!, "desktopSend", true) });
   assert.equal(await readFile(join(cfg.dataDir, "settings.json"), "utf8"), settings, "a 0.4.0 reader still sees the same settings");
   assert.equal(await store.setDesktopSend(false), false);
-  assert.equal(await readDesktopSend(cfg.dataDir), false);
+  assert.equal(await readDesktopSend(cfg.dataDir, cfg.dispatchKey), false);
   assert.deepEqual(await readdir(join(cfg.dataDir, ".staging")), [], "no temporary file left");
 });
 
 test("Claude Desktop option: a missing folder, or a features file of any other shape, reads as off", async () => {
   const cfg = await config();
-  assert.equal(await readDesktopSend(join(cfg.dataDir, "absent")), false);
+  assert.equal(await readDesktopSend(join(cfg.dataDir, "absent"), cfg.dispatchKey), false);
   const file = join(cfg.dataDir, "features.json");
   for (const body of [
     "",
@@ -302,14 +308,16 @@ test("Claude Desktop option: a missing folder, or a features file of any other s
     JSON.stringify({ schemaVersion: 1, desktopSend: "yes" }),
     JSON.stringify({ schemaVersion: 2, desktopSend: true }),
     JSON.stringify({ desktopSend: true }),
-    JSON.stringify({ schemaVersion: 1, desktopSend: true, extra: 1 }),
+    JSON.stringify({ schemaVersion: 1, desktopSend: true }),
+    JSON.stringify({ schemaVersion: 1, desktopSend: true, sig: signOption(cfg.dispatchKey!, "desktopSend", false) }),
+    JSON.stringify({ schemaVersion: 1, desktopSend: true, sig: signOption(cfg.dispatchKey!, "desktopSend", true), extra: 1 }),
   ]) {
     await writeFile(file, body);
-    assert.equal(await readDesktopSend(cfg.dataDir), false, body);
+    assert.equal(await readDesktopSend(cfg.dataDir, cfg.dispatchKey), false, body);
   }
   await rm(file);
   await mkdir(file);
-  assert.equal(await readDesktopSend(cfg.dataDir), false, "a folder in its place");
+  assert.equal(await readDesktopSend(cfg.dataDir, cfg.dispatchKey), false, "a folder in its place");
 });
 
 test("a note without screenshots is written, read back and listed; a capture without its image is refused", async () => {
@@ -343,4 +351,82 @@ test("send: two folders of the same name must be chosen, and a silent one never 
   assert.deepEqual(await send("app", B), { kind: "sent", to: "app", host: "poste", dir: B, listening: 1 });
   assert.equal((await send("app", C)).kind, "choose", "the chosen folder is silent and a namesake listens");
   assert.deepEqual(await send("site", C), { kind: "sent", to: "site", host: "poste", dir: C, listening: 0 }, "nobody of that name: the send waits for that folder");
+});
+
+test("a note is signed as a whole: any change made in the folder is seen, a change made from the page is not one", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const note = newAnnotation();
+  assert.equal((await store.create(note, pngs)).verified, true);
+  const file = join(dirname(store.capturePath(note.id, "zone")), "annotation.json");
+  const original = await readFile(file, "utf8");
+  const verified = async () => (await store.get(note.id))?.verified;
+
+  for (const change of [
+    (n: any) => (n.author.name = "Claude"),
+    (n: any) => (n.page.url = "http://localhost:3000/autre"),
+    (n: any) => (n.mark.anchor.selector = "#autre"),
+    (n: any) => (n.comment = "Autre chose"),
+    (n: any) => (n.captures.zone.width = 4),
+    (n: any) => (n.integrity.zone = "0".repeat(64)),
+    (n: any) => delete n.integrity.context,
+    (n: any) => delete n.integrity,
+    (n: any) => (n.integrity = null),
+  ]) {
+    const changed = JSON.parse(original);
+    change(changed);
+    await writeFile(file, JSON.stringify(changed));
+    assert.equal(await verified(), false, change.toString());
+    // Une modification depuis la page ne blanchit pas ce que le dossier a changé.
+    await store.editComment(note.id, "Modifié depuis la page");
+    assert.equal(await verified(), false, `edited after ${change.toString()}`);
+  }
+
+  await writeFile(file, original);
+  assert.equal(await verified(), true);
+  await store.editComment(note.id, "Le bouton déborde sur mobile");
+  assert.equal(await verified(), true, "edited from the page");
+  assert.equal((await store.list())[0]?.verified, true);
+  assert.equal((await (await openAgentStore({ ...cfg, dispatchKey: Buffer.alloc(32, 8) })).get(note.id))?.verified, false, "another key");
+  assert.equal((await (await openAgentStore({ ...cfg, dispatchKey: null })).get(note.id))?.verified, false, "no key");
+});
+
+test("a signed note copied under another id is not signed, and a changed screenshot is not given", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const note = newAnnotation();
+  await store.create(note, pngs);
+  const dir = dirname(dirname(store.capturePath(note.id, "zone")));
+  const copy = newAnnotation().id;
+  await cp(join(dir, note.id), join(dir, copy), { recursive: true });
+  assert.notEqual((await store.get(copy))?.verified, true);
+
+  assert.ok(await store.capture(note.id, "zone", true));
+  await writeFile(join(dir, note.id, "zone.png"), new Uint8Array([9, 9]));
+  assert.equal(await store.capture(note.id, "zone"), null);
+  assert.ok(await store.capture(note.id, "context"), "the other one is intact");
+  const file = join(dir, note.id, "annotation.json");
+  const { integrity: _integrity, ...unsigned } = JSON.parse(await readFile(file, "utf8"));
+  await writeFile(file, JSON.stringify(unsigned));
+  assert.ok(await store.capture(note.id, "zone"), "a note from before 0.6.0 keeps its screenshots");
+  assert.equal(await store.capture(note.id, "zone", true), null, "the signature went away between two reads");
+});
+
+test("a session that acts without asking only gets the user's own signed notes", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const mine = newAnnotation();
+  const theirs: NewAnnotation = { ...newAnnotation(), author: { kind: "agent", id: "claude-desktop", name: "Claude Desktop" } };
+  await store.create(mine, pngs);
+  await store.create(theirs, pngs);
+  const me: Listener = { id: "01JD8000000000000000000079", name: "projet", urlPrefix: "", host: "poste", pid: 1, startedAt: new Date().toISOString(), bypass: true };
+  await beat(cfg.dataDir, me);
+  const url = "http://localhost:3000/prix";
+  assert.equal((await store.listeners(url))[0]?.bypass, true, "the page is told");
+  assert.equal((await store.send([mine.id, theirs.id], url, "projet")).kind, "unsafe");
+  assert.equal((await store.send([mine.id], url, "projet")).kind, "sent");
+
+  const dispatch = { ids: [mine.id, theirs.id], hashes: [mine, theirs].map((n) => commentHash(n.comment)) } as Dispatch;
+  assert.deepEqual((await notesToDeliver(store, dispatch, me)).map((t) => t.annotation.id), [mine.id], "and refused again on arrival");
+  assert.equal((await notesToDeliver(store, dispatch, { ...me, bypass: false })).length, 2);
 });

@@ -90,6 +90,16 @@ export function withPermissionMode(args: string[]): string[] {
   return chosen ? args : ["--permission-mode", "default", ...args];
 }
 
+/** Ces options lancent-elles une session qui agit sans demander ? Pur. */
+export function bypassesPermissions(args: string[]): boolean {
+  return args.some(
+    (a, i) =>
+      a === "--dangerously-skip-permissions" ||
+      a === "--permission-mode=bypassPermissions" ||
+      (a === "--permission-mode" && args[i + 1] === "bypassPermissions"),
+  );
+}
+
 /**
  * Claude Code a-t-il gardé le canal ? Il peut se relancer lui-même au démarrage sans
  * --dangerously-load-development-channels, alors que MARKSPOT_CHANNEL reste dans l'environnement :

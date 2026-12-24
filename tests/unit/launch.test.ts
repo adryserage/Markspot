@@ -53,3 +53,12 @@ test("the locale comes from LC_ALL, LC_MESSAGES, LANG (first non-empty), else In
   assert.equal(terminalLocale({ LANG: "fr_BE.UTF-8" }, "en"), "fr_BE.UTF-8");
   assert.equal(terminalLocale({}, "fr-CA"), "fr-CA");
 });
+
+test("a session that acts without asking never listens without an answer, and the question says why", () => {
+  assert.equal(startFor("on", false, true), "ask");
+  assert.equal(startFor("ask", false, true), "ask");
+  assert.equal(startFor("off", false, true), "plain");
+  assert.equal(startFor("on", true, true), "plain");
+  assert.match(promptText("en", true).question, /^This session acts without asking: .*\nShould Markspot/);
+  assert.match(promptText("fr", true).question, /^Cette session agit sans demander : .*\nMarkspot écoute/);
+});

@@ -11,8 +11,8 @@ import {
   beat,
   claimNext,
   cleanName,
-  commentHash,
   completeClaim,
+  notesToDeliver,
   pendingWork,
   projectOf,
   releaseClaim,
@@ -41,6 +41,8 @@ export function startWaitListener(options: {
   store: AgentStore;
   name: string;
   auth: DispatchAuth;
+  /** La session agit sans demander (--dangerously-skip-permissions). */
+  bypass?: boolean;
   lingerMs?: number;
   beatMs?: number;
 }): WaitListener {
@@ -79,6 +81,7 @@ export function startWaitListener(options: {
           startedAt: new Date().toISOString(),
           pid: process.pid,
           host: hostname(),
+          ...(options.bypass ? { bypass: true } : {}),
         };
         await beat(dataDir, me).catch(() => undefined);
         timer = setInterval(() => void tick(), beatMs);
@@ -89,12 +92,7 @@ export function startWaitListener(options: {
       for (;;) {
         const dispatch = await claimNext(dataDir, me, auth);
         if (!dispatch) return null;
-        const open: Thread[] = [];
-        for (const [i, id] of dispatch.ids.entries()) {
-          const thread = await store.get(id);
-          // Un commentaire changé après l'envoi (sur le partage) ne part pas.
-          if (thread && !thread.resolution && commentHash(thread.annotation.comment) === dispatch.hashes[i]) open.push(thread);
-        }
+        const open = await notesToDeliver(store, dispatch, me);
         if (open.length > 0) return { dispatch, open };
         await completeClaim(dataDir, dispatch, me, auth); // déjà réglées : on passe au suivant
       }

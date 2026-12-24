@@ -11,7 +11,7 @@ import { basename } from "node:path";
 import type { WakeUp } from "../core/protocol.ts";
 import { cleanName, liveListeners, projectOf } from "../store/dispatch.ts";
 import { loadConfig, readWakeUp } from "../store/store.ts";
-import { claudeCommand, realProbe } from "./claude-command.ts";
+import { bypassesPermissions, claudeCommand, realProbe } from "./claude-command.ts";
 
 /** Sous-commandes de claude qui n'ouvrent pas de session : ni question ni canal. */
 const NOT_A_SESSION = new Set(["mcp", "config", "update", "doctor", "install", "migrate-installer", "setup-token", "plugin", "auth", "login", "logout"]);
@@ -37,20 +37,24 @@ export type Start = "ask" | "channel" | "plain";
 
 const START_FOR: Record<WakeUp, Start> = { ask: "ask", on: "channel", off: "plain" };
 
-/** Pur. Une session qui écoute déjà ce projet sur ce poste garde l'écoute : la nouvelle part sans canal. */
-export function startFor(wakeUp: WakeUp, alreadyListening: boolean): Start {
-  return alreadyListening ? "plain" : START_FOR[wakeUp];
+/**
+ * Pur. Une session qui écoute déjà ce projet sur ce poste garde l'écoute : la nouvelle part sans canal.
+ * Une session qui agit sans demander n'écoute jamais sans une réponse de la personne.
+ */
+export function startFor(wakeUp: WakeUp, alreadyListening: boolean, bypass = false): Start {
+  if (alreadyListening) return "plain";
+  return bypass && wakeUp === "on" ? "ask" : START_FOR[wakeUp];
 }
 
 /** Le réveil choisi pour le dossier des notes, et si une session écoute déjà ce projet (nom du dossier) sur ce poste. */
-async function readStart(): Promise<Start> {
+async function readStart(bypass: boolean): Promise<Start> {
   try {
-    const { dataDir } = await loadConfig();
+    const { dataDir, dispatchKey } = await loadConfig();
     const name = cleanName(basename(process.cwd()));
     const host = hostname().slice(0, 80);
     const { dir } = projectOf(name, process.cwd());
-    const [wakeUp, listeners] = await Promise.all([readWakeUp(dataDir), liveListeners(dataDir)]);
-    return startFor(wakeUp, listeners.some((l) => l.name === name && l.host === host && (l.dir === undefined || l.dir === dir)));
+    const [wakeUp, listeners] = await Promise.all([readWakeUp(dataDir, dispatchKey), liveListeners(dataDir)]);
+    return startFor(wakeUp, listeners.some((l) => l.name === name && l.host === host && (l.dir === undefined || l.dir === dir)), bypass);
   } catch {
     return "ask";
   }
@@ -64,10 +68,18 @@ export interface PromptText {
 }
 
 /** En français si la locale commence par fr, en anglais sinon. o ou y vaut oui dans les deux. */
-export function promptText(locale: string): PromptText {
+export function promptText(locale: string, bypass = false): PromptText {
   return /^fr/i.test(locale)
-    ? { question: "Markspot écoute cette session ? [o/N] (non dans 5 s) ", yes: "oui", no: "non" }
-    : { question: "Should Markspot listen to this session? [y/N] (no in 5 s) ", yes: "yes", no: "no" };
+    ? {
+        question: `${bypass ? "Cette session agit sans demander : une note envoyée depuis une page peut lui faire lancer des commandes.\n" : ""}Markspot écoute cette session ? [o/N] (non dans 5 s) `,
+        yes: "oui",
+        no: "non",
+      }
+    : {
+        question: `${bypass ? "This session acts without asking: a note sent from a page can make it run commands.\n" : ""}Should Markspot listen to this session? [y/N] (no in 5 s) `,
+        yes: "yes",
+        no: "no",
+      };
 }
 
 /** La réponse pour une touche. true : o, O, y ou Y ; null : Ctrl+C ; false : toute autre touche. Pur. */
@@ -89,8 +101,8 @@ export function terminalLocale(
 }
 
 /** Une touche, 5 s au plus. true : o ou y ; false : Entrée, autre touche ou rien ; null : Ctrl+C. */
-function askOnce(): Promise<boolean | null> {
-  const text = promptText(terminalLocale(process.env));
+function askOnce(bypass: boolean): Promise<boolean | null> {
+  const text = promptText(terminalLocale(process.env), bypass);
   return new Promise((resolve) => {
     const stdin = process.stdin;
     stdin.setRawMode(true); // avant la question : une touche tapée tout de suite n'est pas affichée en double
@@ -113,11 +125,12 @@ function askOnce(): Promise<boolean | null> {
 export async function launch(args: string[]): Promise<number> {
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && typeof process.stdin.setRawMode === "function");
   const env: NodeJS.ProcessEnv = { ...process.env };
+  const bypass = bypassesPermissions(args);
   let channel = false;
   if (opensSession(args, env, interactive)) {
-    const start = await readStart();
+    const start = await readStart(bypass);
     if (start === "ask") {
-      const answer = await askOnce();
+      const answer = await askOnce(bypass);
       if (answer === null) return 130;
       channel = answer;
     } else channel = start === "channel";
@@ -125,6 +138,9 @@ export async function launch(args: string[]): Promise<number> {
   // Sans canal, la variable ne passe pas : un claude -p imbriqué ne s'annoncerait pas comme écoute.
   if (channel) env.MARKSPOT_CHANNEL = "1";
   else delete env.MARKSPOT_CHANNEL;
+  // Lue par markspot listen et par le serveur MCP : la page montre que cette session agit sans demander.
+  if (bypass) env.MARKSPOT_BYPASS = "1";
+  else delete env.MARKSPOT_BYPASS;
   let command;
   try {
     command = claudeCommand(channel ? ["--dangerously-load-development-channels", "server:markspot", ...args] : args, realProbe());

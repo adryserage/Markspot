@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claudeCommand, cmdQuote, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
+import { bypassesPermissions, claudeCommand, cmdQuote, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
 
 const win = (files: string[], env: Probe["env"]): Probe => {
   const set = new Set(files.map((f) => f.toLowerCase()));
@@ -70,4 +70,13 @@ test("the channel is off when Claude Code restarted itself without the channel o
 test("parentCommand reads the real command line, and gives null on Windows", { skip: process.platform === "win32" }, () => {
   assert.match(parentCommand(undefined, process.pid) ?? "", /node/);
   assert.equal(parentCommand("win32"), null);
+});
+
+test("only the options that skip every permission question count as acting without asking", () => {
+  for (const args of [["--dangerously-skip-permissions"], ["-c", "--permission-mode", "bypassPermissions"], ["--permission-mode=bypassPermissions"]]) {
+    assert.equal(bypassesPermissions(args), true, args.join(" "));
+  }
+  for (const args of [[], ["--allow-dangerously-skip-permissions"], ["--permission-mode", "acceptEdits"], ["bypassPermissions"]]) {
+    assert.equal(bypassesPermissions(args), false, args.join(" "));
+  }
 });

@@ -143,11 +143,12 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
           since: l.since,
           parent_folder: l.parent ?? null,
           dir: l.dir ?? null,
+          acts_without_asking: l.bypass ?? false,
         }));
         const text =
           sessions.length === 0
             ? "No Claude Code session is listening for this page."
-            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"}${s.parent_folder ? ` (in ${s.parent_folder})` : ""} on ${s.host || "unknown computer"}`).join("\n");
+            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"}${s.parent_folder ? ` (in ${s.parent_folder})` : ""} on ${s.host || "unknown computer"}${s.acts_without_asking ? ", acts without asking: it refuses notes from Claude Desktop" : ""}`).join("\n");
         return { content: [{ type: "text", text: `${text}\n\n${JSON.stringify({ sessions })}` }], structuredContent: { sessions } };
       }),
     ),
@@ -202,6 +203,8 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
         switch (outcome.kind) {
           case "nokey":
             return refuse("No dispatch key on this computer. The user runs `markspot install`, then you send again.");
+          case "unsafe":
+            return refuse(`${to} was started with --dangerously-skip-permissions: it acts without asking, so it does not take notes from Claude Desktop. Ask the user for another session.`);
           case "nobody":
             return refuse("No Claude Code session is listening for this page.");
           case "choose": {

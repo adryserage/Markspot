@@ -6,7 +6,7 @@
 import { hostname } from "node:os";
 import { ulid } from "ulid";
 import { renderDispatch } from "../mcp/render.ts";
-import { beat, claimNext, cleanName, commentHash, completeClaim, projectOf, releaseClaim, removeBeat, type Listener } from "../store/dispatch.ts";
+import { beat, claimNext, cleanName, completeClaim, notesToDeliver, projectOf, releaseClaim, removeBeat, type Listener } from "../store/dispatch.ts";
 import { loadConfig, openAgentStore } from "../store/store.ts";
 
 const BEAT_MS = 10_000;
@@ -28,6 +28,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
     startedAt: new Date().toISOString(),
     pid: process.pid,
     host: hostname(),
+    ...(process.env.MARKSPOT_BYPASS === "1" ? { bypass: true } : {}),
   };
   const parent = process.ppid;
   // Sous Windows, ppid ne change pas à la mort du parent : on vérifie qu'il existe encore.
@@ -55,12 +56,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
       }
       const dispatch = await claimNext(config.dataDir, me, auth);
       if (dispatch) {
-        const open = [];
-        for (const [i, id] of dispatch.ids.entries()) {
-          const thread = await store.get(id);
-          // Un commentaire changé après l'envoi (sur le partage) ne part pas.
-          if (thread && !thread.resolution && commentHash(thread.annotation.comment) === dispatch.hashes[i]) open.push(thread);
-        }
+        const open = await notesToDeliver(store, dispatch, me);
         if (open.length === 0) {
           await completeClaim(config.dataDir, dispatch, me, auth); // déjà réglées entre-temps : on continue d'écouter
           continue;

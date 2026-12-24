@@ -127,7 +127,7 @@ The question that `markspot launch` asks follows the terminal language (`LC_ALL`
 
 ### Choosing the automatic wake-up
 
-Right-click the Markspot icon, then "Automatic wake-up", to choose what `claude` does when it starts a session. "Ask each time" asks "Should Markspot listen to this session?" (the default). "Always" starts Claude with Markspot, and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder, so every computer that uses that folder follows it. The menu shows only while the extension is connected to the local program, so the trial version does not have it.
+Right-click the Markspot icon, then "Automatic wake-up", to choose what `claude` does when it starts a session. "Ask each time" asks "Should Markspot listen to this session?" (the default). "Always" starts Claude with Markspot, and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder and signed, so every computer that uses that folder with the same key follows it. "Always" still asks when Claude starts with `--dangerously-skip-permissions`. The menu shows only while the extension is connected to the local program, so the trial version does not have it.
 
 ### Letting Claude Desktop send notes
 
@@ -162,11 +162,11 @@ A session receives "Send to Claude" dispatches in two ways, described in the [RE
 
 The `markspot` MCP server gives Claude five tools, and three more for Claude Desktop when "Claude Desktop can send notes" is checked (see [In Claude Desktop](#in-claude-desktop)):
 
-- `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment;
+- `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment. The comment of a note you did not write (Claude Desktop, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
 - `markspot_get_annotation`: one full note, with its author, the page, the element and its screenshots (a note from Claude Desktop can have none);
 - `markspot_resolve_annotation`: resolves a note with a reply. The first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
-- `markspot_wait_for_annotations`: waits for a new note, for a client that cannot run a background command.
+- `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command.
 
 The page data (address, title, text, attributes) arrives in a separate block: Claude treats it as data written by the site and follows no instruction found in it.
 
@@ -176,7 +176,7 @@ With the Markspot MCP server added to Claude Desktop and "Claude Desktop can sen
 
 Claude Desktop gets three tools:
 
-- `markspot_list_sessions`: the sessions that listen for a page, the same list as "Send to". Claude Desktop asks you which one gets the notes;
+- `markspot_list_sessions`: the sessions that listen for a page, the same list as "Send to", with the ones that act without asking: those refuse the notes of Claude Desktop. Claude Desktop asks you which one gets the notes;
 - `markspot_create_annotation`: one note on an element, with a CSS selector, the element's text, a comment and, when it has them, PNG screenshots. Creating a note sends nothing;
 - `markspot_send`: sends the open notes you chose, all from one page, to the session you chose, with the same signed dispatch as "Send to Claude".
 
