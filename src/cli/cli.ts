@@ -110,7 +110,7 @@ async function main(argv: string[]): Promise<number> {
       });
     case "mcp": {
       // Import différé : l'hôte, lancé par le navigateur, ne charge pas le SDK MCP.
-      const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { bypassesPermissions, keepsChannel, parentCommand }] = await Promise.all([
+      const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { actsWithoutAsking, keepsChannel, parentCommand }] = await Promise.all([
         import("@modelcontextprotocol/server/stdio"),
         import("../mcp/server.ts"),
         import("../mcp/channel.ts"),
@@ -121,9 +121,8 @@ async function main(argv: string[]): Promise<number> {
       const store = await openAgentStore(config);
       // Posé par `markspot claude`, qui lance Claude Code avec le drapeau des canaux.
       const asked = process.env.MARKSPOT_CHANNEL === "1";
-      const parent = parentCommand();
-      const channel = asked && keepsChannel(parent);
-      const bypass = process.env.MARKSPOT_BYPASS === "1" || bypassesPermissions(parent?.split(" ") ?? []);
+      const channel = asked && keepsChannel(parentCommand());
+      const bypass = actsWithoutAsking();
       if (asked && !channel) {
         process.stderr.write("markspot: channel off, Claude Code restarted without its channel option (use markspot listen)\n");
       }

@@ -110,6 +110,7 @@ export const en = {
   "overlay.claudeReply": "Claude's reply",
   "overlay.resolvedByYou": "Resolved by you",
   "overlay.author": "From {name}",
+  "overlay.unsigned": "an unknown author (note not signed)",
   "overlay.confirmDelete": "Confirm delete",
 
   // « Copier pour Claude » : le bouton, et le texte collé
@@ -291,6 +292,7 @@ export const fr = {
   "overlay.claudeReply": "Réponse de Claude",
   "overlay.resolvedByYou": "Réglée par toi",
   "overlay.author": "De {name}",
+  "overlay.unsigned": "source inconnue (note non signée)",
   "overlay.confirmDelete": "Confirmer la suppression",
 
   "copy.request": "Demande :",

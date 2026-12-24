@@ -5,9 +5,9 @@
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ulid } from "ulid";
 import type { AnnotationId } from "../../src/core/model.ts";
@@ -38,7 +38,7 @@ async function session(client: string, bypass = false): Promise<() => string> {
   const child = spawn(process.execPath, [resolve("dist/cli.js"), "listen", "--name", NAME, "--timeout", "60"], {
     cwd,
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, MARKSPOT_BYPASS: bypass ? "1" : "" },
+    env: { ...process.env, MARKSPOT_BYPASS: bypass ? "1" : "0" },
   });
   sessions.push(child);
   let output = "";
@@ -94,8 +94,11 @@ try {
   await send();
   await until(async () => (await flat(dom)).map(textOf).some((text) => text.includes("cette session agit sans demander")));
   assert.equal(clientB(), "", "a note the person did not write is refused");
+  // Une note changée dans le dossier perd l'auteur qu'elle annonce.
+  const file = join(dirname(agent.capturePath(theirs.id, "zone")), "annotation.json");
+  await writeFile(file, (await readFile(file, "utf8")).replace('"kind": "agent"', '"kind": "user"'));
   await agent.resolve(theirs.id, "Retirée", { kind: "user", id: "local", name: "local" });
-  await page.waitForTimeout(1500);
+  await until(async () => (await flat(dom)).map(textOf).some((text) => text.includes("De source inconnue (note non signée)")));
   await send();
   await until(async () => clientB().includes("Pour le client B"));
   assert.match(clientB(), /Pour le client B/, "the chosen folder receives the note");

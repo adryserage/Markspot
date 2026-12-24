@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { bypassesPermissions, claudeCommand, cmdQuote, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
+import { actsWithoutAsking, bypassesPermissions, claudeCommand, cmdQuote, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
 
 const win = (files: string[], env: Probe["env"]): Probe => {
   const set = new Set(files.map((f) => f.toLowerCase()));
@@ -78,5 +82,25 @@ test("only the options that skip every permission question count as acting witho
   }
   for (const args of [[], ["--allow-dangerously-skip-permissions"], ["--permission-mode", "acceptEdits"], ["bypassPermissions"]]) {
     assert.equal(bypassesPermissions(args), false, args.join(" "));
+  }
+});
+
+test("a program started by a shell of the session sees that the session acts without asking", { skip: process.platform === "win32" }, () => {
+  assert.equal(actsWithoutAsking({ MARKSPOT_BYPASS: "1" }), true);
+  assert.equal(actsWithoutAsking({ MARKSPOT_BYPASS: "0" }), false);
+  const dir = mkdtempSync(join(tmpdir(), "markspot-claude-"));
+  try {
+    // Un faux « claude » (Node sous ce nom) lance un shell, qui lance le programme, comme pour markspot listen.
+    const claude = join(dir, "claude");
+    symlinkSync(process.execPath, claude);
+    const program = `import(${JSON.stringify(resolve("src/cli/claude-command.ts"))}).then((m) => console.log(m.actsWithoutAsking({})))`;
+    const shell = `require("node:child_process").spawnSync("sh", ["-c", '"$0" -e "$1"; exit 0', process.execPath, process.env.PROGRAM], { stdio: "inherit" })`;
+    const run = (...options: string[]) =>
+      spawnSync(claude, ["-e", shell, "--", ...options], { encoding: "utf8", env: { ...process.env, PROGRAM: program } }).stdout.trim();
+    assert.equal(run("--dangerously-skip-permissions"), "true");
+    // La session qui lance ces essais peut elle-même agir sans demander.
+    assert.equal(run("--permission-mode", "default"), String(actsWithoutAsking({})));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

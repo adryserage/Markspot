@@ -74,8 +74,16 @@ function broadcastAll(push: OverlayPush): void {
 /** Les notes copiées pour être collées ailleurs. Lues au démarrage (voir ready). */
 let copied = new Set<string>();
 
+/**
+ * Une note non signée ne passe pas pour celle de la personne, ni dans la page ni une fois copiée.
+ * Un programme local d'avant la 0.6.0 ne dit rien : la note garde alors son auteur.
+ */
 function hostView(thread: Thread): NoteView {
-  return { annotation: thread.annotation, resolution: thread.resolution, pending: false, copied: copied.has(thread.annotation.id) };
+  const annotation: Annotation =
+    thread.verified === false
+      ? { ...thread.annotation, author: { kind: "agent", id: "unsigned", name: t("overlay.unsigned") } }
+      : thread.annotation;
+  return { annotation, resolution: thread.resolution, pending: false, copied: copied.has(thread.annotation.id) };
 }
 
 function outboxView(annotation: Annotation, resolution: Resolution | null): NoteView {

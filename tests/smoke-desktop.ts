@@ -26,6 +26,7 @@ const env = {
   LOCALAPPDATA: join(root, "local"),
   HOME: root,
   XDG_CONFIG_HOME: join(root, ".config"),
+  MARKSPOT_BYPASS: "0",
   XDG_DATA_HOME: join(root, "share"),
 };
 const paths = pathsFor(currentPlatform(), env, root);
