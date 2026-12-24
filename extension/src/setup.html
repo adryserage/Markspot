@@ -13,6 +13,19 @@
     <p id="summary" role="status"></p>
     <ol id="steps"></ol>
     <p><button id="again" type="button" data-i18n="setup.again">Check again</button></p>
+    <section id="remote">
+      <h2 data-i18n="setup.remoteTitle">Claude Code on another computer</h2>
+      <p id="remote-text"></p>
+      <form id="remote-form">
+        <label for="remote-link" data-i18n="setup.remoteLabel">Link from markspot link</label>
+        <div class="command">
+          <input id="remote-link" type="text" autocomplete="off" spellcheck="false" placeholder="http://localhost:8737/#…" required>
+          <button type="submit" data-i18n="setup.remoteConnect">Connect</button>
+        </div>
+      </form>
+      <p id="remote-error" role="alert"></p>
+      <p><button id="remote-stop" type="button" data-i18n="setup.remoteStop" hidden>Go back to this computer</button></p>
+    </section>
     <section id="next">
       <h2 data-i18n="setup.nextTitle">Your first note</h2>
       <p id="next-text"></p>

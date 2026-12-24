@@ -40,6 +40,9 @@ const USAGE = `markspot ${VERSION}
                                wakes the session up (research preview, asks for confirmation)
   markspot listen [--name <projet>] [--url <prefix>] [--timeout <s>]
                                wait for notes sent with "Send to Claude" (exit 0), or time out (exit 2)
+  markspot link [--port <n>] [--url <https address>]
+                               take the notes of a browser on another computer: shows a link to
+                               paste in the extension's Setup page (works once, for 10 minutes)
   markspot host <origin>       started by the browser, not by hand
 `;
 
@@ -225,6 +228,44 @@ async function main(argv: string[]): Promise<number> {
       // Nom du projet montré dans la page : par défaut le dossier de la session.
       const name = values.name ?? basename(process.cwd());
       return listen({ urlPrefix: values.url ?? "", timeoutSeconds: timeout, name });
+    }
+    case "link": {
+      const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, url: { type: "string" } } });
+      const [{ startLinkServer }, { remoteOrigin }] = await Promise.all([import("../host/link-server.ts"), import("../core/remote-link.ts")]);
+      const port = Number(values.port ?? 8737);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be a port number");
+      const url = values.url === undefined ? null : remoteOrigin(values.url);
+      if (values.url !== undefined && !url) throw new Error("--url must be an https address without a path, for example https://notes.example.com");
+      const config = await loadConfig();
+      const server = await startLinkServer({
+        expectedOrigin: EXTENSION_ORIGIN,
+        port,
+        log: (line) => process.stderr.write(`markspot link: ${line}\n`),
+        run: (input, output) =>
+          runHost({
+            // Déjà contrôlée par le serveur, à chaque requête.
+            expectedOrigin: EXTENSION_ORIGIN,
+            origin: EXTENSION_ORIGIN,
+            version: VERSION,
+            input,
+            output,
+            openStore: () => openHostStore(config),
+            status: installStatus(config.dataDir, () => context({})),
+          }),
+      }).catch((error: NodeJS.ErrnoException) => {
+        throw error.code === "EADDRINUSE" ? new Error(`port ${port} is taken: stop the other markspot link, or add --port <n>`) : error;
+      });
+      log("Paste this link in the Setup page of the Markspot extension. It works once, for 10 minutes:\n");
+      log(`  ${url ?? `http://localhost:${server.port}`}/#${server.token}\n`);
+      if (!url) {
+        log("Browser on another computer? Keep this running there first:\n");
+        log(`  ssh -N -L ${server.port}:127.0.0.1:${server.port} <user>@<this computer>\n`);
+      }
+      process.once("SIGINT", server.close);
+      process.once("SIGTERM", server.close);
+      const code = await server.closed;
+      if (code === 2) process.stderr.write("markspot link: the link was not used in 10 minutes, stopped\n");
+      return code;
     }
     case "launch": {
       // Lancé par la fonction `claude` qu'install ajoute au shell : rest passe tel quel à claude.

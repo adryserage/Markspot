@@ -1,4 +1,4 @@
-// Port natif vers l'hôte. Chaque requête porte un numéro que sa réponse reprend ;
+// Port vers l'hôte : natif sur ce poste, ou un autre ordinateur (voir remote.ts). Chaque requête porte un numéro que sa réponse reprend ;
 // les poussées (note réglée, retirée) vont aux écouteurs. À la déconnexion, toutes les
 // requêtes en attente échouent tout de suite, puis le port se rouvre avec un délai croissant.
 
@@ -24,6 +24,20 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** Un port ouvert. Après disconnect(), il ne rappelle plus. */
+export interface HostPort {
+  postMessage(message: ExtensionToHost): void;
+  disconnect(): void;
+}
+export type OpenPort = (onMessage: (message: HostToExtension) => void, onClosed: (reason: string) => void) => HostPort;
+
+export const nativePort: OpenPort = (onMessage, onClosed) => {
+  const port = chrome.runtime.connectNative(HOST_NAME);
+  port.onMessage.addListener(onMessage);
+  port.onDisconnect.addListener(() => onClosed(chrome.runtime.lastError?.message ?? "host closed the port"));
+  return port;
+};
+
 export interface HostLink {
   readonly connected: boolean;
   readonly lastError: string | null;
@@ -34,12 +48,17 @@ export interface HostLink {
   /** Appelé quand un port ouvert se ferme (programme local arrêté ou retiré). */
   onDisconnected(listener: () => void): void;
   connect(): void;
+  /** Ferme le port et passe à un autre ; null : plus de port. */
+  use(next: OpenPort | null): Promise<void>;
 }
 
-export function createHostLink(enabled: boolean): HostLink {
-  let port: chrome.runtime.Port | null = null;
+/** first : le port choisi au démarrage du worker, lu dans le stockage. Les requêtes l'attendent. */
+export function createHostLink(first: Promise<OpenPort | null>): HostLink {
+  let open: OpenPort | null = null;
+  const started = first.then((chosen) => void (open = chosen));
+  let port: HostPort | null = null;
   let ready = false;
-  let lastError: string | null = enabled ? null : "native host disabled in this build";
+  let lastError: string | null = null;
   let retryMs = RETRY_MIN_MS;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let nextId = 0;
@@ -70,27 +89,31 @@ export function createHostLink(enabled: boolean): HostLink {
     for (const listener of pushListeners) listener(message);
   }
 
-  function connect(): void {
-    if (!enabled || port) return;
-    const opened = chrome.runtime.connectNative(HOST_NAME);
-    port = opened;
+  function drop(reason: string | null): void {
+    const wasReady = ready;
+    lastError = reason;
+    port = null;
     ready = false;
-    opened.onMessage.addListener(onMessage);
-    opened.onDisconnect.addListener(() => {
-      lastError = chrome.runtime.lastError?.message ?? "host closed the port";
-      const wasReady = ready;
-      port = null;
-      ready = false;
-      failAll(lastError);
-      if (wasReady) for (const listener of disconnectedListeners) listener();
+    failAll(reason ?? "host changed");
+    if (wasReady) for (const listener of disconnectedListeners) listener();
+  }
+
+  function connect(): void {
+    if (!open || port) return;
+    const opened = open(onMessage, (reason) => {
+      if (port !== opened) return;
+      drop(reason);
       // Une seule reprise en attente, même si la page « Installation » essaie toutes les 2 secondes.
       clearTimeout(retryTimer);
       retryTimer = setTimeout(connect, retryMs);
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
     });
+    port = opened;
+    ready = false;
     // Le port s'ouvre sans erreur même si l'hôte est absent : un ping confirme la connexion.
     void link.request({ type: "ping" }).then(
       () => {
+        if (port !== opened) return;
         ready = true;
         for (const listener of connectedListeners) listener();
       },
@@ -105,10 +128,11 @@ export function createHostLink(enabled: boolean): HostLink {
     get lastError() {
       return lastError;
     },
-    request(message, timeoutMs = REPLY_TIMEOUT_MS) {
+    async request(message, timeoutMs = REPLY_TIMEOUT_MS) {
+      await started;
       connect();
       const current = port;
-      if (!current) return Promise.reject(new Error(lastError ?? "no native port"));
+      if (!current) throw new Error(lastError ?? "native host disabled in this build");
       const requestId = ++nextId;
       return new Promise<HostReply>((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -122,7 +146,16 @@ export function createHostLink(enabled: boolean): HostLink {
     onPush: (listener) => void pushListeners.push(listener),
     onConnected: (listener) => void connectedListeners.push(listener),
     onDisconnected: (listener) => void disconnectedListeners.push(listener),
-    connect,
+    connect: () => void started.then(connect),
+    async use(next) {
+      await started;
+      port?.disconnect();
+      drop(null);
+      open = next;
+      clearTimeout(retryTimer);
+      retryMs = RETRY_MIN_MS;
+      connect();
+    },
   };
   return link;
 }

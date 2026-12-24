@@ -50,7 +50,7 @@ WHAT CLAUDE RECEIVES
 - Two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
 
 PRIVATE BY DESIGN
-Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests. Notes reach the model only when your own Claude Code session reads them.
+Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code session reads them.
 
 SETUP
 Nothing to install to try it: "Copy for Claude" copies your note as text. Paste it in Claude Code or any other agent.
@@ -85,7 +85,7 @@ CE QUE CLAUDE REÇOIT
 - Deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
 
 PRIVÉ PAR CONCEPTION
-Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit.
+Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit.
 
 INSTALLATION
 Rien à installer pour l'essayer : « Copier pour Claude » copie ta note en texte. Colle-la dans Claude Code ou un autre agent.
@@ -137,7 +137,7 @@ Injects the annotation interface (highlight, comment box, pins) into the tab the
 `storage` :
 
 ```
-Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, and whether the review link was already shown.
+Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, whether the review link was already shown, and the address of the user's other computer when they connect one.
 ```
 
 `unlimitedStorage` :
@@ -166,7 +166,7 @@ URL de la politique : `https://github.com/adryserage/Markspot/blob/main/PRIVACY.
 
 Formulaire de données. Le développeur ne reçoit aucune donnée. L'extension traite toutefois le contenu des pages annotées et le garde sur l'ordinateur ; cocher la catégorie évite un écart entre le formulaire et la politique :
 
-- Website content : oui (texte et captures des éléments annotés, gardés en local).
+- Website content : oui (texte et captures des éléments annotés, gardés en local ou envoyés à l'autre ordinateur que la personne relie elle-même).
 - Toutes les autres catégories : non.
 
 Certifications, toutes cochées : les données ne sont pas vendues ; elles ne servent à rien d'autre que la fonction de l'extension ; elles ne servent pas à évaluer la solvabilité.

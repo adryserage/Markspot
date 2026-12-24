@@ -136,6 +136,36 @@ h2 {
   user-select: all;
 }
 
+form[hidden],
+button[hidden] {
+  display: none;
+}
+
+label {
+  display: block;
+  font-weight: 700;
+}
+
+input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.4 "Markspot Atkinson", "Segoe UI", system-ui, sans-serif;
+}
+
+#remote-text {
+  overflow-wrap: anywhere;
+}
+
+#remote-error {
+  margin: 8px 0 0;
+  color: var(--error);
+}
+
 button {
   padding: 8px 16px;
   border: 1px solid var(--ink);
@@ -155,7 +185,8 @@ button:disabled {
   cursor: progress;
 }
 
-button:focus-visible {
+button:focus-visible,
+input:focus-visible {
   outline: 3px solid var(--marker);
   outline-offset: 1px;
   box-shadow: 0 0 0 5px var(--ink);

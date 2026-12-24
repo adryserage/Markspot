@@ -26,7 +26,9 @@ import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { sourceHintFor } from "./source-hint.ts";
-import { createHostLink } from "./link.ts";
+import { createHostLink, nativePort } from "./link.ts";
+import { forgetRemote, redeemLink, remotePort, savedRemote } from "./remote.ts";
+import { parseLink } from "../../src/core/remote-link.ts";
 import {
   allAnnotations,
   capturePng,
@@ -50,7 +52,15 @@ declare const __MARKSPOT_NATIVE__: boolean;
 
 // --------------------------------------------------------------- host link
 
-const host = createHostLink(__MARKSPOT_NATIVE__);
+const localPort = __MARKSPOT_NATIVE__ ? nativePort : null;
+/** L'adresse de l'autre ordinateur, ou null : les notes vont au programme de ce poste. */
+let remote: string | null = null;
+const host = createHostLink(
+  savedRemote().then(
+    (url) => ((remote = url) ? remotePort(url as string) : localPort),
+    () => localPort,
+  ),
+);
 /** Notes écrites par l'hôte, tenues à jour par sync et par ses poussées. */
 const threads = new Map<AnnotationId, Thread>();
 const overlays = new Set<chrome.runtime.Port>();
@@ -171,6 +181,25 @@ host.onConnected(async () => {
   await loadHostMenus();
 });
 host.onDisconnected(() => void showHostMenus(null, null));
+
+/** Change d'ordinateur : les notes de l'ancien quittent les pages, le sync du nouveau amène les siennes. */
+async function changeHost(url: string | null): Promise<void> {
+  remote = url;
+  for (const [id, thread] of threads) broadcast({ type: "removed", id }, thread.annotation.page.url);
+  threads.clear();
+  threadsSync.expect();
+  await host.use(url ? remotePort(url) : localPort);
+}
+
+async function connectRemote(text: string): Promise<OverlayReply> {
+  const link = parseLink(text);
+  if (!link) return { ok: false, error: t("worker.linkInvalid") };
+  const outcome = await redeemLink(link);
+  if (outcome === "refused") return { ok: false, error: t("worker.linkRefused") };
+  if (outcome === "silent") return { ok: false, error: t("worker.linkSilent", { address: link.url }) };
+  await changeHost(link.url);
+  return { ok: true, type: "done" };
+}
 
 /**
  * Retire ces notes, seulement si elles sont de ce site. Passe après l'envoi de la file en
@@ -311,6 +340,7 @@ async function setupState(full: boolean): Promise<SetupState> {
     extensionVersion: chrome.runtime.getManifest().version,
     host: pong?.type === "pong" ? { version: pong.version, status: reply?.type === "status" ? reply.status : null } : null,
     hostError: host.lastError,
+    remote,
     shortcut: command?.shortcut ?? "",
   };
 }
@@ -327,9 +357,15 @@ async function pageOf(id: AnnotationId): Promise<string | undefined> {
 
 async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSender): Promise<OverlayReply> {
   await ready; // la langue est lue avant le premier texte rendu à la page
-  if (request.type === "setup") {
-    // Réservé à la page de l'extension : une page web n'a pas à connaître l'état du poste.
+  if (request.type === "setup" || request.type === "connectRemote" || request.type === "disconnectRemote") {
+    // Réservé à la page de l'extension : une page web n'a ni à connaître l'état du poste, ni à choisir où vont les notes.
     if (!sender.url?.startsWith(SETUP_URL)) return { ok: false, error: t("worker.unknownPage") };
+    if (request.type === "connectRemote") return connectRemote(request.link);
+    if (request.type === "disconnectRemote") {
+      await forgetRemote();
+      await changeHost(null);
+      return { ok: true, type: "done" };
+    }
     return { ok: true, type: "setup", state: await setupState(request.full) };
   }
   if (request.type !== "capture") await threadsSync.ready();

@@ -86,7 +86,7 @@ A beta (`npm install -g markspot@next`) can need a newer extension than the one 
 Three parts do the work:
 
 - a Chrome extension (Manifest V3);
-- a local program, `markspot host`, that the browser starts itself through native messaging. It is the only part that writes notes, and it opens no network port;
+- a local program, `markspot host`, that the browser starts itself through native messaging. It is the only part that writes notes, and it opens no network port. On another computer, [`markspot link`](#claude-code-on-another-computer) takes its place;
 - an MCP server, `markspot mcp`, that each Claude Code session starts to read and resolve notes.
 
 Notes are JSON and PNG files in `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS and `%LOCALAPPDATA%\markspot` on Windows.
@@ -182,6 +182,20 @@ The extension is in English by default and also in French. Right-click the Marks
 
 The question that `claude` asks at startup follows the terminal locale (`LC_ALL`, `LC_MESSAGES`, then `LANG`).
 
+## Claude Code on another computer
+
+When Claude Code runs on another computer, a server you reach with SSH for example, a link brings your notes there without a shared folder. Markspot must be installed there too, with version 0.6.0 or later.
+
+1. On the computer with Claude Code, run `markspot link`, or ask the session for a Markspot link. It prints an address like `http://localhost:8737/#…`.
+2. On the computer with the browser, open the tunnel, and leave it open: `ssh -N -L 8737:127.0.0.1:8737 <user>@<server>`.
+3. Right-click the Markspot icon, then "Setup". Paste the link under "Claude Code on another computer".
+
+From then on, new notes, and the notes that were waiting in the browser, go to that computer. "Go back to this computer" undoes it. While the link is cut, notes wait in the browser: they never go back to this computer on their own.
+
+- The link works once and for 10 minutes. The browser then gets a secret that stays in memory: after you quit the browser or stop `markspot link`, run the command again and paste the new link.
+- `markspot link` listens on `127.0.0.1` only, so the network cannot reach it without your tunnel. It answers only the Markspot extension. It stops when the link is not used, and after 12 hours without a browser.
+- `--port <n>` changes the port. `--url https://notes.example.com` prints that address instead, when you put an HTTPS proxy of your own in front. The extension refuses any address that is neither HTTPS nor this computer.
+
 ## Two machines, one notes folder
 
 To annotate on one computer and let Claude Code fix the notes from another, both read the same notes folder over the network. Share only that folder, for example a Samba share `markspot-notes` whose path is `~/.local/share/markspot`. On the computer that does not hold the folder, install with `--data-dir` and an absolute path to the share, for example on Windows:
@@ -205,9 +219,9 @@ The key is kept outside the notes folder: `~/.config/markspot/dispatch.key` on L
 
 ## Privacy and security
 
-- Markspot itself sends nothing outside your computer. It has no telemetry and no server. Notes and screenshots reach the model only through your own Claude Code session, when it reads them. The full policy is in [PRIVACY.md](PRIVACY.md).
+- Markspot itself sends nothing outside your computer, unless you paste a link to [another computer of yours](#claude-code-on-another-computer). It has no telemetry and no server. Notes and screenshots reach the model only through your own Claude Code session, when it reads them. The full policy is in [PRIVACY.md](PRIVACY.md).
 - To report a vulnerability in private, and to read what Markspot protects and what it does not, see [SECURITY.md](SECURITY.md).
-- No process listens on the network. The browser lets only the Markspot extension, recognized by its fixed id, talk to the local program.
+- No process listens on the network. `markspot link`, which you start by hand, listens on `127.0.0.1` only. The browser lets only the Markspot extension, recognized by its fixed id, talk to the local program.
 - Before a screenshot is kept, Markspot paints a solid rectangle over what looks sensitive, in both images: filled password, one-time code and payment card fields, fields whose name says `token` or `secret`, tokens and keys of a known shape written on the page, and frames from another site. Claude gets the list of these rectangles. This does not catch everything: a secret in plain text with no known shape, or drawn in an image, stays visible. Look at the preview in the comment box before you save, and cancel if needed.
 - Text typed in form fields is never stored in the note's data. Secrets are masked in the page address, one-time links included (`/reset/…`), and in the element's text and attributes.
 - You type your comment in a frame of the extension, which the page cannot read. On a page that forbids scripts in frames, Markspot uses a plain field and warns that the page can see what you type.

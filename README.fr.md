@@ -86,7 +86,7 @@ Une beta (`npm install -g markspot@next`) peut demander une extension plus réce
 Trois pièces font le travail :
 
 - une extension Chrome (Manifest V3) ;
-- un programme local, `markspot host`, que le navigateur lance lui-même par native messaging. Il est le seul à écrire les notes, et il n'ouvre aucun port réseau ;
+- un programme local, `markspot host`, que le navigateur lance lui-même par native messaging. Il est le seul à écrire les notes, et il n'ouvre aucun port réseau. Sur un autre ordinateur, [`markspot link`](#claude-code-sur-un-autre-ordinateur) prend sa place ;
 - un serveur MCP, `markspot mcp`, que chaque session Claude Code lance pour lire et résoudre les notes.
 
 Les notes sont des fichiers JSON et PNG dans `~/.local/share/markspot` sous Linux, `~/Library/Application Support/markspot` sous macOS et `%LOCALAPPDATA%\markspot` sous Windows.
@@ -182,6 +182,20 @@ L'extension est en anglais par défaut, et aussi en français. Fais un clic droi
 
 La question que pose `claude` au lancement suit la locale du terminal (`LC_ALL`, `LC_MESSAGES`, puis `LANG`).
 
+## Claude Code sur un autre ordinateur
+
+Quand Claude Code tourne sur un autre ordinateur, un serveur joint par SSH par exemple, un lien y amène tes notes sans dossier partagé. Markspot doit y être installé aussi, en version 0.6.0 ou plus récente.
+
+1. Sur l'ordinateur où tourne Claude Code, lance `markspot link`, ou demande un lien Markspot à la session. Il affiche une adresse comme `http://localhost:8737/#…`.
+2. Sur l'ordinateur du navigateur, ouvre le tunnel et laisse-le ouvert : `ssh -N -L 8737:127.0.0.1:8737 <utilisateur>@<serveur>`.
+3. Clic droit sur l'icône Markspot, puis « Installation ». Colle le lien sous « Claude Code sur un autre ordinateur ».
+
+Dès lors, les nouvelles notes, et celles qui attendaient dans le navigateur, vont à cet ordinateur. « Revenir à ce poste » annule. Tant que le lien est coupé, les notes attendent dans le navigateur : elles ne reviennent jamais toutes seules à ce poste.
+
+- Le lien sert une seule fois, pendant 10 minutes. Le navigateur reçoit alors un secret gardé en mémoire : après avoir quitté le navigateur ou arrêté `markspot link`, relance la commande et colle le nouveau lien.
+- `markspot link` n'écoute que sur `127.0.0.1` : le réseau ne peut pas le joindre sans ton tunnel. Il ne répond qu'à l'extension Markspot. Il s'arrête si le lien ne sert pas, et après 12 heures sans navigateur.
+- `--port <n>` change le port. `--url https://notes.exemple.com` affiche plutôt cette adresse, quand tu mets ton propre proxy HTTPS devant. L'extension refuse toute adresse qui n'est ni en HTTPS ni sur ce poste.
+
 ## Deux postes, un seul dossier de notes
 
 Pour annoter sur un poste et laisser Claude Code régler les notes depuis un autre, les deux lisent le même dossier de notes, partagé sur le réseau. Partage seulement ce dossier, par exemple un partage Samba `markspot-notes` dont le chemin est `~/.local/share/markspot`. Sur le poste qui ne garde pas le dossier, installe avec `--data-dir` et un chemin absolu vers le partage, par exemple sous Windows :
@@ -205,9 +219,9 @@ La clé est rangée hors du dossier des notes : `~/.config/markspot/dispatch.key
 
 ## Confidentialité et sécurité
 
-- Markspot lui-même n'envoie rien hors de ton poste. Il n'a ni télémétrie ni serveur. Les notes et les captures n'arrivent au modèle que par ta propre session Claude Code, quand elle les lit. La politique complète est dans [PRIVACY.md](PRIVACY.md) (en anglais).
+- Markspot lui-même n'envoie rien hors de ton poste, sauf si tu colles un lien vers [un autre de tes ordinateurs](#claude-code-sur-un-autre-ordinateur). Il n'a ni télémétrie ni serveur. Les notes et les captures n'arrivent au modèle que par ta propre session Claude Code, quand elle les lit. La politique complète est dans [PRIVACY.md](PRIVACY.md) (en anglais).
 - Pour signaler une faille en privé, et pour lire ce que Markspot protège et ce qu'il ne protège pas, voir [SECURITY.md](SECURITY.md#politique-de-sécurité).
-- Aucun processus n'écoute sur le réseau. Le navigateur ne laisse que l'extension Markspot, reconnue par son identifiant fixe, parler au programme local.
+- Aucun processus n'écoute sur le réseau. `markspot link`, que tu lances à la main, n'écoute que sur `127.0.0.1`. Le navigateur ne laisse que l'extension Markspot, reconnue par son identifiant fixe, parler au programme local.
 - Avant de garder une capture, Markspot peint un rectangle plein sur ce qui semble sensible, dans les deux images : les champs remplis de mot de passe, de code à usage unique et de carte bancaire, les champs dont le nom contient `token` ou `secret`, les jetons et les clés de forme connue écrits dans la page, et les cadres d'un autre site. Claude reçoit la liste de ces rectangles. Tout n'est pas reconnu : un secret en clair sans forme connue, ou dessiné dans une image, reste visible. Regarde l'aperçu dans la boîte de commentaire avant d'enregistrer, et annule au besoin.
 - Le texte tapé dans un champ de formulaire n'est jamais gardé dans les données de la note. Les secrets sont masqués dans l'adresse de la page, liens à usage unique compris (`/reset/…`), et dans le texte et les attributs de l'élément.
 - Tu tapes ton commentaire dans une iframe de l'extension, que la page ne peut pas lire. Sur une page qui interdit les scripts des iframes, Markspot prend un champ ordinaire et avertit que la page peut voir la saisie.

@@ -47,6 +47,9 @@ export type OverlayRequest =
   | { type: "openSetup" }
   /** L'état de l'installation, pour la page « Installation » seulement. full : les étapes de doctor aussi. */
   | { type: "setup"; full: boolean }
+  /** Le lien de `markspot link`, collé dans la page « Installation » : les notes vont à cet ordinateur. */
+  | { type: "connectRemote"; link: string }
+  | { type: "disconnectRemote" }
   /** « Envoyer à Claude » : ces notes ouvertes de ce site, au projet choisi pour lui. */
   | { type: "send"; ids: AnnotationId[] }
   /** Les sessions qui écoutent cette page, et le projet choisi pour ce site. */
