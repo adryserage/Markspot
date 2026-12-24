@@ -93,6 +93,11 @@ export class DrawingPad {
     return this.#strokes.map((s) => ({ ...s, points: [...s.points] }));
   }
 
+  /** La capture avec ses traits, telle qu'on la voit. */
+  toPng(): Promise<Blob | null> {
+    return new Promise((resolve) => this.#canvas.toBlob(resolve, "image/png"));
+  }
+
   #point(event: PointerEvent): [number, number] {
     const box = this.#canvas.getBoundingClientRect();
     return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height];

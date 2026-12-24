@@ -90,6 +90,10 @@ Les notes sont des fichiers JSON et PNG dans `~/.local/share/markspot` sous Linu
 
 Une note reste « En attente » tant que le programme local ne l'a pas reçue, par exemple quand Markspot n'est pas encore installé sur le poste. Les notes en attente partent toutes seules à la prochaine connexion.
 
+## Sans le programme local
+
+« Copier pour Claude » marche dès que l'extension est ajoutée. Il copie ta note, ou toutes les notes ouvertes de la page, en texte à coller dans Claude Code ou un autre agent : ton commentaire, l'adresse de la page, le sélecteur, les styles, et le fichier source quand la page le donne. Voir [Copier pour Claude](docs/fonctions.md#copier-pour-claude).
+
 ## Envoyer les notes à Claude
 
 Dans la page, le bouton « Envoyer à Claude » envoie les notes ouvertes à une session Claude Code. La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le nom du dossier de la session). Le choix est gardé par site, et « Rafraîchir » relit la liste. Un envoi attend jusqu'à 24 heures que la session choisie écoute.

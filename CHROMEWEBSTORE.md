@@ -40,7 +40,9 @@ Press Alt+C, click the element that needs work and write what you want changed. 
 
 In Claude Code, say "fix my annotations". Claude reads each note, finds the source file, fixes it and resolves the note. The pin on the page turns to "Resolved" and shows Claude's reply. The "Send to Claude" button sends your open notes to a Claude Code session that is listening.
 
-Markspot needs its free local program, installed from npm:
+No setup is needed to try it: "Copy for Claude" copies your note as text, with the page address, the selector, the styles and the source file when the page gives it. Paste it in Claude Code or any other agent.
+
+To send notes to Claude Code and get its reply on the page, Markspot needs its free local program, installed from npm:
 npm install -g markspot
 markspot install
 It requires Node.js 22.18 or later and Claude Code.

@@ -28,6 +28,7 @@ export async function click(page: Page, cdp: CDPSession, pick: (n: FlatNode, tex
   for (const n of await flat(cdp)) {
     if (!pick(n, texts.get(n.nodeId) ?? "")) continue;
     try {
+      await cdp.send("DOM.scrollIntoViewIfNeeded", { nodeId: n.nodeId }); // une liste longue défile
       const { model } = (await cdp.send("DOM.getBoxModel", { nodeId: n.nodeId })) as { model: { content: number[] } };
       const [x1, y1, x2, , , y3] = model.content as [number, number, number, number, number, number];
       if (x2 <= x1) continue;

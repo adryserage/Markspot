@@ -7,6 +7,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 ### Ajouts
 
 - Le menu des notes a deux vues, « Cette page » et « Tout le site ». « Tout le site » montre toutes les notes de la même origine, groupées par page. Une note laissée sur une page dont l'adresse n'existe plus s'envoie, se règle, se modifie ou se supprime depuis une autre page du site. Le menu s'ouvre maintenant sur une page sans note. ([#78](https://github.com/adryserage/Markspot/issues/78))
+- « Copier pour Claude » marche sans le programme local. Il copie une note, ou toutes les notes ouvertes, en Markdown à coller dans Claude Code ou un autre agent. Le menu les copie aussi en JSON, et « Copier la capture » copie le gros plan. Une note copiée affiche « Copiée ». Quand le programme local manque, « Envoyer à Claude » est désactivé et le menu dit pourquoi. ([#63](https://github.com/adryserage/Markspot/issues/63))
 
 ### Corrections
 

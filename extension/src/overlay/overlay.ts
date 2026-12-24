@@ -4,14 +4,17 @@
 // pour que la page ne lise ni ne modifie les notes, et que ses styles ne s'y appliquent pas.
 
 import { fromBase64 } from "../../../src/core/base64.ts";
+import { buildExport } from "../../../src/core/export.ts";
 import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
+import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
 import { OVERLAY_PORT, ask, type NoteView, type OverlayPush } from "../messages.ts";
 import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
+import { copyPng, copyText } from "./clipboard.ts";
 import { commentForm, NotesMenu, stateLabel, stateOf } from "./menu.ts";
 import css from "./overlay.css";
 
@@ -142,6 +145,7 @@ class Overlay {
         const to = reply.host ? `${reply.to} (${reply.host})` : reply.to;
         return { text: t(reply.listening > 0 ? "overlay.sent" : "overlay.sentNotListening", { count: reply.count, to }), error: false };
       },
+      copy: (notes, format) => this.#copy(notes, format),
       loadTargets: async () => {
         const reply = await ask({ type: "targets" });
         return reply.ok && reply.type === "targets" ? { listeners: reply.listeners, chosen: reply.chosen } : { listeners: [], chosen: null };
@@ -500,17 +504,34 @@ class Overlay {
     cancel.type = "button";
     const save = el("button", "primary", t("overlay.saveNote"));
     save.type = "submit";
-    actions.append(cancel, save);
+    const copyImage = el("button", "ghost", t("copy.image"));
+    copyImage.type = "button";
+    const copy = el("button", "ghost", t("copy.button"));
+    copy.type = "button";
+    actions.append(cancel, copyImage, copy, save);
     panel.append(bar, capture, field.element, hint, actions);
 
-    const submit = async () => {
+    copyImage.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return;
+      const image = pad ? await pad.toPng() : new Blob([fromBase64(png)], { type: "image/png" });
+      const error = image ? await copyPng(image) : t("common.unexpected");
+      hint.textContent = error ? t("copy.failed", { error }) : t("copy.imageDone");
+      hint.classList.toggle("error", Boolean(error));
+      field.focus();
+    });
+    copy.addEventListener("click", (e) => {
+      if (e.isTrusted) void submit(true);
+    });
+
+    /** andCopy : la note est gardée, puis copiée. */
+    const submit = async (andCopy = false) => {
       if (save.disabled) return;
       const comment = field.value.trim();
       if (!comment || !this.#draftId) {
         field.focus();
         return;
       }
-      save.disabled = true;
+      save.disabled = copy.disabled = true;
       const reply = await ask({
         type: "save",
         draftId: this.#draftId,
@@ -521,7 +542,7 @@ class Overlay {
         comment,
         strokes: pad?.strokes ?? [],
       });
-      save.disabled = false;
+      save.disabled = copy.disabled = false;
       if (!reply.ok || reply.type !== "saved") {
         hint.textContent = t("overlay.noteNotSaved", { error: reply.ok ? t("common.unexpected") : reply.error });
         hint.classList.add("error");
@@ -531,7 +552,8 @@ class Overlay {
       this.#upsert(reply.note);
       this.#startPicking();
       const seq = reply.note.annotation.seq;
-      this.#showBar(() => t("overlay.noteSaved", { seq }), true);
+      const copied = andCopy ? await this.#copy([reply.note], "markdown") : null;
+      this.#showBar(() => copied?.text ?? t("overlay.noteSaved", { seq }), true);
     };
     panel.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -762,6 +784,22 @@ class Overlay {
     return reply.error ?? t("overlay.noteNotFound");
   }
 
+  /** « Copier pour Claude » : marche sans programme local. Les notes copiées changent d'état. */
+  async #copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }> {
+    const annotations = notes.map((n) => n.annotation);
+    const resolutions = new Map(notes.map((n) => [n.annotation.id, n.resolution]));
+    const text =
+      format === "markdown"
+        ? renderMarkdown(annotations)
+        : // Sans les images : trop lourdes pour un collage.
+          JSON.stringify(buildExport(annotations, () => null, new Date(), (a) => resolutions.get(a.id) ?? null), null, 2);
+    const error = await copyText(text);
+    if (error) return { text: t("copy.failed", { error }), error: true };
+    const reply = await ask({ type: "copied", ids: annotations.map((a) => a.id) });
+    if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
+    return { text: t("copy.done", { count: notes.length }), error: false };
+  }
+
   async #clearNotes(notes: NoteView[], includeOpen: boolean): Promise<string | null> {
     const reply = await ask({ type: "clear", ids: notes.map((n) => n.annotation.id), includeOpen });
     if (!reply.ok) return reply.error;
@@ -825,7 +863,8 @@ class Overlay {
     panel.setAttribute("aria-label", t("overlay.note", { seq: annotation.seq }));
     const head = el("div", "card-head panel-bar");
     const state = stateClass(note);
-    head.append(el("strong", "", t("overlay.note", { seq: annotation.seq })), el("span", `state ${state}`, stateLabel(state)));
+    const stateTag = el("span", `state ${state}`, stateLabel(state));
+    head.append(el("strong", "", t("overlay.note", { seq: annotation.seq })), stateTag);
     const comment = el("p", "card-comment", annotation.comment);
     // Une note préparée par Claude Desktop : la personne la distingue des siennes.
     const author = annotation.author.kind === "agent" ? el("p", "card-author", t("overlay.author", { name: annotation.author.name })) : null;
@@ -902,10 +941,7 @@ class Overlay {
       remove.disabled = true;
       const error = await this.#clearOne(note);
       remove.disabled = false;
-      if (error) {
-        problem.textContent = t("common.notDeleted", { error });
-        problem.hidden = false;
-      }
+      if (error) say(t("common.notDeleted", { error }), "");
     });
     const toggle = el("button", "ghost", t(resolution ? "common.reopen" : "common.markResolved"));
     toggle.type = "button";
@@ -918,8 +954,32 @@ class Overlay {
       }
       this.#closePanel();
     });
+    let png: string | null = null;
+    const say = (error: string | null, done: string) => {
+      problem.textContent = error ?? done;
+      problem.classList.toggle("error", error !== null);
+      problem.hidden = false;
+    };
+    const copy = el("button", "ghost", t("copy.button"));
+    copy.type = "button";
+    copy.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return;
+      const { text, error } = await this.#copy([note], "markdown");
+      say(error ? text : null, text);
+      if (error || resolution) return;
+      stateTag.className = "state copied";
+      stateTag.textContent = stateLabel("copied");
+    });
+    const copyImage = el("button", "ghost", t("copy.image"));
+    copyImage.type = "button";
+    copyImage.hidden = true;
+    copyImage.addEventListener("click", async (e) => {
+      if (!e.isTrusted || !png) return;
+      const error = await copyPng(new Blob([fromBase64(png)], { type: "image/png" }));
+      say(error && t("copy.failed", { error }), t("copy.imageDone"));
+    });
     const actions = el("div", "actions");
-    actions.append(toggle, ...(editButton ? [editButton] : []), remove, close);
+    actions.append(copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
     head.append(el("span", "grip"));
     panel.append(head, ...(author ? [author] : []), comment, ...(answer ? [answer] : []), preview, target, actions, problem);
     this.#openPanel(
@@ -934,8 +994,11 @@ class Overlay {
     close.focus();
 
     const reply = await ask({ type: "thumbnail", id: annotation.id });
-    if (reply.ok && reply.type === "thumbnail" && reply.png) await drawPng(preview, reply.png, 316, 160);
-    else preview.remove();
+    if (reply.ok && reply.type === "thumbnail" && reply.png) {
+      png = reply.png;
+      copyImage.hidden = false;
+      await drawPng(preview, png, 316, 160);
+    } else preview.remove();
   }
 }
 

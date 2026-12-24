@@ -24,6 +24,8 @@ export interface MenuActions {
   openExport(): Promise<string | null>;
   /** « Envoyer à Claude » ; rend le message à afficher, et choose quand il faut choisir la session. */
   sendToClaude(notes: NoteView[]): Promise<{ text: string; error: boolean; choose?: boolean }>;
+  /** Copie ces notes dans le presse-papiers ; rend le message à afficher. */
+  copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }>;
   /** Les sessions qui écoutent cette page, et le projet choisi pour ce site. */
   loadTargets(): Promise<{ listeners: PublicListener[]; chosen: SendTarget | null }>;
   setTarget(target: SendTarget | null): Promise<void>;
@@ -74,12 +76,13 @@ export function commentForm(
   return form;
 }
 
-export type NoteState = "pending" | "open" | "resolved";
-const STATE_KEY: Record<NoteState, Key> = { pending: "state.pending", open: "state.open", resolved: "state.resolved" };
+export type NoteState = "pending" | "copied" | "open" | "resolved";
+const STATE_KEY: Record<NoteState, Key> = { pending: "state.pending", copied: "state.copied", open: "state.open", resolved: "state.resolved" };
 /** Lu à chaque rendu : la langue peut changer pendant que la page est ouverte. */
 export const stateLabel = (state: NoteState): string => t(STATE_KEY[state]);
-/** Une note réglée s'affiche réglée, même si elle attend encore le programme local. */
-export const stateOf = (note: NoteView): NoteState => (note.resolution ? "resolved" : note.pending ? "pending" : "open");
+/** Une note réglée s'affiche réglée, une note copiée copiée, même si elle attend encore le programme local. */
+export const stateOf = (note: NoteView): NoteState =>
+  note.resolution ? "resolved" : note.copied ? "copied" : note.pending ? "pending" : "open";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -129,6 +132,11 @@ export class NotesMenu {
   /** La session de chaque option, par sa position : aucune option réelle ne vaut "" comme le choix vide. */
   #targetOptions: SendTarget[] = [];
   #canSend = true;
+  /** À la place de « Envoyer à Claude » dans les boutons express quand le programme local manque. */
+  readonly #quickCopy = el("button", "quick-button send");
+  readonly #copyRow = el("div", "menu-copy-row");
+  readonly #copyAll = el("button", "ghost");
+  readonly #copyJson = el("button", "ghost");
   readonly #quickResolve = el("button", "quick-button");
   readonly #quickExport = el("button", "quick-button");
   readonly #quickClear = el("button", "quick-button");
@@ -195,7 +203,7 @@ export class NotesMenu {
       button.addEventListener("click", () => this.#show(view));
       this.#views.append(button);
     }
-    this.#panel.append(this.#install, this.#views, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#clear, this.#clearAll, this.#confirm);
+    this.#panel.append(this.#install, this.#views, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#copyRow, this.#clear, this.#clearAll, this.#confirm);
 
     this.#target.append(this.#targetLabel, this.#targetSelect);
     this.#refresh.type = "button";
@@ -213,6 +221,17 @@ export class NotesMenu {
     this.#quickSend.type = "button";
     this.#quickSend.addEventListener("click", (e) => {
       if (e.isTrusted) void this.#send(this.#quickSend, this.#notes.filter((n) => stateOf(n) !== "resolved"));
+    });
+    for (const [button, format] of [[this.#copyAll, "markdown"], [this.#copyJson, "json"]] as const) {
+      button.type = "button";
+      button.addEventListener("click", (e) => {
+        if (e.isTrusted) void this.#copy(this.#openShown(), format);
+      });
+      this.#copyRow.append(button);
+    }
+    this.#quickCopy.type = "button";
+    this.#quickCopy.addEventListener("click", (e) => {
+      if (e.isTrusted) void this.#copy(this.#notes.filter((n) => stateOf(n) !== "resolved"), "markdown");
     });
     this.#sendInPanel.type = "button";
     this.#sendInPanel.addEventListener("click", (e) => {
@@ -244,7 +263,7 @@ export class NotesMenu {
     });
     this.#undo.append(this.#undoText, this.#undoButton);
     this.#undo.hidden = true;
-    this.#quick.append(this.#quickSend, this.#quickResolve, this.#quickExport, this.#quickClear, this.#quickClearAll);
+    this.#quick.append(this.#quickSend, this.#quickCopy, this.#quickResolve, this.#quickExport, this.#quickClear, this.#quickClearAll);
     const top = el("div", "menu-top");
     top.append(this.#quick, this.#toggle);
     this.element.append(top, this.#undo, this.#panel);
@@ -256,6 +275,8 @@ export class NotesMenu {
   #labelFixed(): void {
     const labels: Array<[HTMLElement, Key]> = [
       [this.#quickSend, "menu.sendToClaude"],
+      [this.#quickCopy, "copy.button"],
+      [this.#copyJson, "copy.json"],
       [this.#refresh, "menu.refresh"],
       [this.#quickResolve, "menu.resolveAll"],
       [this.#quickExport, "menu.export"],
@@ -270,6 +291,7 @@ export class NotesMenu {
     ];
     for (const [node, key] of labels) node.textContent = t(key);
     this.#refresh.title = t("menu.refreshTitle");
+    this.#copyJson.title = t("copy.jsonTitle");
   }
 
   /**
@@ -299,9 +321,11 @@ export class NotesMenu {
     this.#toggle.textContent = t("menu.count", { count: notes.length });
     this.#quickResolve.disabled = !notes.some((n) => stateOf(n) !== "resolved");
     const openCount = notes.filter((n) => stateOf(n) !== "resolved").length;
-    this.#quickSend.hidden = !this.#canSend;
+    this.#quickSend.hidden = !this.#canSend || this.#hostMissing;
+    this.#quickCopy.hidden = !this.#quickSend.hidden;
+    this.#quickCopy.disabled = openCount === 0;
     this.#quickSend.disabled = openCount === 0;
-    this.#targetRow.hidden = !this.#canSend;
+    this.#targetRow.hidden = !this.#canSend || this.#hostMissing;
     this.#quickClear.disabled = !notes.some((n) => stateOf(n) === "resolved");
     this.#quickClearAll.disabled = notes.length === 0;
     this.#layoutView();
@@ -321,7 +345,10 @@ export class NotesMenu {
     this.#cancelClearAll();
     const open = this.#openShown().length;
     this.#sendInPanel.hidden = !this.#canSend;
-    this.#sendInPanel.disabled = open === 0;
+    this.#sendInPanel.disabled = open === 0 || this.#hostMissing;
+    this.#sendInPanel.title = this.#hostMissing ? t("menu.sendNeedsHost") : "";
+    this.#copyAll.textContent = t(onPage ? "copy.all" : "copy.site", { count: open });
+    this.#copyAll.disabled = this.#copyJson.disabled = open === 0;
     this.#sendInPanel.textContent = onPage ? t("menu.sendToClaude") : t("menu.sendSite", { count: open });
   }
 
@@ -348,6 +375,7 @@ export class NotesMenu {
   /** Sans programme local, les notes restent dans le navigateur : on dit comment l'installer. */
   setHostMissing(missing: boolean): void {
     this.#hostMissing = missing;
+    this.update(this.#notes, this.#site);
     this.#install.hidden = !missing;
     if (!missing || this.#install.childElementCount > 0) return;
     const command = "npm install -g markspot && markspot install";
@@ -361,13 +389,9 @@ export class NotesMenu {
         () => (copy.textContent = t("menu.selectCommand")),
       );
     });
-    this.#install.append(
-      el("strong", "", t("menu.installTitle")),
-      el("p", "", t("menu.installText")),
-      code,
-      copy,
-      el("p", "", t("menu.installAfter")),
-    );
+    const row = el("div", "menu-install-row");
+    row.append(code, copy);
+    this.#install.append(el("strong", "", t("menu.installTitle")), el("p", "", t("menu.installText")), row);
   }
 
   setCanSend(canSend: boolean): void {
@@ -387,9 +411,15 @@ export class NotesMenu {
     }
   }
 
+  async #copy(notes: NoteView[], format: "markdown" | "json"): Promise<void> {
+    if (notes.length === 0) return;
+    const { text, error } = await this.actions.copy(notes, format);
+    this.#say(text, error);
+  }
+
   /** Remplit « Envoyer à » : les projets qui écoutent, plus le choix gardé s'il n'écoute pas. */
   async #refreshTargets(byHand = false): Promise<void> {
-    if (!this.#canSend || this.#targetFocused || this.#refreshing) return;
+    if (!this.#canSend || this.#hostMissing || this.#targetFocused || this.#refreshing) return;
     this.#refreshing = true;
     this.#refresh.disabled = true;
     let loaded;
@@ -577,7 +607,7 @@ export class NotesMenu {
       go.addEventListener("click", () => this.actions.goTo(note));
     }
     const side = el("div", "menu-side");
-    if (!here && this.#canSend && state !== "resolved") {
+    if (!here && this.#canSend && !this.#hostMissing && state !== "resolved") {
       const send = el("button", "ghost small", t("menu.sendOne"));
       send.type = "button";
       send.setAttribute("aria-label", t("menu.sendOneLabel", { seq: note.annotation.seq }));
@@ -585,6 +615,15 @@ export class NotesMenu {
         if (e.isTrusted) void this.#send(send, [note]);
       });
       side.append(send);
+    }
+    if (state !== "resolved") {
+      const copy = el("button", "ghost small", t("menu.copy"));
+      copy.type = "button";
+      copy.setAttribute("aria-label", t("copy.oneLabel", { seq: note.annotation.seq }));
+      copy.addEventListener("click", (e) => {
+        if (e.isTrusted) void this.#copy([note], "markdown");
+      });
+      side.append(copy);
     }
     const toggle = el("button", "ghost small", t(state === "resolved" ? "common.reopen" : "common.markResolved"));
     toggle.type = "button";
