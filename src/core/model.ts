@@ -124,6 +124,20 @@ export function pageKeyOf(url: string): PageKey {
   return `${parsed.origin}${path}` as PageKey;
 }
 
+/**
+ * Deux adresses du même site : même origine. Une page sans origine (file:, about:) n'a pas de
+ * site : elle ne partage ses notes qu'avec elle-même.
+ */
+export function sameSite(a: string | undefined, b: string | undefined): boolean {
+  try {
+    const [first, second] = [new URL(a ?? ""), new URL(b ?? "")];
+    if (first.origin !== second.origin || first.protocol !== second.protocol) return false;
+    return first.origin !== "null" || first.pathname === second.pathname;
+  } catch {
+    return false;
+  }
+}
+
 const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp/i;
 /** Plus étroit que pour une adresse : data-key ou data-author aident à retrouver l'élément. */
 const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signature|api-?key/i;

@@ -6,7 +6,7 @@
 import { fromBase64 } from "../../../src/core/base64.ts";
 import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
-import type { Annotation, Mark, PageRect, Rect, Viewport, ViewportRect } from "../../../src/core/model.ts";
+import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
 import { OVERLAY_PORT, ask, type NoteView, type OverlayPush } from "../messages.ts";
 import { describeElement } from "./anchor.ts";
@@ -109,7 +109,11 @@ class Overlay {
   /** Le message de la barre, relu si la langue change. */
   #barMessage: (() => string) | null = null;
   #barKey = false;
+  /** Les notes de la page ouverte : les seules qui ont une pastille. */
   #notes: NoteView[] = [];
+  /** Toutes les notes du site, celles de la page comprises. */
+  #site: NoteView[] = [];
+  #page = "";
   #port: chrome.runtime.Port | null = null;
   #target: Element | null = null;
   #dragStart: { x: number; y: number } | null = null;
@@ -211,6 +215,12 @@ class Overlay {
     addEventListener("keydown", (e) => this.#onKey(e), true);
     addEventListener("scroll", () => this.#schedule(), { capture: true, passive: true });
     addEventListener("resize", () => this.#schedule(), { passive: true });
+    // Une application d'une seule page change d'adresse sans se recharger : les pastilles suivent.
+    navigation?.addEventListener("currententrychange", () => {
+      if (this.#mode === "idle" || pageKeyOf(location.href) === this.#page) return;
+      if (this.#cardNote) this.#closePanel();
+      this.#setSite(this.#site);
+    });
     // Repli si le port est fermé (service worker endormi) : le choix gardé change aussi ici.
     chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes[LANG_KEY];
@@ -661,12 +671,17 @@ class Overlay {
   // -------------------------------------------------------------- pins
 
   async #refresh(): Promise<void> {
-    const reply = await ask({ type: "list", url: location.href });
-    if (reply.ok && reply.type === "notes") {
-      this.#notes = reply.notes;
-      this.#renderPins();
-      this.#menu.update(this.#notes);
-    }
+    const reply = await ask({ type: "list" });
+    if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
+  }
+
+  /** Garde les notes du site, et en tire celles de la page ouverte. */
+  #setSite(site: NoteView[]): void {
+    this.#page = pageKeyOf(location.href);
+    this.#site = site;
+    this.#notes = site.filter((n) => pageKeyOf(n.annotation.page.url) === this.#page);
+    this.#renderPins();
+    this.#menu.update(this.#notes, this.#site);
   }
 
   /** Coin haut-gauche de la zone, recalculé depuis l'ancre si elle est encore là. */
@@ -702,20 +717,16 @@ class Overlay {
   }
 
   #upsert(note: NoteView): void {
-    this.#notes = [...this.#notes.filter((n) => n.annotation.id !== note.annotation.id), note].sort(
-      (a, b) => a.annotation.seq - b.annotation.seq,
+    this.#setSite(
+      [...this.#site.filter((n) => n.annotation.id !== note.annotation.id), note].sort((a, b) => a.annotation.seq - b.annotation.seq),
     );
-    this.#renderPins();
-    this.#menu.update(this.#notes);
   }
 
   #remove(ids: string[]): void {
     const gone = new Set(ids);
-    if (!this.#notes.some((n) => gone.has(n.annotation.id))) return;
-    this.#notes = this.#notes.filter((n) => !gone.has(n.annotation.id));
-    this.#closePanel();
-    this.#renderPins();
-    this.#menu.update(this.#notes);
+    if (!this.#site.some((n) => gone.has(n.annotation.id))) return;
+    if (this.#cardNote && gone.has(this.#cardNote.annotation.id)) this.#closePanel();
+    this.#setSite(this.#site.filter((n) => !gone.has(n.annotation.id)));
   }
 
   /** Défile jusqu'à l'élément de la note, puis ouvre sa fiche près de la pastille. */

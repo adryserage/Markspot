@@ -27,21 +27,22 @@ export type OverlayRequest =
       strokes: Stroke[];
     }
   | { type: "edit"; id: AnnotationId; comment: string }
-  /** Retire ces notes de cette page : les réglées seulement, ou toutes avec includeOpen. */
+  /** Retire ces notes de ce site : les réglées seulement, ou toutes avec includeOpen. */
   | { type: "clear"; ids: AnnotationId[]; includeOpen: boolean }
   /** La personne règle la note à la main, ou la rouvre. */
   | { type: "resolve"; id: AnnotationId; reply: string }
   | { type: "reopen"; id: AnnotationId }
   /** Ouvre la page d'export dans un nouvel onglet. */
   | { type: "openExport" }
-  /** « Envoyer à Claude » : les notes ouvertes de la page, au projet choisi pour ce site. */
+  /** « Envoyer à Claude » : ces notes ouvertes de ce site, au projet choisi pour lui. */
   | { type: "send"; ids: AnnotationId[] }
   /** Les sessions qui écoutent cette page, et le projet choisi pour ce site. */
   | { type: "targets" }
   /** Le projet qui reçoit les envois de ce site (null : plus de choix gardé). */
   | { type: "setTarget"; target: SendTarget | null }
   | { type: "discard"; draftId: string }
-  | { type: "list"; url: string }
+  /** Toutes les notes du site de la page qui demande. */
+  | { type: "list" }
   | { type: "thumbnail"; id: AnnotationId }
   | { type: "status" };
 

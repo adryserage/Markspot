@@ -13,45 +13,10 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
+import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Attend au plus 10 s que check soit vrai ; l'assertion qui suit dit ce qui manque. */
-async function until(check: () => Promise<boolean>) {
-  for (let i = 0; i < 100 && !(await check()); i++) await sleep(100);
-}
-
-type FlatNode = { nodeId: number; parentId?: number; nodeName: string; nodeType?: number; nodeValue?: string; attributes?: string[] };
-let texts = new Map<number, string>();
-async function flat(cdp: CDPSession): Promise<FlatNode[]> {
-  const nodes = ((await cdp.send("DOM.getFlattenedDocument", { depth: -1, pierce: true })) as { nodes: FlatNode[] }).nodes;
-  texts = new Map();
-  for (const n of nodes) if (n.nodeType === 3 && n.parentId !== undefined) texts.set(n.parentId, (texts.get(n.parentId) ?? "") + (n.nodeValue ?? ""));
-  return nodes;
-}
-const classes = (n: FlatNode) => {
-  const a = n.attributes ?? [];
-  const i = a.indexOf("class");
-  return i >= 0 && i % 2 === 0 ? (a[i + 1] ?? "").split(/\s+/) : [];
-};
-async function click(page: Page, cdp: CDPSession, pick: (n: FlatNode, text: string) => boolean, what: string) {
-  for (const n of await flat(cdp)) {
-    if (!pick(n, texts.get(n.nodeId) ?? "")) continue;
-    try {
-      const { model } = (await cdp.send("DOM.getBoxModel", { nodeId: n.nodeId })) as { model: { content: number[] } };
-      const [x1, y1, x2, , , y3] = model.content as [number, number, number, number, number, number];
-      if (x2 <= x1) continue;
-      await page.mouse.click((x1 + x2) / 2, (y1 + y3) / 2);
-      await page.waitForTimeout(700);
-      return;
-    } catch {
-      // nœud caché : le suivant
-    }
-  }
-  assert.fail(`${what} not found`);
-}
-const button = (label: string) => (n: FlatNode, text: string) => n.nodeName === "BUTTON" && text === label;
 
 /** Comme T3 Code : hors d'une boîte modale, une lettre ou un collage va dans le message de la page. */
 function stealTyping() {
@@ -169,7 +134,7 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
   await assertModal(page, false, "edit left with Escape in the card");
-  assert.ok((await flat(pageCdp)).some((n) => texts.get(n.nodeId) === "Fermer"), "Escape cancels the edit and keeps the card");
+  assert.ok((await flat(pageCdp)).some((n) => textOf(n) === "Fermer"), "Escape cancels the edit and keeps the card");
   await click(page, pageCdp, button("Modifier"), "Modifier in the card");
   await retypeByPaste(page, "Commentaire modifié depuis la fiche");
   assert.deepEqual(await seenByPage(page), [], "the page sees nothing of an edit");
@@ -236,7 +201,7 @@ try {
   await page.waitForTimeout(400);
 
   // L'iframe arrêtée en cours de saisie (ici, l'overlay déplacé) : le texte reste, avec l'avertissement.
-  const warning = async (cdp: CDPSession) => (await flat(cdp)).some((n) => (texts.get(n.nodeId) ?? "").startsWith("Le champ protégé de Markspot ne marche pas"));
+  const warning = async (cdp: CDPSession) => (await flat(cdp)).some((n) => (textOf(n)).startsWith("Le champ protégé de Markspot ne marche pas"));
   await openNote(page, "h1");
   await page.keyboard.type("Texte gardé");
   await page.waitForTimeout(200);

@@ -1,9 +1,11 @@
-// Menu des notes, dans le coin haut droit pendant le mode annotation : la liste des notes
-// de la page, un clic va à la note, « Modifier » change le commentaire d'une note ouverte,
+// Menu des notes, dans le coin haut droit pendant le mode annotation. « Cette page » : la liste
+// des notes de la page ; « Tout le site » : celles de la même origine, groupées par page, pour
+// retrouver une note dont la page n'existe plus. Dans la page, un clic va à la note, « Modifier » change le commentaire d'une note ouverte,
 // et « Effacer les notes réglées » retire celles que Claude a déjà réglées.
 
 import { t, type Key } from "../../../src/core/i18n.ts";
 import type { PublicListener, SendTarget } from "../../../src/core/protocol.ts";
+import { pageKeyOf } from "../../../src/core/model.ts";
 import type { NoteView } from "../messages.ts";
 import { CommentField } from "./comment-field.ts";
 
@@ -98,6 +100,19 @@ function menuComment(comment: string): HTMLSpanElement {
   return span;
 }
 
+/** Les notes par page : les pages aux notes les plus récentes d'abord. */
+function byPage(notes: NoteView[]): NoteView[][] {
+  const pages = new Map<string, NoteView[]>();
+  for (const note of notes) {
+    const key = pageKeyOf(note.annotation.page.url);
+    pages.set(key, [...(pages.get(key) ?? []), note]);
+  }
+  const latest = (group: NoteView[]) => group.reduce((max, n) => (n.annotation.createdAt > max ? n.annotation.createdAt : max), "");
+  return [...pages.values()].sort((a, b) => latest(b).localeCompare(latest(a)));
+}
+
+type View = "page" | "site";
+
 export class NotesMenu {
   readonly element = el("div", "menu");
   readonly #toggle = el("button", "menu-toggle");
@@ -124,6 +139,8 @@ export class NotesMenu {
   #undoNotes: NoteView[] = [];
   #undoTimer = 0;
   readonly #panel = el("div", "menu-panel");
+  readonly #views = el("div", "menu-views");
+  readonly #viewButtons: Record<View, HTMLButtonElement> = { page: el("button", "menu-view"), site: el("button", "menu-view") };
   readonly #list = el("ol", "menu-list");
   readonly #clear = el("button", "ghost menu-clear");
   readonly #clearAll = el("button", "ghost menu-clear danger");
@@ -137,7 +154,11 @@ export class NotesMenu {
   /** « Envoyer à », devant le choix de la session. */
   readonly #targetLabel = el("span", "");
   #hostMissing = false;
+  /** Les notes de la page ouverte. */
   #notes: NoteView[] = [];
+  /** Toutes les notes du site, celles de la page comprises. */
+  #site: NoteView[] = [];
+  #view: View = "page";
   #open = false;
   #editing = false;
   readonly actions: MenuActions;
@@ -168,7 +189,13 @@ export class NotesMenu {
     this.#confirm.hidden = true;
     this.#panel.hidden = true;
     this.#install.hidden = true;
-    this.#panel.append(this.#install, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#clear, this.#clearAll, this.#confirm);
+    for (const view of ["page", "site"] as const) {
+      const button = this.#viewButtons[view];
+      button.type = "button";
+      button.addEventListener("click", () => this.#show(view));
+      this.#views.append(button);
+    }
+    this.#panel.append(this.#install, this.#views, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#clear, this.#clearAll, this.#confirm);
 
     this.#target.append(this.#targetLabel, this.#targetSelect);
     this.#refresh.type = "button";
@@ -183,12 +210,14 @@ export class NotesMenu {
       const value = this.#targetSelect.value;
       void this.actions.setTarget(value === "" ? null : (this.#targetOptions[Number(value)] ?? null));
     });
-    for (const button of [this.#quickSend, this.#sendInPanel]) {
-      button.type = "button";
-      button.addEventListener("click", (e) => {
-        if (e.isTrusted) void this.#send(button);
-      });
-    }
+    this.#quickSend.type = "button";
+    this.#quickSend.addEventListener("click", (e) => {
+      if (e.isTrusted) void this.#send(this.#quickSend, this.#notes.filter((n) => stateOf(n) !== "resolved"));
+    });
+    this.#sendInPanel.type = "button";
+    this.#sendInPanel.addEventListener("click", (e) => {
+      if (e.isTrusted) void this.#send(this.#sendInPanel, this.#openShown());
+    });
     for (const button of [this.#quickResolve, this.#quickExport, this.#quickClear, this.#quickClearAll, this.#undoButton]) {
       button.type = "button";
     }
@@ -207,6 +236,7 @@ export class NotesMenu {
     this.#quickClearAll.addEventListener("click", (e) => {
       if (!e.isTrusted) return;
       this.#setOpen(true);
+      this.#show("page"); // la question porte sur les notes de la page : on les montre
       this.#askClearAll();
     });
     this.#undoButton.addEventListener("click", (e) => {
@@ -219,14 +249,13 @@ export class NotesMenu {
     top.append(this.#quick, this.#toggle);
     this.element.append(top, this.#undo, this.#panel);
     this.#labelFixed();
-    this.update([]);
+    this.update([], []);
   }
 
   /** Les textes des boutons posés une fois pour toutes dans le constructeur. */
   #labelFixed(): void {
     const labels: Array<[HTMLElement, Key]> = [
       [this.#quickSend, "menu.sendToClaude"],
-      [this.#sendInPanel, "menu.sendToClaude"],
       [this.#refresh, "menu.refresh"],
       [this.#quickResolve, "menu.resolveAll"],
       [this.#quickExport, "menu.export"],
@@ -254,7 +283,7 @@ export class NotesMenu {
       this.setHostMissing(this.#hostMissing);
     }
     const confirming = !this.#confirm.hidden;
-    this.update(this.#notes);
+    this.update(this.#notes, this.#site);
     if (confirming) this.#askClearAll();
     if (this.#open) void this.#refreshTargets();
   }
@@ -264,24 +293,48 @@ export class NotesMenu {
     return this.#editing || !this.#confirm.hidden || this.#targetFocused;
   }
 
-  update(notes: NoteView[]): void {
+  update(notes: NoteView[], site: NoteView[]): void {
     this.#notes = notes;
+    this.#site = site;
     this.#toggle.textContent = t("menu.count", { count: notes.length });
-    this.#toggle.disabled = notes.length === 0;
-    this.#clear.hidden = !notes.some((n) => stateOf(n) === "resolved");
-    this.#clearAll.hidden = notes.length === 0;
     this.#quickResolve.disabled = !notes.some((n) => stateOf(n) !== "resolved");
     const openCount = notes.filter((n) => stateOf(n) !== "resolved").length;
-    for (const button of [this.#quickSend, this.#sendInPanel]) {
-      button.hidden = !this.#canSend;
-      button.disabled = openCount === 0;
-    }
+    this.#quickSend.hidden = !this.#canSend;
+    this.#quickSend.disabled = openCount === 0;
     this.#targetRow.hidden = !this.#canSend;
     this.#quickClear.disabled = !notes.some((n) => stateOf(n) === "resolved");
     this.#quickClearAll.disabled = notes.length === 0;
-    this.#cancelClearAll();
-    if (notes.length === 0) this.#setOpen(false);
+    this.#layoutView();
+    if (site.length === 0) this.#setOpen(false);
     if (this.#open && !this.#editing) this.#render();
+  }
+
+  /** Ce qui change avec la vue. Les boutons qui touchent toute la page n'existent que dans la sienne. */
+  #layoutView(): void {
+    const onPage = this.#view === "page";
+    for (const view of ["page", "site"] as const) {
+      const count = view === "page" ? this.#notes.length : this.#site.length;
+      this.#viewButtons[view].textContent = t(view === "page" ? "menu.viewPage" : "menu.viewSite", { count });
+      this.#viewButtons[view].setAttribute("aria-pressed", String(this.#view === view));
+    }
+    this.#clear.hidden = !onPage || !this.#notes.some((n) => stateOf(n) === "resolved");
+    this.#cancelClearAll();
+    const open = this.#openShown().length;
+    this.#sendInPanel.hidden = !this.#canSend;
+    this.#sendInPanel.disabled = open === 0;
+    this.#sendInPanel.textContent = onPage ? t("menu.sendToClaude") : t("menu.sendSite", { count: open });
+  }
+
+  /** Les notes ouvertes de la vue affichée : ce que le bouton du panneau envoie. */
+  #openShown(): NoteView[] {
+    return (this.#view === "page" ? this.#notes : this.#site).filter((n) => stateOf(n) !== "resolved");
+  }
+
+  #show(view: View): void {
+    this.#editing = false;
+    this.#view = view;
+    this.#layoutView();
+    this.#render();
   }
 
   close(): void {
@@ -319,11 +372,10 @@ export class NotesMenu {
 
   setCanSend(canSend: boolean): void {
     this.#canSend = canSend;
-    this.update(this.#notes);
+    this.update(this.#notes, this.#site);
   }
 
-  async #send(button: HTMLButtonElement): Promise<void> {
-    const open = this.#notes.filter((n) => stateOf(n) !== "resolved");
+  async #send(button: HTMLButtonElement, open: NoteView[]): Promise<void> {
     if (open.length === 0) return;
     button.disabled = true;
     const { text, error, choose } = await this.actions.sendToClaude(open);
@@ -452,7 +504,7 @@ export class NotesMenu {
 
   #cancelClearAll(): void {
     this.#confirm.hidden = true;
-    this.#clearAll.hidden = this.#notes.length === 0;
+    this.#clearAll.hidden = this.#view !== "page" || this.#notes.length === 0;
   }
 
   async #doClearAll(): Promise<void> {
@@ -469,21 +521,49 @@ export class NotesMenu {
     this.#open = open;
     this.#toggle.setAttribute("aria-expanded", String(open));
     this.#panel.hidden = !open;
+    if (opening) {
+      this.#view = this.#notes.length === 0 && this.#site.length > 0 ? "site" : "page";
+      this.#layoutView();
+    }
     if (open) this.#render();
     if (opening) void this.#refreshTargets();
   }
 
   #render(): void {
     this.#message.textContent = "";
-    this.#list.replaceChildren(...this.#notes.map((note) => this.#item(note)));
+    if (this.#view === "page") this.#list.replaceChildren(...this.#notes.map((note) => this.#item(note, true)));
+    else this.#list.replaceChildren(...byPage(this.#site).map((group) => this.#pageGroup(group)));
+    if (this.#list.childElementCount === 0) this.#list.append(el("li", "menu-empty", t("menu.empty")));
   }
 
-  #item(note: NoteView): HTMLLIElement {
+  /** Une page du site et ses notes. Son titre l'ouvre dans un nouvel onglet. */
+  #pageGroup(notes: NoteView[]): HTMLLIElement {
+    const here = this.#notes.some((n) => n.annotation.id === notes[0]!.annotation.id);
+    const { url, title } = notes.at(-1)!.annotation.page;
+    const { pathname } = new URL(url);
+    const group = el("li", "menu-page");
+    const head = el("div", "menu-page-head");
+    if (here) head.append(el("strong", "", title || pathname), el("span", "menu-here", t("menu.thisPage")));
+    else {
+      const link = el("a", "", title || pathname);
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.title = t("menu.openPage");
+      head.append(link);
+    }
+    head.append(el("code", "", pathname));
+    const list = el("ol", "menu-list");
+    list.append(...notes.map((note) => this.#item(note, here)));
+    group.append(head, list);
+    return group;
+  }
+
+  /** here : la note est sur la page ouverte, un clic y va. Sinon elle s'envoie d'ici. */
+  #item(note: NoteView, here: boolean): HTMLLIElement {
     const state = stateOf(note);
     const item = el("li", "menu-item");
-    const go = el("button", "menu-go");
-    go.type = "button";
-    go.setAttribute("aria-label", t("menu.goTo", { seq: note.annotation.seq }));
+    const go = here ? el("button", "menu-go") : el("div", "menu-go away");
     const { author } = note.annotation;
     const text = el("span", "menu-text");
     text.append(
@@ -491,9 +571,21 @@ export class NotesMenu {
       ...(author.kind === "agent" ? [el("span", "menu-author", t("overlay.author", { name: author.name }))] : []),
     );
     go.append(el("span", `menu-seq ${state}`, String(note.annotation.seq)), text);
-    go.addEventListener("click", () => this.actions.goTo(note));
+    if (go instanceof HTMLButtonElement) {
+      go.type = "button";
+      go.setAttribute("aria-label", t("menu.goTo", { seq: note.annotation.seq }));
+      go.addEventListener("click", () => this.actions.goTo(note));
+    }
     const side = el("div", "menu-side");
-    side.append(el("span", `state ${state}`, stateLabel(state)));
+    if (!here && this.#canSend && state !== "resolved") {
+      const send = el("button", "ghost small", t("menu.sendOne"));
+      send.type = "button";
+      send.setAttribute("aria-label", t("menu.sendOneLabel", { seq: note.annotation.seq }));
+      send.addEventListener("click", (e) => {
+        if (e.isTrusted) void this.#send(send, [note]);
+      });
+      side.append(send);
+    }
     const toggle = el("button", "ghost small", t(state === "resolved" ? "common.reopen" : "common.markResolved"));
     toggle.type = "button";
     toggle.addEventListener("click", async (e) => {
@@ -517,7 +609,7 @@ export class NotesMenu {
       if (e.isTrusted) this.#confirmDelete(item, note);
     });
     side.append(remove);
-    item.append(go, side);
+    item.append(go, el("span", `state ${state}`, stateLabel(state)), side);
     return item;
   }
 
