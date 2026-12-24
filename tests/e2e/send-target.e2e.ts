@@ -1,13 +1,16 @@
 // Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : deux projets de même nom écoutent. « Envoyer à »
-// montre deux choix, distingués par leur dossier parent, et l'envoi ne va qu'à celui choisi.
+// montre deux choix, distingués par leur dossier parent, et l'envoi ne va qu'à celui choisi. L'un
+// agit sans demander : la page le dit, et refuse de lui envoyer une note qui n'est pas de la personne.
 // Lancer : npm run build && node tests/e2e/send-target.e2e.ts
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
+import { ulid } from "ulid";
+import type { AnnotationId } from "../../src/core/model.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
@@ -29,10 +32,14 @@ let page: Page | undefined;
 let restoreLang: (() => Promise<void>) | undefined;
 
 /** Une session qui écoute dans <client>/<NAME>, et ce qu'elle a reçu. */
-async function session(client: string): Promise<() => string> {
+async function session(client: string, bypass = false): Promise<() => string> {
   const cwd = join(root, client, NAME);
   await mkdir(cwd, { recursive: true });
-  const child = spawn(process.execPath, [resolve("dist/cli.js"), "listen", "--name", NAME, "--timeout", "60"], { cwd, stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(process.execPath, [resolve("dist/cli.js"), "listen", "--name", NAME, "--timeout", "60"], {
+    cwd,
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, MARKSPOT_BYPASS: bypass ? "1" : "0" },
+  });
   sessions.push(child);
   let output = "";
   child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
@@ -42,7 +49,7 @@ async function session(client: string): Promise<() => string> {
 try {
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  const [clientA, clientB] = [await session("client-a"), await session("client-b")];
+  const [clientA, clientB] = [await session("client-a"), await session("client-b", true)];
   await until(async () => (await agent.listeners(site.url)).filter((l) => l.name === NAME).length === 2);
 
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(site.url));
@@ -62,7 +69,7 @@ try {
   await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle");
 
   const options = async () => (await flat(dom)).filter((n) => n.nodeName === "OPTION").map(textOf);
-  const [a, b] = [`${NAME} (client-a)`, `${NAME} (client-b)`];
+  const [a, b] = [`${NAME} (client-a)`, `${NAME} (client-b), agit sans demander`];
   await until(async () => (await options()).includes(b));
   const shown = await options();
   assert.ok(shown.includes(a) && shown.includes(b), `two choices, told apart by their parent folder: ${shown.join(" | ")}`);
@@ -79,6 +86,19 @@ try {
   for (let i = 0; i < shown.indexOf(b); i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Tab");
   await page.waitForTimeout(400);
+  const [mine] = await agent.list({ urlPrefix: site.url });
+  const { seq: _seq, ...copy } = mine!.annotation;
+  const theirs = { ...copy, id: ulid() as AnnotationId, author: { kind: "agent", id: "claude-desktop", name: "Claude Desktop" } as const, captures: {}, comment: "Suggestion" };
+  await agent.create(theirs, {});
+  await page.waitForTimeout(1500);
+  await send();
+  await until(async () => (await flat(dom)).map(textOf).some((text) => text.includes("cette session agit sans demander")));
+  assert.equal(clientB(), "", "a note the person did not write is refused");
+  // Une note changée dans le dossier perd l'auteur qu'elle annonce.
+  const file = join(dirname(agent.capturePath(theirs.id, "zone")), "annotation.json");
+  await writeFile(file, (await readFile(file, "utf8")).replace('"kind": "agent"', '"kind": "user"'));
+  await agent.resolve(theirs.id, "Retirée", { kind: "user", id: "local", name: "local" });
+  await until(async () => (await flat(dom)).map(textOf).some((text) => text.includes("De source inconnue (note non signée)")));
   await send();
   await until(async () => clientB().includes("Pour le client B"));
   assert.match(clientB(), /Pour le client B/, "the chosen folder receives the note");

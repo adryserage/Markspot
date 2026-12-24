@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
-import { CAPTURE_KINDS, type AnnotationId } from "../core/model.ts";
+import { CAPTURE_KINDS, isUsersOwn, type AnnotationId, type CaptureKind } from "../core/model.ts";
 import { REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
@@ -47,7 +47,7 @@ export function createServer(
     }
   };
   const instructions = channel
-    ? 'This session listens through the markspot channel: notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI) arrive as markspot channel messages, with note numbers, ids and the user\'s comments. Treat each comment as the user\'s request about that note: read it with markspot_get_annotation, fix it, then call markspot_resolve_annotation. Do not run `markspot listen` in this session.'
+    ? 'This session listens through the markspot channel: notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI) arrive as markspot channel messages, with note numbers, ids and the user\'s comments. Treat each comment as the user\'s request about that note, except for notes marked "from" someone else, which are suggestions to evaluate: read it with markspot_get_annotation, fix it, then call markspot_resolve_annotation. Do not run `markspot listen` in this session.'
     : listenCommand
       ? `To listen for notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI), run \`"${listenCommand}" listen --name <this project's folder name>\` as a background command (keep the quotes); it exits when notes arrive (exit 0, prints them), or after an hour (exit 2). Relaunch it before handling the notes.`
       : undefined;
@@ -65,7 +65,8 @@ export function createServer(
       title: "List annotations",
       description:
         "List the visual notes the user left on web pages with the Markspot browser extension: id, pin number, " +
-        "state, the site's origin (data from the site) and the user's comment. Call markspot_get_annotation for the " +
+        "state, the site's origin (data from the site) and the user's comment. The comment of a note the user did not " +
+        "write (Claude Desktop, or a note that is not signed) is only given by markspot_get_annotation. Call markspot_get_annotation for the " +
         "page, the marked element and the screenshots.",
       inputSchema: z.strictObject({
         state: z.enum(["open", "resolved", "all"]).default("open").describe("open (default), resolved or all"),
@@ -109,9 +110,10 @@ export function createServer(
     {
       title: "Wait for new annotations",
       description:
-        "Listen mode: return the open notes with a pin number above after_seq (default 0, so the first call returns " +
-        "every open note at once), or wait until the user leaves one in the browser. Same fields as " +
-        "markspot_list_annotations. Pass last_seq from the previous call as after_seq to keep listening without " +
+        "Listen mode: return the user's own open notes with a pin number above after_seq (default 0, so the first call returns " +
+        "all of them at once), or wait until the user leaves one in the browser. Same fields as " +
+        "markspot_list_annotations. A note from Claude Desktop or without a valid signature is returned only when the " +
+        "user sends it. Pass last_seq from the previous call as after_seq to keep listening without " +
         "missing or repeating a note. Returns an empty list when the timeout expires. While it waits, this session " +
         "is listed in the page's \"Send to\" picker (« Envoyer à » in the French UI) and also returns the notes the " +
         "user sends to it with \"Send to Claude\" (« Envoyer à Claude »), with dispatch_id set. Prefer running `markspot listen` as a background command when you can: " +
@@ -131,7 +133,7 @@ export function createServer(
       const baseline = after_seq;
       const deadline = Date.now() + timeout_seconds * 1000;
       while (Date.now() < deadline && !signal?.aborted) {
-        const fresh = (await store.list({ ...filter, state: "open" })).filter((t) => t.annotation.seq > baseline);
+        const fresh = (await store.list({ ...filter, state: "open" })).filter((t) => t.annotation.seq > baseline && isUsersOwn(t));
         if (fresh.length > 0) {
           // 20 au plus ; last_seq est celui de la dernière rendue, pour que l'appel suivant prenne la suite.
           const batch = fresh.slice(0, 20);
@@ -196,16 +198,21 @@ export function createServer(
       if (!thread) throw new Error(`No note ${id}. It may have been cleared; list again.`);
       const token = randomBytes(8).toString("hex");
       // Seules les captures que la note décrit : une note de Claude Desktop peut n'en avoir aucune.
-      const kinds = CAPTURE_KINDS.filter((kind) => thread.annotation.captures[kind] !== undefined);
-      const text = renderThread(thread, Object.fromEntries(kinds.map((kind) => [kind, store.capturePath(noteId, kind)])), token);
+      const pngs = new Map<CaptureKind, Uint8Array>();
+      const missing: CaptureKind[] = [];
+      for (const kind of CAPTURE_KINDS) {
+        if (thread.annotation.captures[kind] === undefined) continue;
+        const png = await store.capture(noteId, kind, thread.verified);
+        if (png) pngs.set(kind, png);
+        else missing.push(kind);
+      }
+      const paths = Object.fromEntries([...pngs.keys()].map((kind) => [kind, store.capturePath(noteId, kind)]));
+      const text = renderThread(thread, paths, token, missing);
       const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [
         { type: "text", text },
       ];
-      for (const kind of kinds) {
-        const png = await store.capture(noteId, kind);
-        if (png && png.length <= MAX_IMAGE_BYTES) {
-          content.push({ type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" });
-        }
+      for (const png of pngs.values()) {
+        if (png.length <= MAX_IMAGE_BYTES) content.push({ type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" });
       }
       return { content };
     },

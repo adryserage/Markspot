@@ -27,7 +27,7 @@ const home = await mkdtemp(join(tmpdir(), "markspot-listen-"));
 try {
   const dataDir = join(home, "data");
   // LOCALAPPDATA sert sous Windows, XDG ailleurs : rien ne touche les vraies notes.
-  const env = { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share") };
+  const env = { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), MARKSPOT_BYPASS: "0", XDG_DATA_HOME: join(home, "share") };
   const paths = pathsFor(currentPlatform(), env, home);
   await mkdir(paths.configDir, { recursive: true });
   await writeFile(join(paths.configDir, "config.json"), JSON.stringify({ dataDir }));

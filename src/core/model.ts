@@ -114,7 +114,17 @@ export interface Resolution {
   reply: string;
 }
 
-export interface Thread { annotation: Annotation; resolution: Resolution | null }
+export interface Thread {
+  annotation: Annotation;
+  resolution: Resolution | null;
+  /**
+   * true : la note porte la signature d'un poste de la personne (src/store/integrity.ts). Absent ou
+   * false : écrite avant la 0.6.0, ou déposée ou changée dans le dossier des notes.
+   */
+  verified?: boolean;
+}
+/** Le commentaire est-il celui de la personne ? Non pour un agent (Claude Desktop) et pour une note non signée. */
+export const isUsersOwn = (thread: Thread): boolean => thread.verified === true && thread.annotation.author.kind === "user";
 export type ThreadState = "open" | "resolved";
 export const stateOf = (thread: Thread): ThreadState => (thread.resolution ? "resolved" : "open");
 

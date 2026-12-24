@@ -114,7 +114,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case "mcp": {
       // Import différé : l'hôte, lancé par le navigateur, ne charge pas le SDK MCP.
-      const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { keepsChannel, parentCommand }] = await Promise.all([
+      const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { actsWithoutAsking, keepsChannel, parentCommand }] = await Promise.all([
         import("@modelcontextprotocol/server/stdio"),
         import("../mcp/server.ts"),
         import("../mcp/channel.ts"),
@@ -126,6 +126,7 @@ async function main(argv: string[]): Promise<number> {
       // Posé par `markspot claude`, qui lance Claude Code avec le drapeau des canaux.
       const asked = process.env.MARKSPOT_CHANNEL === "1";
       const channel = asked && keepsChannel(parentCommand());
+      const bypass = actsWithoutAsking();
       if (asked && !channel) {
         process.stderr.write("markspot: channel off, Claude Code restarted without its channel option (use markspot listen)\n");
       }
@@ -155,6 +156,7 @@ async function main(argv: string[]): Promise<number> {
             dataDir: config.dataDir,
             store,
             name: basename(process.cwd()),
+            bypass,
             push: (content, meta) =>
               server.server.notification({ method: "notifications/claude/channel", params: { content, meta } }),
           })
@@ -167,6 +169,7 @@ async function main(argv: string[]): Promise<number> {
               dataDir: config.dataDir,
               store,
               name: basename(process.cwd()),
+              bypass,
               auth: { key: config.dispatchKey, consumedDir: config.consumedDir },
             })
           : null;
@@ -187,7 +190,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case "claude": {
       // Lance Claude Code avec le canal Markspot : la session se réveille à « Envoyer à Claude ».
-      const [{ spawn }, { claudeCommand, realProbe, withPermissionMode }] = await Promise.all([
+      const [{ spawn }, { bypassesPermissions, claudeCommand, realProbe, withPermissionMode }] = await Promise.all([
         import("node:child_process"),
         import("./claude-command.ts"),
       ]);
@@ -201,7 +204,7 @@ async function main(argv: string[]): Promise<number> {
       const child = spawn(command.file, command.args, {
         stdio: "inherit",
         windowsVerbatimArguments: command.verbatim,
-        env: { ...process.env, MARKSPOT_CHANNEL: "1" },
+        env: { ...process.env, MARKSPOT_CHANNEL: "1", MARKSPOT_BYPASS: bypassesPermissions(rest) ? "1" : "" },
       });
       return new Promise<number>((done) => {
         child.on("error", (error) => {

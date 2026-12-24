@@ -85,7 +85,7 @@ try {
 
   // Une session écoute : « Envoyer » sur la note du brouillon, et elle seule part.
   let output = "";
-  listener = spawn(process.execPath, ["dist/cli.js", "listen", "--name", SESSION, "--url", site.url, "--timeout", "60"], { stdio: ["ignore", "pipe", "inherit"] });
+  listener = spawn(process.execPath, ["dist/cli.js", "listen", "--name", SESSION, "--url", site.url, "--timeout", "60"], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, MARKSPOT_BYPASS: "0" } });
   listener.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   await until(async () => (await agent.listeners(site.url)).some((l) => l.name === SESSION));
   await click(page, dom, button("Envoyer"), "Envoyer on the note of the other page");

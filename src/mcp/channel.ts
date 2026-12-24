@@ -16,9 +16,9 @@ import {
   beat,
   claimNext,
   cleanName,
-  commentHash,
   completeClaim,
   GRACE_MS,
+  notesToDeliver,
   pendingWork,
   projectOf,
   releaseClaim,
@@ -38,6 +38,8 @@ export interface ChannelOptions {
   store: AgentStore;
   name: string;
   push: Push;
+  /** La session agit sans demander (--dangerously-skip-permissions). */
+  bypass?: boolean;
   /** Clé qui vérifie les envois, et liste des envois déjà transmis. */
   auth: DispatchAuth;
   /** Délai sans signe de Claude avant de rendre l'envoi (2 minutes). */
@@ -70,6 +72,7 @@ export function startChannel(options: ChannelOptions): Channel {
     startedAt: new Date().toISOString(),
     pid: process.pid,
     host: hostname(),
+    ...(options.bypass ? { bypass: true } : {}),
   };
   const pending = new Map<string, Pending>();
   /** Envois rendus faute de signe : un seen tardif les marque reçus, sans nouvelle poussée. */
@@ -124,12 +127,7 @@ export function startChannel(options: ChannelOptions): Channel {
       received.delete(dispatch.id);
       return completeClaim(dataDir, dispatch, me, options.auth); // Claude l'avait ouvert après le délai
     }
-    const open = [];
-    for (const [i, id] of dispatch.ids.entries()) {
-      const thread = await store.get(id);
-      // Un commentaire changé après l'envoi (sur le partage) ne part pas.
-      if (thread && !thread.resolution && commentHash(thread.annotation.comment) === dispatch.hashes[i]) open.push(thread);
-    }
+    const open = await notesToDeliver(store, dispatch, me);
     if (open.length === 0) return completeClaim(dataDir, dispatch, me, options.auth);
     try {
       await push(renderDispatch(dispatch.id, open), { dispatch_id: dispatch.id, notes: String(open.length) });

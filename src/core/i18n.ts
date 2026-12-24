@@ -64,6 +64,7 @@ export const en = {
   "menu.chooseSession": "Choose a session",
   "menu.unnamedSession": "(unnamed session: update markspot)",
   "menu.sessionCount": "{label} ({count} sessions)",
+  "menu.bypass": "{label}, acts without asking",
   "menu.notListening": "{label} (not listening)",
   "menu.noListenerHelp": "No session is listening: run “markspot claude”, or tell the session “listen to my annotations”.",
   "menu.listening": { one: "{count} session listening.", other: "{count} sessions listening." },
@@ -110,6 +111,7 @@ export const en = {
   "overlay.claudeReply": "Claude's reply",
   "overlay.resolvedByYou": "Resolved by you",
   "overlay.author": "From {name}",
+  "overlay.unsigned": "an unknown author (note not signed)",
   "overlay.confirmDelete": "Confirm delete",
 
   // « Copier pour Claude » : le bouton, et le texte collé
@@ -161,6 +163,7 @@ export const en = {
   "worker.trialNoHost": "the trial version has no local program",
   "worker.noOpenNote": "no open note received by the local program",
   "worker.nobodyListens": "no session is listening: say “listen to my annotations” in the project's session, then send again",
+  "worker.unsafeSession": "this session acts without asking, so it only takes the notes you wrote with Markspot 0.6.0 or later. Pick another session for the others",
   "worker.noDispatchKey": "the local program has no send key: run markspot install again on this computer",
   "worker.refusedUpdate": "refused by the local program (update it?)",
   "worker.cannotAnnotate": "Markspot can't annotate this page.",
@@ -294,6 +297,7 @@ export const fr = {
   "menu.chooseSession": "Choisir la session",
   "menu.unnamedSession": "(session sans nom : mets markspot à jour)",
   "menu.sessionCount": "{label} ({count} sessions)",
+  "menu.bypass": "{label}, agit sans demander",
   "menu.notListening": "{label} (n'écoute pas)",
   "menu.noListenerHelp": "Aucune session n'écoute : lance « markspot claude », ou dis « écoute mes annotations » à la session.",
   "menu.listening": { one: "{count} session à l'écoute.", other: "{count} sessions à l'écoute." },
@@ -339,6 +343,7 @@ export const fr = {
   "overlay.claudeReply": "Réponse de Claude",
   "overlay.resolvedByYou": "Réglée par toi",
   "overlay.author": "De {name}",
+  "overlay.unsigned": "source inconnue (note non signée)",
   "overlay.confirmDelete": "Confirmer la suppression",
 
   "copy.request": "Demande :",
@@ -386,6 +391,7 @@ export const fr = {
   "worker.trialNoHost": "la version d'essai n'a pas de programme local",
   "worker.noOpenNote": "aucune note ouverte reçue par le programme local",
   "worker.nobodyListens": "aucune session n'écoute : dis « écoute mes annotations » dans la session du projet, puis renvoie",
+  "worker.unsafeSession": "cette session agit sans demander, elle ne prend donc que les notes que tu as écrites avec Markspot 0.6.0 ou plus récent. Choisis une autre session pour les autres",
   "worker.noDispatchKey": "le programme local n'a pas de clé d'envoi : relance markspot install sur ce poste",
   "worker.refusedUpdate": "refusé par le programme local (mets-le à jour ?)",
   "worker.cannotAnnotate": "Markspot ne peut pas annoter cette page.",

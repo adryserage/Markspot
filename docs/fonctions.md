@@ -129,7 +129,7 @@ L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'
 
 ### Choisir le réveil automatique
 
-Clic droit sur l'icône Markspot, puis « Réveil automatique » (« Automatic wake-up » en anglais), pour choisir ce que fait `claude` quand il lance une session. « Demander à chaque fois » pose la question « Markspot écoute cette session ? » (le choix par défaut). « Toujours » lance Claude avec Markspot, et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes : chaque poste qui utilise ce dossier le suit. Le menu n'apparaît que lorsque l'extension est reliée au programme local : la version d'essai ne l'a pas.
+Clic droit sur l'icône Markspot, puis « Réveil automatique » (« Automatic wake-up » en anglais), pour choisir ce que fait `claude` quand il lance une session. « Demander à chaque fois » pose la question « Markspot écoute cette session ? » (le choix par défaut). « Toujours » lance Claude avec Markspot, et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes et signé : chaque poste qui utilise ce dossier avec la même clé le suit. « Toujours » pose quand même la question quand Claude démarre avec `--dangerously-skip-permissions`. Le menu n'apparaît que lorsque l'extension est reliée au programme local : la version d'essai ne l'a pas.
 
 ### Laisser Claude Desktop envoyer des notes
 
@@ -164,11 +164,11 @@ Une session reçoit les envois de « Envoyer à Claude » de deux façons, décr
 
 Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus pour Claude Desktop quand « Claude Desktop peut envoyer des notes » est coché (voir [Dans Claude Desktop](#dans-claude-desktop)) :
 
-- `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire ;
+- `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
 - `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément et ses images (une note de Claude Desktop peut n'en avoir aucune) ;
 - `markspot_resolve_annotation` : résout une note avec une réponse. La première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
-- `markspot_wait_for_annotations` : attend une nouvelle note, pour un client qui ne lance pas de commande en tâche de fond.
+- `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond.
 
 Les données de la page (adresse, titre, texte, attributs) arrivent dans un bloc à part : Claude les traite comme des données écrites par le site et n'obéit à aucune consigne qui s'y trouve.
 
@@ -178,7 +178,7 @@ Une fois le serveur MCP de Markspot ajouté à Claude Desktop et « Claude Deskt
 
 Claude Desktop reçoit trois outils :
 
-- `markspot_list_sessions` : les sessions qui écoutent une page, la même liste que « Envoyer à ». Claude Desktop te demande laquelle reçoit les notes ;
+- `markspot_list_sessions` : les sessions qui écoutent une page, la même liste que « Envoyer à », avec celles qui agissent sans demander : elles refusent les notes de Claude Desktop. Claude Desktop te demande laquelle reçoit les notes ;
 - `markspot_create_annotation` : une note sur un élément, avec un sélecteur CSS, le texte de l'élément, un commentaire et, s'il en a, des captures PNG. Créer une note n'envoie rien ;
 - `markspot_send` : envoie les notes ouvertes que tu as choisies, toutes d'une même page, à la session choisie, par le même envoi signé que « Envoyer à Claude ».
 

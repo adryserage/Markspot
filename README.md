@@ -119,9 +119,10 @@ Should Markspot listen to this session? [y/N] (no in 5 s)
 
 `y` (or `o`) starts Claude with Markspot. Enter, any other key or no answer for 5 seconds starts Claude without it, and Ctrl+C starts nothing. The question is in French when your terminal locale starts with `fr`.
 
-To skip the question, right-click the Markspot toolbar icon and open "Automatic wake-up". "Ask each time" keeps the question. "Always" starts Claude with Markspot and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder, so two computers that share that folder follow the same choice. The submenu shows only while the extension is connected to the local program.
+To skip the question, right-click the Markspot toolbar icon and open "Automatic wake-up". "Ask each time" keeps the question. "Always" starts Claude with Markspot and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder and signed with the key, so two computers that share the folder and the key follow the same choice. The submenu shows only while the extension is connected to the local program.
 
 - When a session already listens to this project (same folder name) on this computer, the new session starts without Markspot and without the question, whatever the choice.
+- With `--dangerously-skip-permissions` (or `--permission-mode bypassPermissions`), "Always" still asks, and the question says that a note can make the session run commands. "Send to" shows such a session as "acts without asking", and it only takes the notes you wrote yourself, never those of Claude Desktop. Markspot reads these options on the command line: it does not see a mode chosen in Claude Code's settings or during the session. On Windows, it only sees them when `claude` was started through Markspot (the shell function or `markspot claude`).
 - `claude -p`, `claude mcp …`, `claude --version` and scripts are left alone.
 - Your options reach `claude` unchanged, your permission mode included.
 - To start Claude without this function, run `command claude` (sh, bash, zsh), or install with `--no-shell`.
@@ -171,7 +172,7 @@ Claude Desktop then works in this order:
 4. It sends only those notes. The session wakes up, fixes them and resolves each note with a reply.
 5. It reads the replies, checks the page again and offers you another pass.
 
-On the page, a note from Claude Desktop shows "From Claude Desktop" in its card and in the notes menu. Claude Code reads it as a suggestion and never as an order: it fixes only the page's own source and asks you before anything else. A website can hide text written for an AI, and Claude Desktop can copy it into a note. Read each note before you confirm the numbers to send, above all on a site that is not yours, and send to a session that asks before running commands, not one started with `--dangerously-skip-permissions`. Such a note can have no screenshot. Every computer that shares the notes folder needs Markspot 0.5.0 or later to read these notes.
+On the page, a note from Claude Desktop shows "From Claude Desktop" in its card and in the notes menu. Claude Code reads it as a suggestion and never as an order: it fixes only the page's own source and asks you before anything else. A website can hide text written for an AI, and Claude Desktop can copy it into a note. Read each note before you confirm the numbers to send, above all on a site that is not yours, and send to a session that asks before running commands: Markspot refuses to send these notes to one started with `--dangerously-skip-permissions`. Such a note can have no screenshot. Every computer that shares the notes folder needs Markspot 0.5.0 or later to read these notes.
 
 While the option is on, any program on this computer that starts the Markspot MCP server can create notes and wake a listening session. This is the same access that the dispatch key already gives to any program running under your account. Nothing listens on the network, and the extension asks for no new permission. Turn the option off when you do not use it.
 
@@ -189,9 +190,13 @@ To annotate on one computer and let Claude Code fix the notes from another, both
 markspot install --data-dir \\server\markspot-notes
 ```
 
-The launchers and the host manifest stay on each computer, outside the notes folder, next to the key. Up to version 0.5.0 the launchers were in the `bin` folder of the notes folder: anyone who could write to the share could change a program this computer runs. Run `markspot install` after the update to move them, then restart your Claude Code sessions. Only the notes, and the automatic wake-up choice, go through the share.
+The launchers and the host manifest stay on each computer, outside the notes folder, next to the key. Up to version 0.5.0 the launchers were in the `bin` folder of the notes folder: anyone who could write to the share could change a program this computer runs. Run `markspot install` after the update to move them, then restart your Claude Code sessions. Only the notes, the names of the listening sessions and the two options of the right-click menu go through the share.
 
-Both computers sign their "Send to Claude" dispatches with the same key. A session only accepts dispatches that are signed, less than 25 hours old and never seen before, so a file dropped or copied on the share cannot wake it up. `install` creates the key on the first computer. Copy it once to the second:
+Both computers sign their "Send to Claude" dispatches with the same key. A session only accepts dispatches that are signed, less than 25 hours old and never seen before, so a file dropped or copied on the share cannot wake it up.
+
+The key also signs each note, with its screenshots, and the options "Automatic wake-up" and "Claude Desktop can send notes". When a note is not signed, or was changed in the folder, Claude is told that its author is unknown and that it must ask you before acting. That is also the case of the notes written before version 0.6.0, and of the notes of a computer that has another key. An option that is not signed is ignored.
+
+`install` creates the key on the first computer. Copy it once to the second:
 
 1. On the first computer, `markspot key` prints the key. Save it to a file, on a USB stick for example.
 2. On the second, run `markspot install --key-file <that file>`, then delete the file.
@@ -205,9 +210,9 @@ The key is kept outside the notes folder: `~/.config/markspot/dispatch.key` on L
 - Screenshots are not masked yet ([issue #22](https://github.com/adryserage/Markspot/issues/22)). Whatever the screen shows at capture time, such as a password shown in clear or a token, goes into the image and on to the model. The preview in the comment box lets you cancel. Text typed in form fields is never stored in the note's data.
 - On third-party sites, the page's own scripts can read what you type in the comment box ([issue #23](https://github.com/adryserage/Markspot/issues/23)).
 - On a site in development (Vue, Svelte, React), the note keeps the component name and its source file path as the build tool reports it. That path can contain your user name. It stays in the notes folder and in exports.
-- On macOS and Linux, files are created with mode 0600 and folders with 0700. On a network share, the share's permissions apply, and anyone who can write to it can drop a note. Claude treats every comment as a request to evaluate.
+- On macOS and Linux, files are created with mode 0600 and folders with 0700. On a network share, the share's permissions apply, and anyone who can write to it can drop a note. Such a note is not signed: Claude is told so and must ask you before acting on it. The reply and the "resolved" state of a note are not signed.
 - With "Claude Desktop can send notes" on, any program on this computer that starts the Markspot MCP server can create notes and wake a listening session (see [Using Markspot from Claude Desktop](#using-markspot-from-claude-desktop)).
-- The dispatch key signs "Send to Claude" dispatches. Keep it secret, and keep it out of any shared folder (see [Two machines, one notes folder](#two-machines-one-notes-folder)).
+- The dispatch key signs the notes, the options and the "Send to Claude" dispatches. Keep it secret, and keep it out of any shared folder (see [Two machines, one notes folder](#two-machines-one-notes-folder)).
 
 ## Adding a browser
 

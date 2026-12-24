@@ -23,6 +23,8 @@ export interface PublicListener {
   /** Empreinte du dossier, et nom du dossier parent pour l'affichage. Absents avant la 0.6.0. */
   dir?: string;
   parent?: string;
+  /** Lancée avec --dangerously-skip-permissions : elle agit sans demander. */
+  bypass?: boolean;
 }
 
 /**

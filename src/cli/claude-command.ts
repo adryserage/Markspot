@@ -90,6 +90,34 @@ export function withPermissionMode(args: string[]): string[] {
   return chosen ? args : ["--permission-mode", "default", ...args];
 }
 
+/** Ces options lancent-elles une session qui agit sans demander ? Pur. */
+export function bypassesPermissions(args: string[]): boolean {
+  return args.some(
+    (a, i) =>
+      a === "--dangerously-skip-permissions" ||
+      a === "--permission-mode=bypassPermissions" ||
+      (a === "--permission-mode" && args[i + 1] === "bypassPermissions"),
+  );
+}
+
+/** Une ligne de commande de Claude Code. */
+const CLAUDE = /(^|[\\/])claude(\.exe)?(\s|$)|[\\/]claude-code[\\/]/i;
+
+/**
+ * La session qui a lancé ce programme agit-elle sans demander ? markspot launch et markspot claude le
+ * disent par MARKSPOT_BYPASS. Sinon on lit la ligne de commande des processus parents : markspot listen
+ * est lancé par un shell, lui-même lancé par Claude Code. Sous Windows, seule la variable compte.
+ */
+export function actsWithoutAsking(env: NodeJS.ProcessEnv = process.env, pid: number = process.ppid): boolean {
+  if (env.MARKSPOT_BYPASS) return env.MARKSPOT_BYPASS === "1"; // "0" : pour les essais, lancés par une telle session
+  for (let depth = 0; depth < 8 && pid > 1; depth++) {
+    const command = parentCommand(undefined, pid);
+    if (command && CLAUDE.test(command) && bypassesPermissions(command.split(" "))) return true;
+    pid = parentOf(pid);
+  }
+  return false;
+}
+
 /**
  * Claude Code a-t-il gardé le canal ? Il peut se relancer lui-même au démarrage sans
  * --dangerously-load-development-channels, alors que MARKSPOT_CHANNEL reste dans l'environnement :
@@ -97,8 +125,7 @@ export function withPermissionMode(args: string[]): string[] {
  * la variable. Pur.
  */
 export function keepsChannel(parent: string | null): boolean {
-  const claude = /(^|[\\/])claude(\.exe)?(\s|$)|[\\/]claude-code[\\/]/i;
-  return !parent || !claude.test(parent) || parent.includes("server:markspot");
+  return !parent || !CLAUDE.test(parent) || parent.includes("server:markspot");
 }
 
 /** La ligne de commande du processus qui a lancé ce serveur ; null si on ne peut pas la lire (Windows). */
@@ -109,5 +136,18 @@ export function parentCommand(platform: Platform = currentPlatform(), pid: numbe
     return execFileSync("ps", ["-ww", "-o", "args=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 }).trim() || null;
   } catch {
     return null;
+  }
+}
+
+/** Le parent d'un processus ; 0 si on ne peut pas le lire. */
+function parentOf(pid: number): number {
+  try {
+    const platform = currentPlatform();
+    if (platform === "win32") return 0;
+    // Le nom du programme, entre parenthèses, peut contenir des espaces : on lit après la dernière.
+    if (platform === "linux") return Number(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").pop()!.split(" ")[1]) || 0;
+    return Number(execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 })) || 0;
+  } catch {
+    return 0;
   }
 }

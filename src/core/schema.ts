@@ -150,11 +150,11 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("setDesktopSend"), requestId: z.number().int(), on: z.boolean() }),
 ]);
 
-/** <dataDir>/settings.json. Tout autre contenu se lit comme absent (réveil « ask »). */
-export const SettingsSchema = z.strictObject({ schemaVersion: z.literal(1), wakeUp: z.enum(WAKE_UPS) });
+/** <dataDir>/settings.json. Tout autre contenu, ou une signature fausse, se lit comme absent (réveil « ask »). */
+export const SettingsSchema = z.strictObject({ schemaVersion: z.literal(1), wakeUp: z.enum(WAKE_UPS), sig: z.string() });
 
 /**
  * <dataDir>/features.json, à part de settings.json : la 0.4.0 lit settings.json en strict et
  * remettrait le réveil à « ask » devant une clé inconnue. Tout autre contenu se lit comme « off ».
  */
-export const FeaturesSchema = z.strictObject({ schemaVersion: z.literal(1), desktopSend: z.boolean() });
+export const FeaturesSchema = z.strictObject({ schemaVersion: z.literal(1), desktopSend: z.boolean(), sig: z.string() });

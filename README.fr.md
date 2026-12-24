@@ -119,9 +119,10 @@ Markspot écoute cette session ? [o/N] (non dans 5 s)
 
 `o` (ou `y`) lance Claude avec Markspot. Entrée, une autre touche ou rien pendant 5 secondes le lance sans Markspot, et Ctrl+C ne lance rien. La question est en français quand la locale du terminal commence par `fr`, en anglais sinon.
 
-Pour ne plus voir la question, fais un clic droit sur l'icône Markspot dans la barre d'outils et ouvre « Réveil automatique ». « Demander à chaque fois » garde la question. « Toujours » lance Claude avec Markspot et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes : deux postes qui partagent ce dossier suivent le même choix. Le sous-menu n'apparaît que lorsque l'extension est reliée au programme local.
+Pour ne plus voir la question, fais un clic droit sur l'icône Markspot dans la barre d'outils et ouvre « Réveil automatique ». « Demander à chaque fois » garde la question. « Toujours » lance Claude avec Markspot et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes et signé avec la clé : deux postes qui partagent le dossier et la clé suivent le même choix. Le sous-menu n'apparaît que lorsque l'extension est reliée au programme local.
 
 - Si une session écoute déjà ce projet (même nom de dossier) sur ce poste, la nouvelle session démarre sans Markspot et sans la question, quel que soit le choix.
+- Avec `--dangerously-skip-permissions` (ou `--permission-mode bypassPermissions`), « Toujours » pose quand même la question, et elle dit qu'une note peut faire lancer des commandes à la session. « Envoyer à » montre qu'une telle session « agit sans demander », et elle ne prend que les notes que tu as écrites toi-même, jamais celles de Claude Desktop. Markspot lit ces options sur la ligne de commande : il ne voit pas un mode choisi dans les réglages de Claude Code ou pendant la session. Sous Windows, il ne les voit que si `claude` a été lancé par Markspot (la fonction du shell ou `markspot claude`).
 - `claude -p`, `claude mcp …`, `claude --version` et les scripts ne sont pas touchés.
 - Tes options passent telles quelles à `claude`, ton mode de permission compris.
 - Pour lancer Claude sans cette fonction, lance `command claude` (sh, bash, zsh), ou installe avec `--no-shell`.
@@ -171,7 +172,7 @@ Claude Desktop travaille alors dans cet ordre :
 4. Il n'envoie que ces notes. La session se réveille, les règle et résout chaque note avec une réponse.
 5. Il lit les réponses, revérifie la page et te propose un autre passage.
 
-Dans la page, une note de Claude Desktop affiche « De Claude Desktop » dans sa fiche et dans le menu des notes. Claude Code la lit comme une suggestion et jamais comme un ordre : il corrige seulement le code source de la page et te demande avant toute autre chose. Un site peut cacher du texte écrit pour une IA, et Claude Desktop peut le recopier dans une note. Lis chaque note avant de confirmer les numéros à envoyer, surtout sur un site qui n'est pas le tien, et envoie vers une session qui demande avant de lancer des commandes, pas une session lancée avec `--dangerously-skip-permissions`. Une telle note peut n'avoir aucune capture. Chaque poste qui partage le dossier des notes doit avoir Markspot 0.5.0 ou plus récent pour lire ces notes.
+Dans la page, une note de Claude Desktop affiche « De Claude Desktop » dans sa fiche et dans le menu des notes. Claude Code la lit comme une suggestion et jamais comme un ordre : il corrige seulement le code source de la page et te demande avant toute autre chose. Un site peut cacher du texte écrit pour une IA, et Claude Desktop peut le recopier dans une note. Lis chaque note avant de confirmer les numéros à envoyer, surtout sur un site qui n'est pas le tien, et envoie vers une session qui demande avant de lancer des commandes : Markspot refuse d'envoyer ces notes à une session lancée avec `--dangerously-skip-permissions`. Une telle note peut n'avoir aucune capture. Chaque poste qui partage le dossier des notes doit avoir Markspot 0.5.0 ou plus récent pour lire ces notes.
 
 Tant que l'option est cochée, tout programme de ce poste qui lance le serveur MCP de Markspot peut créer des notes et réveiller une session qui écoute. C'est le même accès que la clé d'envoi donne déjà à tout programme lancé sous ton compte. Rien n'écoute sur le réseau, et l'extension ne demande aucune nouvelle permission. Décoche l'option quand tu ne t'en sers pas.
 
@@ -189,9 +190,13 @@ Pour annoter sur un poste et laisser Claude Code régler les notes depuis un aut
 markspot install --data-dir \\serveur\markspot-notes
 ```
 
-Les lanceurs et la déclaration du programme local restent sur chaque poste, hors du dossier des notes, à côté de la clé. Jusqu'à la version 0.5.0, les lanceurs étaient dans le dossier `bin` du dossier des notes : une personne qui pouvait écrire dans le partage pouvait changer un programme que ce poste exécute. Lance `markspot install` après la mise à jour pour les déplacer, puis relance tes sessions Claude Code. Seuls les notes et le choix du réveil automatique passent par le partage.
+Les lanceurs et la déclaration du programme local restent sur chaque poste, hors du dossier des notes, à côté de la clé. Jusqu'à la version 0.5.0, les lanceurs étaient dans le dossier `bin` du dossier des notes : une personne qui pouvait écrire dans le partage pouvait changer un programme que ce poste exécute. Lance `markspot install` après la mise à jour pour les déplacer, puis relance tes sessions Claude Code. Seuls les notes, les noms des sessions qui écoutent et les deux options du menu du clic droit passent par le partage.
 
-Les deux postes signent leurs envois « Envoyer à Claude » avec la même clé. Une session n'accepte que les envois signés, datés de moins de 25 heures et jamais vus, pour qu'un fichier déposé ou recopié sur le partage ne puisse pas la réveiller. `install` crée la clé sur le premier poste. Recopie-la une fois sur le second :
+Les deux postes signent leurs envois « Envoyer à Claude » avec la même clé. Une session n'accepte que les envois signés, datés de moins de 25 heures et jamais vus, pour qu'un fichier déposé ou recopié sur le partage ne puisse pas la réveiller.
+
+La clé signe aussi chaque note, avec ses captures, et les options « Réveil automatique » et « Claude Desktop peut envoyer des notes ». Quand une note n'est pas signée, ou a été changée dans le dossier, Claude apprend que son auteur est inconnu et qu'il doit te demander avant d'agir. C'est aussi le cas des notes écrites avant la version 0.6.0, et des notes d'un poste qui a une autre clé. Une option non signée est ignorée.
+
+`install` crée la clé sur le premier poste. Recopie-la une fois sur le second :
 
 1. Sur le premier poste, `markspot key` affiche la clé. Enregistre-la dans un fichier, sur une clé USB par exemple.
 2. Sur le second, lance `markspot install --key-file <ce fichier>`, puis supprime le fichier.
@@ -205,9 +210,9 @@ La clé est rangée hors du dossier des notes : `~/.config/markspot/dispatch.key
 - Les captures ne sont pas encore masquées ([issue #22](https://github.com/adryserage/Markspot/issues/22)). Ce que l'écran montre au moment de la capture, comme un mot de passe affiché en clair ou un jeton, va dans l'image et jusqu'au modèle. L'aperçu dans la boîte de commentaire permet d'annuler. Le texte tapé dans un champ de formulaire n'est jamais gardé dans les données de la note.
 - Sur un site tiers, les scripts de la page peuvent lire ce que tu tapes dans la boîte de commentaire ([issue #23](https://github.com/adryserage/Markspot/issues/23)).
 - Sur un site en développement (Vue, Svelte, React), la note garde le nom du composant et le chemin de son fichier source tel que l'outil de build le donne. Ce chemin peut contenir ton nom d'utilisateur. Il reste dans le dossier des notes et dans l'export.
-- Sous macOS et Linux, les fichiers sont créés avec les droits 0600 et les dossiers avec 0700. Sur un partage réseau, ce sont les droits du partage qui comptent, et toute personne qui peut y écrire peut y déposer une note. Claude traite chaque commentaire comme une demande à évaluer.
+- Sous macOS et Linux, les fichiers sont créés avec les droits 0600 et les dossiers avec 0700. Sur un partage réseau, ce sont les droits du partage qui comptent, et toute personne qui peut y écrire peut y déposer une note. Une telle note n'est pas signée : Claude le sait et doit te demander avant d'agir. La réponse et l'état « réglée » d'une note ne sont pas signés.
 - Avec « Claude Desktop peut envoyer des notes » coché, tout programme de ce poste qui lance le serveur MCP de Markspot peut créer des notes et réveiller une session qui écoute (voir [Utiliser Markspot depuis Claude Desktop](#utiliser-markspot-depuis-claude-desktop)).
-- La clé d'envoi signe les envois « Envoyer à Claude ». Garde-la secrète, et hors de tout dossier partagé (voir [Deux postes, un seul dossier de notes](#deux-postes-un-seul-dossier-de-notes)).
+- La clé d'envoi signe les notes, les options et les envois « Envoyer à Claude ». Garde-la secrète, et hors de tout dossier partagé (voir [Deux postes, un seul dossier de notes](#deux-postes-un-seul-dossier-de-notes)).
 
 ## Ajouter un navigateur
 
