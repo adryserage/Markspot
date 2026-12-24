@@ -49,9 +49,15 @@ Pour mettre à jour, relance les deux mêmes commandes. Ne lance pas `markspot u
 
 Claude lit chaque note, corrige le code source, vérifie le résultat dans le navigateur (avec le serveur MCP `chrome-devtools`) et répond dans la pastille.
 
-![Le menu des notes : une note réglée, deux notes ouvertes et le bouton « Envoyer à Claude »](https://raw.githubusercontent.com/adryserage/Markspot/main/store-assets/fr/screenshot-4.png)
+Chaque bouton est décrit dans le [guide des fonctions](docs/fonctions.md).
 
-Le menu en haut à droite montre les notes de la page et celles de tout le site. Chaque bouton est décrit dans le [guide des fonctions](docs/fonctions.md).
+## Fonctions
+
+### Toutes les notes du site au même endroit
+
+Le menu en haut à droite montre les notes de la page et celles de tout le site. Envoie-les ensemble, et suis les réponses de là.
+
+![Deux notes de deux pages d'un site, envoyées ensemble et réglées par Claude](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/whole-site.fr.gif)
 
 ### Envoyer les notes sans quitter la page
 
@@ -61,6 +67,24 @@ Le menu en haut à droite montre les notes de la page et celles de tout le site.
 - ou réponds `o` quand `claude` démarre et demande « Markspot écoute cette session ? ». La session se réveille alors toute seule. Cette fonction utilise les canaux de Claude Code, un aperçu de recherche.
 
 Voir [Envoyer les notes à Claude](docs/sending-notes.fr.md).
+
+### Copier pour Claude, sans rien installer
+
+L'extension marche seule : copie une note en texte et colle-la dans Claude Code ou un autre agent.
+
+![Une note copiée depuis la page et collée dans un agent de code](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/copy.fr.gif)
+
+### Les parties sensibles sont couvertes
+
+Les champs remplis de mot de passe et de carte, les jetons connus et les cadres d'un autre site sont couverts avant que la capture soit gardée.
+
+![Un formulaire de paiement : le mot de passe, le numéro de carte et le jeton sont couverts dans la capture](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/masks.fr.gif)
+
+### Une page d'installation qui vérifie chaque étape
+
+Elle s'ouvre à l'ajout de l'extension, donne la commande qui manque et se met à jour toute seule.
+
+![La page d'installation passe au vert quand le programme local est installé et qu'une session écoute](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/setup.fr.gif)
 
 ### Laisser Claude Desktop revoir un site
 
@@ -75,6 +99,8 @@ Claude Desktop montre ses notes en liste numérotée et n'envoie que les numéro
 ### Claude Code sur un autre ordinateur
 
 Quand Claude Code tourne sur un serveur, lances-y `markspot link` et colle le lien dans la page d'installation de l'extension. Tes notes passent par ton propre tunnel SSH. Voir [Utiliser Markspot avec un autre ordinateur](docs/other-computers.fr.md).
+
+![Le lien d'un autre ordinateur collé dans la page d'installation, puis relié](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/link.fr.gif)
 
 ## Commandes
 

@@ -2,11 +2,11 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
-## 0.6.1 (2026-12-24)
+## Non publié
 
 ### Changements
 
-- Le README est plus court et commence par ce que fait Markspot. Les détails sont dans des guides du dossier `docs/`, en anglais et en français : installation et dépannage, envoi des notes, autre ordinateur, confidentialité et sécurité. ([#99](https://github.com/adryserage/Markspot/issues/99))
+- Le README est plus court, commence par ce que fait Markspot et montre ses fonctions en courtes animations. Les détails sont dans des guides du dossier `docs/`, en anglais et en français : installation et dépannage, envoi des notes, autre ordinateur, confidentialité et sécurité. ([#99](https://github.com/adryserage/Markspot/issues/99))
 
 ## 0.6.0 (2026-12-24)
 
