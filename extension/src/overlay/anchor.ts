@@ -9,7 +9,7 @@ import {
   type ComputedStyles,
   type ElementAnchor,
 } from "../../../src/core/model.ts";
-import { MASK, findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
+import { MASK, findJoinedSecrets, findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
 import { uniqueSelector } from "../../../src/core/selector.ts";
 
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
@@ -30,12 +30,15 @@ function isUnique(selector: string, element: Element): boolean {
 function visibleText(element: Element): string {
   if (FORM_FIELDS.has(element.tagName)) return "";
   let text = (element as HTMLElement).innerText ?? element.textContent ?? "";
-  // Nœud par nœud d'abord : « Token » collé à « ghp_… » par la mise en page cache le début de la clé.
+  // « Token » collé à « ghp_… » par la mise en page cache le début de la clé : on lit chaque nœud.
+  let joined = "";
+  const starts: number[] = [];
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const { data } = node as Text;
-    for (const { start, end } of findSecrets(data)) text = text.replaceAll(data.slice(start, end), MASK);
+    starts.push(joined.length);
+    joined += (node as Text).data;
   }
+  for (const { start, end } of findJoinedSecrets(joined, starts)) text = text.replaceAll(joined.slice(start, end), MASK);
   // Masqué avant la coupe : un jeton coupé n'a plus sa forme.
   return maskSecrets(text.replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
 }

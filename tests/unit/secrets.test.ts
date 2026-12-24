@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pageKeyOf, redactAttribute, redactUrl } from "../../src/core/model.ts";
-import { fieldReason, findSecrets, maskPath, maskSecrets } from "../../src/core/secrets.ts";
+import { fieldReason, findJoinedSecrets, findSecrets, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 
 // Assemblés ici : écrits d'un bloc, les contrôles de secrets des dépôts les prendraient pour des vrais.
 const JWT = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJl"].join(".");
@@ -17,6 +17,12 @@ const KEYS = [
 test("known key shapes are masked inside a text, the rest stays", () => {
   for (const key of KEYS) assert.equal(maskSecrets(`Key: ${key} (new)`), "Key: [masqué] (new)", key.slice(0, 6));
   assert.deepEqual(findSecrets(`a ${JWT} b`), [{ start: 2, end: 2 + JWT.length }]);
+});
+
+test("a secret cut in pieces and stuck to the word before is found", () => {
+  const pieces = ["Key", ...JWT.split(/(?<=\.)/)];
+  const starts = pieces.map((_, i) => pieces.slice(0, i).join("").length);
+  assert.ok(findJoinedSecrets(pieces.join(""), starts).some(({ start, end }) => start === 3 && end === 3 + JWT.length));
 });
 
 test("ordinary words, ids and class names are not secrets", () => {

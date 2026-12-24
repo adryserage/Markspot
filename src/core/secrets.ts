@@ -8,36 +8,49 @@ export const MASK_REASONS = ["password", "code", "card", "secret", "frame"] as c
 export type MaskReason = (typeof MASK_REASONS)[number];
 
 /** Formes connues : jeton JWT, clé privée PEM, et préfixes que les fournisseurs réservent à leurs clés. */
-const SHAPES = new RegExp(
-  [
-    "eyJ[\\w-]{10,}\\.[\\w-]{10,}(?:\\.[\\w-]*)*",
-    "-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\\s\\S]{0,8000}?-----END [A-Z ]*PRIVATE KEY-----|(?:\\s*[A-Za-z0-9+/=]{16,})*)",
-    "sk-(?=[\\w-]*[A-Z])(?=[\\w-]*\\d)[\\w-]{20,}", // majuscule et chiffre exigés : sk-… est aussi une classe CSS
-    "(?:sk|rk)_(?:live|test)_\\w{16,}",
-    "whsec_[\\w+/=]{16,}",
-    "gh[pousr]_\\w{30,}",
-    "github_pat_\\w{30,}",
-    "glpat-[\\w-]{20,}",
-    "xox[abeoprs]-[\\w-]{10,}",
-    "xapp-[\\w-]{20,}",
-    "(?:AKIA|ASIA)[A-Z0-9]{16}",
-    "AIza[\\w-]{35}",
-    "ya29\\.[\\w-]{20,}",
-    "npm_\\w{36}",
-    "hf_[A-Za-z0-9]{30,}",
-    "SG\\.[\\w-]{16,}\\.[\\w-]{16,}",
-    "shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}",
-    "do[opr]_v1_[a-f0-9]{64}",
-  ]
-    // Début de mot, ou juste après un caractère encodé d'une adresse (%3Dghp_…).
-    .map((shape) => `(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))(?:${shape})`)
-    .join("|"),
-  "g",
-);
+const SHAPE_LIST = [
+  "eyJ[\\w-]{10,}\\.[\\w-]{10,}(?:\\.[\\w-]*)*",
+  "-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\\s\\S]{0,8000}?-----END [A-Z ]*PRIVATE KEY-----|(?:\\s*[A-Za-z0-9+/=]{16,})*)",
+  "sk-(?=[\\w-]*[A-Z])(?=[\\w-]*\\d)[\\w-]{20,}", // majuscule et chiffre exigés : sk-… est aussi une classe CSS
+  "(?:sk|rk)_(?:live|test)_\\w{16,}",
+  "whsec_[\\w+/=]{16,}",
+  "gh[pousr]_\\w{30,}",
+  "github_pat_\\w{30,}",
+  "glpat-[\\w-]{20,}",
+  "xox[abeoprs]-[\\w-]{10,}",
+  "xapp-[\\w-]{20,}",
+  "(?:AKIA|ASIA)[A-Z0-9]{16}",
+  "AIza[\\w-]{35}",
+  "ya29\\.[\\w-]{20,}",
+  "npm_\\w{36}",
+  "hf_[A-Za-z0-9]{30,}",
+  "SG\\.[\\w-]{16,}\\.[\\w-]{16,}",
+  "shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}",
+  "do[opr]_v1_[a-f0-9]{64}",
+]
+  .map((shape) => `(?:${shape})`)
+  .join("|");
+/** Début de mot, ou juste après un caractère encodé d'une adresse (%3Dghp_…). */
+const SHAPES = new RegExp(`(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))(?:${SHAPE_LIST})`, "g");
+const SHAPE_HERE = new RegExp(SHAPE_LIST, "y");
 
 /** La place de chaque secret reconnu dans un texte. */
 export function findSecrets(text: string): Array<{ start: number; end: number }> {
   return [...text.matchAll(SHAPES)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+/**
+ * Les secrets d'un texte fait de morceaux mis bout à bout. starts : le début de chaque morceau, où un
+ * secret peut commencer même collé au mot d'avant (« Token » suivi de « ghp_… » dans la page).
+ */
+export function findJoinedSecrets(text: string, starts: number[]): Array<{ start: number; end: number }> {
+  const found = findSecrets(text);
+  for (const start of starts) {
+    SHAPE_HERE.lastIndex = start;
+    const match = SHAPE_HERE.exec(text);
+    if (match) found.push({ start, end: start + match[0].length });
+  }
+  return found;
 }
 
 export const maskSecrets = (text: string, mask = MASK): string => text.replace(SHAPES, () => mask);

@@ -3,7 +3,7 @@
 
 import { union, visiblePart } from "../../../src/core/geometry.ts";
 import type { Rect } from "../../../src/core/model.ts";
-import { fieldReason, findSecrets, type MaskReason } from "../../../src/core/secrets.ts";
+import { fieldReason, findJoinedSecrets, findSecrets, type MaskReason } from "../../../src/core/secrets.ts";
 import type { MaskBox } from "../messages.ts";
 
 const FIELDS = new Set(["input", "textarea", "select"]);
@@ -59,8 +59,8 @@ function blockOf(node: Node): Node | null {
 }
 
 /**
- * Les secrets écrits dans ces nœuds de texte. Nœud par nœud, puis bout à bout : la coloration
- * d'un bloc de code coupe un jeton en plusieurs nœuds. Deux blocs sont séparés par un retour à la ligne.
+ * Les secrets écrits dans ces nœuds de texte, lus bout à bout : la coloration d'un bloc de code
+ * coupe un jeton en plusieurs nœuds. Deux blocs sont séparés par un retour à la ligne.
  */
 function secretRects(nodes: Text[]): DOMRect[] {
   const rects: DOMRect[] = [];
@@ -73,7 +73,6 @@ function secretRects(nodes: Text[]): DOMRect[] {
   let joined = "";
   let block: Node | null = null;
   const places = nodes.map((node) => {
-    for (const { start, end } of findSecrets(node.data)) cover(node, start, end);
     const own = blockOf(node);
     if (own !== block) joined += "\n";
     block = own;
@@ -81,7 +80,7 @@ function secretRects(nodes: Text[]): DOMRect[] {
     joined += node.data;
     return { node, at };
   });
-  for (const { start, end } of findSecrets(joined)) {
+  for (const { start, end } of findJoinedSecrets(joined, places.map((p) => p.at))) {
     for (const { node, at } of places) {
       const [from, to] = [Math.max(start, at), Math.min(end, at + node.length)];
       if (from < to) cover(node, from - at, to - at);
