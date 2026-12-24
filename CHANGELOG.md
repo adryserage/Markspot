@@ -22,6 +22,8 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 - The highlight stayed on the last element, or covered a whole container like `<main>`, when the pointer moved to an empty part of the page. It now disappears there, and when the pointer leaves the page or moves onto the notes menu or a pin. A click on an empty part no longer opens a note: drag to mark an area. ([#41](https://github.com/adryserage/Markspot/issues/41))
 
+- `markspot install` follows `CLAUDE_CONFIG_DIR`: the skill goes to the same Claude Code profile as the MCP server, and the Setup page checks that profile. ([#89](https://github.com/adryserage/Markspot/issues/89))
+
 ### Security
 
 - Each note is now signed as a whole, screenshots included, with the key that stays outside the notes folder. Before, anyone who could write to a shared notes folder could add a note in your name, or change the author, the address or a screenshot of a note you had sent. Claude is now told that the author of an unsigned note is unknown, and must ask you before acting. The page shows "From an unknown author (note not signed)". This also applies to notes written before this version. A session that waits with `markspot_wait_for_annotations` only gets new notes that you wrote. If you share the notes folder, update every computer and check that they have the same key (`markspot key`). ([#82](https://github.com/adryserage/Markspot/issues/82))

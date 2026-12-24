@@ -56,7 +56,8 @@ interface Flags {
   shell?: boolean | undefined;
 }
 
-async function context(flags: Flags): Promise<Context> {
+/** installing : le terminal décide du profil Claude Code, même sans la variable. Sinon, celui de l'installation. */
+async function context(flags: Flags, installing = false): Promise<Context> {
   const saved = (await readSettings()) ?? DEFAULT_SETTINGS;
   const cliPath = fileURLToPath(import.meta.url);
   const browsers = flags.browser
@@ -82,6 +83,7 @@ async function context(flags: Flags): Promise<Context> {
   }
   // --shell annule un --no-shell gardé dans config.json.
   const shell = flags["no-shell"] ? false : flags.shell ? undefined : saved.shell;
+  const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
   return {
     ...(importKey ? { importKey } : {}),
     ...(shell === false ? { shell: false as const } : {}),
@@ -89,12 +91,19 @@ async function context(flags: Flags): Promise<Context> {
     ...(chromeProfile ? { chromeProfile: resolve(chromeProfile) } : {}),
     ...(cdpUrl ? { cdpUrl } : {}),
     ...(dataDir ? { dataDir } : {}),
+    ...(claudeConfigDir ? { claudeConfigDir: resolve(claudeConfigDir) } : {}),
     extensionId: EXTENSION_ID,
     extensionDir: join(dirname(cliPath), "..", "extension"),
     cliPath,
     nodePath: stableNodePath(process.execPath, existsSync),
     skillDir: join(dirname(cliPath), "..", "skill"),
   };
+}
+
+/** Pour la page « Installation » : le profil gardé, pas celui du terminal d'où le navigateur a pu partir. */
+function statusContext(): Promise<Context> {
+  delete process.env.CLAUDE_CONFIG_DIR;
+  return context({});
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -112,7 +121,7 @@ async function main(argv: string[]): Promise<number> {
         input: process.stdin,
         output: process.stdout,
         openStore: () => openHostStore(config),
-        status: installStatus(config.dataDir, () => context({})),
+        status: installStatus(config.dataDir, statusContext),
       });
     }
     case "mcp": {
@@ -250,7 +259,7 @@ async function main(argv: string[]): Promise<number> {
             input,
             output,
             openStore: () => openHostStore(config),
-            status: installStatus(config.dataDir, () => context({})),
+            status: installStatus(config.dataDir, statusContext),
           }),
       }).catch((error: NodeJS.ErrnoException) => {
         throw error.code === "EADDRINUSE" ? new Error(`port ${port} is taken: stop the other markspot link, or add --port <n>`) : error;
@@ -298,7 +307,7 @@ async function main(argv: string[]): Promise<number> {
           shell: { type: "boolean" },
         },
       });
-      const ctx = await context(values);
+      const ctx = await context(values, command === "install");
       // Windows cherche reg, pwsh et powershell d'abord dans le dossier courant : jamais ici.
       if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
       if (command === "install" && /[\\/]_npx[\\/]/.test(ctx.cliPath)) {

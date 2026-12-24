@@ -30,6 +30,11 @@ export interface Settings {
   dataDir?: string;
   /** false : ne pas ajouter la fonction `claude` aux fichiers de démarrage du shell (--no-shell). */
   shell?: false;
+  /**
+   * CLAUDE_CONFIG_DIR du terminal qui a lancé install : le profil Claude Code qui a reçu le serveur
+   * MCP et le skill. Gardé, car le programme lancé par le navigateur n'a pas cette variable.
+   */
+  claudeConfigDir?: string;
 }
 
 export interface Context extends Settings {
@@ -37,7 +42,7 @@ export interface Context extends Settings {
   extensionDir: string;
   cliPath: string;
   nodePath: string;
-  /** Dossier skill/ du paquet, lié dans ~/.claude/skills/markspot. */
+  /** Dossier skill/ du paquet, lié dans skills/markspot du dossier de Claude Code. */
   skillDir: string;
   /** Clé d'envoi recopiée de l'autre poste (--key-file), en base64. */
   importKey?: string;
@@ -73,6 +78,7 @@ export async function readSettings(): Promise<Settings | null> {
       ...(saved.cdpUrl ? { cdpUrl: saved.cdpUrl } : {}),
       ...(saved.dataDir ? { dataDir: saved.dataDir } : {}),
       ...(saved.shell === false ? { shell: false as const } : {}),
+      ...(saved.claudeConfigDir ? { claudeConfigDir: saved.claudeConfigDir } : {}),
     };
   } catch {
     return null;
@@ -225,6 +231,7 @@ function browserSteps(ctx: Context): InstallStep[] {
         ...(ctx.cdpUrl ? { cdpUrl: ctx.cdpUrl } : {}),
         ...(ctx.dataDir ? { dataDir: ctx.dataDir } : {}),
         ...(ctx.shell === false ? { shell: false } : {}),
+        ...(ctx.claudeConfigDir ? { claudeConfigDir: ctx.claudeConfigDir } : {}),
       },
       null,
       2,
@@ -353,12 +360,17 @@ function browserSteps(ctx: Context): InstallStep[] {
 }
 
 /** Lance la CLI de Claude Code. ok=false si elle échoue ou n'est pas installée ; out est sa sortie. */
-async function claude(args: string[]): Promise<{ ok: boolean; missing: boolean; out: string }> {
+async function claude(ctx: Context, args: string[]): Promise<{ ok: boolean; missing: boolean; out: string }> {
   try {
     // Dans le try : cmdQuote refuse un chemin qui contient " % ou ! (installation claude.cmd).
     const command = claudeCommand(args, realProbe());
     if (!command) return { ok: false, missing: true, out: "" };
-    const { stdout } = await run(command.file, command.args, { timeout: 60_000, windowsHide: true, windowsVerbatimArguments: command.verbatim });
+    const { stdout } = await run(command.file, command.args, {
+      timeout: 60_000,
+      windowsHide: true,
+      windowsVerbatimArguments: command.verbatim,
+      env: { ...process.env, ...(ctx.claudeConfigDir ? { CLAUDE_CONFIG_DIR: ctx.claudeConfigDir } : {}) },
+    });
     return { ok: true, missing: false, out: stdout };
   } catch (error) {
     return { ok: false, missing: (error as NodeJS.ErrnoException).code === "ENOENT", out: "" };
@@ -384,47 +396,46 @@ export function mcpCommandMatches(output: string, nodePath: string, cliPath: str
   return same(got.command, nodePath) && same(got.args, [cliPath, "mcp"].join(" "));
 }
 
-const SKILL_LINK = join(homedir(), ".claude", "skills", "markspot");
-
 function claudeSteps(ctx: Context): InstallStep[] {
+  const skillLink = join(ctx.claudeConfigDir ?? join(HOME, ".claude"), "skills", "markspot");
   return [
     {
       name: "MCP server in Claude Code (claude mcp add --scope user markspot)",
       // Enregistré, mais avec un autre chemin (un clone supprimé, une autre installation) : à refaire.
       satisfied: async () => {
-        const registered = await claude(["mcp", "get", "markspot"]);
+        const registered = await claude(ctx, ["mcp", "get", "markspot"]);
         return registered.ok && mcpCommandMatches(registered.out, ctx.nodePath, ctx.cliPath, PLATFORM === "win32");
       },
       apply: async () => {
-        if ((await claude(["mcp", "get", "markspot"])).ok) await claude(["mcp", "remove", "--scope", "user", "markspot"]);
-        const result = await claude(["mcp", "add", "--scope", "user", "markspot", "--", ctx.nodePath, ctx.cliPath, "mcp"]);
+        if ((await claude(ctx, ["mcp", "get", "markspot"])).ok) await claude(ctx, ["mcp", "remove", "--scope", "user", "markspot"]);
+        const result = await claude(ctx, ["mcp", "add", "--scope", "user", "markspot", "--", ctx.nodePath, ctx.cliPath, "mcp"]);
         if (result.missing) throw new Error("Claude Code CLI not found in PATH; install Claude Code, then run markspot install again");
         if (!result.ok) throw new Error("claude mcp add failed");
       },
-      revert: async () => void (await claude(["mcp", "remove", "--scope", "user", "markspot"])),
+      revert: async () => void (await claude(ctx, ["mcp", "remove", "--scope", "user", "markspot"])),
     },
     {
-      name: `skill (${SKILL_LINK})`,
+      name: `skill (${skillLink})`,
       satisfied: async () => {
         try {
-          return (await readlink(SKILL_LINK)).replace(/[\\/]+$/, "") === ctx.skillDir;
+          return (await readlink(skillLink)).replace(/[\\/]+$/, "") === ctx.skillDir;
         } catch {
           return false;
         }
       },
       apply: async () => {
-        await mkdir(dirname(SKILL_LINK), { recursive: true });
+        await mkdir(dirname(skillLink), { recursive: true });
         try {
-          if ((await lstat(SKILL_LINK)).isSymbolicLink()) await unlink(SKILL_LINK);
-          else throw new Error(`${SKILL_LINK} exists and is not a link; move it away first`);
+          if ((await lstat(skillLink)).isSymbolicLink()) await unlink(skillLink);
+          else throw new Error(`${skillLink} exists and is not a link; move it away first`);
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }
-        await symlink(ctx.skillDir, SKILL_LINK, "junction");
+        await symlink(ctx.skillDir, skillLink, "junction");
       },
       revert: async () => {
         try {
-          if ((await lstat(SKILL_LINK)).isSymbolicLink()) await unlink(SKILL_LINK);
+          if ((await lstat(skillLink)).isSymbolicLink()) await unlink(skillLink);
         } catch {
           // déjà absent
         }

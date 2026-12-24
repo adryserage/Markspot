@@ -22,6 +22,8 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 - La surbrillance restait sur le dernier élément, ou couvrait tout un conteneur comme `<main>`, quand le pointeur passait sur un vide de la page. Elle disparaît maintenant à cet endroit, et quand le pointeur sort de la page ou passe sur le menu des notes ou une pastille. Un clic dans un vide n'ouvre plus de note : trace une zone pour en marquer une partie. ([#41](https://github.com/adryserage/Markspot/issues/41))
 
+- `markspot install` suit `CLAUDE_CONFIG_DIR` : le skill va dans le même profil de Claude Code que le serveur MCP, et la page d'installation vérifie ce profil. ([#89](https://github.com/adryserage/Markspot/issues/89))
+
 ### Sécurité
 
 - Chaque note est maintenant signée en entier, captures comprises, avec la clé qui reste hors du dossier des notes. Avant, une personne qui pouvait écrire dans un dossier de notes partagé pouvait ajouter une note en ton nom, ou changer l'auteur, l'adresse ou une capture d'une note envoyée. Claude apprend maintenant que l'auteur d'une note non signée est inconnu, et doit te demander avant d'agir. La page affiche « De source inconnue (note non signée) ». C'est aussi le cas des notes écrites avant cette version. Une session qui attend avec `markspot_wait_for_annotations` ne reçoit comme nouvelles notes que celles que tu as écrites. Si tu partages le dossier des notes, mets à jour chaque poste et vérifie qu'ils ont la même clé (`markspot key`). ([#82](https://github.com/adryserage/Markspot/issues/82))
