@@ -289,15 +289,15 @@
     if (caption && caption.scrollWidth > caption.clientWidth) {
       throw new Error(`caption wider than the screen: ${spec.caption}`);
     }
-    scene = { card, img, cursor, ring, caption, scale: spec.scale ?? 1, captionIn: spec.captionIn, captionOut: spec.captionOut };
+    scene = { card, img, cursor, ring, caption, scale: spec.scale ?? 1, size: spec.size, captionIn: spec.captionIn, captionOut: spec.captionOut };
   };
 
   /**
-   * Dessine l'instant t (secondes). Pour une prise filmée, shot = { src, x, y, sinceClick } en
-   * px CSS de la prise. Rend une signature : deux images de même signature sont identiques.
+   * Dessine l'instant t (secondes). Pour une prise filmée, shot = { src, x, y, sinceClick, camera? } en
+   * px CSS de la prise ; camera, pour la vidéo zoomée : le centre du cadre et le grossissement z. Rend une signature : deux images de même signature sont identiques.
    */
   window.frame = async (t, shot) => {
-    const { card, img, cursor, ring, caption, scale, captionIn, captionOut } = scene;
+    const { card, img, cursor, ring, caption, scale, size, captionIn, captionOut } = scene;
     const tt = Math.min(t, card ? card.settle : 0);
     if (card) card.frame(tt);
     let signature = `${tt.toFixed(4)}`;
@@ -313,8 +313,18 @@
         img.src = shot.src;
         await img.decode();
       }
-      const x = 240 + shot.x * scale;
-      const y = 40 + shot.y * scale;
+      const { x: cx, y: cy, z } = shot.camera ?? { x: size.width / 2, y: size.height / 2, z: 1 };
+      const [left, top] = [cx - size.width / z / 2, cy - size.height / z / 2];
+      if (shot.camera) {
+        img.style.transformOrigin = "0 0";
+        img.style.transform = `scale(${z}) translate(${-left * scale}px, ${-top * scale}px)`;
+        signature += `|${cx.toFixed(2)}|${cy.toFixed(2)}|${z.toFixed(4)}`;
+        // Le cadre peut regarder ailleurs : un pointeur hors de l'image ne se dessine pas.
+        const seen = shot.x >= left && shot.y >= top && shot.x <= left + size.width / z && shot.y <= top + size.height / z;
+        cursor.style.visibility = ring.style.visibility = seen ? "visible" : "hidden";
+      }
+      const x = 240 + (shot.x - left) * scale * z;
+      const y = 40 + (shot.y - top) * scale * z;
       // Pointe de la flèche sur le point visé.
       cursor.style.left = `${x - 3}px`;
       cursor.style.top = `${y - 3}px`;

@@ -1,7 +1,7 @@
 // Monte la vidéo d'une langue : chaque scène est rendue image par image dans scenes.html
 // (cartes animées, ou prise filmée avec curseur et texte), encodée, puis les scènes sont
 // enchaînées en fondu.
-//   node scripts/video/render.ts <en|fr> <work dir> <out.mp4>
+//   node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom]
 // La prise « resolved » absente (pas de programme local), sa scène devient une carte provisoire.
 
 import assert from "node:assert/strict";
@@ -24,7 +24,38 @@ export function ffmpeg(args: string[]): void {
   assert.equal(result.status, 0, `ffmpeg failed: ${args.join(" ")}`);
 }
 
-interface FootageFrame { src: string; x: number; y: number; sinceClick: number | null }
+/** Le cadre de la vidéo zoomée : son centre en px CSS de la prise, et le grossissement. */
+export interface Camera { x: number; y: number; z: number }
+interface FootageFrame { src: string; x: number; y: number; sinceClick: number | null; camera?: Camera }
+
+/** La boîte de commentaire (600 px) tient juste en entier dans le cadre. */
+const ZOOM = 1.75;
+/** Le cadre part et arrive en douceur : moyenne sur 0,5 s de part et d'autre, deux fois. */
+const PAN_FRAMES = 15;
+
+function smooth(values: number[]): number[] {
+  return values.map((_, i) => {
+    let sum = 0;
+    for (let j = i - PAN_FRAMES; j <= i + PAN_FRAMES; j++) sum += values[Math.min(values.length - 1, Math.max(0, j))]!;
+    return sum / (2 * PAN_FRAMES + 1);
+  });
+}
+
+/**
+ * Un cadre par image de vidéo. wide : la prise commence en entier, puis l'image se rapproche au
+ * premier déplacement du pointeur. Le cadre ne sort jamais de la prise.
+ */
+export function cameras(take: Take, wide: boolean): Camera[] {
+  const still = wide ? take.shots.findIndex((s) => s.x !== take.shots[0]!.x || s.y !== take.shots[0]!.y) : 0;
+  const targets = take.shots.flatMap((shot, i) => {
+    const z = i < still ? 1 : ZOOM;
+    return Array.from({ length: shot.hold }, () => ({ ...(shot.look ?? { x: shot.x, y: shot.y }), z }));
+  });
+  const track = (key: keyof Camera) => smooth(smooth(targets.map((c) => c[key])));
+  const [xs, ys, zs] = [track("x"), track("y"), track("z")];
+  const inside = (center: number, size: number, z: number) => Math.min(size - size / z / 2, Math.max(size / z / 2, center));
+  return zs.map((z, i) => ({ x: inside(xs[i]!, take.width, z), y: inside(ys[i]!, take.height, z), z }));
+}
 
 /** Une image de vidéo par entrée : la capture tenue, le curseur, et le temps depuis le dernier clic. */
 function expand(take: Take): FootageFrame[] {
@@ -41,7 +72,7 @@ function expand(take: Take): FootageFrame[] {
   return frames;
 }
 
-export async function render(lang: Lang, work: string, out: string): Promise<void> {
+export async function render(lang: Lang, work: string, out: string, zoom = false): Promise<void> {
   const text = SCRIPTS[lang];
   const browser = await chromium.launch({ executablePath: findChromium(), headless: true });
   const segments: { file: string; frames: number }[] = [];
@@ -58,6 +89,7 @@ export async function render(lang: Lang, work: string, out: string): Promise<voi
       const takeFile = scene.kind === "footage" ? join(work, "footage", `${scene.take}.json`) : null;
       const take = takeFile && existsSync(takeFile) ? (JSON.parse(await readFile(takeFile, "utf8")) as Take) : null;
       const footage = take ? expand(take) : [];
+      if (take && zoom) for (const [i, camera] of cameras(take, scene.kind === "footage" && scene.take === "hover").entries()) footage[i]!.camera = camera;
       const fade = index < text.scenes.length - 1 ? FADE : 0;
       const frames = Math.max(Math.round((scene.seconds + fade) * FPS), footage.length + Math.round(fade * FPS));
 
@@ -67,6 +99,7 @@ export async function render(lang: Lang, work: string, out: string): Promise<voi
         text,
         pending: scene.kind === "footage" && !take,
         scale: take ? SCREEN_WIDTH / take.width : 1,
+        size: take ? { width: take.width, height: take.height } : null,
         // Le texte entre après le fondu d'arrivée et sort avant celui de départ.
         captionIn: (index > 0 ? FADE : 0) + 0.1,
         captionOut: frames / FPS - fade - 0.35,
@@ -131,6 +164,6 @@ function sceneSpec(scene: Scene): { kind: string; card?: string; caption?: strin
 
 if (import.meta.main) {
   const [lang, work, out] = process.argv.slice(2);
-  assert.ok((lang === "en" || lang === "fr") && work && out, "usage: node scripts/video/render.ts <en|fr> <work dir> <out.mp4>");
-  await render(lang, work, out);
+  assert.ok((lang === "en" || lang === "fr") && work && out, "usage: node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom]");
+  await render(lang, work, out, process.argv.includes("--zoom"));
 }

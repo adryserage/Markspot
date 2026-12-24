@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -52,8 +52,9 @@ function hostProcesses(): number[] {
 
 /**
  * La fenêtre fait width×height en px CSS ; les images sortent à width×scale par height×scale.
- * native : l'extension complète parle au programme local installé. Le navigateur reçoit un
- * LOCALAPPDATA jetable : l'hôte, qu'il lance, y écrit ses notes, loin des vraies (Windows).
+ * native : l'extension complète parle au programme local, avec des notes jetables. Sous Windows,
+ * c'est le programme installé, dans un LOCALAPPDATA jetable ; ailleurs, celui de dist/, déclaré
+ * dans le profil du navigateur, avec un dossier personnel jetable.
  */
 export async function openDemo(options: {
   extensionDir: string;
@@ -79,10 +80,25 @@ export async function openDemo(options: {
   assert.ok(address && typeof address !== "string");
   const url = `http://127.0.0.1:${address.port}/${options.lang === "fr" ? "fr" : ""}`;
 
-  // Le LOCALAPPDATA jetable n'isole l'hôte que sous Windows : ailleurs, il écrirait dans les vraies notes.
-  assert.ok(!options.native || process.platform === "win32", "native mode isolates the notes on Windows only: use --trial");
   const profile = await mkdtemp(join(tmpdir(), "markspot-demo-"));
+  // Sans dictionnaire français, le correcteur du navigateur soulignerait tout le commentaire en rouge.
+  await mkdir(join(profile, "Default"));
+  await writeFile(join(profile, "Default", "Preferences"), JSON.stringify({ browser: { enable_spellchecking: false } }));
   const notesHome = options.native ? await mkdtemp(join(tmpdir(), "markspot-host-")) : null;
+  const throwaway: Record<string, string> = !notesHome
+    ? {}
+    : process.platform === "win32"
+      ? { LOCALAPPDATA: notesHome }
+      : { HOME: notesHome, XDG_CONFIG_HOME: join(notesHome, ".config"), XDG_DATA_HOME: join(notesHome, "share") };
+  if (notesHome && process.platform !== "win32") {
+    // PATH réduit et sans CLAUDE_CONFIG_DIR : install ne trouve pas Claude Code et s'arrête à l'étape
+    // MCP, une fois le programme local déclaré. La configuration de la personne ne change pas.
+    const { CLAUDE_CONFIG_DIR: _config, ...env } = process.env;
+    spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--chrome-profile", profile, "--no-shell"], {
+      env: { ...env, ...throwaway, PATH: "/usr/bin:/bin" },
+      stdio: "ignore",
+    });
+  }
   const hostsBefore = new Set(hostProcesses());
   const port = 9300 + Math.floor(Math.random() * 500);
   const child = spawn(findChromium(), [
@@ -94,8 +110,11 @@ export async function openDemo(options: {
     "--no-first-run",
     "--hide-scrollbars",
     `--window-size=${options.width},${options.height}`,
+    // L'échelle vraie, en plus de celle simulée plus bas : le champ de commentaire, une iframe dans son
+    // propre processus, ne suit pas la simulation et sort à une autre taille.
+    `--force-device-scale-factor=${options.scale}`,
     "about:blank",
-  ], { env: notesHome ? { ...process.env, LOCALAPPDATA: notesHome } : process.env });
+  ], { env: { ...process.env, ...throwaway } });
   const close = async () => {
     child.kill();
     server.close();
@@ -109,16 +128,18 @@ export async function openDemo(options: {
   };
   const notes = async () => {
     assert.ok(notesHome, "notes() needs openDemo({ native: true })");
-    // loadConfig lit LOCALAPPDATA à l'appel : le dossier jetable le temps de le lire, jamais le vrai.
-    const real = process.env.LOCALAPPDATA;
-    process.env.LOCALAPPDATA = notesHome;
+    // loadConfig lit ces variables à l'appel : le dossier jetable le temps de le lire, jamais le vrai.
+    const real = Object.keys(throwaway).map((name) => [name, process.env[name]] as const);
+    Object.assign(process.env, throwaway);
     try {
       const config = await loadConfig();
       assert.ok(resolve(config.dataDir).startsWith(resolve(notesHome)), `notes folder outside the throwaway one: ${config.dataDir}`);
       return await openAgentStore(config);
     } finally {
-      if (real === undefined) delete process.env.LOCALAPPDATA;
-      else process.env.LOCALAPPDATA = real;
+      for (const [name, value] of real) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   };
 
