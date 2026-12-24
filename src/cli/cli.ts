@@ -1,4 +1,4 @@
-// Point d'entrée du binaire `markspot`.
+// Entry point of the `markspot` binary.
 
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -15,13 +15,13 @@ import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, doctor, install, read
 import { stableNodePath } from "./launcher.ts";
 import { installStatus } from "./status.ts";
 
-/** Trace de la dernière connexion de l'extension, lue par doctor quand il n'a pas de port de débogage. */
+/** Trace of the extension's last connection, read by doctor when it has no debugging port. */
 async function writeHostStatus(): Promise<void> {
   try {
     await mkdir(dirname(HOST_STATUS_FILE), { recursive: true });
     await writeFile(HOST_STATUS_FILE, JSON.stringify({ at: new Date().toISOString(), version: VERSION }) + "\n");
   } catch {
-    // simple trace : son absence ne doit pas empêcher l'hôte de démarrer
+    // just a trace: its absence must not keep the host from starting
   }
 }
 
@@ -56,7 +56,7 @@ interface Flags {
   shell?: boolean | undefined;
 }
 
-/** installing : le terminal décide du profil Claude Code, même sans la variable. Sinon, celui de l'installation. */
+/** installing: the terminal decides the Claude Code profile, even without the variable. Otherwise, the one of the installation. */
 async function context(flags: Flags, installing = false): Promise<Context> {
   const saved = (await readSettings()) ?? DEFAULT_SETTINGS;
   const cliPath = fileURLToPath(import.meta.url);
@@ -69,7 +69,7 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   if (unknown.length > 0) throw new Error(`unknown browser ${unknown.join(", ")}; known: ${BROWSER_IDS.join(", ")}, all`);
   const chromeProfile = flags["chrome-profile"] ?? saved.chromeProfile;
   const cdpUrl = flags.cdp ?? saved.cdpUrl;
-  // Chemin absolu exigé : l'hôte démarre avec le dossier courant du navigateur.
+  // Absolute path required: the host starts with the browser's current folder.
   const dataDir = flags["data-dir"] ?? saved.dataDir;
   if (dataDir && !(process.platform === "win32" ? win32.isAbsolute(dataDir) : isAbsolute(dataDir))) {
     throw new Error(`--data-dir must be an absolute path (got ${dataDir})`);
@@ -81,7 +81,7 @@ async function context(flags: Flags, installing = false): Promise<Context> {
     if (!key) throw new Error(`${flags["key-file"]} does not hold a Markspot dispatch key (markspot key prints it on the other machine)`);
     importKey = key.toString("base64");
   }
-  // --shell annule un --no-shell gardé dans config.json.
+  // --shell cancels a --no-shell kept in config.json.
   const shell = flags["no-shell"] ? false : flags.shell ? undefined : saved.shell;
   const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
   return {
@@ -100,7 +100,7 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   };
 }
 
-/** Pour la page « Installation » : le profil gardé, pas celui du terminal d'où le navigateur a pu partir. */
+/** For the "Setup" page: the saved profile, not the one of the terminal the browser may have been started from. */
 function statusContext(): Promise<Context> {
   delete process.env.CLAUDE_CONFIG_DIR;
   return context({});
@@ -125,7 +125,7 @@ async function main(argv: string[]): Promise<number> {
       });
     }
     case "mcp": {
-      // Import différé : l'hôte, lancé par le navigateur, ne charge pas le SDK MCP.
+      // Deferred import: the host, started by the browser, does not load the MCP SDK.
       const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { actsWithoutAsking, keepsChannel, parentCommand }] = await Promise.all([
         import("@modelcontextprotocol/server/stdio"),
         import("../mcp/server.ts"),
@@ -135,28 +135,28 @@ async function main(argv: string[]): Promise<number> {
       ]);
       const config = await loadConfig();
       const store = await openAgentStore(config);
-      // Posé par `markspot claude`, qui lance Claude Code avec le drapeau des canaux.
+      // Set by `markspot claude`, which starts Claude Code with the channels flag.
       const asked = process.env.MARKSPOT_CHANNEL === "1";
       const channel = asked && keepsChannel(parentCommand());
       const bypass = actsWithoutAsking();
       if (asked && !channel) {
         process.stderr.write("markspot: channel off, Claude Code restarted without its channel option (use markspot listen)\n");
       }
-      // L'accusé de réception du canal : lié après coup, le canal démarre après le serveur.
+      // The channel's receipt: bound later, the channel starts after the server.
       let seen: ((id?: AnnotationId) => void) | undefined;
       let dispatches: WaitListener | undefined;
       const server = createServer(store, VERSION, {
         listenCommand: CLI_LAUNCHER,
         channel,
         onActivity: (id) => seen?.(id),
-        // Lié après coup, comme seen : l'écoute est créée une fois le serveur prêt.
+        // Bound later, like seen: the listener is created once the server is ready.
         get dispatches() {
           return dispatches;
         },
         desktopSend: await store.desktopSend(),
       });
-      // connect() et non serveStdio() : Claude Code n'accepte les canaux qu'avec l'ancienne
-      // ouverture du protocole, que serveStdio ne propose pas.
+      // connect() and not serveStdio(): Claude Code only accepts channels with the old
+      // protocol handshake, which serveStdio does not offer.
       const transport = new StdioServerTransport();
       await server.connect(transport);
       if (channel && !config.dispatchKey) {
@@ -174,7 +174,7 @@ async function main(argv: string[]): Promise<number> {
           })
         : null;
       seen = handle ? (id) => handle.seen(id) : undefined;
-      // Sans canal, l'outil d'attente fait l'écoute (une seule par processus).
+      // Without a channel, the wait tool does the listening (only one per process).
       const waiter =
         !handle && config.dispatchKey && config.consumedDir
           ? startWaitListener({
@@ -192,16 +192,16 @@ async function main(argv: string[]): Promise<number> {
       };
       process.stderr.write(`markspot ${VERSION} MCP server on stdio${channel ? ", channel on" : ""}\n`);
       return new Promise<number>(() => {
-        // Sortie explicite : stdin et les minuteries ne doivent pas garder le processus en vie.
+        // Explicit exit: stdin and the timers must not keep the process alive.
         const close = () => void stopChannel().finally(() => process.exit(0));
-        transport.onclose = close; // Claude Code ferme stdin à la fin de la session
+        transport.onclose = close; // Claude Code closes stdin at the end of the session
         process.stdin.once("end", close);
         process.once("SIGINT", close);
         process.once("SIGTERM", close);
       });
     }
     case "claude": {
-      // Lance Claude Code avec le canal Markspot : la session se réveille à « Envoyer à Claude ».
+      // Starts Claude Code with the Markspot channel: the session wakes up on "Send to Claude".
       const [{ spawn }, { bypassesPermissions, claudeCommand, realProbe, withPermissionMode }] = await Promise.all([
         import("node:child_process"),
         import("./claude-command.ts"),
@@ -212,7 +212,7 @@ async function main(argv: string[]): Promise<number> {
         process.stderr.write("markspot: Claude Code not found. Install it, then run markspot claude again.\n");
         return 1;
       }
-      // Sans shell : un chemin avec un espace reste un seul argument (voir claude-command.ts).
+      // Without a shell: a path with a space stays a single argument (see claude-command.ts).
       const child = spawn(command.file, command.args, {
         stdio: "inherit",
         windowsVerbatimArguments: command.verbatim,
@@ -234,7 +234,7 @@ async function main(argv: string[]): Promise<number> {
       const { listen } = await import("./listen.ts");
       const timeout = Number(values.timeout ?? 3600);
       if (!Number.isFinite(timeout) || timeout < 5) throw new Error("--timeout must be a number of seconds, 5 or more");
-      // Nom du projet montré dans la page : par défaut le dossier de la session.
+      // Project name shown in the page: by default the folder of the session.
       const name = values.name ?? basename(process.cwd());
       return listen({ urlPrefix: values.url ?? "", timeoutSeconds: timeout, name });
     }
@@ -252,7 +252,7 @@ async function main(argv: string[]): Promise<number> {
         log: (line) => process.stderr.write(`markspot link: ${line}\n`),
         run: (input, output) =>
           runHost({
-            // Déjà contrôlée par le serveur, à chaque requête.
+            // Already checked by the server, on every request.
             expectedOrigin: EXTENSION_ORIGIN,
             origin: EXTENSION_ORIGIN,
             version: VERSION,
@@ -277,12 +277,12 @@ async function main(argv: string[]): Promise<number> {
       return code;
     }
     case "launch": {
-      // Lancé par la fonction `claude` qu'install ajoute au shell : rest passe tel quel à claude.
+      // Run by the `claude` function that install adds to the shell: rest goes to claude as is.
       const { launch } = await import("./launch.ts");
       return launch(rest);
     }
     case "key": {
-      // La clé d'envoi de ce poste, à recopier une fois sur l'autre (install --key-file).
+      // The dispatch key of this computer, to copy once to the other one (install --key-file).
       const [{ readDispatchKey }, { KEY_FILE }] = await Promise.all([import("../store/dispatch.ts"), import("./install.ts")]);
       const key = await readDispatchKey(KEY_FILE);
       if (!key) {
@@ -308,10 +308,10 @@ async function main(argv: string[]): Promise<number> {
         },
       });
       const ctx = await context(values, command === "install");
-      // Windows cherche reg, pwsh et powershell d'abord dans le dossier courant : jamais ici.
+      // Windows looks for reg, pwsh and powershell in the current folder first: never here.
       if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
       if (command === "install" && /[\\/]_npx[\\/]/.test(ctx.cliPath)) {
-        // npx garde le paquet dans un cache qu'il vide : les lanceurs pointeraient sur un fichier disparu.
+        // npx keeps the package in a cache that it empties: the launchers would point to a missing file.
         throw new Error("npx keeps this package in a temporary folder. Run: npm install -g markspot, then: markspot install");
       }
       if (command === "install") await install(ctx, log);

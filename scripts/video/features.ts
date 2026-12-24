@@ -1,8 +1,8 @@
-// Les courtes animations des fonctions, pour les README et les guides, sur la page de démo.
+// The short animations of the features, for the READMEs and the guides, on the demo page.
 //   node build.mjs --out <dir> && node scripts/video/features.ts <dir> <en|fr> [clip…]
-// Écrit docs/clips/<clip>.gif (anglais) et docs/clips/<clip>.fr.gif. Des GIF : npm n'affiche pas
-// de vidéo dans un README. Notes jetables (voir openDemo), fausse commande claude, nom de poste
-// remplacé : rien de l'ordinateur qui filme n'apparaît. Linux et macOS. ffmpeg : FFMPEG.
+// Writes docs/clips/<clip>.gif (English) and docs/clips/<clip>.fr.gif. GIFs: npm does not show
+// video in a README. Throwaway notes (see openDemo), fake claude command, computer name
+// replaced: nothing from the computer that films shows. Linux and macOS. ffmpeg: FFMPEG.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -32,7 +32,7 @@ const TEXT = {
   },
 };
 
-/** Une suite d'images tenues un temps choisi : la durée ne dépend pas de la vitesse du navigateur. */
+/** A series of images held for a chosen time: the duration does not depend on the browser's speed. */
 class Clip {
   readonly shots: { png: Buffer; at: Point; click: boolean; hold: number }[] = [];
   at: Point = { x: 620, y: 600 };
@@ -72,7 +72,7 @@ class Clip {
     }
   }
 
-  /** Dessine le pointeur (absent d'une capture sans fenêtre), puis assemble le GIF. */
+  /** Draws the pointer (missing from a headless capture), then assembles the GIF. */
   async save(out: string): Promise<void> {
     const dir = await mkdtemp(join(tmpdir(), "markspot-clip-"));
     try {
@@ -104,7 +104,7 @@ class Clip {
         await writeFile(file, Buffer.from(data, "base64"));
         list.push(`file '${file}'\nduration ${s.hold / FPS}`);
       }
-      // Le format concat ignore la durée de la dernière image si elle n'est pas répétée.
+      // The concat format ignores the duration of the last image if it is not repeated.
       list.push(list.at(-1)!.split("\n")[0]!);
       await writeFile(join(dir, "list.txt"), list.join("\n"));
       await mkdir("docs/clips", { recursive: true });
@@ -118,7 +118,7 @@ class Clip {
   }
 }
 
-/** Une fausse commande claude : elle garde l'enregistrement du serveur MCP, comme la vraie. */
+/** A fake claude command: it keeps the MCP server registration, like the real one. */
 async function fakeClaude(home: string): Promise<void> {
   const bin = join(home, ".local", "bin");
   await mkdir(bin, { recursive: true });
@@ -135,7 +135,7 @@ esac
 
 const HIDE_HOST = `--import=data:text/javascript,${encodeURIComponent("import os from 'node:os';import {syncBuiltinESMExports as s} from 'node:module';os.hostname=()=>'my-laptop';s();")}`;
 
-/** Lance une commande markspot dans l'environnement jetable, depuis un dossier de projet au nom choisi. */
+/** Runs a markspot command in the throwaway environment, from a project folder with the chosen name. */
 async function markspot(env: NodeJS.ProcessEnv, ...args: string[]): Promise<{ child: ChildProcess; output: () => string }> {
   const cwd = join(env.HOME!, "my-site");
   await mkdir(cwd, { recursive: true });
@@ -145,13 +145,13 @@ async function markspot(env: NodeJS.ProcessEnv, ...args: string[]): Promise<{ ch
   return { child, output: () => output };
 }
 
-/** Le bouton de l'overlay dont le texte correspond ; plusieurs portent le même, dont des cachés. */
+/** The overlay button whose text matches; several have the same text, some of them hidden. */
 async function button(demo: Demo, text: string | RegExp, cls?: string): Promise<Point> {
   return center(await overlayBox(demo, { tag: "button", text, ...(cls ? { cls } : {}) }));
 }
 const toggle = (demo: Demo) => overlayBox(demo, { tag: "button", cls: "menu-toggle" }).then(center);
 
-/** Une note écrite hors champ. */
+/** A note written off camera. */
 async function note(page: Page, at: Point, comment: string): Promise<void> {
   await page.mouse.click(at.x, at.y);
   await page.waitForTimeout(1200);
@@ -168,19 +168,19 @@ const boxOf = async (page: Page, selector: string): Promise<Box> => {
 
 async function setupPage(demo: Demo): Promise<void> {
   await demo.page.goto(`chrome-extension://${demo.extensionId}/dist/setup.html`);
-  // Toutes les étapes dans l'image.
+  // All the steps in the image.
   await demo.page.addStyleTag({ content: "main { zoom: .8; padding-top: 28px !important }" });
   await demo.page.waitForTimeout(1500);
 }
 
 type Film = (extensionDir: string, lang: Lang, out: string) => Promise<void>;
 
-/** Un clip : le navigateur, les processus lancés et leur arrêt. */
+/** One clip: the browser, the processes started and how they are stopped. */
 async function filming(options: Omit<Parameters<typeof openDemo>[0], "width" | "height" | "scale">, act: (demo: Demo, clip: Clip, own: (child: ChildProcess) => void) => Promise<void>, out: string): Promise<void> {
   const demo = await openDemo({ ...options, ...VIEW });
   const children: ChildProcess[] = [];
   try {
-    // La page d'installation s'ouvre à l'ajout de l'extension et passe devant : la démo ne se capture que visible.
+    // The setup page opens when the extension is added and comes to the front: the demo can only be captured while visible.
     await demo.page.waitForTimeout(1500);
     await demo.page.bringToFront();
     const clip = new Clip(demo);
@@ -193,7 +193,7 @@ async function filming(options: Omit<Parameters<typeof openDemo>[0], "width" | "
 }
 
 const CLIPS: Record<string, Film> = {
-  // Les notes de deux pages du site, envoyées ensemble, puis réglées.
+  // The notes of two pages of the site, sent together, then resolved.
   "whole-site": (extensionDir, lang, out) =>
     filming({ extensionDir, lang, native: true }, async (demo, clip, own) => {
       const { page } = demo;
@@ -224,14 +224,14 @@ const CLIPS: Record<string, Film> = {
       await clip.shot(36);
     }, out),
 
-  // Sans programme local : la note se copie, puis se colle dans un agent.
+  // Without the local program: the note is copied, then pasted into an agent.
   copy: (extensionDir, lang, out) =>
     filming({ extensionDir, lang }, async (demo, clip) => {
       const { page } = demo;
       const buy = await boxOf(page, "#buy-starter");
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await demo.toggleAnnotate();
-      // Sans programme local, le premier Alt+C attend 3 secondes avant de prendre les clics.
+      // Without the local program, the first Alt+C waits 3 seconds before taking clicks.
       for (let i = 0; i < 40 && !(await overlayBox(demo, { tag: "div", cls: "active" }).catch(() => null)); i++) await page.waitForTimeout(200);
       await clip.shot(8);
       await clip.click({ x: buy.x + buy.width - 16, y: buy.y + buy.height / 2 }, 8, 1300);
@@ -251,7 +251,7 @@ const CLIPS: Record<string, Film> = {
       await clip.shot(48);
     }, out),
 
-  // L'extension d'abord, puis markspot install, puis une session qui écoute.
+  // The extension first, then markspot install, then a session that listens.
   setup: (extensionDir, lang, out) =>
     filming({ extensionDir, lang, native: "later", prepareHome: fakeClaude }, async (demo, clip, own) => {
       const { page } = demo;
@@ -267,7 +267,7 @@ const CLIPS: Record<string, Film> = {
       await clip.shot(36);
     }, out),
 
-  // Les parties sensibles d'un formulaire, couvertes dans la capture.
+  // The sensitive parts of a form, covered in the capture.
   masks: (extensionDir, lang, out) =>
     filming({ extensionDir, lang, native: true }, async (demo, clip) => {
       const { page } = demo;
@@ -295,7 +295,7 @@ const CLIPS: Record<string, Film> = {
       await clip.shot(40);
     }, out),
 
-  // Le lien de markspot link, collé dans la page d'installation.
+  // The link from markspot link, pasted into the setup page.
   link: async (extensionDir, lang, out) => {
     const away = await mkdtemp(join(tmpdir(), "markspot-away-"));
     const { CLAUDE_CONFIG_DIR: _config, ...inherited } = process.env;
@@ -303,7 +303,7 @@ const CLIPS: Record<string, Film> = {
     try {
       await fakeClaude(away);
       spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--chrome-profile", join(away, "chrome"), "--no-shell"], { env, stdio: "ignore" });
-      // Cet ordinateur a déjà vu l'extension dans son propre navigateur : sans cela, la page compte une étape de trop (#102).
+      // This computer has already seen the extension in its own browser: without this, the page counts one step too many (#102).
       await mkdir(join(away, "share", "markspot"), { recursive: true });
       await writeFile(join(away, "share", "markspot", "host-status.json"), "{}");
       await filming({ extensionDir, lang }, async (demo, clip, own) => {
@@ -320,7 +320,7 @@ const CLIPS: Record<string, Film> = {
         clip.at = { x: 760, y: 560 };
         await clip.shot(20);
         await clip.click(center(await boxOf(page, "#remote-link")), 6, 200);
-        // Le lien ne sert qu'une fois : celui de l'image ne vaut plus rien.
+        // The link works only once: the one in the image is no longer worth anything.
         await page.keyboard.insertText(url);
         await clip.shot(18);
         await clip.click(center(await boxOf(page, "#remote-form button")), 1, 100);

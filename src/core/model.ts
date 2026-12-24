@@ -1,24 +1,24 @@
-// Format d'une annotation. Pur : ni Node, ni Chrome, ni fichier.
+// Format of an annotation. Pure: no Node, no Chrome, no file.
 
 import type { SourceHint } from "./source-hint.ts";
 import type { Stroke } from "./drawing.ts";
 import { MASK, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
-// Voir docs/conception.md pour le rôle de chaque champ.
+// See docs/conception.md for the role of each field.
 
 type Brand<T, B extends string> = T & { readonly __brand: B };
 
 export type AnnotationId = Brand<string, "AnnotationId">;
 export type ScopeId = Brand<string, "ScopeId">;
 export type IsoTime = Brand<string, "IsoTime">;
-/** Adresse passée par redactUrl. */
+/** Address passed through redactUrl. */
 export type PageUrl = Brand<string, "PageUrl">;
-/** Origine + chemin : décide quelles annotations une page affiche. Dérivé, jamais stocké. */
+/** Origin + path: decides which annotations a page shows. Derived, never stored. */
 export type PageKey = Brand<string, "PageKey">;
 
 export interface Rect { x: number; y: number; width: number; height: number }
-/** px CSS depuis le haut du document. */
+/** CSS px from the top of the document. */
 export type PageRect = Brand<Rect, "PageRect">;
-/** px CSS depuis le coin de la fenêtre. */
+/** CSS px from the corner of the window. */
 export type ViewportRect = Brand<Rect, "ViewportRect">;
 
 export const LOCAL_SCOPE = "local" as ScopeId;
@@ -38,13 +38,13 @@ export type Author =
   | { kind: "agent"; id: string; name: string };
 
 export const LOCAL_USER: Author = { kind: "user", id: "local", name: "local" };
-/** Auteur des notes créées par l'outil markspot_create_annotation. */
+/** Author of the notes created by the markspot_create_annotation tool. */
 export const CLAUDE_DESKTOP: Author = { kind: "agent", id: "claude-desktop", name: "Claude Desktop" };
 
 /**
- * D'où vient la note : l'extension, ou un client MCP de ce poste (Claude Desktop) quand
- * l'option « Claude Desktop peut envoyer des notes » est cochée.
- * Version hébergée : { kind: "hub-widget"; trust: "untrusted" }.
+ * Where the note comes from: the extension, or an MCP client on this computer (Claude Desktop) when
+ * the "Claude Desktop can send notes" option is checked.
+ * Hosted version: { kind: "hub-widget"; trust: "untrusted" }.
  */
 export type Source = { kind: "extension"; trust: "owner" } | { kind: "mcp"; trust: "owner" };
 
@@ -52,11 +52,11 @@ export interface ElementAnchor {
   selector: string;
   tag: string;
   role: string | null;
-  /** ANCHOR_TEXT_MAX caractères au plus, jamais lu dans un champ de formulaire. */
+  /** ANCHOR_TEXT_MAX characters at most, never read from a form field. */
   text: string;
   attributes: Record<string, string>;
   styles: ComputedStyles;
-  /** Fichier source lu dans la page en développement (Vue, Svelte, React). Donnée de la page. */
+  /** Source file read in the page in development (Vue, Svelte, React). Page data. */
   sourceHint?: SourceHint | null;
 }
 
@@ -64,9 +64,9 @@ export interface Mark {
   kind: "element" | "region";
   anchor: ElementAnchor;
   rect: PageRect;
-  /** La zone relative à la boîte de l'ancre, pour replacer la pastille si la page bouge. */
+  /** The area relative to the anchor's box, to put the pin back in place if the page moves. */
   rectInAnchor: Rect;
-  /** Traits dessinés sur le gros plan (déjà incrustés dans zone.png). */
+  /** Strokes drawn on the close-up (already merged into zone.png). */
   drawing?: Stroke[];
 }
 
@@ -78,12 +78,12 @@ export interface Viewport {
   scrollY: number;
 }
 
-/** rect : la partie de la page que montre l'image, de taille nulle quand elle n'est pas connue. */
+/** rect: the part of the page that the image shows, of zero size when it is not known. */
 export interface CaptureMeta {
   rect: PageRect;
   width: number;
   height: number;
-  /** Rectangles pleins peints par l'extension sur ce qui est sensible, en px de l'image. Absent : aucun. */
+  /** Solid rectangles painted by the extension over what is sensitive, in image px. Absent: none. */
   redactions?: Redaction[];
 }
 export interface Redaction { rect: Rect; reason: MaskReason }
@@ -98,18 +98,18 @@ export interface NewAnnotation {
   source: Source;
   page: { url: PageUrl; title: string };
   mark: Mark;
-  /** Absent pour une note de Claude Desktop : la fenêtre de son navigateur n'est pas connue. */
+  /** Absent for a note from Claude Desktop: its browser's window is not known. */
   viewport?: Viewport;
   comment: string;
-  /** Une capture par fichier <kind>.png. L'extension donne les deux ; Claude Desktop, aucune, une ou deux. */
+  /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop, none, one or two. */
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
 }
 
 export interface Annotation extends NewAnnotation {
   schemaVersion: 1;
-  /** Numéro de la pastille, donné par le propriétaire du stockage. */
+  /** Number of the pin, given by the owner of the storage. */
   seq: number;
-  /** Nombre de modifications du commentaire (absent = jamais modifié). */
+  /** Number of edits of the comment (absent = never edited). */
   revision?: number;
   updatedAt?: IsoTime;
 }
@@ -126,27 +126,27 @@ export interface Thread {
   annotation: Annotation;
   resolution: Resolution | null;
   /**
-   * true : la note porte la signature d'un poste de la personne (src/store/integrity.ts). Absent ou
-   * false : écrite avant la 0.6.0, ou déposée ou changée dans le dossier des notes.
+   * true: the note carries the signature of one of the person's computers (src/store/integrity.ts). Absent or
+   * false: written before 0.6.0, or dropped or changed in the notes folder.
    */
   verified?: boolean;
 }
-/** Le commentaire est-il celui de la personne ? Non pour un agent (Claude Desktop) et pour une note non signée. */
+/** Is the comment the person's own? No for an agent (Claude Desktop) and for an unsigned note. */
 export const isUsersOwn = (thread: Thread): boolean => thread.verified === true && thread.annotation.author.kind === "user";
 export type ThreadState = "open" | "resolved";
 export const stateOf = (thread: Thread): ThreadState => (thread.resolution ? "resolved" : "open");
 
 export function pageKeyOf(url: string): PageKey {
   const parsed = new URL(url);
-  // Masqué comme dans la note : la page /reset/<jeton> retrouve ses notes.
+  // Masked as in the note: the /reset/<token> page finds its notes again.
   const masked = maskPath(parsed.pathname);
   const path = masked.length > 1 ? masked.replace(/\/+$/, "") : masked;
   return `${parsed.origin}${path}` as PageKey;
 }
 
 /**
- * Deux adresses du même site : même origine. Une page sans origine (file:, about:) n'a pas de
- * site : elle ne partage ses notes qu'avec elle-même.
+ * Two addresses of the same site: same origin. A page without an origin (file:, about:) has no
+ * site: it shares its notes only with itself.
  */
 export function sameSite(a: string | undefined, b: string | undefined): boolean {
   try {
@@ -159,8 +159,8 @@ export function sameSite(a: string | undefined, b: string | undefined): boolean 
 }
 
 /**
- * Cette adresse est-elle sous ce préfixe ? « https://site.test » prend tout le site, mais ni
- * https://site.test.autre.example ni un autre port ; /app prend /app/x, pas /application.
+ * Is this address under this prefix? "https://site.test" takes the whole site, but neither
+ * https://site.test.other.example nor another port; /app takes /app/x, not /application.
  */
 export function underUrl(prefix: string, url: string): boolean {
   try {
@@ -170,19 +170,19 @@ export function underUrl(prefix: string, url: string): boolean {
     const next = href[base.length];
     return next === undefined || "/?#".includes(next) || (next === "&" && /[?#]/.test(base));
   } catch {
-    return false; // pas une adresse complète : aucun site
+    return false; // not a complete address: no site
   }
 }
 
 const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp/i;
-/** Plus étroit que pour une adresse : data-key ou data-author aident à retrouver l'élément. */
+/** Narrower than for an address: data-key or data-author help to find the element again. */
 const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signature|api-?key/i;
 
-/** La valeur d'un attribut de la page, masquée si son nom annonce un secret (data-csrf-token) ou si elle en contient un. */
+/** The value of an attribute from the page, masked if its name announces a secret (data-csrf-token) or if it contains one. */
 export const redactAttribute = (name: string, value: string): string =>
   SENSITIVE_ATTRIBUTE.test(name) ? MASK : maskNamedValues(maskSecrets(value));
 
-/** Une adresse, complète ou non, trouvée dans la valeur d'un paramètre. Un autre texte ne perd que ses secrets connus. */
+/** An address, complete or not, found in the value of a parameter. Any other text loses only its known secrets. */
 function maskAddress(value: string): string {
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) {
     const masked = redactUrl(value);
@@ -192,7 +192,7 @@ function maskAddress(value: string): string {
   return maskPath(path) + mark + (mark && maskPairs(pairs));
 }
 
-/** Masque les valeurs sensibles d'une suite nom=valeur&…, sans toucher au reste. */
+/** Masks the sensitive values of a name=value&… sequence, without touching the rest. */
 function maskPairs(pairs: string): string {
   return pairs
     .split("&")
@@ -203,10 +203,10 @@ function maskPairs(pairs: string): string {
       try {
         name = decodeURIComponent(name);
       } catch {
-        // nom mal encodé : jugé tel quel
+        // badly encoded name: judged as it is
       }
       if (SENSITIVE_PARAM.test(name)) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
-      // Une adresse passée dans un paramètre au nom neutre : ?next=%2Fcb%3Ftoken%3D…
+      // An address passed in a parameter with a neutral name: ?next=%2Fcb%3Ftoken%3D…
       try {
         const value = decodeURIComponent(pair.slice(cut + 1));
         const masked = maskNamedValues(maskAddress(value));
@@ -219,10 +219,10 @@ function maskPairs(pairs: string): string {
 }
 
 /**
- * Retire l'identifiant et le mot de passe (https://nom:secret@site), et remplace la valeur des
- * paramètres qui ressemblent à un secret, dans la requête et dans le fragment, et les secrets
- * reconnus à leur forme, chemin compris (/reset/<jeton>). Le reste garde son écriture : un
- * préfixe d'adresse (markspot listen --url) correspond encore après le masquage.
+ * Removes the user name and the password (https://name:secret@site), and replaces the value of
+ * parameters that look like a secret, in the query and in the fragment, and the secrets
+ * recognized by their shape, path included (/reset/<token>). The rest keeps its spelling: an
+ * address prefix (markspot listen --url) still matches after masking.
  */
 export function redactUrl(raw: string): PageUrl {
   const url = new URL(raw);

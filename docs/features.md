@@ -1,6 +1,6 @@
 # Markspot features
 
-Français : [fonctions.md](fonctions.md)
+Français : [features.fr.md](features.fr.md)
 
 This guide describes each feature, first on the page, then in Claude Code. Installation is in [Installing Markspot](installation.md).
 

@@ -69,7 +69,7 @@ h2 {
   border-bottom: 1px solid var(--line);
 }
 
-/* L'état se lit sans la couleur : une forme différente, et un texte pour le lecteur d'écran. */
+/* The state can be read without color: a different shape, and a text for screen readers. */
 .mark {
   display: grid;
   place-items: center;

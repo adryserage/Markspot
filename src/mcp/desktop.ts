@@ -1,7 +1,7 @@
-// Outils de Claude Desktop : préparer des notes sur une page, puis les envoyer à une session
-// Claude Code qui écoute, par le même envoi signé que « Envoyer à Claude ».
-// Visibles seulement quand l'option « Claude Desktop peut envoyer des notes » est cochée dans le
-// menu de l'icône (features.json) ; chaque appel la relit aussi, au cas où la liste aurait du retard.
+// Claude Desktop tools: prepare notes on a page, then send them to a Claude Code session
+// that listens, with the same signed dispatch as "Send to Claude".
+// Visible only when the "Claude Desktop can send notes" option is checked in the icon's
+// menu (features.json); each call also reads it again, in case the list is behind.
 
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
@@ -17,11 +17,11 @@ const OFF =
   'Markspot refuses: the option "Claude Desktop can send notes" is off. The user turns it on in the menu of the ' +
   "Markspot icon in the browser (right-click the icon).";
 
-/** Une image plus grosse est refusée (10 Mo une fois décodée). */
+/** A larger image is refused (10 MB once decoded). */
 const MAX_PNG_BASE64 = 14 * 1024 * 1024;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-/** Largeur et hauteur lues dans l'en-tête IHDR, ou null si ce n'est pas un PNG. */
+/** Width and height read from the IHDR header, or null if it is not a PNG. */
 export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 24 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -56,7 +56,7 @@ export const CreateInput = z.strictObject({
 });
 export type CreateInput = z.output<typeof CreateInput>;
 
-/** La note telle que l'écrit le dossier, à partir de ce que Claude Desktop donne. Lève sur une entrée invalide. */
+/** The note as the folder stores it, from what Claude Desktop gives. Throws on invalid input. */
 export function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { annotation: NewAnnotation; pngs: CapturePngs } {
   let url: string;
   try {
@@ -76,7 +76,7 @@ export function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { 
     pngs[kind] = bytes;
     captures[kind] = { rect: kind === "zone" ? rect : { x: 0, y: 0, width: 0, height: 0 }, ...size };
   }
-  // Par le schéma des notes : mêmes bornes et mêmes champs vides que pour une note de la page.
+  // Through the notes schema: same limits and same empty fields as for a note from the page.
   const annotation = NewAnnotationSchema.parse({
     id,
     scope: "local",
@@ -88,7 +88,7 @@ export function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { 
       kind: "element",
       anchor: { selector: input.selector, tag: input.tag, role: null, text: maskSecrets(input.element_text), attributes: {}, styles: {} },
       rect,
-      // La pastille se place au coin haut-gauche de l'élément.
+      // The pin goes at the top-left corner of the element.
       rectInAnchor: { x: 0, y: 0, width: rect.width, height: rect.height },
     },
     comment: input.comment,
@@ -100,7 +100,7 @@ export function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { 
 type ToolResult = { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean };
 const refuse = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
 
-/** Les notes à envoyer : connues, ouvertes et d'une même page. Rend la page, ou la raison du refus. */
+/** The notes to send: known, open and from the same page. Returns the page, or the reason for the refusal. */
 async function sendable(store: AgentStore, rawIds: string[]): Promise<{ ids: AnnotationId[]; url: string } | { error: string }> {
   const threads: Thread[] = [];
   for (const raw of rawIds) {
@@ -115,7 +115,7 @@ async function sendable(store: AgentStore, rawIds: string[]): Promise<{ ids: Ann
   return { ids: threads.map((t) => t.annotation.id), url: threads[0]!.annotation.page.url };
 }
 
-/** Enregistre les trois outils. set(on) les montre ou les cache ; le SDK prévient le client (tools/list_changed). */
+/** Registers the three tools. set(on) shows or hides them; the SDK notifies the client (tools/list_changed). */
 export function registerDesktopTools(server: McpServer, store: AgentStore, initiallyOn: boolean): { set(on: boolean): void } {
   const guarded =
     <A,>(run: (args: A) => Promise<ToolResult>) =>

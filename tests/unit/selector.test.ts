@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { uniqueSelector, type SelectorNode } from "../../src/core/selector.ts";
 
-// Petit arbre factice : chaque nœud connaît son parent et son frère précédent.
+// Small fake tree: each node knows its parent and its previous sibling.
 interface Fake extends SelectorNode {
   parentElement: Fake | null;
   previousElementSibling: Fake | null;
@@ -28,7 +28,7 @@ function node(localName: string, props: { id?: string; classes?: string[]; attrs
 
 const escape = (v: string) => v;
 
-/** Unicité simulée : chaque test liste les sélecteurs qui ne visent que la cible. */
+/** Simulated uniqueness: each test lists the selectors that match only the target. */
 const uniqueAmong = (unique: string[]) => (selector: string) => unique.includes(selector);
 
 test("an element with a stable id gets #id", () => {

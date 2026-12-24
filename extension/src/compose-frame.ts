@@ -1,8 +1,8 @@
-// Le champ de commentaire, dans une iframe d'origine chrome-extension:// : la page ne reçoit aucun
-// événement de saisie, même par un écouteur en capture sur window.
-// L'iframe ouvre un port direct vers l'overlay de son onglet, nommé par le jeton de l'adresse.
-// Jamais de postMessage : la page pourrait le lire et l'imiter. Une page peut charger cette iframe
-// elle-même, mais sans le jeton l'overlay ne répond pas et rien ne s'affiche.
+// The comment field, in an iframe with a chrome-extension:// origin: the page receives no
+// typing event, even through a capture listener on window.
+// The iframe opens a direct port to its tab's overlay, named by the token in the address.
+// Never postMessage: the page could read it and imitate it. A page can load this iframe
+// itself, but without the token the overlay does not answer and nothing shows.
 
 import { COMPOSE_PORT, type ComposeEvent, type ComposeOrder } from "./messages.ts";
 
@@ -24,17 +24,17 @@ async function main(): Promise<void> {
     field.setAttribute("aria-label", order.label);
     document.documentElement.lang = order.lang;
     field.hidden = false;
-    // Le champ grandit avec le texte : l'iframe suit.
+    // The field grows with the text: the iframe follows.
     new ResizeObserver(() => send({ type: "height", height: document.body.offsetHeight })).observe(field);
     send({ type: "ready" });
   });
   port.onDisconnect.addListener(() => {
-    void chrome.runtime.lastError; // pas d'overlay dans l'onglet, ou overlay parti
+    void chrome.runtime.lastError; // no overlay in the tab, or overlay gone
     field.hidden = true;
   });
 
   field.addEventListener("input", () => send({ type: "input", value: field.value }));
-  // Entrée et Échap agissent au relâchement : l'iframe se ferme alors, et la page ne voit pas la touche.
+  // Enter and Escape act on release: the iframe closes then, and the page does not see the key.
   let pressed: "submit" | "escape" | null = null;
   field.addEventListener("keydown", (e) => {
     if (e.isComposing) return;

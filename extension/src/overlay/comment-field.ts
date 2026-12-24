@@ -1,34 +1,34 @@
-// Le champ de commentaire vu de l'overlay : une iframe de l'extension (compose-frame.ts), ou un champ
-// ordinaire avec un avertissement quand la page empêche l'iframe de marcher (CSP sandbox, par exemple).
+// The comment field as seen from the overlay: an extension iframe (compose-frame.ts), or a plain
+// field with a warning when the page keeps the iframe from working (CSP sandbox, for example).
 
 import { currentLang, t } from "../../../src/core/i18n.ts";
 import { COMPOSE_PORT, type ComposeEvent, type ComposeOrder } from "../messages.ts";
 
-/** L'iframe chargée (ou refusée par la page) a ce délai pour ouvrir son port. */
+/** Once loaded (or refused by the page), the iframe has this long to open its port. */
 const AFTER_LOAD_MS = 1000;
-/** Et ce délai en tout, si la page empêche même la fin du chargement. */
+/** And this long in total, if the page even keeps the load from finishing. */
 const MAX_WAIT_MS = 4000;
 
-/** Cette page a déjà refusé l'iframe : les champs suivants s'ouvrent sans attendre. */
+/** This page has already refused the iframe: the next fields open without waiting. */
 let blocked = false;
 
 export interface CommentFieldOptions {
   value: string;
   label: string;
   placeholder?: string;
-  /** Entrée enregistre ; sans lui, Entrée va à la ligne. */
+  /** Enter saves; without it, Enter starts a new line. */
   onEnter?: () => void;
   onEscape: () => void;
 }
 
 function newToken(): string {
-  // Pas crypto.randomUUID : il manque sur une page http.
+  // Not crypto.randomUUID: it is missing on an http page.
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export class CommentField {
   readonly element = document.createElement("div");
-  /** Résolue quand on peut écrire. L'élément doit être dans la page : l'iframe ne charge qu'alors. */
+  /** Resolved when one can type. The element must be in the page: only then does the iframe load. */
   readonly ready: Promise<void>;
   readonly #options: CommentFieldOptions;
   readonly #frame = document.createElement("iframe");
@@ -50,7 +50,7 @@ export class CommentField {
     const token = newToken();
     const onConnect = (port: chrome.runtime.Port) => {
       if (!port.name.startsWith(COMPOSE_PORT)) return;
-      // Le jeton ne sert qu'une fois : le premier port le prend. Un port inconnu reste sans réponse.
+      // The token works only once: the first port takes it. An unknown port gets no reply.
       if (port.name !== COMPOSE_PORT + token) return;
       chrome.runtime.onConnect.removeListener(onConnect);
       this.#attach(port);
@@ -68,7 +68,7 @@ export class CommentField {
     }, { once: true });
     this.#frame.className = "comment-frame";
     this.#frame.title = options.label;
-    this.#frame.style.visibility = "hidden"; // rien à montrer avant que l'iframe ait prouvé son jeton
+    this.#frame.style.visibility = "hidden"; // nothing to show until the iframe has proved its token
     this.#frame.src = `${chrome.runtime.getURL("dist/compose-frame.html")}#${token}`;
     this.element.append(this.#frame);
   }
@@ -112,7 +112,7 @@ export class CommentField {
           return this.#options.onEscape();
       }
     });
-    // L'iframe s'est arrêtée (page revenue de l'historique, élément déplacé) : le texte tapé reste.
+    // The iframe stopped (page restored from history, element moved): the typed text stays.
     port.onDisconnect.addListener(() => {
       this.#port = null;
       if (this.element.isConnected) this.#usePlainField();
@@ -122,7 +122,7 @@ export class CommentField {
     this.#order({ type: "init", value, label, placeholder, enterSubmits: onEnter !== undefined, lang: currentLang() });
   }
 
-  /** Le champ d'avant : la page peut voir la saisie, on le dit. */
+  /** The earlier field: the page can see what is typed, and we say so. */
   #usePlainField(): void {
     if (this.#plain) return;
     const { label, placeholder = "", onEnter } = this.#options;

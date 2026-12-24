@@ -1,35 +1,35 @@
-// Messages entre l'extension et l'hôte natif.
-// Trames JSON précédées de leur longueur sur 4 octets little-endian (format de Chrome).
-// Chrome refuse un message de plus de 1 Mo de l'hôte vers l'extension : les fils partent
-// un par un, et une capture n'est renvoyée que si elle tient dans la limite.
-// Chaque requête porte un requestId que sa réponse reprend ; les poussées n'en ont pas.
+// Messages between the extension and the native host.
+// JSON frames preceded by their length on 4 little-endian bytes (Chrome's format).
+// Chrome refuses a message over 1 MB from the host to the extension: threads go
+// one by one, and a screenshot is sent back only if it fits within the limit.
+// Each request carries a requestId that its reply repeats; pushes have none.
 
 import type { AnnotationId, CaptureKind, NewAnnotation, Thread } from "./model.ts";
 
-/** Ce que la page voit d'une session qui écoute (même forme que dans src/store/dispatch.ts). */
-/** La session qui reçoit « Envoyer à Claude » : un projet, et son poste quand il faut les distinguer. */
+/** The session that receives "Send to Claude": a project, and its computer when they must be told apart. */
 export interface SendTarget {
   name: string;
   host?: string;
-  /** Empreinte du dossier du projet : deux dossiers de même nom sur un poste restent deux choix. */
+  /** Fingerprint of the project's folder: two folders with the same name on one computer stay two choices. */
   dir?: string;
 }
 
+/** What the page sees of a session that listens (same shape as in src/store/dispatch.ts). */
 export interface PublicListener {
   name: string;
   host: string;
   urlPrefix: string;
   since: string;
-  /** Empreinte du dossier, et nom du dossier parent pour l'affichage. Absents avant la 0.6.0. */
+  /** Fingerprint of the folder, and name of the parent folder for display. Absent before 0.6.0. */
   dir?: string;
   parent?: string;
-  /** Lancée avec --dangerously-skip-permissions : elle agit sans demander. */
+  /** Started with --dangerously-skip-permissions: it acts without asking. */
   bypass?: boolean;
 }
 
 /**
- * Réveil automatique, choisi dans le menu de l'icône et gardé dans le dossier des notes :
- * ask pose la question au lancement de claude, on lance avec Markspot, off sans.
+ * Automatic wake-up, chosen in the icon's menu and kept in the notes folder:
+ * ask asks the question when claude starts, on starts with Markspot, off without.
  */
 export const WAKE_UPS = ["ask", "on", "off"] as const;
 export type WakeUp = (typeof WAKE_UPS)[number];
@@ -37,43 +37,43 @@ export type WakeUp = (typeof WAKE_UPS)[number];
 export const HOST_NAME = "com.markspot.host";
 export const MAX_FRAME_TO_EXTENSION = 1024 * 1024;
 export const MAX_FRAME_TO_HOST = 64 * 1024 * 1024;
-/** Une capture plus grosse n'est pas renvoyée à l'extension (base64 + enveloppe < 1 Mo). */
+/** A larger screenshot is not sent back to the extension (base64 + envelope < 1 MB). */
 export const MAX_CAPTURE_TO_EXTENSION = 700 * 1024;
 
-/** L'état de l'installation, montré par la page « Installation » de l'extension. */
+/** The state of the installation, shown by the extension's "Setup" page. */
 export interface InstallStatus {
   notesWritable: boolean;
-  /** Sessions Claude Code à l'écoute, quelle que soit la page. */
+  /** Claude Code sessions that listen, whatever the page. */
   sessions: number;
-  /** Les étapes de doctor ; null quand le contrôle complet n'a pas été demandé. */
+  /** The doctor steps; null when the full check was not requested. */
   steps: { name: string; ok: boolean }[] | null;
 }
 
 export type ExtensionToHost =
   | { type: "ping"; requestId: number }
-  /** L'état de l'installation. full repasse les étapes de doctor, plus lentes. */
+  /** The state of the installation. full runs the doctor steps again, which are slower. */
   | { type: "status"; requestId: number; full: boolean }
-  /** Rend un « thread » par note, puis « synced ». */
+  /** Returns one "thread" per note, then "synced". */
   | { type: "sync"; requestId: number }
-  /** Idempotent sur annotation.id. Les PNG sont en base64. */
+  /** Idempotent on annotation.id. The PNGs are in base64. */
   | { type: "create"; requestId: number; annotation: NewAnnotation; pngs: Record<CaptureKind, string> }
   | { type: "capture"; requestId: number; id: AnnotationId }
-  /** Nouveau commentaire ; refusé si la note est déjà réglée. */
+  /** New comment; refused if the note is already resolved. */
   | { type: "edit"; requestId: number; id: AnnotationId; comment: string }
-  /** Retire ces notes : les réglées seulement, ou toutes avec includeOpen. */
+  /** Removes these notes: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; requestId: number; ids: AnnotationId[]; includeOpen?: boolean }
-  /** La personne règle la note à la main. */
+  /** The person resolves the note by hand. */
   | { type: "resolve"; requestId: number; id: AnnotationId; reply: string }
-  /** Rouvre la note si sa résolution est toujours celle de resolvedAt. */
+  /** Reopens the note if its resolution is still the one from resolvedAt. */
   | { type: "reopen"; requestId: number; id: AnnotationId; resolvedAt: string }
-  /** « Envoyer à Claude » : ces notes, depuis cette page, au projet `to` (ou au seul qui écoute). */
+  /** "Send to Claude": these notes, from this page, to the project `to` (or to the only one that listens). */
   | { type: "send"; requestId: number; ids: AnnotationId[]; url: string; to?: string; host?: string; dir?: string }
-  /** Les sessions qui écoutent cette adresse. */
+  /** The sessions that listen to this address. */
   | { type: "listeners"; requestId: number; url: string }
-  /** Le réveil automatique gardé dans le dossier des notes ; « wakeUp » répond aux deux. */
+  /** The automatic wake-up kept in the notes folder; "wakeUp" answers both. */
   | { type: "getWakeUp"; requestId: number }
   | { type: "setWakeUp"; requestId: number; wakeUp: WakeUp }
-  /** L'option « Claude Desktop peut envoyer des notes », gardée dans le dossier des notes ; « desktopSend » répond aux deux. */
+  /** The "Claude Desktop can send notes" option, kept in the notes folder; "desktopSend" answers both. */
   | { type: "getDesktopSend"; requestId: number }
   | { type: "setDesktopSend"; requestId: number; on: boolean };
 
@@ -88,10 +88,10 @@ export type HostReply =
   | { type: "resolved"; requestId: number; thread: Thread }
   | { type: "reopened"; requestId: number; thread: Thread }
   | { type: "sent"; requestId: number; to: string; host?: string; dir?: string; listening: number }
-  /** Plusieurs projets écoutent et aucun n'est choisi ; ou la liste demandée. */
+  /** Several projects listen and none is chosen; or the requested list. */
   | { type: "choose"; requestId: number; listeners: PublicListener[] }
   | { type: "listeners"; requestId: number; listeners: PublicListener[] }
-  /** La valeur relue dans le dossier, après l'écriture pour setWakeUp. */
+  /** The value read back from the folder, after the write for setWakeUp. */
   | { type: "wakeUp"; requestId: number; wakeUp: WakeUp }
   | { type: "desktopSend"; requestId: number; on: boolean }
   | { type: "rejected"; requestId: number | null; reason: string };

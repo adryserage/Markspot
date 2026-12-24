@@ -1,7 +1,7 @@
-// Essai du déroulé Claude Desktop sur le programme construit : un client MCP joue Claude Desktop,
-// une vraie écoute (markspot listen) joue la session Claude Code. Dossiers jetables sur les trois
-// systèmes (LOCALAPPDATA sous Windows, XDG ailleurs) : rien ne touche les vraies notes.
-// Lancer : npm run build && node tests/smoke-desktop.ts
+// Test of the Claude Desktop flow on the built program: an MCP client plays Claude Desktop,
+// a real listener (markspot listen) plays the Claude Code session. Throwaway folders on all three
+// systems (LOCALAPPDATA on Windows, XDG elsewhere): nothing touches the real notes.
+// Run: npm run build && node tests/smoke-desktop.ts
 
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
@@ -56,7 +56,7 @@ try {
   assert.deepEqual((await toolNames(client)).filter((n) => DESKTOP.includes(n)), [], "option off: no Desktop tools");
   console.log("ok: option off, the three Desktop tools are hidden");
 
-  // Ce que fait l'hôte quand on coche « Claude Desktop can send notes ».
+  // What the host does when "Claude Desktop can send notes" is checked.
   assert.equal(await store.setDesktopSend(true), true);
   await until("the Desktop tools", async () => ((await toolNames(client)).filter((n) => DESKTOP.includes(n)).length === 3 ? true : undefined));
   console.log("ok: option on, the tools appear without restarting the MCP server");

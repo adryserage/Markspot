@@ -1,5 +1,5 @@
-// Une capture de l'onglet donne deux images : le gros plan de la zone, et l'écran
-// visible entier réduit, avec la zone encadrée. Tourne dans le service worker.
+// One capture of the tab gives two images: the close-up of the area, and the whole visible
+// screen scaled down, with the area framed. Runs in the service worker.
 
 import { fromBase64, toBase64 } from "../../src/core/base64.ts";
 import { drawStrokes, type Stroke } from "../../src/core/drawing.ts";
@@ -26,7 +26,7 @@ function context2d(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
   return ctx;
 }
 
-/** Incruste les traits dans un PNG (base64) et rend le nouveau PNG. */
+/** Merges the strokes into a PNG (base64) and returns the new PNG. */
 export async function burnStrokes(png: string, strokes: Stroke[]): Promise<string> {
   const image = await createImageBitmap(new Blob([fromBase64(png)], { type: "image/png" }));
   const canvas = new OffscreenCanvas(image.width, image.height);
@@ -48,7 +48,7 @@ export async function captureTab(
   const shot = await createImageBitmap(new Blob([fromBase64(dataUrl.slice(dataUrl.indexOf(",") + 1))]));
   const image = { width: shot.width, height: shot.height };
 
-  // Couvert sur la capture entière, avant la découpe et la réduction : aucun pixel n'en sort.
+  // Covered on the full capture, before cropping and scaling down: no pixel gets out.
   const source = new OffscreenCanvas(image.width, image.height);
   const paint = context2d(source);
   paint.drawImage(shot, 0, 0);
@@ -79,7 +79,7 @@ export async function captureTab(
     width: viewport.width,
     height: viewport.height,
   } as PageRect;
-  /** Les rectangles d'une image découpée en part, puis réduite. */
+  /** The rectangles of an image cropped to part, then scaled down. */
   const redactions = (part: Rect, scale: number): { redactions?: Redaction[] } => {
     const kept = painted.flatMap(({ rect, reason }) => {
       const seen = visiblePart({ ...rect, x: rect.x - part.x, y: rect.y - part.y }, part.width, part.height);

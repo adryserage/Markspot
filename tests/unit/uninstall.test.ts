@@ -15,7 +15,7 @@ async function file(path: string): Promise<void> {
 test("uninstall removes the notes and Markspot's folders, keeps foreign files and a shared notes folder", async () => {
   const root = await mkdtemp(join(tmpdir(), "markspot-uninstall-"));
   try {
-    // Disposition Linux : config et clé d'envoi dans ~/.config/markspot, notes ailleurs.
+    // Linux layout: config and dispatch key in ~/.config/markspot, notes elsewhere.
     const configDir = join(root, "config", "markspot");
     const dataDir = join(root, "share", "markspot");
     const shared = join(root, "share-network", "notes");
@@ -41,13 +41,13 @@ test("uninstall removes the notes and Markspot's folders, keeps foreign files an
 test("uninstall leaves nothing behind when the folders hold only Markspot files", async () => {
   const root = await mkdtemp(join(tmpdir(), "markspot-uninstall-"));
   try {
-    // Disposition Windows : config et notes dans le même dossier, clé dans un dossier voisin.
+    // Windows layout: config and notes in the same folder, key in a neighboring folder.
     const dir = join(root, "markspot");
     const keyDir = join(root, "markspot-key");
     await file(join(dir, "config.json"));
     await file(join(dir, "local", "01J", "zone.png"));
     await file(join(keyDir, "dispatch-consumed", "abc"));
-    await mkdir(join(keyDir, "bin")); // vidé par les étapes
+    await mkdir(join(keyDir, "bin")); // emptied by the steps
 
     await removeLeftovers({ configDir: dir, dataDir: dir, keyFile: join(keyDir, "dispatch.key") }, undefined, () => {});
 

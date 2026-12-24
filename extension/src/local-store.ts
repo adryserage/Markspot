@@ -1,11 +1,11 @@
-// File d'envoi de l'extension, dans chrome.storage.local. Une note y attend jusqu'à ce que
-// l'hôte natif l'écrive en fichiers (il en devient alors le seul propriétaire). Sans hôte
-// (version d'essai, hôte pas encore installé), les notes y restent et s'exportent.
+// The extension's send queue, in chrome.storage.local. A note waits there until the native
+// host writes it to files (the host then becomes its only owner). Without a host
+// (trial version, host not installed yet), notes stay there and can be exported.
 //
-// Clés : ann:<id> -> Annotation ; png:<id>:<kind> -> PNG en base64 ;
-//        res:<id> -> Resolution, quand la personne règle une note encore en file ;
-//        copied -> identifiants des notes copiées pour être collées ailleurs ;
-//        draft:<id> -> captures en attente du commentaire (le worker peut s'arrêter entre-temps).
+// Keys: ann:<id> -> Annotation; png:<id>:<kind> -> PNG in base64;
+//       res:<id> -> Resolution, when the person resolves a note still queued;
+//       copied -> ids of the notes copied to be pasted elsewhere;
+//       draft:<id> -> screenshots waiting for the comment (the worker can stop in the meantime).
 
 import {
   CAPTURE_KINDS,
@@ -48,7 +48,7 @@ export async function discardDraft(id: string): Promise<void> {
 
 const DRAFT_MAX_AGE_MS = 60 * 60 * 1000;
 
-/** Un onglet fermé pendant l'écriture d'une note laisse son brouillon : on le retire après une heure. */
+/** A tab closed while a note is being written leaves its draft: we remove it after an hour. */
 export async function purgeOldDrafts(now: number): Promise<void> {
   const stale = (await chrome.storage.local.getKeys()).filter((key) => {
     if (!key.startsWith(DRAFT)) return false;
@@ -61,11 +61,11 @@ export async function purgeOldDrafts(now: number): Promise<void> {
   if (stale.length > 0) await chrome.storage.local.remove(stale);
 }
 
-/** Idempotent sur l'identifiant du brouillon, qui devient celui de l'annotation. */
+/** Idempotent on the draft's id, which becomes the annotation's id. */
 export async function createFromDraft(
   draftId: string,
   build: (capture: CaptureResult, seq: number) => NewAnnotation,
-  /** Retouche du gros plan (dessin incrusté), faite ici pour qu'un save rejoué ne la refasse pas. */
+  /** Edit of the close-up (merged drawing), done here so that a replayed save does not do it again. */
   retouchZone?: (png: string) => Promise<string>,
 ): Promise<Annotation> {
   const existing = (await chrome.storage.local.get(ANN + draftId))[ANN + draftId] as Annotation | undefined;
@@ -82,7 +82,7 @@ export async function createFromDraft(
   return annotation;
 }
 
-/** Toutes les notes et leurs captures, sans les brouillons. */
+/** All notes and their screenshots, without the drafts. */
 export async function exportAll(now: Date): Promise<ExportFile> {
   const annotations = await allAnnotations();
   const keys = annotations.flatMap((a) => CAPTURE_KINDS.map((kind) => pngKey(a.id, kind)));
@@ -91,7 +91,7 @@ export async function exportAll(now: Date): Promise<ExportFile> {
   return buildExport(annotations, (a, kind) => pngs[pngKey(a.id, kind)] ?? null, now, (a) => resolutions.get(a.id) ?? null);
 }
 
-/** Les deux images d'une note en file, ou null s'il en manque une. */
+/** The two images of a queued note, or null if one is missing. */
 export async function outboxPngs(id: AnnotationId): Promise<Record<CaptureKind, string> | null> {
   const keys = CAPTURE_KINDS.map((kind) => pngKey(id, kind));
   const items = (await chrome.storage.local.get(keys)) as Record<string, string | undefined>;
@@ -100,14 +100,14 @@ export async function outboxPngs(id: AnnotationId): Promise<Record<CaptureKind, 
   return zone && context ? { zone, context } : null;
 }
 
-/** Résolutions des notes en file, par identifiant. */
+/** Resolutions of the queued notes, by id. */
 export async function queuedResolutions(): Promise<Map<AnnotationId, Resolution>> {
   const keys = (await chrome.storage.local.getKeys()).filter((k) => k.startsWith(RES));
   const items = keys.length > 0 ? ((await chrome.storage.local.get(keys)) as Record<string, Resolution>) : {};
   return new Map(Object.values(items).map((r) => [r.annotationId, r]));
 }
 
-/** La personne règle (resolution) ou rouvre (null) une note encore en file. false si elle n'y est plus. */
+/** The person resolves (resolution) or reopens (null) a note still queued. false if it is no longer there. */
 export async function setQueuedResolution(id: AnnotationId, resolution: Resolution | null): Promise<boolean> {
   if (!(await chrome.storage.local.get(ANN + id))[ANN + id]) return false;
   if (resolution) await chrome.storage.local.set({ [RES + id]: resolution });
@@ -115,7 +115,7 @@ export async function setQueuedResolution(id: AnnotationId, resolution: Resoluti
   return true;
 }
 
-/** Change le commentaire d'une note encore en file. null si elle n'y est plus, "resolved" si elle est réglée. */
+/** Changes the comment of a note still queued. null if it is no longer there, "resolved" if it is resolved. */
 export async function editQueued(id: AnnotationId, comment: string): Promise<Annotation | "resolved" | null> {
   const key = ANN + id;
   const note = (await chrome.storage.local.get(key))[key] as Annotation | undefined;
@@ -128,18 +128,18 @@ export async function editQueued(id: AnnotationId, comment: string): Promise<Ann
 
 const COPIED = "copied";
 
-/** Les notes copiées dans le presse-papiers, en file ou déjà chez l'hôte. */
+/** The notes copied to the clipboard, queued or already with the host. */
 export async function copiedNotes(): Promise<Set<string>> {
   const saved: unknown = (await chrome.storage.local.get(COPIED))[COPIED];
   return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []);
 }
 
-/** Les plus anciennes sortent de la liste : elle ne grandit pas sans fin. */
+/** The oldest ones leave the list: it does not grow forever. */
 export async function setCopied(ids: string[]): Promise<void> {
   await chrome.storage.local.set({ [COPIED]: ids.slice(-2000) });
 }
 
-/** Retire une note de la file une fois que l'hôte l'a écrite. */
+/** Removes a note from the queue once the host has written it. */
 export async function removeFromOutbox(id: AnnotationId): Promise<void> {
   await chrome.storage.local.remove([ANN + id, RES + id, ...CAPTURE_KINDS.map((kind) => pngKey(id, kind))]);
 }

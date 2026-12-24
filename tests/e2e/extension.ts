@@ -1,4 +1,4 @@
-// Charge l'extension construite dans le Chrome d'essai, puis active le mode sur une page.
+// Loads the built extension in the test Chrome, then turns the mode on for a page.
 
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -6,12 +6,12 @@ import type { CDPSession, Page } from "playwright-core";
 import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 
-/** La fenêtre des essais : à 800×600 (défaut de Chrome sans affichage), les panneaux couvrent la page. */
+/** The tests' window: at 800×600 (Chrome's default without a display), the panels cover the page. */
 export const WINDOW = { newWindow: true, width: 1280, height: 900 };
 
 /**
- * loadUnpacked relance le service worker, mais l'ancien répond encore un instant. Il est marqué
- * avant : seul un worker sans la marque est le nouveau.
+ * loadUnpacked restarts the service worker, but the old one still answers for a moment. It is marked
+ * beforehand: only a worker without the mark is the new one.
  */
 export async function loadExtension(cdp: CDPSession, cdpUrl: string): Promise<void> {
   const direct = await connectCdp(cdpUrl);
@@ -29,7 +29,7 @@ export async function loadExtension(cdp: CDPSession, cdpUrl: string): Promise<vo
   }
 }
 
-/** Au premier chargement, l'extension ouvre sa page « Installation » : elle prendrait la place de la page d'essai. */
+/** On first load, the extension opens its "Setup" page: it would take the test page's place. */
 async function closeSetupPage(cdp: CDPSession): Promise<void> {
   await new Promise((r) => setTimeout(r, 500));
   const { targetInfos } = (await cdp.send("Target.getTargets")) as { targetInfos: { targetId: string; type: string; url: string }[] };
@@ -38,15 +38,15 @@ async function closeSetupPage(cdp: CDPSession): Promise<void> {
   }
 }
 
-/** Même effet qu'Alt+C. triggerAction veut la cible « tab » qui porte la page, pas la cible « page ». */
+/** Same effect as Alt+C. triggerAction wants the "tab" target that holds the page, not the "page" target. */
 export async function startAnnotating(cdp: CDPSession, page: Page): Promise<string> {
   const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as {
     targetInfos: { targetId: string; url: string }[];
   };
   const tab = targetInfos.find((t) => t.url === page.url());
   assert.ok(tab, `no tab target for ${page.url()}`);
-  // Juste après un rechargement, Chrome livre parfois le clic avant d'accorder activeTab : l'injection
-  // est refusée (badge « ! ») et le mode reste éteint. Recliquer tant que l'overlay est absent.
+  // Just after a reload, Chrome sometimes delivers the click before granting activeTab: the injection
+  // is refused ("!" badge) and the mode stays off. Click again as long as the overlay is missing.
   for (let left = 4; ; left--) {
     await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: tab.targetId });
     const shown = page.waitForFunction(() => document.querySelector("markspot-overlay") !== null, null, { timeout: 5000 });

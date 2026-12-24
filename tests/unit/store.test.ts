@@ -158,8 +158,8 @@ test("the user resolves and reopens a note; a stale reopen keeps a newer reply",
   const seen = resolved.kind === "resolved" ? resolved.thread.resolution!.resolvedAt : "";
   assert.equal((await host.reopen(note.id, seen)).kind, "reopened");
   assert.equal((await host.get(note.id))?.resolution, null);
-  // Claude répond, puis un « Rouvrir » en retard qui visait l'ancienne réponse ne retire rien.
-  await new Promise((r) => setTimeout(r, 5)); // dates à la milliseconde : deux réponses distinctes
+  // Claude replies, then a late "Reopen" that was aimed at the old reply removes nothing.
+  await new Promise((r) => setTimeout(r, 5)); // dates to the millisecond: two distinct replies
   await (await openAgentStore(cfg)).resolve(note.id, "Corrigé par Claude", agent);
   assert.equal((await host.reopen(note.id, seen)).kind, "changed");
   assert.equal((await host.get(note.id))?.resolution?.reply, "Corrigé par Claude");
@@ -377,7 +377,7 @@ test("a note is signed as a whole: any change made in the folder is seen, a chan
     change(changed);
     await writeFile(file, JSON.stringify(changed));
     assert.equal(await verified(), false, change.toString());
-    // Une modification depuis la page ne blanchit pas ce que le dossier a changé.
+    // An edit from the page does not clear what the folder changed.
     await store.editComment(note.id, "Modifié depuis la page");
     assert.equal(await verified(), false, `edited after ${change.toString()}`);
   }

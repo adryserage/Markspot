@@ -1,5 +1,5 @@
-// Sélecteur CSS unique et court pour l'élément marqué. Pur : le DOM réel ou un faux
-// arbre de test fournissent les nœuds, et isUnique dit si un sélecteur ne vise que cet élément.
+// Unique and short CSS selector for the marked element. Pure: the real DOM or a fake test
+// tree provides the nodes, and isUnique says whether a selector targets only this element.
 
 export interface SelectorNode {
   readonly localName: string;
@@ -15,7 +15,7 @@ export type Escape = (value: string) => string;
 const MAX_DEPTH = 6;
 const TEST_ATTRIBUTES = ["data-testid", "data-test", "data-cy", "name", "aria-label"];
 
-/** Un identifiant qui ressemble à du généré (chiffres en série, hachage) ne survit pas à un build. */
+/** An id that looks generated (runs of digits, hash) does not survive a build. */
 export function looksGenerated(value: string): boolean {
   return /\d{3,}|[a-f0-9]{8,}|^:r|^radix-|^headlessui-|^mui-|^ember\d/i.test(value);
 }
@@ -24,7 +24,7 @@ function stableClasses(node: SelectorNode): string[] {
   return [...node.classList].filter((c) => !looksGenerated(c) && c.length < 40).slice(0, 3);
 }
 
-/** Sélecteurs propres au nœud, du plus lisible au plus général, sans sa position. */
+/** The node's own selectors, from the most readable to the most general, without its position. */
 export function ownSelectors(node: SelectorNode, escape: Escape): string[] {
   const tag = node.localName;
   const candidates: string[] = [];
@@ -48,9 +48,9 @@ export function nthOfType(node: SelectorNode): string {
 }
 
 /**
- * 1. un sélecteur propre unique (#id, attribut de test, classes) ;
- * 2. sinon la position de l'élément, précédée du plus proche ancêtre identifiable ;
- * 3. sinon le chemin complet depuis la racine.
+ * 1. a unique selector of its own (#id, test attribute, classes);
+ * 2. else the element's position, preceded by the closest identifiable ancestor;
+ * 3. else the full path from the root.
  */
 export function uniqueSelector(
   element: SelectorNode,
@@ -63,8 +63,8 @@ export function uniqueSelector(
   const step = nthOfType(element);
   if (isUnique(step)) return step;
 
-  // Du plus court au plus précis : ancêtre identifiable + position de l'élément,
-  // puis ancêtre + chemin exact jusqu'à l'élément.
+  // From the shortest to the most precise: identifiable ancestor + position of the element,
+  // then ancestor + exact path to the element.
   let suffix = step;
   let current = element.parentElement;
   for (let depth = 0; current && depth < MAX_DEPTH; depth++, current = current.parentElement) {

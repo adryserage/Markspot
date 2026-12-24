@@ -1,0 +1,182 @@
+# Fiche du Chrome Web Store
+
+English: [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)
+
+Tout ce qu'il faut remplir dans le tableau de bord développeur du Chrome Web Store pour Markspot. Les textes à coller sont dans des blocs de code pour garder leurs retours à la ligne (la boutique n'affiche pas le Markdown).
+
+Dernière mise à jour : 2026-12-24. Version publiée sur le Chrome Web Store : 0.5.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
+
+## Paquet
+
+1. `npm run build`, puis `npm run store` : écrit `store/markspot-<version>.zip`, dont le manifeste n'a pas de champ `key` (la boutique le refuse).
+2. `npm run icons` refait les PNG de `extension/icons/` à partir des SVG de `extension/icons/src/`.
+3. Captures, avec le programme local installé : `node build.mjs --out <dossier local>` puis `node scripts/store-screenshot.ts <dossier local>` (ajoute `en` ou `fr` pour une seule langue). Brave ne charge pas l'extension depuis un lecteur réseau : le dossier doit être sur un disque local.
+4. Vidéos de démo : `node scripts/video/make.ts en`, puis `fr`, avec le programme local installé (environ 2 minutes chacune). Elles sortent dans `store/video/`. Avec `--zoom`, l'image se rapproche de l'action, pour un petit lecteur : `markspot-demo-<langue>-zoom.mp4`. Avec `--trial`, la scène de la réponse de Claude devient une carte provisoire.
+5. Animations des README : `node build.mjs --out <dossier local>` puis `node scripts/video/features.ts <dossier local> en`, puis `fr`. Elles sortent dans `docs/clips/`.
+
+## Identifiant de l'extension
+
+L'identifiant est `okaabbekcogbhighojhlcbmdohahonie`, celui que la boutique a donné à l'élément. Le champ `key` de `extension/manifest.json` est la clé publique affichée dans l'onglet « Package » de l'élément (« View public key »). Ne la change pas : le programme local (`markspot host`) n'accepte que l'identifiant calculé depuis cette clé, et `npm run build` l'affiche à chaque build.
+
+Mettre à jour un poste : `npm install -g markspot@<version>` puis `markspot install`. `install` réécrit chaque étape qui a changé, dont la déclaration du programme local. N'utilise pas `markspot uninstall` pour une mise à jour : il supprime aussi les notes.
+
+## Fiche
+
+Le nom et la description courte viennent du paquet (`extension/_locales/*/messages.json`) : la boutique les lit à l'envoi, il n'y a rien à taper. Le nom court dans le navigateur reste « Markspot » (`short_name`).
+
+La description détaillée se colle dans le tableau de bord, une fois par langue : choisis la langue en haut de la fiche, puis colle le texte de cette langue et ses captures. Ne laisse pas la boutique traduire l'autre.
+
+| | Anglais (langue par défaut) | Français |
+| --- | --- | --- |
+| Nom (75 caractères au plus) | `Markspot: annotate web pages for your coding agent` | `Markspot : annote les pages web pour ton agent de code` |
+| Description courte (132 au plus) | `Mark a spot on a web page and leave a note: Claude Code reads it, fixes the code and answers on the page.` | `Marque un endroit d’une page web et laisse une note : Claude Code la lit, corrige le code et répond dans la page.` |
+
+Le nom ne contient pas « Claude Code » : la page [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) l'interdit dans le nom d'un produit.
+
+Description détaillée, en anglais :
+
+```
+Click what is wrong on a page, write a note, and Claude Code fixes the code and answers on the page.
+
+HOW IT WORKS
+1. Press Alt+C and click the element that needs work, or drag over an area.
+2. Write what you want changed. You can draw an arrow, a rectangle or a free line on the screenshot.
+3. In Claude Code, say "fix my annotations". Claude reads each note, finds the source file, fixes it and resolves the note.
+4. The pin on the page turns to "Resolved" and shows Claude's reply.
+
+The "Send to Claude" button sends your open notes to a Claude Code session that is listening. The menu lists the notes of the page and of the whole site.
+
+WHAT CLAUDE RECEIVES
+- Your comment and your drawing.
+- The page address and the element: selector, visible text, useful attributes and computed styles.
+- The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
+- Two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
+
+PRIVATE BY DESIGN
+Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code session reads them.
+
+SETUP
+Nothing to install to try it: "Copy for Claude" copies your note as text. Paste it in Claude Code or any other agent.
+To send notes to Claude Code and get its reply on the page, Markspot needs its free local program, installed from npm:
+npm install -g markspot
+markspot install
+It requires Node.js 20 or later and Claude Code. A setup page opens with the extension and checks each step.
+
+Open source under the Apache 2.0 license. Source, documentation and issues: https://github.com/adryserage/Markspot
+What's new in each version: https://github.com/adryserage/Markspot/releases
+
+Markspot is an independent tool. It is not affiliated with, endorsed by or sponsored by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
+```
+
+Description détaillée, en français :
+
+```
+Clique sur ce qui ne va pas dans une page, écris une note, et Claude Code corrige le code et répond dans la page.
+
+COMMENT ÇA MARCHE
+1. Appuie sur Alt+C et clique sur l'élément à corriger, ou trace une zone.
+2. Écris ce que tu veux changer. Tu peux dessiner une flèche, un rectangle ou un trait libre sur la capture.
+3. Dans Claude Code, dis « règle mes annotations ». Claude lit chaque note, trouve le fichier source, le corrige et règle la note.
+4. La pastille dans la page passe à « Réglée » et montre la réponse de Claude.
+
+Le bouton « Envoyer à Claude » envoie tes notes ouvertes à une session Claude Code qui écoute. Le menu montre les notes de la page et celles de tout le site.
+
+CE QUE CLAUDE REÇOIT
+- Ton commentaire et ton dessin.
+- L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles et styles calculés.
+- Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
+- Deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
+
+PRIVÉ PAR CONCEPTION
+Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit.
+
+INSTALLATION
+Rien à installer pour l'essayer : « Copier pour Claude » copie ta note en texte. Colle-la dans Claude Code ou un autre agent.
+Pour envoyer les notes à Claude Code et recevoir sa réponse dans la page, Markspot a besoin de son programme local gratuit, installé depuis npm :
+npm install -g markspot
+markspot install
+Il faut Node.js 20 ou plus récent et Claude Code. Une page d'installation s'ouvre avec l'extension et vérifie chaque étape.
+
+Code ouvert sous licence Apache 2.0. Code source, documentation et problèmes : https://github.com/adryserage/Markspot
+Les nouveautés de chaque version : https://github.com/adryserage/Markspot/releases
+
+Markspot est un outil indépendant. Il n'est ni affilié à Anthropic, ni approuvé ni parrainé par Anthropic. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC.
+```
+
+Catégorie : `Developer Tools`.
+
+Objet unique (« Single purpose ») :
+
+```
+Markspot lets the user mark an element on a web page and leave a note with screenshots, so that the user's own Claude Code session can read the note and fix the page's code.
+```
+
+## Images
+
+| Image | Taille | Fichier | État |
+| --- | --- | --- | --- |
+| Icône de la boutique | 128×128 | `extension/icons/icon-128.png` | prête |
+| Captures 1 à 5, en anglais : boîte de commentaire avec une flèche, surbrillance au survol, note réglée avec la réponse de Claude, menu des notes, page d'export | 1280×800 | `store-assets/screenshot-1.png` à `screenshot-5.png` | prêtes |
+| Captures 1 à 5, en français (fiche en français) | 1280×800 | `store-assets/fr/screenshot-1.png` à `screenshot-5.png` | prêtes |
+| Vidéo de démo, en anglais (vidéo internationale) et en français (vidéo localisée) | 1920×1080, 44,5 s | `store/video/markspot-demo-en.mp4` et `markspot-demo-fr.mp4`, en ligne : anglaise https://www.youtube.com/watch?v=Qc0xEFUuMCg, française https://www.youtube.com/watch?v=bbS5UQcl3ec | en ligne |
+| Petite vignette promotionnelle, la même dans les deux langues | 440×280 | `store-assets/promo-tile.png`, refaite par `npm run icons` | prête |
+
+## Justification des permissions
+
+À coller dans l'onglet « Privacy practices », un champ par permission.
+
+`activeTab` :
+
+```
+When the user clicks the Markspot icon, presses Alt+C or picks a Markspot menu item, Markspot turns on annotation mode in that tab only, and captures a screenshot of the visible tab for the note the user is writing. Markspot never runs on a tab the user has not acted on.
+```
+
+`scripting` :
+
+```
+Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix.
+```
+
+`storage` :
+
+```
+Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, whether the review link was already shown, and the address of the user's other computer when they connect one.
+```
+
+`unlimitedStorage` :
+
+```
+Each note holds two PNG screenshots. When the local program is not running, several notes wait in the browser, and their screenshots can go past the default 10 MB storage limit. Without this permission, notes would be lost.
+```
+
+`contextMenus` :
+
+```
+Adds items to the menu of the Markspot toolbar icon: "Export notes", "Setup", "Language" and, when the local program is installed, "Automatic wake-up" and "Claude Desktop can send notes".
+```
+
+`nativeMessaging` :
+
+```
+Sends each note to the Markspot program installed on the user's computer (npm package "markspot"), which saves it in a local folder that the user's Claude Code session reads. The program also sends back Claude's replies so they show on the page. No data leaves the computer through this channel.
+```
+
+Code distant : non. Tout le code de l'extension est dans le paquet.
+
+## Confidentialité
+
+URL de la politique : `https://github.com/adryserage/Markspot/blob/main/PRIVACY.md`.
+
+Formulaire de données. Le développeur ne reçoit aucune donnée. L'extension traite toutefois le contenu des pages annotées et le garde sur l'ordinateur ; cocher la catégorie évite un écart entre le formulaire et la politique :
+
+- Website content : oui (texte et captures des éléments annotés, gardés en local ou envoyés à l'autre ordinateur que la personne relie elle-même).
+- Toutes les autres catégories : non.
+
+Certifications, toutes cochées : les données ne sont pas vendues ; elles ne servent à rien d'autre que la fonction de l'extension ; elles ne servent pas à évaluer la solvabilité.
+
+## Développeur
+
+- Éditeur et adresse de contact : à choisir au moment de créer le compte développeur. L'adresse est publique sur la fiche et reçoit les avis de Google.
+- Assistance : `https://github.com/adryserage/Markspot/issues`
+- Site : `https://github.com/adryserage/Markspot`
+- Visibilité : publique, toutes les régions.

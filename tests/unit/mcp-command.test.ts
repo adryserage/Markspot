@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mcpCommandMatches, registeredMcpCommand } from "../../src/cli/install.ts";
 
-// Sortie de `claude mcp get markspot` (Claude Code 2.1), fins de ligne Windows comprises.
+// Output of `claude mcp get markspot` (Claude Code 2.1), Windows line endings included.
 const output = (command: string, args: string) =>
   [
     "markspot:",

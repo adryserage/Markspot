@@ -1,5 +1,5 @@
-// Petit client du protocole Chrome DevTools, sur le WebSocket global de Node.
-// Sert à installer l'extension et à vérifier qu'elle parle à l'hôte.
+// Small Chrome DevTools protocol client, on Node's global WebSocket.
+// Used to install the extension and to check that it talks to the host.
 
 export interface Cdp {
   send<T = unknown>(method: string, params?: object, sessionId?: string): Promise<T>;
@@ -31,7 +31,7 @@ export async function connectCdp(httpUrl: string): Promise<Cdp> {
       params?: { sessionId?: string };
     };
     if (message.id === undefined) {
-      // Cible arrêtée (service worker relancé) : Chrome ne répondra plus aux appels de sa session.
+      // Stopped target (service worker restarted): Chrome will no longer answer the calls of its session.
       if (message.method === "Target.detachedFromTarget") {
         for (const [id, waiter] of pending) {
           if (waiter.sessionId === undefined || waiter.sessionId !== message.params?.sessionId) continue;
@@ -62,7 +62,7 @@ export async function connectCdp(httpUrl: string): Promise<Cdp> {
 
 interface TargetInfo { targetId: string; type: string; url: string }
 
-/** Évalue une expression dans le service worker de l'extension. null si le service worker ne tourne pas. */
+/** Evaluates an expression in the extension's service worker. null if the service worker is not running. */
 export async function evaluateInExtension(cdp: Cdp, extensionId: string, expression: string): Promise<unknown> {
   const { targetInfos } = await cdp.send<{ targetInfos: TargetInfo[] }>("Target.getTargets");
   const worker = targetInfos.find(
@@ -82,6 +82,6 @@ export async function evaluateInExtension(cdp: Cdp, extensionId: string, express
     if (evaluated.exceptionDetails) throw new Error(evaluated.exceptionDetails.text);
     return evaluated.result.value ?? null;
   } finally {
-    await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); // déjà détachée
+    await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); // already detached
   }
 }

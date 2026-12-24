@@ -1,26 +1,26 @@
-// Dossiers de Markspot selon le système. Pur : la plateforme, l'environnement et le
-// dossier personnel sont passés en paramètres, pour tester les trois systèmes partout.
+// Markspot's folders for each system. Pure: the platform, the environment and the home
+// folder are passed as parameters, to test the three systems anywhere.
 
 import { posix, win32 } from "node:path";
 
 export type Platform = "linux" | "darwin" | "win32";
 
 export interface Paths {
-  /** Réglages (config.json). */
+  /** Settings (config.json). */
   configDir: string;
-  /** Notes et captures. Peut être partagé sur le réseau : rien de ce que ce poste exécute n'y va. */
+  /** Notes and screenshots. Can be shared over the network: nothing that this computer runs goes there. */
   dataDir: string;
   /**
-   * Clé qui signe les envois « Envoyer à Claude ». Jamais dans le dossier des notes, qui peut
-   * être partagé : sous Windows et macOS, dans un dossier voisin.
+   * Key that signs the "Send to Claude" dispatches. Never in the notes folder, which can
+   * be shared: on Windows and macOS, in a neighboring folder.
    */
   keyFile: string;
 }
 
-/** Les envois déjà transmis par ce poste, à côté de la clé (hors du partage). */
+/** The dispatches already delivered by this computer, next to the key (outside the share). */
 export const consumedDirOf = (keyFile: string) => keyFile.replace(/dispatch\.key$/, "dispatch-consumed");
 
-/** Les lanceurs que le navigateur, le shell et les sessions exécutent : à côté de la clé, hors du partage. */
+/** The launchers that the browser, the shell and the sessions run: next to the key, outside the share. */
 export const binDirOf = (keyFile: string) => keyFile.replace(/dispatch\.key$/, "bin");
 
 export function pathsFor(platform: Platform, env: Record<string, string | undefined>, home: string): Paths {

@@ -1,7 +1,7 @@
-// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : deux projets de même nom écoutent. « Envoyer à »
-// montre deux choix, distingués par leur dossier parent, et l'envoi ne va qu'à celui choisi. L'un
-// agit sans demander : la page le dit, et refuse de lui envoyer une note qui n'est pas de la personne.
-// Lancer : npm run build && node tests/e2e/send-target.e2e.ts
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): two projects with the same name listen. "Send to"
+// shows two choices, told apart by their parent folder, and the dispatch goes only to the chosen one. One
+// acts without asking: the page says so, and refuses to send it a note that is not the person's.
+// Run: npm run build && node tests/e2e/send-target.e2e.ts
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -31,7 +31,7 @@ const sessions: ChildProcess[] = [];
 let page: Page | undefined;
 let restoreLang: (() => Promise<void>) | undefined;
 
-/** Une session qui écoute dans <client>/<NAME>, et ce qu'elle a reçu. */
+/** A session that listens in <client>/<NAME>, and what it received. */
 async function session(client: string, bypass = false): Promise<() => string> {
   const cwd = join(root, client, NAME);
   await mkdir(cwd, { recursive: true });
@@ -75,7 +75,7 @@ try {
   assert.ok(shown.includes(a) && shown.includes(b), `two choices, told apart by their parent folder: ${shown.join(" | ")}`);
   assert.ok(!shown.join().includes(root), "never the full path");
 
-  // Sans choix, rien ne part : la page demande laquelle.
+  // Without a choice, nothing is sent: the page asks which one.
   const send = () => click(page!, dom, (n, text) => n.nodeName === "BUTTON" && text.startsWith("Envoyer à Claude"), "Envoyer à Claude");
   await send();
   assert.ok((await flat(dom)).map(textOf).some((text) => text.startsWith("Plusieurs sessions écoutent")), "the page asks which one");
@@ -94,7 +94,7 @@ try {
   await send();
   await until(async () => (await flat(dom)).map(textOf).some((text) => text.includes("cette session agit sans demander")));
   assert.equal(clientB(), "", "a note the person did not write is refused");
-  // Une note changée dans le dossier perd l'auteur qu'elle annonce.
+  // A note changed in the folder loses the author it claims.
   const file = join(dirname(agent.capturePath(theirs.id, "zone")), "annotation.json");
   await writeFile(file, (await readFile(file, "utf8")).replace('"kind": "agent"', '"kind": "user"'));
   await agent.resolve(theirs.id, "Retirée", { kind: "user", id: "local", name: "local" });
@@ -102,7 +102,7 @@ try {
   await send();
   await until(async () => clientB().includes("Pour le client B"));
   assert.match(clientB(), /Pour le client B/, "the chosen folder receives the note");
-  await page.waitForTimeout(6000); // plus que le délai de grâce : l'autre dossier ne le prend jamais
+  await page.waitForTimeout(6000); // longer than the grace period: the other folder never takes it
   assert.equal(clientA(), "", "the project of the same name receives nothing");
   console.log("send target test passed");
 } finally {

@@ -1,18 +1,18 @@
-// Les étapes de la page « Installation » : ce que chaque vérification veut dire, et quoi faire.
-// Pur, testé dans tests/unit/setup.test.ts.
+// The steps of the "Setup" page: what each check means, and what to do.
+// Pure, tested in tests/unit/setup.test.ts.
 
 import { t } from "./i18n.ts";
 import type { InstallStatus } from "./protocol.ts";
 
-/** Ce que le service worker a vérifié. host est null si le programme local ne répond pas. */
+/** What the service worker has checked. host is null if the local program does not answer. */
 export interface SetupState {
   extensionVersion: string;
   host: { version: string; status: InstallStatus | null } | null;
-  /** Message du navigateur quand le programme local ne répond pas. */
+  /** Message from the browser when the local program does not answer. */
   hostError: string | null;
-  /** L'adresse de l'autre ordinateur qui reçoit les notes ; null : ce poste. */
+  /** The address of the other computer that receives the notes; null: this computer. */
   remote: string | null;
-  /** Raccourci attribué par le navigateur ; "" s'il n'y en a pas. */
+  /** Shortcut assigned by the browser; "" if there is none. */
   shortcut: string;
 }
 
@@ -24,14 +24,14 @@ export interface SetupStep {
   title: string;
   detail: string;
   command?: string;
-  /** Ouvre les raccourcis du navigateur : une page chrome:// ne s'ouvre pas par un lien. */
+  /** Opens the browser's shortcuts: a chrome:// page does not open from a link. */
   openShortcuts?: boolean;
 }
 
-/** PowerShell 5.1, celui de Windows, ne connaît pas « && ». */
+/** PowerShell 5.1, the one in Windows, does not know "&&". */
 export const installCommand = (windows: boolean): string => `npm install -g markspot${windows ? ";" : " &&"} markspot install`;
 
-/** Le programme local suit l'extension s'il a au moins sa version, au deuxième nombre près. */
+/** The local program keeps up with the extension if it has at least its version, down to the second number. */
 export function hostIsRecent(host: string, extension: string): boolean {
   const parse = (v: string) => v.split(/[.-]/).slice(0, 2).map((n) => Number.parseInt(n, 10) || 0) as [number, number];
   const [[hostMajor, hostMinor], [major, minor]] = [parse(host), parse(extension)];
@@ -46,12 +46,12 @@ function hostCause(error: string | null): string {
 }
 
 /**
- * steps : le dernier contrôle complet, qui n'est pas refait à chaque lecture.
- * tested : le raccourci vient d'arriver au service worker depuis cette page.
+ * steps: the last full check, which is not run again at each read.
+ * tested: the shortcut has just reached the service worker from this page.
  */
 export function setupSteps(state: SetupState, steps: InstallStatus["steps"], windows: boolean, tested: boolean): SetupStep[] {
   const { host, extensionVersion, remote, shortcut } = state;
-  // Un autre ordinateur est le plus souvent un serveur : pas la forme de Windows.
+  // Another computer is most often a server: not the Windows form.
   const command = installCommand(windows && !remote);
   const result: SetupStep[] = [
     { id: "extension", state: "ok", title: t("setup.extension"), detail: t("setup.versionIs", { version: extensionVersion }) },
@@ -77,7 +77,7 @@ export function setupSteps(state: SetupState, steps: InstallStatus["steps"], win
   }
 
   const status = host?.status ?? null;
-  // À jour mais sans réponse à temps : le plus souvent un partage réseau figé, pas une mise à jour à faire.
+  // Up to date but no reply in time: most often a frozen network share, not an update to do.
   if (!status && recent) result.push({ id: "notes", state: "missing", title: t("setup.notesSilent"), detail: t("setup.notesCause"), command: "markspot doctor" });
   else if (!status) result.push(wait("notes", t("setup.notes")));
   else if (status.notesWritable) result.push({ id: "notes", state: "ok", title: t("setup.notes"), detail: t("setup.notesOk") });

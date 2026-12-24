@@ -1,6 +1,6 @@
-// Un Chromium sans fenêtre, profil jetable, avec l'extension chargée et la page de démo ouverte.
-// Sert aux captures de la boutique (store-screenshot.ts) et au tournage de la vidéo (video/film.ts).
-// Chromium : MARKSPOT_CHROMIUM, sinon Brave ou Chrome.
+// A headless Chromium, throwaway profile, with the extension loaded and the demo page open.
+// Used for the store screenshots (store-screenshot.ts) and for filming the video (video/film.ts).
+// Chromium: MARKSPOT_CHROMIUM, else Brave or Chrome.
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -19,17 +19,17 @@ export interface Box { x: number; y: number; width: number; height: number }
 export interface Demo {
   browser: Browser;
   page: Page;
-  /** Session CDP de la page : boîtes dans la racine shadow fermée de l'overlay. */
+  /** CDP session of the page: boxes in the overlay's closed shadow root. */
   pageCdp: CDPSession;
   extensionId: string;
   url: string;
-  /** Même effet qu'Alt+C. */
+  /** Same effect as Alt+C. */
   toggleAnnotate(): Promise<void>;
-  /** Les notes écrites par le programme local de ce navigateur (mode native seulement). */
+  /** The notes written by this browser's local program (native mode only). */
   notes(): Promise<AgentStore>;
-  /** Déclare le programme local ; déjà fait avec native: true. */
+  /** Registers the local program; already done with native: true. */
   install(): void;
-  /** L'environnement jetable du programme local, pour lancer d'autres commandes markspot. */
+  /** The local program's throwaway environment, to run other markspot commands. */
   env: NodeJS.ProcessEnv;
   close(): Promise<void>;
 }
@@ -46,7 +46,7 @@ export function findChromium(): string {
   return executable;
 }
 
-/** Processus node du programme local en cours, sur Windows (le navigateur fermé, ils doivent sortir). */
+/** The local program's running node processes, on Windows (once the browser is closed, they must exit). */
 function hostProcesses(): number[] {
   if (process.platform !== "win32") return [];
   const query = "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object CommandLine -match 'markspot.dist.cli.js.? host' | ForEach-Object ProcessId";
@@ -55,10 +55,10 @@ function hostProcesses(): number[] {
 }
 
 /**
- * La fenêtre fait width×height en px CSS ; les images sortent à width×scale par height×scale.
- * native : l'extension complète parle au programme local, avec des notes jetables. Sous Windows,
- * c'est le programme installé, dans un LOCALAPPDATA jetable ; ailleurs, celui de dist/, déclaré
- * dans le profil du navigateur, avec un dossier personnel jetable.
+ * The window is width×height in CSS px; the images come out at width×scale by height×scale.
+ * native: the full extension talks to the local program, with throwaway notes. On Windows,
+ * it is the installed program, in a throwaway LOCALAPPDATA; elsewhere, the one in dist/, registered
+ * in the browser's profile, with a throwaway home folder.
  */
 export async function openDemo(options: {
   extensionDir: string;
@@ -66,9 +66,9 @@ export async function openDemo(options: {
   width: number;
   height: number;
   scale: number;
-  /** "later" : le programme local n'est là qu'après install(). */
+  /** "later": the local program is there only after install(). */
   native?: boolean | "later";
-  /** Pour l'environnement jetable : prépare son dossier personnel avant le lancement du navigateur. */
+  /** For the throwaway environment: prepares its home folder before the browser starts. */
   prepareHome?: (home: string) => Promise<void>;
 }): Promise<Demo> {
   const extensionDir = resolve(options.extensionDir);
@@ -88,7 +88,7 @@ export async function openDemo(options: {
   const url = `http://127.0.0.1:${address.port}/${options.lang === "fr" ? "fr" : ""}`;
 
   const profile = await mkdtemp(join(tmpdir(), "markspot-demo-"));
-  // Sans dictionnaire français, le correcteur du navigateur soulignerait tout le commentaire en rouge.
+  // Without a French dictionary, the browser's spell checker would underline the whole comment in red.
   await mkdir(join(profile, "Default"));
   await writeFile(join(profile, "Default", "Preferences"), JSON.stringify({ browser: { enable_spellchecking: false } }));
   const notesHome = options.native ? await mkdtemp(join(tmpdir(), "markspot-host-")) : null;
@@ -97,8 +97,8 @@ export async function openDemo(options: {
     : process.platform === "win32"
       ? { LOCALAPPDATA: notesHome }
       : { HOME: notesHome, XDG_CONFIG_HOME: join(notesHome, ".config"), XDG_DATA_HOME: join(notesHome, "share") };
-  // PATH réduit et sans CLAUDE_CONFIG_DIR : install ne trouve pas Claude Code et s'arrête à l'étape
-  // MCP, une fois le programme local déclaré. La configuration de la personne ne change pas.
+  // Reduced PATH and no CLAUDE_CONFIG_DIR: install does not find Claude Code and stops at the MCP
+  // step, once the local program is registered. The person's configuration does not change.
   const { CLAUDE_CONFIG_DIR: _config, ...inherited } = process.env;
   const env: NodeJS.ProcessEnv = { ...inherited, ...throwaway, ...(process.platform === "win32" ? {} : { PATH: "/usr/bin:/bin" }) };
   const install = () => {
@@ -121,8 +121,8 @@ export async function openDemo(options: {
     "--no-first-run",
     "--hide-scrollbars",
     `--window-size=${options.width},${options.height}`,
-    // L'échelle vraie, en plus de celle simulée plus bas : le champ de commentaire, une iframe dans son
-    // propre processus, ne suit pas la simulation et sort à une autre taille.
+    // The real scale, on top of the one emulated below: the comment field, an iframe in its own
+    // process, does not follow the emulation and comes out at another size.
     `--force-device-scale-factor=${options.scale}`,
     "about:blank",
   ], { env });
@@ -139,7 +139,7 @@ export async function openDemo(options: {
   };
   const notes = async () => {
     assert.ok(notesHome, "notes() needs openDemo({ native: true })");
-    // loadConfig lit ces variables à l'appel : le dossier jetable le temps de le lire, jamais le vrai.
+    // loadConfig reads these variables when called: the throwaway folder while it is read, never the real one.
     const real = Object.keys(throwaway).map((name) => [name, process.env[name]] as const);
     Object.assign(process.env, throwaway);
     try {
@@ -164,7 +164,7 @@ export async function openDemo(options: {
     const cdp = await browser.newBrowserCDPSession();
     const { id: extensionId } = (await cdp.send("Extensions.loadUnpacked", { path: extensionDir })) as { id: string };
 
-    // La langue de l'interface se lit dans chrome.storage.local, côté service worker.
+    // The interface language is read from chrome.storage.local, on the service worker side.
     const direct = await connectCdp(`http://127.0.0.1:${port}`);
     try {
       let ready = null;
@@ -191,7 +191,7 @@ export async function openDemo(options: {
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     const [width, height, scale] = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
-    // À une échelle non entière, la fenêtre s'arrondit au pixel d'écran : 1 px CSS d'écart.
+    // At a non-integer scale, the window rounds to the screen pixel: 1 CSS px off.
     assert.ok(Math.abs(width! - options.width) <= 1 && Math.abs(height! - options.height) <= 1 && Math.abs(scale! - options.scale) < 1e-6, `the page did not take the asked size: ${width}x${height} at ${scale}`);
 
     const toggleAnnotate = async () => {
@@ -211,7 +211,7 @@ export async function openDemo(options: {
   }
 }
 
-/** Capture de la page (ou de clip, en px CSS) en pixels réels, mise à l'échelle comprise. PNG sans transparence. */
+/** Capture of the page (or of clip, in CSS px) in real pixels, scaling included. PNG without transparency. */
 export async function capture(demo: Demo, clip?: Box): Promise<Buffer> {
   const { data } = (await demo.pageCdp.send("Page.captureScreenshot", {
     format: "png",
@@ -230,8 +230,8 @@ interface DomNode {
 }
 
 /**
- * Boîte (px CSS) du premier élément de l'overlay dont le nom et la classe correspondent, ou dont
- * le texte vaut text (ou lui correspond), dans la boîte within s'il y en a une. L'overlay vit dans une racine shadow fermée : seul CDP (pierce) la traverse.
+ * Box (CSS px) of the first overlay element whose name and class match, or whose text
+ * equals text (or matches it), inside the within box if there is one. The overlay lives in a closed shadow root: only CDP (pierce) gets through it.
  */
 export async function overlayBox(demo: Demo, match: { tag: string; cls?: string; text?: string | RegExp; within?: Box }): Promise<Box> {
   const { root } = (await demo.pageCdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };

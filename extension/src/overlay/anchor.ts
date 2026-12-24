@@ -1,5 +1,5 @@
-// Décrit l'élément marqué pour que Claude le retrouve : dans le code (texte, attributs)
-// et dans la page (sélecteur unique). Tourne dans la page.
+// Describes the marked element so Claude can find it again: in the code (text, attributes)
+// and in the page (unique selector). Runs in the page.
 
 import {
   ANCHOR_TEXT_MAX,
@@ -18,7 +18,7 @@ const FORM_FIELDS = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION"]);
 const MAX_ATTRIBUTE = 200;
 
 function isUnique(selector: string, element: Element): boolean {
-  // Un secret dans un attribut (aria-label="Copier ghp_…") ne sert pas de repère : le sélecteur est gardé tel quel.
+  // A secret in an attribute (aria-label="Copy ghp_…") is not used as a landmark: the selector is stored as is.
   if (findSecrets(selector.replaceAll("\\", "")).length > 0) return false;
   try {
     const found = element.ownerDocument.querySelectorAll(selector);
@@ -34,10 +34,10 @@ function visibleText(element: Element): string {
   const nodes: Text[] = [];
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-  // Le plus long d'abord : un jeton peut en contenir un autre. Sans la casse : text-transform change innerText.
+  // Longest first: a token can contain another one. Case-insensitive: text-transform changes innerText.
   const secrets = pageSecrets(nodes).map((secret) => secret.text).sort((x, y) => y.length - x.length);
   for (const secret of secrets) text = text.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), () => MASK);
-  // Masqué avant la coupe : un jeton coupé n'a plus sa forme.
+  // Masked before the cut: a cut token no longer has its shape.
   return maskSecrets(text.replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
 }
 
@@ -51,7 +51,7 @@ function attributesOf(element: Element): Record<string, string> {
       try {
         value = redactUrl(new URL(value, element.ownerDocument.baseURI).toString());
       } catch {
-        // valeur qui n'est pas une adresse : gardée telle quelle
+        // value that is not an address: kept as is
       }
     }
     kept[name] = value.slice(0, MAX_ATTRIBUTE);

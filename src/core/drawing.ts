@@ -1,6 +1,6 @@
-// Traits dessinés sur le gros plan d'une note. Coordonnées de 0 à 1 dans la zone : le
-// même dessin se rend sur la vignette de l'overlay et sur l'image pleine taille.
-// Pur : le rendu reçoit un contexte 2D (navigateur ou OffscreenCanvas).
+// Strokes drawn on a note's close-up. Coordinates from 0 to 1 within the area: the
+// same drawing renders on the overlay's thumbnail and on the full-size image.
+// Pure: the rendering receives a 2D context (browser or OffscreenCanvas).
 
 export const DRAW_COLORS = { yellow: "#F2FF3A", red: "#E5484D" } as const;
 export type DrawColor = keyof typeof DRAW_COLORS;
@@ -9,13 +9,13 @@ export type DrawTool = "pen" | "arrow" | "rect";
 export interface Stroke {
   tool: DrawTool;
   color: DrawColor;
-  /** Points normalisés : stylo = tracé, flèche et rectangle = [début, fin]. */
+  /** Normalized points: pen = path, arrow and rectangle = [start, end]. */
   points: Array<[number, number]>;
 }
 
 export const MAX_STROKES = 50;
 export const MAX_POINTS = 2000;
-/** Total des points de tous les traits : garde une note bien sous 1 Mo une fois en JSON. */
+/** Total points of all strokes: keeps a note well under 1 MB once in JSON. */
 export const MAX_TOTAL_POINTS = 8000;
 
 export interface Ctx2D {
@@ -35,7 +35,7 @@ export interface Ctx2D {
 
 const clamp01 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10_000) / 10_000;
 
-/** Garde un trait valide : outil et couleur connus, points dans [0,1], tailles bornées. */
+/** Keeps valid strokes: known tool and color, points in [0,1], bounded sizes. */
 export function sanitizeStrokes(raw: unknown): Stroke[] {
   if (!Array.isArray(raw)) return [];
   const out: Stroke[] = [];
@@ -56,13 +56,13 @@ export function sanitizeStrokes(raw: unknown): Stroke[] {
   return out;
 }
 
-/** Dessine les traits sur une surface de width×height pixels. */
+/** Draws the strokes on a surface of width×height pixels. */
 export function drawStrokes(ctx: Ctx2D, strokes: Stroke[], width: number, height: number): void {
   const line = Math.max(2, Math.round(Math.min(width, height) / 120));
   for (const stroke of strokes) {
     const pts = stroke.points.map(([x, y]) => [x * width, y * height] as const);
     const color = DRAW_COLORS[stroke.color];
-    // Un liseré sombre sous la couleur : visible sur fond clair comme sur fond foncé.
+    // A dark edge under the color: visible on a light background as well as a dark one.
     for (const [style, extra] of [["#151821", 2], [color, 0]] as const) {
       ctx.strokeStyle = style;
       ctx.fillStyle = style;

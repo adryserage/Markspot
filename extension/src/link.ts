@@ -1,6 +1,6 @@
-// Port vers l'hôte : natif sur ce poste, ou un autre ordinateur (voir remote.ts). Chaque requête porte un numéro que sa réponse reprend ;
-// les poussées (note réglée, retirée) vont aux écouteurs. À la déconnexion, toutes les
-// requêtes en attente échouent tout de suite, puis le port se rouvre avec un délai croissant.
+// Port to the host: native on this computer, or another computer (see remote.ts). Each request carries a number that its reply repeats;
+// pushes (note resolved, removed) go to the listeners. On disconnection, all pending
+// requests fail at once, then the port reopens with a growing delay.
 
 import {
   HOST_NAME,
@@ -24,7 +24,7 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-/** Un port ouvert. Après disconnect(), il ne rappelle plus. */
+/** An open port. After disconnect(), it no longer calls back. */
 export interface HostPort {
   postMessage(message: ExtensionToHost): void;
   disconnect(): void;
@@ -43,16 +43,16 @@ export interface HostLink {
   readonly lastError: string | null;
   request(message: HostRequest, timeoutMs?: number): Promise<HostReply>;
   onPush(listener: (push: HostPush) => void): void;
-  /** Appelé à chaque ouverture réussie du port (après le premier message reçu). */
+  /** Called each time the port opens successfully (after the first message received). */
   onConnected(listener: () => void): void;
-  /** Appelé quand un port ouvert se ferme (programme local arrêté ou retiré). */
+  /** Called when an open port closes (local program stopped or removed). */
   onDisconnected(listener: () => void): void;
   connect(): void;
-  /** Ferme le port et passe à un autre ; null : plus de port. */
+  /** Closes the port and switches to another; null: no more port. */
   use(next: OpenPort | null): Promise<void>;
 }
 
-/** first : le port choisi au démarrage du worker, lu dans le stockage. Les requêtes l'attendent. */
+/** first: the port chosen when the worker starts, read from storage. Requests wait for it. */
 export function createHostLink(first: Promise<OpenPort | null>): HostLink {
   let open: OpenPort | null = null;
   const started = first.then((chosen) => void (open = chosen));
@@ -103,14 +103,14 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     const opened = open(onMessage, (reason) => {
       if (port !== opened) return;
       drop(reason);
-      // Une seule reprise en attente, même si la page « Installation » essaie toutes les 2 secondes.
+      // Only one pending retry, even if the "Setup" page tries every 2 seconds.
       clearTimeout(retryTimer);
       retryTimer = setTimeout(connect, retryMs);
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
     });
     port = opened;
     ready = false;
-    // Le port s'ouvre sans erreur même si l'hôte est absent : un ping confirme la connexion.
+    // The port opens without an error even if the host is absent: a ping confirms the connection.
     void link.request({ type: "ping" }).then(
       () => {
         if (port !== opened) return;

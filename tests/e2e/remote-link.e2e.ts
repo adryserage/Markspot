@@ -1,7 +1,7 @@
-// Essai dans Chrome : un second dossier personnel tient lieu d'autre ordinateur. Le lien de
-// `markspot link`, collé dans la page « Installation », y envoie les notes ; la session de cet
-// ordinateur les reçoit, sa réponse revient sur la page. Lien coupé, puis retour à ce poste.
-// Lancer : npm run build && node tests/e2e/remote-link.e2e.ts
+// Test in Chrome: a second home folder stands in for another computer. The link from
+// `markspot link`, pasted into the "Setup" page, sends the notes there; that computer's
+// session receives them, its reply comes back to the page. Link cut, then back to this computer.
+// Run: npm run build && node tests/e2e/remote-link.e2e.ts
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -56,7 +56,7 @@ async function open(url: string): Promise<Page> {
 try {
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  // Sans Claude Code, install s'arrête à l'étape MCP : la clé d'envoi est déjà là.
+  // Without Claude Code, install stops at the MCP step: the dispatch key is already there.
   const installed = markspot("install", "--browser", "chrome", "--chrome-profile", join(away, "chrome"), "--no-shell");
   await new Promise((done) => installed.child.on("exit", done));
 
@@ -90,7 +90,7 @@ try {
     await page.mouse.click(box.x + 20, box.y + box.height / 2);
     const writing = async () => (await flat(dom)).some((n) => n.nodeName === "IFRAME" && classes(n).includes("comment-frame"));
     await until(writing);
-    await page.waitForTimeout(800); // le champ prend le focus
+    await page.waitForTimeout(800); // the field takes the focus
     await page.keyboard.type(text);
     await page.keyboard.press("Enter");
     await until(async () => !(await writing()));
@@ -104,7 +104,7 @@ try {
   assert.equal((await here.list({ urlPrefix: site.url })).length, 0, "nothing is written on this computer");
   console.log("ok: the note reaches the session of the other computer, and only it");
 
-  // Le serveur part puis revient : l'ancien secret ne vaut plus rien, les notes attendent, rien ne va ici.
+  // The server goes away then comes back: the old secret is no longer worth anything, the notes wait, nothing goes here.
   first.child.kill();
   await setup.bringToFront();
   await setup.getByText("Autre ordinateur pas relié").waitFor({ timeout: 20_000 });
@@ -122,7 +122,7 @@ try {
   assert.match(await seen(), /Pendant la coupure/);
   console.log("ok: after a cut, the note waits, then a new link takes it");
 
-  // Au repos plus de 30 s : le service worker reste en vie et la connexion tient.
+  // Idle for more than 30 s: the service worker stays alive and the connection holds.
   await setup.close();
   await new Promise((r) => setTimeout(r, 40_000));
   assert.doesNotMatch(second.output(), /disconnected/, "the connection holds while nothing happens");

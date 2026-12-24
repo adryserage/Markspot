@@ -1,6 +1,6 @@
-// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : le lien d'avis se montre une seule fois, à partir
-// de trois notes réglées par Claude, et la page ne fait aucune requête pour lui.
-// Demande le programme local. Lancer : npm run build && node tests/e2e/rate.e2e.ts
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): the review link shows only once, from
+// three notes resolved by Claude on, and the page makes no request for it.
+// Needs the local program. Run: npm run build && node tests/e2e/rate.e2e.ts
 
 import assert from "node:assert/strict";
 import { chromium, type CDPSession, type Page } from "playwright-core";

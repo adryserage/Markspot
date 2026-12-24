@@ -1,5 +1,7 @@
 # Contributing to Markspot
 
+Français : [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md)
+
 Thanks for helping. Bug reports, ideas and fixes are all welcome.
 
 ## Ways to contribute
@@ -41,15 +43,19 @@ npm run e2e:real    # a real Claude Code session end to end (costs a few turns)
 
 Before you open a pull request, run `npm run typecheck`, `npm test` and `npm run smoke`. Run `npm run e2e` too when you change the extension or the page overlay.
 
-The design notes are in [docs/conception.md](docs/conception.md) (in French).
+The design notes are in [docs/conception.md](docs/conception.md).
 
 ## Adding a browser
 
 Chromium-based browsers (Edge, Vivaldi, Arc…) are declared in `src/cli/browsers.ts`, one entry each, saying where the browser looks for the local program on each system. `install`, `uninstall` and `doctor` pick it up on their own. Add its test to `tests/unit/browsers.test.ts`.
 
-## Documentation
+## Language and documentation
 
-Each guide exists in English and in French. Change both in the same pull request: `README.md` and `README.fr.md`, `docs/features.md` and `docs/fonctions.md`, and the `docs/*.md` guides with their `.fr.md` version. npm shows the README of the last published version.
+English is the default language: code comments, commits, pull requests and every document. Each document has a French translation next to it, named `<name>.fr.md` (`docs/features.md` and `docs/features.fr.md`). Change both in the same pull request. `LICENSE`, `NOTICE`, `skill/SKILL.md` and the GitHub templates exist in English only.
+
+The interface texts are in English and in French in `src/core/i18n.ts` and `extension/_locales/`.
+
+npm shows the README of the last published version.
 
 ## Pull requests
 

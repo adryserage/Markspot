@@ -1,14 +1,14 @@
 Markspot
 Copyright 2026 Adryan Serage
 
-Ce produit est distribué sous la licence Apache 2.0 (fichier LICENSE).
+This product is distributed under the Apache License 2.0 (LICENSE file).
 
-Il redistribue les composants suivants :
+It redistributes the following components:
 
-- Atkinson Hyperlegible (polices dans extension/dist/fonts)
+- Atkinson Hyperlegible (fonts in extension/dist/fonts)
   Copyright 2020 Braille Institute of America, Inc.
-  SIL Open Font License 1.1, texte complet dans extension/dist/fonts/OFL.txt
+  SIL Open Font License 1.1, full text in extension/dist/fonts/OFL.txt
 
-- ulid (inclus dans extension/dist/background.js)
+- ulid (included in extension/dist/background.js)
   Copyright (c) 2017 Alizain Feerasta
-  Licence MIT
+  MIT License

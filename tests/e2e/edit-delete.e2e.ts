@@ -1,10 +1,10 @@
-// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : modifier une note depuis sa fiche, la supprimer
-// depuis la fiche, et en supprimer une autre depuis le menu des notes. L'overlay est dans une
-// racine shadow fermée : CDP la traverse (pierce) et on clique aux coordonnées, comme une personne.
-// La page d'essai prend les lettres et le collage pour elle, comme T3 Code (#58) : tout doit
-// quand même arriver dans la note. Ses écouteurs en capture sur window ne voient rien de la saisie
-// (#39), sauf sur une page qui bloque l'iframe : le champ ordinaire revient, avec un avertissement.
-// Lancer : npm run build && node tests/e2e/edit-delete.e2e.ts
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): edit a note from its card, delete it
+// from the card, and delete another one from the notes menu. The overlay is in a closed
+// shadow root: CDP goes through it (pierce) and we click at coordinates, like a person.
+// The test page takes letters and pasting for itself, like T3 Code (#58): everything must
+// still reach the note. Its capture listeners on window see nothing of the typing
+// (#39), except on a page that blocks the iframe: the plain field comes back, with a warning.
+// Run: npm run build && node tests/e2e/edit-delete.e2e.ts
 
 import assert from "node:assert/strict";
 import { chromium, type CDPSession, type Frame, type Page } from "playwright-core";
@@ -18,7 +18,7 @@ import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Comme T3 Code : hors d'une boîte modale, une lettre ou un collage va dans le message de la page. */
+/** Like T3 Code: outside a modal box, a letter or a paste goes into the page's message. */
 function stealTyping() {
   const message = document.createElement("textarea");
   message.id = "message";
@@ -33,7 +33,7 @@ function stealTyping() {
     message.value += e.clipboardData?.getData("text/plain") ?? "";
   }, true);
 }
-/** Tout ce que la page peut voir de la saisie : écouteurs en capture sur window, les premiers servis. */
+/** Everything the page can see of the typing: capture listeners on window, the first served. */
 function spyTyping() {
   const seen: string[] = [];
   (globalThis as unknown as { seen: string[] }).seen = seen;
@@ -42,7 +42,7 @@ function spyTyping() {
   }
 }
 const seenByPage = (page: Page) => page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen.splice(0));
-/** Ouvre une page d'essai dans une fenêtre neuve et active le mode. */
+/** Opens a test page in a new window and turns the mode on. */
 async function openPage(address: string): Promise<Page> {
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
   await cdp.send("Target.createTarget", { url: address, ...WINDOW });
@@ -55,7 +55,7 @@ async function openPage(address: string): Promise<Page> {
   return page;
 }
 const saved = async (text: string) => (await agent.list({ urlPrefix: url })).some((t) => t.annotation.comment === text);
-/** Les deux attributs de l'élément hôte sont là quand un champ est ouvert, et seulement là. */
+/** The host element's two attributes are there when a field is open, and only then. */
 async function assertModal(page: Page, open: boolean, when: string) {
   const expected = open ? "dialog,true" : ",";
   const seen = () => page.evaluate(() => {
@@ -73,7 +73,7 @@ async function openNote(page: Page, selector: string) {
   await page.waitForTimeout(800);
   await assertModal(page, true, "new note open");
 }
-/** Remplace le texte du champ par un collage (coupé du champ lui-même, donc sans autre source). */
+/** Replaces the field's text by pasting (cut from the field itself, so with no other source). */
 async function retypeByPaste(page: Page, text: string) {
   await page.keyboard.press("Control+A");
   await page.keyboard.type(text);
@@ -94,7 +94,7 @@ try {
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
   page = await openPage(url);
 
-  // Deux notes : le bouton et le titre.
+  // Two notes: the button and the title.
   for (const [selector, text] of [["#acheter", "Première note à modifier"], ["h1", "Deuxième note à supprimer du menu"]] as const) {
     await openNote(page, selector);
     await retypeByPaste(page, text);
@@ -110,12 +110,12 @@ try {
   const pageCdp = await context.newCDPSession(page);
   await pageCdp.send("DOM.enable");
 
-  // Nouvelle note abandonnée : Échap, puis Annuler.
+  // New note abandoned: Escape, then Cancel.
   await openNote(page, "#acheter");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
   await assertModal(page, false, "new note left with Escape");
-  // Un second clic au même endroit, sans bouger le pointeur.
+  // A second click in the same place, without moving the pointer.
   await page.mouse.down();
   await page.mouse.up();
   await page.waitForTimeout(800);
@@ -126,7 +126,7 @@ try {
   await click(page, pageCdp, button("Annuler"), "Annuler in the new note");
   await assertModal(page, false, "new note cancelled");
 
-  // Fiche : Modifier, Échap annule ; Modifier, Enregistrer.
+  // Card: Edit, Escape cancels; Edit, Save.
   const pin = (seq: number) => (n: FlatNode, text: string) => n.nodeName === "BUTTON" && classes(n).includes("pin") && text === String(seq);
   await click(page, pageCdp, pin(first.annotation.seq), "pin of the first note");
   await click(page, pageCdp, button("Modifier"), "Modifier in the card");
@@ -144,14 +144,14 @@ try {
   await assertModal(page, false, "edit saved in the card");
   console.log("ok: comment edited from the card");
 
-  // Fiche : Supprimer, puis confirmer.
+  // Card: Delete, then confirm.
   await click(page, pageCdp, button("Supprimer"), "Supprimer in the card");
   await click(page, pageCdp, button("Confirmer la suppression"), "confirm");
   await sleep(800);
   assert.equal(await agent.get(first.annotation.id), null, "the note is removed from the notes folder");
   console.log("ok: note deleted from the card");
 
-  // Menu : Modifier (replier le menu ferme aussi le champ), puis Supprimer sur la ligne, puis Oui.
+  // Menu: Edit (folding the menu also closes the field), then Delete on the row, then Yes.
   await click(page, pageCdp, (n) => n.nodeName === "BUTTON" && classes(n).includes("menu-toggle"), "menu toggle");
   await click(page, pageCdp, button("Modifier"), "Modifier in the menu");
   await assertModal(page, true, "edit open in the menu");
@@ -177,7 +177,7 @@ try {
   assert.equal(await agent.get(second.annotation.id), null, "the second note is removed");
   console.log("ok: note deleted from the menu");
 
-  // L'iframe chargée par la page elle-même, sans jeton ou avec un faux : rien ne s'affiche.
+  // The iframe loaded by the page itself, with no token or a fake one: nothing shows.
   for (const hash of ["", "#0123456789abcdef0123456789abcdef"]) {
     await page.evaluate((src) => {
       const frame = document.createElement("iframe");
@@ -189,7 +189,7 @@ try {
     assert.ok(frame.url().includes("compose-frame.html"), "the page can load the frame");
     assert.equal(await frame.locator("#field").isHidden(), true, "without the token the frame shows nothing");
   }
-  // Le champ grandit avec le texte, et l'iframe avec lui.
+  // The field grows with the text, and the iframe with it.
   await openNote(page, "h1");
   const compose: Frame = page.frames().at(-1)!;
   const height = async () => (await (await compose.frameElement()).boundingBox())!.height;
@@ -200,7 +200,7 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
 
-  // L'iframe arrêtée en cours de saisie (ici, l'overlay déplacé) : le texte reste, avec l'avertissement.
+  // The iframe stopped while typing (here, the overlay moved): the text stays, with the warning.
   const warning = async (cdp: CDPSession) => (await flat(cdp)).some((n) => (textOf(n)).startsWith("Le champ protégé de Markspot ne marche pas"));
   await openNote(page, "h1");
   await page.keyboard.type("Texte gardé");
@@ -215,7 +215,7 @@ try {
   await page.close();
   console.log("ok: frame useless without its token, text kept when it stops");
 
-  // frame-src ne vise pas les iframes d'extension : la saisie reste cachée.
+  // frame-src does not apply to extension iframes: the typing stays hidden.
   page = await openPage(`${url}csp-frame-src`);
   await openNote(page, "#acheter");
   await page.keyboard.type("Note sous frame-src");
@@ -225,7 +225,7 @@ try {
   assert.deepEqual(await seenByPage(page), [], "the page sees nothing under frame-src 'none'");
   await page.close();
 
-  // sandbox interdit les scripts de l'iframe : champ ordinaire, avertissement, et la note part.
+  // sandbox forbids the iframe's scripts: plain field, warning, and the note goes out.
   page = await openPage(`${url}csp-sandbox`);
   const sandboxed = await context.newCDPSession(page);
   await sandboxed.send("DOM.enable");

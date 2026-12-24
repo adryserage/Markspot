@@ -1,8 +1,8 @@
-// Intégration du shell : `install` ajoute une fonction `claude` qui passe par `markspot launch`,
-// pour que chaque session interactive puisse écouter Markspot sans commande à retenir.
-// Le bloc est entre deux marqueurs : `install` le remplace, `uninstall` le retire, et le reste
-// du fichier reste octet pour octet (BOM et fins de ligne compris).
-// Pur, testé dans tests/unit/shell.test.ts.
+// Shell integration: `install` adds a `claude` function that goes through `markspot launch`,
+// so that each interactive session can listen to Markspot with no command to remember.
+// The block is between two markers: `install` replaces it, `uninstall` removes it, and the rest
+// of the file stays the same byte for byte (BOM and line endings included).
+// Pure, tested in tests/unit/shell.test.ts.
 
 import { posix } from "node:path";
 import type { Platform } from "../core/paths.ts";
@@ -11,14 +11,14 @@ import { shQuote } from "./launcher.ts";
 export const BEGIN = "# >>> markspot >>>";
 export const END = "# <<< markspot <<<";
 
-/** sh, bash et zsh : si le lanceur a disparu, `claude` reste le vrai claude. */
+/** sh, bash and zsh: if the launcher is gone, `claude` is still the real claude. */
 export function shBlock(launcher: string): string[] {
   const q = shQuote(launcher);
   return [
     BEGIN,
     "# Added by markspot install, removed by markspot uninstall: each interactive claude session",
     "# can listen to Markspot's \"Envoyer a Claude\" (markspot launch).",
-    // Un alias claude défini plus haut serait développé dans la définition : on le retire d'abord.
+    // A claude alias defined above would be expanded in the definition: remove it first.
     "unalias claude 2>/dev/null",
     "function claude {",
     `  if [ -x ${q} ]; then ${q} launch "$@"; else command claude "$@"; fi`,
@@ -27,10 +27,10 @@ export function shBlock(launcher: string): string[] {
   ];
 }
 
-/** Guillemets simples de PowerShell : seule l'apostrophe se double. */
+/** Single quotes for PowerShell: only the apostrophe is doubled. */
 export const psQuote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
-/** PowerShell : node est appelé directement (un .bat relirait % et ! et demande à Ctrl+C). ASCII seulement. */
+/** PowerShell: node is called directly (a .bat would read % and ! again and prompt on Ctrl+C). ASCII only. */
 export function psBlock(nodePath: string, cliPath: string): string[] {
   return [
     BEGIN,
@@ -53,7 +53,7 @@ function split(content: string): { bom: string; eol: string; lines: string[] } {
   return { bom, eol, lines: body === "" ? [] : body.split(eol) };
 }
 
-/** Début et fin (inclus) du bloc, ou null. */
+/** Start and end (inclusive) of the block, or null. */
 function blockRange(lines: string[]): [number, number] | null {
   const start = lines.indexOf(BEGIN);
   if (start < 0) return null;
@@ -68,8 +68,8 @@ export function hasBlock(content: string, block: string[]): boolean {
 }
 
 /**
- * Remplace le bloc, ou l'ajoute à la fin après une ligne vide. bomIfNonAscii : PowerShell 5.1 lit
- * un fichier sans BOM comme de l'ANSI, donc un chemin accentué (C:\Users\Élodie) demande un BOM.
+ * Replaces the block, or adds it at the end after an empty line. bomIfNonAscii: PowerShell 5.1 reads
+ * a file without a BOM as ANSI, so a path with accents (C:\Users\Élodie) needs a BOM.
  */
 export function upsertBlock(content: string, block: string[], options: { bomIfNonAscii?: boolean } = {}): string {
   const parts = split(content);
@@ -85,7 +85,7 @@ export function upsertBlock(content: string, block: string[], options: { bomIfNo
   return bom + (trimmed === "" ? "" : trimmed + eol + eol) + block.join(eol) + eol;
 }
 
-/** Retire le bloc et la ligne vide qu'upsertBlock avait mise avant lui. */
+/** Removes the block and the empty line that upsertBlock had put before it. */
 export function removeBlock(content: string): string {
   const { bom, eol, lines } = split(content);
   const range = blockRange(lines);
@@ -97,8 +97,8 @@ export function removeBlock(content: string): string {
 }
 
 /**
- * Les fichiers de démarrage à compléter : .zshrc et .bashrc s'ils existent, plus celui du shell
- * de la personne ($SHELL), créé au besoin (macOS n'a souvent pas de .zshrc). Fish n'est pas pris.
+ * The startup files to complete: .zshrc and .bashrc if they exist, plus the one of the person's
+ * shell ($SHELL), created if needed (macOS often has no .zshrc). Fish is not supported.
  */
 export function rcTargets(
   platform: Platform,

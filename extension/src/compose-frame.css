@@ -1,4 +1,4 @@
-/* Le champ de commentaire, dans l'iframe de l'extension. Mêmes valeurs que .comment dans overlay.css. */
+/* The comment field, in the extension's iframe. Same values as .comment in overlay.css. */
 
 @font-face {
   font-family: "Markspot Atkinson";
@@ -9,7 +9,7 @@
   color-scheme: light;
 }
 
-/* 4 px autour du champ : la place de son contour de focus. */
+/* 4 px around the field: room for its focus outline. */
 body {
   margin: 0;
   padding: 4px;
@@ -21,7 +21,7 @@ textarea {
   display: block;
   width: 100%;
   min-height: 83px;
-  /* Pas de poignée : Chrome perd la souris dès qu'elle sort de l'iframe. Le champ grandit avec le texte. */
+  /* No handle: Chrome loses the mouse as soon as it leaves the iframe. The field grows with the text. */
   resize: none;
   field-sizing: content;
   max-height: 240px;

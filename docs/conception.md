@@ -1,80 +1,82 @@
-# Markspot phase 1 : conception retenue
+# Markspot phase 1: chosen design
 
-Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé depuis : pour les types, le protocole et le stockage actuels, lis `src/core/model.ts`, `src/core/protocol.ts` et `src/store/store.ts`.
+Français : [conception.fr.md](conception.fr.md)
 
-## Ce qui a changé depuis la phase 1 (état à la 0.6.0)
+This document keeps the phase 1 design and the reasons for it. The code has moved on since: for the current types, protocol and storage, read `src/core/model.ts`, `src/core/protocol.ts` and `src/store/store.ts`.
 
-| Sujet | Conception de la phase 1 | Aujourd'hui |
+## What has changed since phase 1 (as of 0.6.0)
+
+| Topic | Phase 1 design | Today |
 |---|---|---|
-| Transitions | ouverte vers réglée | la personne peut aussi régler, rouvrir, modifier et supprimer une note depuis la page |
-| Outils MCP | 4 | 5 (`markspot_wait_for_annotations` en plus), et 3 de plus pour Claude Desktop quand l'option est cochée (`src/mcp/desktop.ts`) |
-| Envoi à une session | aucun, la personne demande à Claude | « Envoyer à Claude » : envois signés (`src/store/dispatch.ts`), reçus par `markspot listen` ou par un canal de Claude Code (`src/mcp/channel.ts`) |
-| Confiance | `source.trust` | chaque note et chaque option sont signées avec une clé gardée hors du dossier des notes (`src/store/integrity.ts`) ; une note non signée a un auteur inconnu |
-| Transport | native messaging seulement | aussi `markspot link` : le même protocole en HTTP sur `127.0.0.1`, pour un autre ordinateur (`src/host/link-server.ts`) |
-| Saisie du commentaire | champ dans la racine shadow fermée | iframe de l'extension, que la page ne peut pas lire (`compose-frame`) |
-| Captures | sans masquage | rectangles pleins sur ce qui semble sensible (`extension/src/overlay/masks.ts`, `capture.ts`) |
-| Permissions | `tabs` | `activeTab` à la place, plus `unlimitedStorage` et `contextMenus` |
-| Sans programme local | rien | « Copier pour Claude » et l'export |
-| Lanceurs | dossier des notes | à côté de la clé, hors du dossier des notes |
+| Transitions | open to resolved | the person can also resolve, reopen, edit and delete a note from the page |
+| MCP tools | 4 | 5 (`markspot_wait_for_annotations` added), and 3 more for Claude Desktop when the option is checked (`src/mcp/desktop.ts`) |
+| Sending to a session | none, the person asks Claude | "Send to Claude": signed dispatches (`src/store/dispatch.ts`), received by `markspot listen` or by a Claude Code channel (`src/mcp/channel.ts`) |
+| Trust | `source.trust` | each note and each option is signed with a key kept outside the notes folder (`src/store/integrity.ts`); an unsigned note has an unknown author |
+| Transport | native messaging only | also `markspot link`: the same protocol over HTTP on `127.0.0.1`, for another computer (`src/host/link-server.ts`) |
+| Typing the comment | field in the closed shadow root | iframe of the extension, which the page cannot read (`compose-frame`) |
+| Screenshots | no masking | solid rectangles over what looks sensitive (`extension/src/overlay/masks.ts`, `capture.ts`) |
+| Permissions | `tabs` | `activeTab` instead, plus `unlimitedStorage` and `contextMenus` |
+| Without the local program | nothing | "Copy for Claude" and the export |
+| Launchers | notes folder | next to the key, outside the notes folder |
 
-Base : candidat 2 (fable). Greffes des candidats 1 (opus), 3 (sonnet) et 4 (haiku). Le juge croisé (fable) a choisi la même base.
+Base: candidate 2 (fable). Parts borrowed from candidates 1 (opus), 3 (sonnet) and 4 (haiku). The cross judge (fable) chose the same base.
 
-## Décision de synthèse
+## Synthesis decision
 
-- Base : candidat 2. Il fait la phase 1 avec une seule transition (ouvert vers réglé), le plus petit jeu de types, et c'est le seul où un script de la page ne peut ni lire ni fabriquer une annotation (racine shadow fermée, `isTrusted`). Partir du candidat 1 aurait obligé à retirer réouverture, archivage, purge et journal d'événements.
-- Greffe du candidat 4 : à la résolution, le premier écrivain gagne (`link()` exclusif). Même réponse : `unchanged`. Réponse différente : `already_resolved`, avec la réponse en place. Remplace l'écrasement silencieux du candidat 2.
-- Greffe du candidat 1 : `redactUrl` (valeurs des paramètres sensibles remplacées), droits 0700 sur les dossiers et 0600 sur les fichiers.
-- Greffe du candidat 3 : `source.trust` et la règle de clôture : un commentaire de confiance `untrusted` (future version hébergée) est rendu comme une donnée encadrée, jamais comme une consigne.
-- Greffe du candidat 3 : l'installateur est une liste d'étapes `{ satisfied, apply, revert }`, donc `install` se relance sans effet et `uninstall` défait chaque étape. `doctor` rejoue `satisfied` et le ping de l'hôte (candidat 1).
-- Greffe du candidat 4 : le texte d'ancre n'est jamais lu dans un champ sensible et il est borné à 80 caractères.
-- Rejeté : journal d'événements (candidats 1 et 3), trop lourd pour une seule transition ; le dossier par annotation laisse la place d'en ajouter un plus tard sans migration. File `inbox/` pour `clear` (candidat 4) : un `clear` appliqué en retard efface des notes créées entre-temps.
-- Ajouts du propriétaire : deux images par annotation (gros plan de la zone et écran visible avec la zone encadrée), styles calculés de l'élément, et fichier source quand le framework l'expose en mode développement.
-- Choix du propriétaire : native messaging plutôt qu'un serveur HTTP avec jeton ; données dans `~/.local/share/markspot` ; masquage des captures ajouté après la phase 1 (issue #22). La vignette avant envoi reste : l'utilisateur voit ce que Claude recevra.
-- Erreurs corrigées : `commands` est une clé du manifeste, pas une permission. Une portée `hub:<ws>/<projet>` contient `/` : la portée passe par `scopeDir()`, qui l'encode en un seul nom de dossier.
+- Base: candidate 2. It does phase 1 with a single transition (open to resolved) and the smallest set of types, and it is the only one where a page script can neither read nor forge an annotation (closed shadow root, `isTrusted`). Starting from candidate 1 would have meant removing reopening, archiving, purging and the event log.
+- Borrowed from candidate 4: on resolution, the first writer wins (exclusive `link()`). Same reply: `unchanged`. Different reply: `already_resolved`, with the reply already in place. Replaces the silent overwrite of candidate 2.
+- Borrowed from candidate 1: `redactUrl` (values of sensitive parameters replaced), 0700 permissions on folders and 0600 on files.
+- Borrowed from candidate 3: `source.trust` and the fencing rule: a comment with `untrusted` trust (future hosted version) is rendered as framed data, never as an instruction.
+- Borrowed from candidate 3: the installer is a list of steps `{ satisfied, apply, revert }`, so `install` can run again with no effect and `uninstall` undoes each step. `doctor` replays `satisfied` and the host ping (candidate 1).
+- Borrowed from candidate 4: the anchor text is never read from a sensitive field, and it is limited to 80 characters.
+- Rejected: event log (candidates 1 and 3), too heavy for a single transition; one folder per annotation leaves room to add one later without a migration. `inbox/` queue for `clear` (candidate 4): a `clear` applied late erases notes created in the meantime.
+- Added by the owner: two images per annotation (close-up of the area, and visible screen with the area framed), computed styles of the element, and source file when the framework exposes it in development mode.
+- Owner's choices: native messaging rather than an HTTP server with a token; data in `~/.local/share/markspot`; masking of screenshots added after phase 1 (issue #22). The thumbnail before sending stays: the user sees what Claude will receive.
+- Errors fixed: `commands` is a manifest key, not a permission. A `hub:<ws>/<projet>` scope contains `/`: the scope goes through `scopeDir()`, which encodes it as a single folder name.
 
-## Lien extension vers stockage : native messaging
+## Link from the extension to storage: native messaging
 
-Aucun processus n'écoute sur le réseau, donc il n'y a ni port à choisir ni jeton à transmettre, et deux sessions ne peuvent pas se disputer un port. Chrome lance un seul hôte (`markspot host`) par port natif, ce qui fait l'écrivain unique des annotations. `allowed_origins` et l'identifiant fixe de l'extension (clé `key` du manifeste) font l'authentification. Les serveurs MCP (un par session Claude) ne parlent ni à l'hôte ni à l'extension : ils lisent le dossier et écrivent seulement `resolution.json`. L'hôte voit ce fichier par `fs.watch` et pousse l'état à la page.
+No process listens on the network, so there is no port to choose and no token to pass on, and two sessions cannot fight over a port. Chrome starts a single host (`markspot host`) per native port, which makes it the only writer of annotations. `allowed_origins` and the fixed extension ID (`key` in the manifest) do the authentication. The MCP servers (one per Claude session) talk to neither the host nor the extension: they read the folder and write only `resolution.json`. The host sees this file through `fs.watch` and pushes the state to the page.
 
-Qui écrit quoi :
+Who writes what:
 
-| Fichier | Écrivain | Quand |
+| File | Writer | When |
 |---|---|---|
-| `local/<id>/annotation.json`, `zone.png`, `context.png` | hôte | une fois, par `rename` de `.staging/<id>/` |
-| `local/<id>/resolution.json` | un MCP | une fois, `link()` exclusif ; le premier gagne |
-| suppression de `local/<id>/` | un MCP (`clear`) | `rename` vers `.trash/`, puis effacement |
+| `local/<id>/annotation.json`, `zone.png`, `context.png` | host | once, by `rename` from `.staging/<id>/` |
+| `local/<id>/resolution.json` | an MCP server | once, exclusive `link()`; the first one wins |
+| deletion of `local/<id>/` | an MCP server (`clear`) | `rename` to `.trash/`, then erased |
 
 ## Types (src/core/model.ts)
 
 ```ts
 type Brand<T, B extends string> = T & { readonly __brand: B };
 
-export type AnnotationId = Brand<string, "AnnotationId">; // ULID créé par l'extension ; nom de dossier, donc parseAnnotationId bloque toute traversée
-export type ScopeId = Brand<string, "ScopeId">;           // "local" en phase 1 ; plus tard "hub:<ws>/<projet>", encodé par scopeDir()
+export type AnnotationId = Brand<string, "AnnotationId">; // ULID created by the extension; folder name, so parseAnnotationId blocks any traversal
+export type ScopeId = Brand<string, "ScopeId">;           // "local" in phase 1; later "hub:<ws>/<projet>", encoded by scopeDir()
 export type IsoTime = Brand<string, "IsoTime">;           // ISO 8601 UTC
-export type PageUrl = Brand<string, "PageUrl">;           // passé par redactUrl avant stockage
-export type PageKey = Brand<string, "PageKey">;           // origine + chemin, dérivé, jamais stocké
-export type PageRect = Brand<Rect, "PageRect">;           // px CSS depuis le haut du document (stocké)
-export type ViewportRect = Brand<Rect, "ViewportRect">;   // px CSS depuis la fenêtre (capture seulement)
-export type Png = Brand<string, "Png">;                   // PNG en base64, produit par capture.ts seulement
+export type PageUrl = Brand<string, "PageUrl">;           // passed through redactUrl before storage
+export type PageKey = Brand<string, "PageKey">;           // origin + path, derived, never stored
+export type PageRect = Brand<Rect, "PageRect">;           // CSS px from the top of the document (stored)
+export type ViewportRect = Brand<Rect, "ViewportRect">;   // CSS px from the window (capture only)
+export type Png = Brand<string, "Png">;                   // base64 PNG, produced by capture.ts only
 
 export type Author =
-  | { kind: "user"; id: string; name: string }    // phase 1 : { id: "local", name: "local" }
-  | { kind: "agent"; id: string; name: string };  // phase 1 : { id: "claude-code", name: "Claude" }
+  | { kind: "user"; id: string; name: string }    // phase 1: { id: "local", name: "local" }
+  | { kind: "agent"; id: string; name: string };  // phase 1: { id: "claude-code", name: "Claude" }
 
 export type Source =
-  | { kind: "extension"; trust: "owner" };         // version hébergée : { kind: "hub-widget"; trust: "untrusted" }
+  | { kind: "extension"; trust: "owner" };         // hosted version: { kind: "hub-widget"; trust: "untrusted" }
 
 export interface ElementAnchor {
-  selector: string;                    // plus court sélecteur CSS unique
+  selector: string;                    // shortest unique CSS selector
   tag: string; role: string | null;
-  text: string;                        // 80 caractères au plus, jamais lu dans un champ sensible
-  attributes: Record<string, string>;  // id, class, name, data-*, aria-label, href (redactUrl) ; jamais value
-  styles: ComputedStyles;              // vraies valeurs, pour les problèmes visuels
-  sourceHint: SourceHint | null;       // fichier source si le framework l'expose, sinon null
+  text: string;                        // 80 characters at most, never read from a sensitive field
+  attributes: Record<string, string>;  // id, class, name, data-*, aria-label, href (redactUrl); never value
+  styles: ComputedStyles;              // real values, for visual problems
+  sourceHint: SourceHint | null;       // source file if the framework exposes it, otherwise null
 }
 
-/** Sous-ensemble fixe de getComputedStyle, une seule liste (STYLE_PROPS) dont le type est dérivé. */
+/** Fixed subset of getComputedStyle, a single list (STYLE_PROPS) from which the type is derived. */
 export const STYLE_PROPS = [
   "font-family", "font-size", "font-weight", "line-height", "letter-spacing", "text-align",
   "color", "background-color", "border", "border-radius", "box-shadow", "opacity",
@@ -83,171 +85,171 @@ export const STYLE_PROPS = [
 ] as const;
 export type ComputedStyles = Record<(typeof STYLE_PROPS)[number], string>;
 
-/** Lu dans le monde MAIN de la page, en mode développement seulement. La page peut le falsifier :
- *  c'est un indice pour la recherche, jamais une preuve. */
+/** Read in the page's MAIN world, in development mode only. The page can forge it:
+ *  it is a hint for the search, never proof. */
 export interface SourceHint {
   framework: "react" | "vue" | "svelte" | "angular";
-  component: string | null;            // nom du composant
-  file: string | null;                 // chemin tel que le framework le donne (Vue __file, Svelte __svelte_meta)
+  component: string | null;            // component name
+  file: string | null;                 // path as the framework gives it (Vue __file, Svelte __svelte_meta)
   line: number | null;
   column: number | null;
 }
 
 export interface Mark {
-  kind: "element" | "region";          // une zone garde le plus petit élément qui la contient
+  kind: "element" | "region";          // a region keeps the smallest element that contains it
   anchor: ElementAnchor;
   rect: PageRect;
-  rectInAnchor: Rect;                  // pour replacer la pastille si la mise en page bouge
+  rectInAnchor: Rect;                  // to put the pin back in place if the layout moves
 }
 
 export interface Viewport { width: number; height: number; devicePixelRatio: number; scrollX: number; scrollY: number }
 
-export interface NewAnnotation {       // ce que l'extension envoie
+export interface NewAnnotation {       // what the extension sends
   id: AnnotationId; scope: ScopeId; createdAt: IsoTime;
   author: Author; source: Source;
   page: { url: PageUrl; title: string };
   mark: Mark; viewport: Viewport;
-  comment: string;                     // 1 à 4000 caractères
+  comment: string;                     // 1 to 4000 characters
   captures: {
-    zone: CaptureMeta;                 // gros plan : exactement la zone marquée
-    context: CaptureMeta;              // écran visible entier, zone encadrée, réduit à 1600 px de large au plus
+    zone: CaptureMeta;                 // close-up: exactly the marked area
+    context: CaptureMeta;              // whole visible screen, area framed, reduced to 1600 px wide at most
   };
 }
 
-export interface CaptureMeta { rect: PageRect; width: number; height: number; redactions?: Redaction[] } // redactions : rectangles peints, en px de l'image
-export type CaptureKind = keyof NewAnnotation["captures"]; // "zone" | "context" : fichiers zone.png et context.png
+export interface CaptureMeta { rect: PageRect; width: number; height: number; redactions?: Redaction[] } // redactions: painted rectangles, in image px
+export type CaptureKind = keyof NewAnnotation["captures"]; // "zone" | "context": files zone.png and context.png
 
-export interface Annotation extends NewAnnotation { schemaVersion: 1; seq: number } // seq = numéro de pastille, donné par l'hôte
+export interface Annotation extends NewAnnotation { schemaVersion: 1; seq: number } // seq = pin number, given by the host
 export interface Resolution { schemaVersion: 1; annotationId: AnnotationId; resolvedAt: IsoTime; author: Author; reply: string }
-export interface Thread { annotation: Annotation; resolution: Resolution | null } // modèle de lecture, jamais stocké tel quel
+export interface Thread { annotation: Annotation; resolution: Resolution | null } // read model, never stored as is
 
 export type ThreadState = "open" | "resolved";
-export const stateOf = (t: Thread): ThreadState => (t.resolution ? "resolved" : "open"); // aucun champ state stocké
+export const stateOf = (t: Thread): ThreadState => (t.resolution ? "resolved" : "open"); // no stored state field
 
 export function parseAnnotationId(raw: unknown): AnnotationId | null;
 export function pageKeyOf(url: PageUrl): PageKey;
 export function redactUrl(raw: string): PageUrl;  // token, key, code, secret, password, session, auth… -> "[masqué]"
-export function scopeDir(scope: ScopeId): string; // un seul nom de dossier sûr
+export function scopeDir(scope: ScopeId): string; // a single safe folder name
 ```
 
-## Protocole natif (src/core/protocol.ts)
+## Native protocol (src/core/protocol.ts)
 
-Trames JSON avec un préfixe de 4 octets (format de Chrome). 1 Mo au plus de l'hôte vers l'extension : le PNG ne va que dans l'autre sens.
+JSON frames with a 4-byte prefix (Chrome's format). 1 MB at most from the host to the extension: the PNG only goes the other way.
 
 ```ts
 export type ExtensionToHost =
-  | { type: "sync" }                                              // tout, puis les changements
+  | { type: "sync" }                                              // everything, then the changes
   | { type: "create"; annotation: NewAnnotation; pngs: Record<CaptureKind, Png> };
 
 export type HostToExtension =
-  | { type: "thread"; thread: Thread }                            // nouveau ou changé, idempotent
+  | { type: "thread"; thread: Thread }                            // new or changed, idempotent
   | { type: "removed"; id: AnnotationId }
   | { type: "synced" }
   | { type: "created"; id: AnnotationId; seq: number }
   | { type: "rejected"; id: AnnotationId | null; reason: string };
 
-export function parseExtensionMessage(raw: unknown): ExtensionToHost | null; // frontière : zod, tailles, id
+export function parseExtensionMessage(raw: unknown): ExtensionToHost | null; // boundary: zod, sizes, id
 ```
 
-## Stockage (src/store/store.ts, seul module qui touche au dossier)
+## Storage (src/store/store.ts, the only module that touches the folder)
 
 ```ts
-export interface StoreConfig { dataDir: string; scope: ScopeId } // ~/.config/markspot/config.json, sinon ~/.local/share/markspot
+export interface StoreConfig { dataDir: string; scope: ScopeId } // ~/.config/markspot/config.json, otherwise ~/.local/share/markspot
 export function loadConfig(): Promise<StoreConfig>;
 
 export interface ThreadFilter { state?: ThreadState; urlPrefix?: string }
 export interface ThreadReader {
-  list(filter?: ThreadFilter): Promise<Thread[]>; // trié par seq
+  list(filter?: ThreadFilter): Promise<Thread[]>; // sorted by seq
   get(id: AnnotationId): Promise<Thread | null>;
   capture(id: AnnotationId, kind: CaptureKind): Promise<Uint8Array | null>;
 }
 
-export interface HostStore extends ThreadReader {   // donné à l'hôte seulement
-  create(a: NewAnnotation, pngs: Record<CaptureKind, Uint8Array>): Promise<Thread>; // idempotent sur a.id ; les deux images ou rien
+export interface HostStore extends ThreadReader {   // given to the host only
+  create(a: NewAnnotation, pngs: Record<CaptureKind, Uint8Array>): Promise<Thread>; // idempotent on a.id; both images or nothing
   watch(onChange: (c: ThreadChange) => void): { close(): void };
 }
-export interface AgentStore extends ThreadReader {  // donné aux MCP seulement
+export interface AgentStore extends ThreadReader {  // given to the MCP servers only
   resolve(id: AnnotationId, reply: string, by: Author): Promise<ResolveOutcome>;
-  clear(filter: { state: ThreadState | "all"; urlPrefix?: string }): Promise<AnnotationId[]>; // state obligatoire
+  clear(filter: { state: ThreadState | "all"; urlPrefix?: string }): Promise<AnnotationId[]>; // state required
 }
 
 export type ThreadChange = { kind: "upserted"; thread: Thread } | { kind: "removed"; id: AnnotationId };
 export type ResolveOutcome =
   | { kind: "resolved"; thread: Thread }
-  | { kind: "unchanged"; thread: Thread }          // même réponse déjà là
-  | { kind: "already_resolved"; thread: Thread }   // une autre session a répondu avant
+  | { kind: "unchanged"; thread: Thread }          // same reply already there
+  | { kind: "already_resolved"; thread: Thread }   // another session replied first
   | { kind: "not_found" };
 
-export function openHostStore(c: StoreConfig): Promise<HostStore>;   // vide .staging et .trash au démarrage
+export function openHostStore(c: StoreConfig): Promise<HostStore>;   // empties .staging and .trash at startup
 export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 ```
 
-## Outils MCP (src/mcp/server.ts, SDK v2 `@modelcontextprotocol/server`, zod 4)
+## MCP tools (src/mcp/server.ts, SDK v2 `@modelcontextprotocol/server`, zod 4)
 
-| Outil | Entrée | Sortie | Indices |
+| Tool | Input | Output | Hints |
 |---|---|---|---|
-| `markspot_list_annotations` | `state` (open par défaut, resolved, all), `url` (préfixe), `limit`, `offset` | liste paginée : id, seq, état, origine du site, commentaire (rien d'autre venu de la page) | lecture seule, idempotent |
-| `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
-| `markspot_resolve_annotation` | `id`, `reply` (1 à 4000) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
-| `markspot_clear_annotations` | `state` (obligatoire), `url` | nombre supprimé | destructif, idempotent |
+| `markspot_list_annotations` | `state` (open by default, resolved, all), `url` (prefix), `limit`, `offset` | paginated list: id, seq, state, site origin, comment (nothing else from the page) | read-only, idempotent |
+| `markspot_get_annotation` | `id` | text (address, anchor, computed styles, source file if known, window, comment framed as data) + two PNG images (close-up, then context) | read-only, idempotent |
+| `markspot_resolve_annotation` | `id`, `reply` (1 to 4000) | "Resolved #4", or the reply already in place | write, idempotent |
+| `markspot_clear_annotations` | `state` (required), `url` | number deleted | destructive, idempotent |
 
-## Arborescence
+## File tree
 
 ```
-markspot/                       un paquet npm, un binaire : markspot <mcp|host|install|uninstall|doctor>
-├── package.json                bin -> dist/cli.js, pas de champ exports
-├── tsconfig.json  build.mjs    esbuild : dist/cli.js (node) + extension/dist/ (navigateur)
+markspot/                       one npm package, one binary: markspot <mcp|host|install|uninstall|doctor>
+├── package.json                bin -> dist/cli.js, no exports field
+├── tsconfig.json  build.mjs    esbuild: dist/cli.js (node) + extension/dist/ (browser)
 ├── LICENSE  README.md  CLAUDE.md  .gitignore
 ├── src/
-│   ├── core/model.ts           types, schémas zod, stateOf, pageKeyOf, redactUrl, scopeDir (pur)
-│   ├── core/protocol.ts        messages extension <-> hôte, schémas, limites
-│   ├── store/store.ts          seul code qui touche au dossier de données
-│   ├── host/host.ts            hôte natif : trames, contrôle d'origine, handle(msg, store), watch -> push
-│   ├── mcp/server.ts           les 4 outils markspot_*, renderThread
-│   └── cli/cli.ts, install.ts  sous-commandes ; étapes { satisfied, apply, revert } et doctor
+│   ├── core/model.ts           types, zod schemas, stateOf, pageKeyOf, redactUrl, scopeDir (pure)
+│   ├── core/protocol.ts        extension <-> host messages, schemas, limits
+│   ├── store/store.ts          only code that touches the data folder
+│   ├── host/host.ts            native host: frames, origin check, handle(msg, store), watch -> push
+│   ├── mcp/server.ts           the 4 markspot_* tools, renderThread
+│   └── cli/cli.ts, install.ts  subcommands; steps { satisfied, apply, revert } and doctor
 ├── extension/
-│   ├── manifest.json           MV3, key fixe, commande Alt+C, permissions nativeMessaging, scripting, tabs, storage ; pas de content_scripts
+│   ├── manifest.json           MV3, fixed key, Alt+C command, permissions nativeMessaging, scripting, tabs, storage; no content_scripts
 │   ├── icons/
 │   └── src/
-│       ├── background.ts       service worker : Alt+C, pause par l'icône, réinjection sur les pages qui ont des pastilles
-│       ├── link.ts             port natif, sync, cache par page, reconnexion
-│       ├── capture.ts          captureVisibleTab, découpe du gros plan, contexte réduit et encadré : seul producteur de Png
-│       ├── source-hint.ts      fonction injectée dans le monde MAIN : lit React, Vue, Svelte, Angular en mode développement
-│       └── overlay/            racine shadow fermée : surbrillance, sélection, boîte, pastilles ; anchor.ts (ancre et styles) ; overlay.css
-├── skill/SKILL.md              « règle mes annotations »
+│       ├── background.ts       service worker: Alt+C, pause from the icon, reinjection on pages that have pins
+│       ├── link.ts             native port, sync, cache per page, reconnection
+│       ├── capture.ts          captureVisibleTab, close-up crop, context reduced and framed: only producer of Png
+│       ├── source-hint.ts      function injected into the MAIN world: reads React, Vue, Svelte, Angular in development mode
+│       └── overlay/            closed shadow root: highlight, selection, box, pins; anchor.ts (anchor and styles); overlay.css
+├── skill/SKILL.md              "fix my annotations"
 └── tests/
-    ├── unit/                   model, store (création double, coupure avant rename, résolution concurrente), host (trames réelles)
-    ├── fixtures/               page avec bouton, lien et champ de formulaire ; petit serveur 127.0.0.1
-    ├── e2e/                    connectOverCDP 9223 : annoter ; boucle complète annoter -> MCP lit -> corrige -> résout -> pastille réglée
-    └── smoke-mcp.ts            client MCP stdio : outils listés avec leurs indices
+    ├── unit/                   model, store (double creation, cut before rename, concurrent resolution), host (real frames)
+    ├── fixtures/               page with a button, a link and a form field; small 127.0.0.1 server
+    ├── e2e/                    connectOverCDP 9223: annotate; full loop annotate -> MCP reads -> fixes -> resolves -> pin resolved
+    └── smoke-mcp.ts            stdio MCP client: tools listed with their hints
 ```
 
-Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.config/markspot/config.json`, le lanceur de l'hôte (chemin absolu de node), le manifeste `com.markspot.host.json` dans `~/.config/chrome-claude/NativeMessagingHosts/`, l'extension (par `Extensions.loadUnpacked` sur 9223, repli manuel dans `chrome://extensions`), `claude mcp add --scope user markspot`, le lien `~/.claude/skills/markspot`. Les lignes de `ROUTAGE.json`, `NAVIGATEUR.md` et `Projets/CLAUDE.md` sont propres à ce poste : faites à la main, hors de l'installateur du projet libre.
+Outside the repository, written by `markspot install` and removed by `uninstall`: `~/.config/markspot/config.json`, the host launcher (absolute path of node), the `com.markspot.host.json` manifest in `~/.config/chrome-claude/NativeMessagingHosts/`, the extension (through `Extensions.loadUnpacked` on 9223, manual fallback in `chrome://extensions`), `claude mcp add --scope user markspot`, the `~/.claude/skills/markspot` link. The lines in `ROUTAGE.json`, `NAVIGATEUR.md` and `Projets/CLAUDE.md` are specific to this computer: done by hand, outside the installer of the open source project.
 
-## Flux
+## Flow
 
-1. Chrome démarre. Le service worker ouvre `connectNative` ; Chrome lance `markspot host`, qui vérifie l'origine, ouvre le stockage et répond au `sync` avec toutes les annotations.
-2. Alt+C : le service worker injecte l'overlay dans l'onglet. Surbrillance au survol ; clic = élément, glissé = zone. Seuls les événements `isTrusted` comptent.
-3. L'overlay relève l'ancre et les styles calculés ; le service worker lit l'indice de fichier source dans le monde MAIN. L'overlay se cache et demande la capture. Le service worker fait un seul `captureVisibleTab` et en tire le gros plan et le contexte encadré.
-4. La boîte de commentaire montre la vignette (ce que Claude recevra). L'utilisateur écrit et valide.
-5. Service worker -> hôte : `create`. L'hôte écrit dans `.staging/<id>/` puis renomme en `local/<id>/`, et répond `created` avec le numéro. La pastille apparaît, état ouvert.
-6. Dans Claude Code : « règle mes annotations ». Le skill appelle `markspot_list_annotations`, puis `markspot_get_annotation` (texte + image) pour chacune.
-7. Claude part du fichier source s'il est donné, sinon le trouve par le texte, les attributs et le sélecteur. Il lit le problème visuel sur les deux images et les styles calculés, corrige, recharge avec le MCP chrome-devtools et capture l'élément.
-8. `markspot_resolve_annotation` : le MCP crée `resolution.json` (le premier gagne).
-9. L'hôte voit le fichier (`fs.watch`) et pousse `thread` au service worker, qui met à jour les onglets de cette page : la pastille passe à « réglée », un clic montre la réponse.
-10. Chrome fermé : les étapes 6 à 8 marchent quand même ; le prochain `sync` rattrape l'affichage.
+1. Chrome starts. The service worker opens `connectNative`; Chrome starts `markspot host`, which checks the origin, opens the storage and answers the `sync` with all the annotations.
+2. Alt+C: the service worker injects the overlay into the tab. Highlight on hover; click = element, drag = area. Only `isTrusted` events count.
+3. The overlay records the anchor and the computed styles; the service worker reads the source file hint in the MAIN world. The overlay hides and asks for the capture. The service worker makes a single `captureVisibleTab` and gets the close-up and the framed context from it.
+4. The comment box shows the thumbnail (what Claude will receive). The user writes and confirms.
+5. Service worker -> host: `create`. The host writes to `.staging/<id>/`, then renames it to `local/<id>/`, and answers `created` with the number. The pin appears, in the open state.
+6. In Claude Code: "fix my annotations". The skill calls `markspot_list_annotations`, then `markspot_get_annotation` (text + image) for each one.
+7. Claude starts from the source file if it is given, otherwise finds it by the text, the attributes and the selector. It reads the visual problem from the two images and the computed styles, fixes it, reloads with the chrome-devtools MCP and captures the element.
+8. `markspot_resolve_annotation`: the MCP server creates `resolution.json` (the first one wins).
+9. The host sees the file (`fs.watch`) and pushes `thread` to the service worker, which updates the tabs of that page: the pin turns to "Resolved", and a click shows the reply.
+10. Chrome closed: steps 6 to 8 still work; the next `sync` brings the display up to date.
 
-## Compromis acceptés
+## Accepted trade-offs
 
-- On accepte un processus node qui vit tant que Chrome est ouvert, en échange de la poussée immédiate des résolutions vers la page.
-- On accepte une liste en O(n) fichiers lus, sans index, en échange d'aucun fichier partagé à verrouiller.
-- Les parties sensibles sont couvertes avant la découpe (issue #22) : l'overlay donne les rectangles (`masks.ts`), `capture.ts` les peint sur la capture entière, et la note en garde la liste (`redactions`). Un secret sans forme connue passe : la vignette avant envoi permet d'annuler.
-- On accepte que les essais lisent l'overlay par `self.markspot.inspect(tabId)` dans le service worker, puisque la racine shadow est fermée.
+- We accept a node process that lives as long as Chrome is open, in exchange for resolutions pushed to the page at once.
+- We accept a list in O(n) files read, with no index, in exchange for no shared file to lock.
+- The sensitive parts are covered before the crop (issue #22): the overlay gives the rectangles (`masks.ts`), `capture.ts` paints them on the whole capture, and the note keeps the list of them (`redactions`). A secret with no known shape gets through: the thumbnail before sending lets you cancel.
+- We accept that the tests read the overlay through `self.markspot.inspect(tabId)` in the service worker, since the shadow root is closed.
 
-## Risques et premier pas
+## Risks and first step
 
-- L'échange de messages natif n'est pas encore prouvé sur Chrome 157. Seuls `src/host/` et `extension/src/link.ts` connaissent le transport : si la preuve échoue, le reste ne change pas.
-- `Extensions.loadUnpacked` n'a été testé qu'en headless.
-- Fichier source : Vue (`__vueParentComponent.type.__file`) et Svelte (`__svelte_meta.loc`) donnent fichier et ligne en développement. React 19 a retiré `_debugSource` : il donne le nom du composant, rarement le fichier. En production, aucun framework ne donne rien, et la recherche par texte et attributs prend le relais.
-- Une page peut falsifier l'indice lu dans le monde MAIN : il reste un indice, rendu à Claude comme une donnée.
-- Premier pas : un hôte réduit à l'écho et une extension de dix lignes, pour prouver un aller-retour `connectNative` sur le Chrome dédié.
+- The native message exchange is not proven yet on Chrome 157. Only `src/host/` and `extension/src/link.ts` know the transport: if the proof fails, the rest does not change.
+- `Extensions.loadUnpacked` has only been tested in headless mode.
+- Source file: Vue (`__vueParentComponent.type.__file`) and Svelte (`__svelte_meta.loc`) give the file and the line in development. React 19 removed `_debugSource`: it gives the component name, rarely the file. In production, no framework gives anything, and the search by text and attributes takes over.
+- A page can forge the hint read in the MAIN world: it stays a hint, rendered to Claude as data.
+- First step: a host reduced to an echo and a ten-line extension, to prove a `connectNative` round trip on the dedicated Chrome.

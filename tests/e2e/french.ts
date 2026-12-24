@@ -1,9 +1,9 @@
-// Les essais de bout en bout lisent l'interface en français : la langue de l'extension passe à
-// « fr » le temps de l'essai, puis reprend la valeur d'avant (ou « auto » s'il n'y en avait pas).
+// The end-to-end tests read the interface in French: the extension's language switches to
+// "fr" for the test, then takes back its previous value (or "auto" if there was none).
 
 import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 
-/** À appeler après le rechargement de l'extension, avant d'injecter l'overlay. Rend la remise en état. */
+/** Call after the extension reloads, before injecting the overlay. Returns the function that restores the state. */
 export async function useFrench(cdpUrl: string, extensionId: string): Promise<() => Promise<void>> {
   const cdp = await connectCdp(cdpUrl);
   let before: { old: unknown } | null;

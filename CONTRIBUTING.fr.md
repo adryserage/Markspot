@@ -1,0 +1,65 @@
+# Contribuer à Markspot
+
+English: [CONTRIBUTING.md](CONTRIBUTING.md)
+
+Merci de ton aide. Les signalements de bogues, les idées et les correctifs sont tous bienvenus.
+
+## Façons de contribuer
+
+- Signaler un bogue : ouvre une [issue](https://github.com/adryserage/Markspot/issues/new) avec ton navigateur, ton système, la version de Markspot (première ligne affichée par `markspot` sans argument) et les étapes qui montrent le bogue.
+- Poser une question ou proposer une idée dans les [discussions](https://github.com/adryserage/Markspot/discussions).
+- Corriger quelque chose : lis d'abord la section suivante.
+
+## Discuter avant de coder
+
+Seuls les collaborateurs peuvent ouvrir une pull request dans ce dépôt. Pour proposer un changement, ouvre une issue ou une [discussion](https://github.com/adryserage/Markspot/discussions) qui dit ce que tu veux changer et pourquoi. Si le mainteneur est d'accord dans ce fil, il fait le changement ou t'invite comme collaborateur pour que tu envoies la pull request. Sans discussion ou issue acceptée, il n'y a ni invitation ni pull request.
+
+Les outils d'IA sont bienvenus. Dis dans la pull request lesquels tu as utilisés et pour quoi, et assure-toi de comprendre et d'avoir exécuté chaque ligne que tu envoies.
+
+## Installation pour le développement
+
+Depuis un clone :
+
+```sh
+git clone https://github.com/adryserage/Markspot
+cd Markspot
+npm install
+npm run build
+node dist/cli.js install
+```
+
+Ensuite, dans `chrome://extensions`, active le mode développeur, clique sur « Charger l'extension non empaquetée » et choisis le dossier `extension/` du dépôt. Retire d'abord la copie de la boutique, car les deux ont le même identifiant, et vérifie avant qu'aucune note n'affiche « En attente ». Depuis un clone, `node dist/cli.js` remplace `markspot` dans toutes les commandes de la documentation.
+
+```sh
+npm run build       # dist/cli.js et extension/dist/
+npm run typecheck   # tsc --noEmit
+npm test            # essais unitaires (node --test)
+npm run smoke       # le serveur MCP construit, markspot listen et le parcours Claude Desktop
+npm run e2e         # essais de bout en bout sur un Chrome dédié, avec CDP sur 127.0.0.1:9223
+npm run e2e:real    # une vraie session Claude Code de bout en bout (coûte quelques tours)
+```
+
+`npm run e2e` ne construit rien : lance d'abord `npm run build`. `MARKSPOT_CDP` permet d'utiliser un autre port de débogage.
+
+Avant d'ouvrir une pull request, lance `npm run typecheck`, `npm test` et `npm run smoke`. Lance aussi `npm run e2e` quand tu changes l'extension ou l'overlay de la page.
+
+Les notes de conception sont dans [docs/conception.fr.md](docs/conception.fr.md).
+
+## Ajouter un navigateur
+
+Les navigateurs basés sur Chromium (Edge, Vivaldi, Arc…) sont déclarés dans `src/cli/browsers.ts`, une entrée chacun, qui dit où le navigateur cherche le programme local sur chaque système. `install`, `uninstall` et `doctor` le prennent en compte tout seuls. Ajoute son essai à `tests/unit/browsers.test.ts`.
+
+## Langue et documentation
+
+L'anglais est la langue par défaut : commentaires du code, commits, pull requests et tous les documents. Chaque document a sa traduction française à côté, nommée `<nom>.fr.md` (`docs/features.md` et `docs/features.fr.md`). Change les deux dans la même pull request. `LICENSE`, `NOTICE`, `skill/SKILL.md` et les modèles GitHub n'existent qu'en anglais.
+
+Les textes de l'interface sont en anglais et en français dans `src/core/i18n.ts` et `extension/_locales/`.
+
+npm montre le README de la dernière version publiée.
+
+## Pull requests
+
+1. Crée une branche depuis `main`.
+2. Fais un seul changement par pull request.
+3. Ajoute une ligne à [CHANGELOG.md](CHANGELOG.md) et à [CHANGELOG.fr.md](CHANGELOG.fr.md) quand les utilisateurs verront le changement.
+4. Ouvre la pull request vers `main` et remplis le modèle, avec l'issue ou la discussion liée.

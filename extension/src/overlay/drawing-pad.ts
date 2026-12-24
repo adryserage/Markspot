@@ -1,11 +1,11 @@
-// Calque de dessin sur la capture figée de la zone : stylo, flèche, rectangle, deux
-// couleurs, annuler. On dessine sur l'image, pas sur la page vivante. Les traits sont en
-// coordonnées 0..1 ; le service worker les incruste dans le gros plan à l'enregistrement.
+// Drawing layer over the frozen screenshot of the area: pen, arrow, rectangle, two
+// colors, undo. You draw on the image, not on the live page. Strokes are in 0..1
+// coordinates; the service worker burns them into the close-up on save.
 
 import { MAX_STROKES, drawStrokes, type DrawColor, type DrawTool, type Stroke } from "../../../src/core/drawing.ts";
 import { t, type Key } from "../../../src/core/i18n.ts";
 
-/** Des clés, lues à la création de chaque calque : la langue a pu changer depuis le chargement. */
+/** Keys, read when each layer is created: the language may have changed since loading. */
 const TOOLS: Array<[DrawTool, Key]> = [
   ["arrow", "draw.arrow"],
   ["rect", "draw.rect"],
@@ -15,7 +15,7 @@ const COLORS: Array<[DrawColor, Key]> = [
   ["red", "draw.red"],
   ["yellow", "draw.yellow"],
 ];
-/** Écart minimal entre deux points du stylo, en px d'écran : garde le dessin léger. */
+/** Minimum distance between two pen points, in screen px: keeps the drawing light. */
 const MIN_STEP_PX = 2;
 
 function button(label: string, className = "tool"): HTMLButtonElement {
@@ -93,7 +93,7 @@ export class DrawingPad {
     return this.#strokes.map((s) => ({ ...s, points: [...s.points] }));
   }
 
-  /** La capture avec ses traits, telle qu'on la voit. */
+  /** The screenshot with its strokes, as seen on screen. */
   toPng(): Promise<Blob | null> {
     return new Promise((resolve) => this.#canvas.toBlob(resolve, "image/png"));
   }

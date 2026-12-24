@@ -1,5 +1,7 @@
 # Markspot privacy policy
 
+Français : [PRIVACY.fr.md](PRIVACY.fr.md)
+
 Effective date: December 24, 2026.
 
 Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.

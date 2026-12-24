@@ -1,6 +1,6 @@
-// Essai du serveur MCP construit : le lance sur stdio avec un dossier de notes temporaire,
-// appelle ses outils comme Claude Code, et sort en erreur au moindre écart.
-// Lancer : npm run build && node tests/smoke-mcp.ts
+// Test of the built MCP server: starts it on stdio with a temporary notes folder,
+// calls its tools like Claude Code, and exits with an error at the slightest difference.
+// Run: npm run build && node tests/smoke-mcp.ts
 
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
@@ -16,14 +16,14 @@ import { openHostStore } from "../src/store/store.ts";
 
 const home = await mkdtemp(join(tmpdir(), "markspot-smoke-"));
 try {
-  // Un dossier personnel factice : le serveur y trouve config.json et le dossier des notes.
+  // A fake home folder: the server finds config.json and the notes folder in it.
   const dataDir = join(home, "data");
-  // LOCALAPPDATA sert sous Windows, XDG ailleurs : rien ne touche les vraies notes.
+  // LOCALAPPDATA is used on Windows, XDG elsewhere: nothing touches the real notes.
   const env = { ...getDefaultEnvironment(), HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), MARKSPOT_BYPASS: "0", XDG_DATA_HOME: join(home, "share") };
   const paths = pathsFor(currentPlatform(), env, home);
   await mkdir(paths.configDir, { recursive: true });
   await writeFile(join(paths.configDir, "config.json"), JSON.stringify({ dataDir }));
-  // La clé d'envoi du poste factice : le processus lancé la lit, le store de l'essai aussi.
+  // The fake computer's dispatch key: the started process reads it, and so does the test's store.
   const dispatchKey = randomBytes(32);
   await mkdir(dirname(paths.keyFile), { recursive: true });
   await writeFile(paths.keyFile, dispatchKey.toString("base64"));
@@ -86,7 +86,7 @@ try {
   const again = await client.callTool({ name: "markspot_resolve_annotation", arguments: { id: note.id, reply: "Corrigé." } });
   assert.match(JSON.stringify(again.content), /Resolved note 1/);
 
-  // Mode écoute : une note créée pendant l'attente réveille l'appel.
+  // Listening mode: a note created during the wait wakes the call.
   const second = { ...note, id: "01JD8000000000000000000002" } as typeof note;
   const waiting = client.callTool({ name: "markspot_wait_for_annotations", arguments: { after_seq: 1, timeout_seconds: 20 } });
   setTimeout(() => void store.create(second, { zone: png, context: png }), 1000);
@@ -99,7 +99,7 @@ try {
   });
   assert.deepEqual((quiet.structuredContent as { annotations: unknown[] }).annotations, []);
 
-  // Sans canal, l'outil d'attente annonce la session et reçoit un envoi « Envoyer à Claude » qui la vise.
+  // Without a channel, the wait tool announces the session and receives a "Send to Claude" dispatch aimed at it.
   const waitProject = basename(process.cwd());
   assert.ok((await store.listeners("http://localhost:3000/prix")).some((l) => l.name === waitProject), "the waiting session is listed in the page");
   const waitingSend = client.callTool({ name: "markspot_wait_for_annotations", arguments: { after_seq: 999, timeout_seconds: 20 } });
@@ -116,12 +116,12 @@ try {
   assert.equal(badId.isError, true);
 
   const cleared = await client.callTool({ name: "markspot_clear_annotations", arguments: { state: "resolved" } });
-  assert.match(JSON.stringify(cleared.content), /Deleted 1 note/); // la note réglée ; la seconde reste ouverte
+  assert.match(JSON.stringify(cleared.content), /Deleted 1 note/); // the resolved note; the second one stays open
 
   await client.close();
 
-  // Canal : lancé comme par `markspot claude`, le serveur s'annonce, prend l'envoi visé et le
-  // pousse dans la session, sans donnée de la page ; à la fermeture, son battement disparaît.
+  // Channel: started as by `markspot claude`, the server announces itself, takes the dispatch aimed at it and
+  // pushes it into the session, without data from the page; on closing, its heartbeat disappears.
   const project = join(home, "projet-canal");
   await mkdir(project);
   const pushed: Array<{ content: string; meta: Record<string, string> }> = [];

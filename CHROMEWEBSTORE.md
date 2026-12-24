@@ -1,37 +1,39 @@
-# Fiche du Chrome Web Store
+# Chrome Web Store listing
 
-Tout ce qu'il faut remplir dans le tableau de bord développeur du Chrome Web Store pour Markspot. Les textes à coller sont dans des blocs de code pour garder leurs retours à la ligne (la boutique n'affiche pas le Markdown).
+Français : [CHROMEWEBSTORE.fr.md](CHROMEWEBSTORE.fr.md)
 
-Dernière mise à jour : 2026-12-24. Version publiée sur le Chrome Web Store : 0.5.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
+Everything to fill in for Markspot in the Chrome Web Store developer dashboard. The texts to paste are in code blocks to keep their line breaks (the store does not render Markdown).
 
-## Paquet
+Last updated: 2026-12-24. Version published on the Chrome Web Store: 0.5.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
 
-1. `npm run build`, puis `npm run store` : écrit `store/markspot-<version>.zip`, dont le manifeste n'a pas de champ `key` (la boutique le refuse).
-2. `npm run icons` refait les PNG de `extension/icons/` à partir des SVG de `extension/icons/src/`.
-3. Captures, avec le programme local installé : `node build.mjs --out <dossier local>` puis `node scripts/store-screenshot.ts <dossier local>` (ajoute `en` ou `fr` pour une seule langue). Brave ne charge pas l'extension depuis un lecteur réseau : le dossier doit être sur un disque local.
-4. Vidéos de démo : `node scripts/video/make.ts en`, puis `fr`, avec le programme local installé (environ 2 minutes chacune). Elles sortent dans `store/video/`. Avec `--zoom`, l'image se rapproche de l'action, pour un petit lecteur : `markspot-demo-<langue>-zoom.mp4`. Avec `--trial`, la scène de la réponse de Claude devient une carte provisoire.
-5. Animations des README : `node build.mjs --out <dossier local>` puis `node scripts/video/features.ts <dossier local> en`, puis `fr`. Elles sortent dans `docs/clips/`.
+## Package
 
-## Identifiant de l'extension
+1. `npm run build`, then `npm run store`: writes `store/markspot-<version>.zip`, whose manifest has no `key` field (the store refuses it).
+2. `npm run icons` makes the PNGs in `extension/icons/` again from the SVGs in `extension/icons/src/`.
+3. Screenshots, with the local program installed: `node build.mjs --out <local folder>` then `node scripts/store-screenshot.ts <local folder>` (add `en` or `fr` for one language only). Brave does not load the extension from a network drive: the folder must be on a local disk.
+4. Demo videos: `node scripts/video/make.ts en`, then `fr`, with the local program installed (about 2 minutes each). They come out in `store/video/`. With `--zoom`, the image moves closer to the action, for a small player: `markspot-demo-<language>-zoom.mp4`. With `--trial`, the scene of Claude's reply becomes a temporary card.
+5. README animations: `node build.mjs --out <local folder>` then `node scripts/video/features.ts <local folder> en`, then `fr`. They come out in `docs/clips/`.
 
-L'identifiant est `okaabbekcogbhighojhlcbmdohahonie`, celui que la boutique a donné à l'élément. Le champ `key` de `extension/manifest.json` est la clé publique affichée dans l'onglet « Package » de l'élément (« View public key »). Ne la change pas : le programme local (`markspot host`) n'accepte que l'identifiant calculé depuis cette clé, et `npm run build` l'affiche à chaque build.
+## Extension ID
 
-Mettre à jour un poste : `npm install -g markspot@<version>` puis `markspot install`. `install` réécrit chaque étape qui a changé, dont la déclaration du programme local. N'utilise pas `markspot uninstall` pour une mise à jour : il supprime aussi les notes.
+The ID is `okaabbekcogbhighojhlcbmdohahonie`, the one the store gave to the item. The `key` field of `extension/manifest.json` is the public key shown in the "Package" tab of the item ("View public key"). Do not change it: the local program (`markspot host`) only accepts the ID computed from this key, and `npm run build` prints it at each build.
 
-## Fiche
+To update a computer: `npm install -g markspot@<version>` then `markspot install`. `install` rewrites each step that changed, including the declaration of the local program. Do not use `markspot uninstall` for an update: it also deletes the notes.
 
-Le nom et la description courte viennent du paquet (`extension/_locales/*/messages.json`) : la boutique les lit à l'envoi, il n'y a rien à taper. Le nom court dans le navigateur reste « Markspot » (`short_name`).
+## Listing
 
-La description détaillée se colle dans le tableau de bord, une fois par langue : choisis la langue en haut de la fiche, puis colle le texte de cette langue et ses captures. Ne laisse pas la boutique traduire l'autre.
+The name and the short description come from the package (`extension/_locales/*/messages.json`): the store reads them at upload, there is nothing to type. The short name in the browser stays "Markspot" (`short_name`).
 
-| | Anglais (langue par défaut) | Français |
+The detailed description is pasted in the dashboard, once per language: choose the language at the top of the listing, then paste the text for that language and its screenshots. Do not let the store translate the other one.
+
+| | English (default language) | French |
 | --- | --- | --- |
-| Nom (75 caractères au plus) | `Markspot: annotate web pages for your coding agent` | `Markspot : annote les pages web pour ton agent de code` |
-| Description courte (132 au plus) | `Mark a spot on a web page and leave a note: Claude Code reads it, fixes the code and answers on the page.` | `Marque un endroit d’une page web et laisse une note : Claude Code la lit, corrige le code et répond dans la page.` |
+| Name (75 characters at most) | `Markspot: annotate web pages for your coding agent` | `Markspot : annote les pages web pour ton agent de code` |
+| Short description (132 at most) | `Mark a spot on a web page and leave a note: Claude Code reads it, fixes the code and answers on the page.` | `Marque un endroit d’une page web et laisse une note : Claude Code la lit, corrige le code et répond dans la page.` |
 
-Le nom ne contient pas « Claude Code » : la page [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) l'interdit dans le nom d'un produit.
+The name does not contain "Claude Code": the [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) page forbids it in a product name.
 
-Description détaillée, en anglais :
+Detailed description, in English:
 
 ```
 Click what is wrong on a page, write a note, and Claude Code fixes the code and answers on the page.
@@ -66,7 +68,7 @@ What's new in each version: https://github.com/adryserage/Markspot/releases
 Markspot is an independent tool. It is not affiliated with, endorsed by or sponsored by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
 ```
 
-Description détaillée, en français :
+Detailed description, in French:
 
 ```
 Clique sur ce qui ne va pas dans une page, écris une note, et Claude Code corrige le code et répond dans la page.
@@ -101,9 +103,9 @@ Les nouveautés de chaque version : https://github.com/adryserage/Markspot/relea
 Markspot est un outil indépendant. Il n'est ni affilié à Anthropic, ni approuvé ni parrainé par Anthropic. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC.
 ```
 
-Catégorie : `Developer Tools`.
+Category: `Developer Tools`.
 
-Objet unique (« Single purpose ») :
+Single purpose:
 
 ```
 Markspot lets the user mark an element on a web page and leave a note with screenshots, so that the user's own Claude Code session can read the note and fix the page's code.
@@ -111,70 +113,70 @@ Markspot lets the user mark an element on a web page and leave a note with scree
 
 ## Images
 
-| Image | Taille | Fichier | État |
+| Image | Size | File | Status |
 | --- | --- | --- | --- |
-| Icône de la boutique | 128×128 | `extension/icons/icon-128.png` | prête |
-| Captures 1 à 5, en anglais : boîte de commentaire avec une flèche, surbrillance au survol, note réglée avec la réponse de Claude, menu des notes, page d'export | 1280×800 | `store-assets/screenshot-1.png` à `screenshot-5.png` | prêtes |
-| Captures 1 à 5, en français (fiche en français) | 1280×800 | `store-assets/fr/screenshot-1.png` à `screenshot-5.png` | prêtes |
-| Vidéo de démo, en anglais (vidéo internationale) et en français (vidéo localisée) | 1920×1080, 44,5 s | `store/video/markspot-demo-en.mp4` et `markspot-demo-fr.mp4`, en ligne : anglaise https://www.youtube.com/watch?v=Qc0xEFUuMCg, française https://www.youtube.com/watch?v=bbS5UQcl3ec | en ligne |
-| Petite vignette promotionnelle, la même dans les deux langues | 440×280 | `store-assets/promo-tile.png`, refaite par `npm run icons` | prête |
+| Store icon | 128×128 | `extension/icons/icon-128.png` | ready |
+| Screenshots 1 to 5, in English: comment box with an arrow, highlight on hover, resolved note with Claude's reply, notes menu, export page | 1280×800 | `store-assets/screenshot-1.png` to `screenshot-5.png` | ready |
+| Screenshots 1 to 5, in French (French listing) | 1280×800 | `store-assets/fr/screenshot-1.png` to `screenshot-5.png` | ready |
+| Demo video, in English (international video) and in French (localized video) | 1920×1080, 44.5 s | `store/video/markspot-demo-en.mp4` and `markspot-demo-fr.mp4`, online: English https://www.youtube.com/watch?v=Qc0xEFUuMCg, French https://www.youtube.com/watch?v=bbS5UQcl3ec | online |
+| Small promotional tile, the same in both languages | 440×280 | `store-assets/promo-tile.png`, made again by `npm run icons` | ready |
 
-## Justification des permissions
+## Permission justifications
 
-À coller dans l'onglet « Privacy practices », un champ par permission.
+To paste in the "Privacy practices" tab, one field per permission.
 
-`activeTab` :
+`activeTab`:
 
 ```
 When the user clicks the Markspot icon, presses Alt+C or picks a Markspot menu item, Markspot turns on annotation mode in that tab only, and captures a screenshot of the visible tab for the note the user is writing. Markspot never runs on a tab the user has not acted on.
 ```
 
-`scripting` :
+`scripting`:
 
 ```
 Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix.
 ```
 
-`storage` :
+`storage`:
 
 ```
 Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, whether the review link was already shown, and the address of the user's other computer when they connect one.
 ```
 
-`unlimitedStorage` :
+`unlimitedStorage`:
 
 ```
 Each note holds two PNG screenshots. When the local program is not running, several notes wait in the browser, and their screenshots can go past the default 10 MB storage limit. Without this permission, notes would be lost.
 ```
 
-`contextMenus` :
+`contextMenus`:
 
 ```
 Adds items to the menu of the Markspot toolbar icon: "Export notes", "Setup", "Language" and, when the local program is installed, "Automatic wake-up" and "Claude Desktop can send notes".
 ```
 
-`nativeMessaging` :
+`nativeMessaging`:
 
 ```
 Sends each note to the Markspot program installed on the user's computer (npm package "markspot"), which saves it in a local folder that the user's Claude Code session reads. The program also sends back Claude's replies so they show on the page. No data leaves the computer through this channel.
 ```
 
-Code distant : non. Tout le code de l'extension est dans le paquet.
+Remote code: no. All the extension's code is in the package.
 
-## Confidentialité
+## Privacy
 
-URL de la politique : `https://github.com/adryserage/Markspot/blob/main/PRIVACY.md`.
+Policy URL: `https://github.com/adryserage/Markspot/blob/main/PRIVACY.md`.
 
-Formulaire de données. Le développeur ne reçoit aucune donnée. L'extension traite toutefois le contenu des pages annotées et le garde sur l'ordinateur ; cocher la catégorie évite un écart entre le formulaire et la politique :
+Data form. The developer receives no data. The extension does process the content of annotated pages, though, and keeps it on the computer; checking the category avoids a gap between the form and the policy:
 
-- Website content : oui (texte et captures des éléments annotés, gardés en local ou envoyés à l'autre ordinateur que la personne relie elle-même).
-- Toutes les autres catégories : non.
+- Website content: yes (text and screenshots of the annotated elements, kept locally or sent to the other computer that the person connects themselves).
+- All other categories: no.
 
-Certifications, toutes cochées : les données ne sont pas vendues ; elles ne servent à rien d'autre que la fonction de l'extension ; elles ne servent pas à évaluer la solvabilité.
+Certifications, all checked: the data is not sold; it is used for nothing other than the extension's function; it is not used to assess creditworthiness.
 
-## Développeur
+## Developer
 
-- Éditeur et adresse de contact : à choisir au moment de créer le compte développeur. L'adresse est publique sur la fiche et reçoit les avis de Google.
-- Assistance : `https://github.com/adryserage/Markspot/issues`
-- Site : `https://github.com/adryserage/Markspot`
-- Visibilité : publique, toutes les régions.
+- Publisher and contact address: to choose when creating the developer account. The address is public on the listing and receives Google's notices.
+- Support: `https://github.com/adryserage/Markspot/issues`
+- Website: `https://github.com/adryserage/Markspot`
+- Visibility: public, all regions.

@@ -1,6 +1,6 @@
-// L'autre ordinateur, joint par le lien de `markspot link` (voir src/host/link-server.ts).
-// L'adresse reste dans storage.local ; le secret dans storage.session, en mémoire, que les pages
-// web et les scripts de contenu ne lisent pas, avec l'adresse à laquelle il a été donné. Navigateur fermé : il faut un nouveau lien.
+// The other computer, reached through the link from `markspot link` (see src/host/link-server.ts).
+// The address stays in storage.local; the secret in storage.session, in memory, which web pages
+// and content scripts cannot read, with the address it was given to. Browser closed: a new link is needed.
 
 import type { ExtensionToHost, HostToExtension } from "../../src/core/protocol.ts";
 import { remoteOrigin, type RemoteLink } from "../../src/core/remote-link.ts";
@@ -8,10 +8,10 @@ import type { OpenPort } from "./link.ts";
 
 const URL_KEY = "remoteUrl";
 const SECRET_KEY = "remoteSecret";
-/** Trois battements manqués (un toutes les 15 s) : la connexion est morte. */
+/** Three missed heartbeats (one every 15 s): the connection is dead. */
 const SILENCE_MS = 45_000;
 
-/** Le secret ne suit pas une redirection, et aucun cookie ne part. */
+/** The secret does not follow a redirect, and no cookie is sent. */
 const FETCH: RequestInit = { cache: "no-store", credentials: "omit", redirect: "error" };
 
 export async function savedRemote(): Promise<string | null> {
@@ -24,7 +24,7 @@ export async function forgetRemote(): Promise<void> {
   await chrome.storage.local.remove(URL_KEY);
 }
 
-/** Échange le jeton du lien contre le secret, et garde les deux. */
+/** Exchanges the link's token for the secret, and keeps both. */
 export async function redeemLink(link: RemoteLink): Promise<"ok" | "refused" | "silent"> {
   const reply = await fetch(`${link.url}/connect`, {
     ...FETCH,
@@ -41,7 +41,7 @@ export async function redeemLink(link: RemoteLink): Promise<"ok" | "refused" | "
   return "ok";
 }
 
-/** Le même contrat qu'un port natif, avec une seule fermeture. */
+/** The same contract as a native port, with a single close. */
 export function remotePort(url: string): OpenPort {
   return (onMessage, onClosed) => {
     const abort = new AbortController();
@@ -57,7 +57,7 @@ export function remotePort(url: string): OpenPort {
     const alive = () => {
       clearTimeout(silence);
       silence = setTimeout(() => close("no answer"), SILENCE_MS);
-      // Une lecture en cours ne garde pas le service worker en vie, un appel à chrome.* si.
+      // A read in progress does not keep the service worker alive, a call to chrome.* does.
       void chrome.runtime.getPlatformInfo();
     };
 
@@ -68,8 +68,8 @@ export function remotePort(url: string): OpenPort {
       const reply = await call("/send", { method: "POST", body: JSON.stringify(message) }).catch(() => null);
       if (reply?.ok || over) return;
       if (reply?.status === 401 || reply?.status === 409) throw new Error(`HTTP ${reply.status}`);
-      // Refusé en route : le 413 d'un proxy arrive sans CORS, donc comme une panne de réseau. Rouvrir la
-      // connexion renverrait la même requête sans fin ; une vraie coupure se voit sur /events.
+      // Refused on the way: a proxy's 413 arrives without CORS, so it looks like a network failure. Reopening the
+      // connection would send the same request again without end; a real cut shows on /events.
       onMessage({ type: "rejected", requestId: message.requestId, reason: reply ? `HTTP ${reply.status}` : "request not delivered" });
     }
     async function read(body: ReadableStream<Uint8Array>): Promise<void> {
@@ -99,7 +99,7 @@ export function remotePort(url: string): OpenPort {
     opened.catch(fail);
 
     return {
-      // Chaque requête à part : une note lourde ne retient pas les autres.
+      // Each request on its own: a heavy note does not hold up the others.
       postMessage: (message) => void send(message).catch(fail),
       disconnect() {
         over = true;

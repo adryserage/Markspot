@@ -65,7 +65,7 @@ test("two listeners claiming at once: exactly one gets the dispatch", async () =
   await beat(dir, a);
   await beat(dir, b);
   await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES });
-  // Après le délai de grâce, les deux peuvent le prendre : le rename en laisse passer un seul.
+  // After the grace period, both can take it: the rename lets only one through.
   const file = (await readdir(dispatchPaths(dir).dispatch)).find((n) => n.endsWith(".json"))!;
   const old = new Date(Date.now() - 60_000);
   await utimes(join(dispatchPaths(dir).dispatch, file), old, old);
@@ -102,14 +102,14 @@ test("a malformed dispatch on a shared folder is ignored, a claim left by a dead
   const me = listener("01JD8000000000000000000077");
   await beat(dir, me);
   assert.equal(await claimNext(dir, me, AUTH), null);
-  // Envoi réclamé par une écoute morte il y a deux minutes : repris par la suivante.
+  // Dispatch claimed by a listener that died two minutes ago: taken over by the next one.
   await mkdir(paths.claimed, { recursive: true });
   const lost = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
   const claimedFile = join(paths.claimed, `${lost.id}-01JD8000000000000000000066.json`);
   await rename(join(paths.dispatch, `${lost.id}.json`), claimedFile);
   const old = new Date(Date.now() - 120_000);
   await utimes(claimedFile, old, old);
-  // Le fichier mal formé est retiré : la file est vide, la réclamation abandonnée doit quand même revenir.
+  // The malformed file is removed: the queue is empty, the abandoned claim must still come back.
   await rm(join(paths.dispatch, "01JD8000000000000000000099.json"));
   const back = (await claimNext(dir, me, AUTH)) ?? (await claimNext(dir, me, AUTH));
   assert.equal(back?.id, lost.id);
@@ -126,7 +126,7 @@ test("a delivered dispatch never comes back, a fresh claim of a dead listener wa
   }
   const got = await claimNext(dir, a, AUTH);
   assert.ok(got);
-  // L'écoute a est morte juste après la réclamation : sa réclamation est récente, elle reste.
+  // Listener a died just after claiming: its claim is recent, it stays.
   const b = listener("01JD8000000000000000000022");
   await beat(dir, b);
   assert.equal(await claimNext(dir, b, AUTH), null);
@@ -203,7 +203,7 @@ test("only a dispatch signed with this key is taken: none without key, a forged 
   const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
   assert.equal(await claimNext(dir, me, null), null, "no key on this machine: nothing is taken");
   assert.equal(await claimNext(dir, me, { key: randomBytes(32), consumedDir: AUTH.consumedDir }), null, "another key: nothing is taken");
-  // Un écrivain du partage change l'adresse d'un envoi signé, ou en dépose un sans signature.
+  // Someone who can write to the share changes the address of a signed dispatch, or drops one without a signature.
   const file = join(dispatchPaths(dir).dispatch, `${sent.id}.json`);
   const raw = JSON.parse(await readFileText(file));
   await writeFile(file, JSON.stringify({ ...raw, url: "http://evil.test/" }));
@@ -226,9 +226,9 @@ test("a delivered dispatch copied back later is refused, and so is one signed to
   const got = await claimNext(dir, me, AUTH);
   assert.equal(got?.id, sent.id);
   await completeClaim(dir, got!, me, AUTH);
-  await writeFile(join(dispatchPaths(dir).dispatch, `${sent.id}.json`), copy); // rejoué par un écrivain du partage
+  await writeFile(join(dispatchPaths(dir).dispatch, `${sent.id}.json`), copy); // replayed by someone who can write to the share
   assert.equal(await claimNext(dir, me, AUTH), null, "already delivered by this machine");
-  // Un envoi bien signé mais daté d'il y a deux jours.
+  // A correctly signed dispatch, but dated two days ago.
   const at = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   const old = { id: "01JD8000000000000000000094", ids, url: "http://localhost:3000/", at, to: "projet", hashes: HASHES };
   await writeFile(join(dispatchPaths(dir).dispatch, `${old.id}.json`), JSON.stringify({ ...old, sig: signPayload(KEY, old) }));
@@ -241,7 +241,7 @@ test("a copy dropped next to a dispatch still waiting for its acknowledgement is
   await beat(dir, me);
   const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
   const copy = await readFileText(join(dispatchPaths(dir).dispatch, `${sent.id}.json`));
-  assert.equal((await claimNext(dir, me, AUTH))?.id, sent.id); // poussé, pas encore transmis
+  assert.equal((await claimNext(dir, me, AUTH))?.id, sent.id); // pushed, not yet delivered
   await writeFile(join(dispatchPaths(dir).dispatch, `${sent.id}.json`), copy);
   const other = listener("01JD8000000000000000000096");
   await beat(dir, other);

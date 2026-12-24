@@ -1,7 +1,7 @@
-// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : « Tout le site » dans le menu des notes. Une note
-// laissée à une adresse temporaire se voit, s'envoie et se supprime depuis une autre page du même
-// site, et une note d'une autre origine n'y apparaît jamais.
-// Lancer : npm run build && node tests/e2e/site-notes.e2e.ts
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): "Whole site" in the notes menu. A note
+// left at a temporary address can be seen, sent and deleted from another page of the same
+// site, and a note from another origin never appears there.
+// Run: npm run build && node tests/e2e/site-notes.e2e.ts
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -60,7 +60,7 @@ try {
   const foreign = await openPage(`${other.url}ailleurs`);
   await write(foreign.page, "#acheter", "Note d'une autre origine");
 
-  // Une note à une adresse jetable, puis la même application change d'adresse sans se recharger.
+  // A note at a throwaway address, then the same application changes address without reloading.
   const { page, dom } = await openPage(`${site.url}draft/1f3a`);
   await write(page, "#acheter", "Note du brouillon");
   assert.equal(await pins(dom), 1, "the note has its pin on its own page");
@@ -68,7 +68,7 @@ try {
   await until(async () => (await pins(dom)) === 0);
   assert.equal(await pins(dom), 0, "no pin from another page after the address changed");
 
-  // Aucune note ici : le menu s'ouvre quand même, sur tout le site.
+  // No note here: the menu still opens, on the whole site.
   await click(page, dom, menuToggle, "menu toggle");
   assert.deepEqual(await comments(dom), ["Note du brouillon"], "the menu lists the note of the page that is gone, not the other origin");
   await click(page, dom, starts("Cette page"), "Cette page");
@@ -83,7 +83,7 @@ try {
   assert.deepEqual((await comments(dom)).sort(), ["Autre note de l'accueil", "Note de l'accueil", "Note du brouillon"], "the whole site");
   console.log("ok: the menu lists the page, then the whole site, never another origin");
 
-  // Une session écoute : « Envoyer » sur la note du brouillon, et elle seule part.
+  // A session listens: "Send" on the draft's note, and only that one goes out.
   let output = "";
   listener = spawn(process.execPath, ["dist/cli.js", "listen", "--name", SESSION, "--url", site.url, "--timeout", "60"], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, MARKSPOT_BYPASS: "0" } });
   listener.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
@@ -94,7 +94,7 @@ try {
   assert.doesNotMatch(output, /accueil/, "the notes of the open page were not sent");
   console.log("ok: a note of another page is sent alone");
 
-  // « Tout effacer » vise la page ouverte seulement, même depuis la vue du site.
+  // "Clear all" applies only to the open page, even from the site view.
   await click(page, dom, button("Tout effacer"), "Tout effacer");
   await click(page, dom, button("Oui, effacer"), "Oui, effacer");
   await until(async () => !(await find("Note de l'accueil")) && !(await find("Autre note de l'accueil")));

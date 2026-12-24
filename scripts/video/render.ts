@@ -1,8 +1,8 @@
-// Monte la vidéo d'une langue : chaque scène est rendue image par image dans scenes.html
-// (cartes animées, ou prise filmée avec curseur et texte), encodée, puis les scènes sont
-// enchaînées en fondu.
+// Edits the video for one language: each scene is rendered image by image in scenes.html
+// (animated cards, or a filmed take with cursor and text), encoded, then the scenes are
+// joined with crossfades.
 //   node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom]
-// La prise « resolved » absente (pas de programme local), sa scène devient une carte provisoire.
+// If the "resolved" take is missing (no local program), its scene becomes a placeholder card.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,7 +16,7 @@ import type { Take } from "./film.ts";
 import { FADE, FPS, SCRIPTS, type Scene } from "./storyboard.ts";
 
 const SCREEN_WIDTH = 1440;
-/** Le cercle du clic s'efface en 10 images. */
+/** The click circle fades out in 10 images. */
 const RING_FRAMES = 10;
 
 export function ffmpeg(args: string[]): void {
@@ -24,13 +24,13 @@ export function ffmpeg(args: string[]): void {
   assert.equal(result.status, 0, `ffmpeg failed: ${args.join(" ")}`);
 }
 
-/** Le cadre de la vidéo zoomée : son centre en px CSS de la prise, et le grossissement. */
+/** The frame of the zoomed video: its center in CSS px of the take, and the magnification. */
 export interface Camera { x: number; y: number; z: number }
 interface FootageFrame { src: string; x: number; y: number; sinceClick: number | null; camera?: Camera }
 
-/** La boîte de commentaire (600 px) tient juste en entier dans le cadre. */
+/** The comment box (600 px) just fits whole in the frame. */
 const ZOOM = 1.75;
-/** Le cadre part et arrive en douceur : moyenne sur 0,5 s de part et d'autre, deux fois. */
+/** The frame starts and stops smoothly: average over 0.5 s on each side, twice. */
 const PAN_FRAMES = 15;
 
 function smooth(values: number[]): number[] {
@@ -42,8 +42,8 @@ function smooth(values: number[]): number[] {
 }
 
 /**
- * Un cadre par image de vidéo. wide : la prise commence en entier, puis l'image se rapproche au
- * premier déplacement du pointeur. Le cadre ne sort jamais de la prise.
+ * One frame per video image. wide: the take starts whole, then the image moves closer at the
+ * pointer's first move. The frame never leaves the take.
  */
 export function cameras(take: Take, wide: boolean): Camera[] {
   const still = wide ? take.shots.findIndex((s) => s.x !== take.shots[0]!.x || s.y !== take.shots[0]!.y) : 0;
@@ -57,7 +57,7 @@ export function cameras(take: Take, wide: boolean): Camera[] {
   return zs.map((z, i) => ({ x: inside(xs[i]!, take.width, z), y: inside(ys[i]!, take.height, z), z }));
 }
 
-/** Une image de vidéo par entrée : la capture tenue, le curseur, et le temps depuis le dernier clic. */
+/** One video image per entry: the held capture, the cursor, and the time since the last click. */
 function expand(take: Take): FootageFrame[] {
   const frames: FootageFrame[] = [];
   let clickAt: number | null = null;
@@ -100,12 +100,12 @@ export async function render(lang: Lang, work: string, out: string, zoom = false
         pending: scene.kind === "footage" && !take,
         scale: take ? SCREEN_WIDTH / take.width : 1,
         size: take ? { width: take.width, height: take.height } : null,
-        // Le texte entre après le fondu d'arrivée et sort avant celui de départ.
+        // The text comes in after the opening crossfade and goes out before the closing one.
         captionIn: (index > 0 ? FADE : 0) + 0.1,
         captionOut: frames / FPS - fade - 0.35,
       });
 
-      // Une image identique à la précédente n'est pas recapturée : elle dure plus longtemps.
+      // An image identical to the previous one is not captured again: it lasts longer.
       const unique: { file: string; count: number }[] = [];
       let last = "";
       for (let i = 0; i < frames; i++) {
@@ -136,7 +136,7 @@ export async function render(lang: Lang, work: string, out: string, zoom = false
     await browser.close();
   }
 
-  // Fondus : chaque scène commence FADE secondes avant la fin de la précédente.
+  // Crossfades: each scene starts FADE seconds before the end of the previous one.
   const filters: string[] = [];
   let offset = 0;
   let label = "0:v";

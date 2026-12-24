@@ -1,9 +1,9 @@
-// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : la page « Installation ». Chaque ligne suit une
-// vraie vérification : une session qui se met à l'écoute, puis s'arrête, change la page toute seule.
-// Avec MARKSPOT_TEST_PROFILE (le profil jetable du Chrome d'essai), l'essai retire et remet aussi
-// l'extension : la page s'ouvre une fois à l'ajout, jamais à une mise à jour ; et si le programme
-// local manque, il l'installe pendant que la page est ouverte.
-// Lancer : npm run build && node tests/e2e/setup.e2e.ts
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): the "Setup" page. Each line follows a
+// real check: a session that starts listening, then stops, changes the page by itself.
+// With MARKSPOT_TEST_PROFILE (the test Chrome's throwaway profile), the test also removes and adds back
+// the extension: the page opens once when it is added, never on an update; and if the local
+// program is missing, it installs it while the page is open.
+// Run: npm run build && node tests/e2e/setup.e2e.ts
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -36,7 +36,7 @@ async function tabsBecome(count: number): Promise<number> {
 const step = (id: string) => page!.locator(`[data-step="${id}"]`);
 const becomes = (id: string, state: string) => page!.locator(`[data-step="${id}"].${state}`).waitFor({ timeout: 20_000 });
 async function run(args: string[]): Promise<void> {
-  // install s'arrête à l'étape MCP quand Claude Code manque : le programme local est déjà déclaré.
+  // install stops at the MCP step when Claude Code is missing: the local program is already registered.
   await new Promise((done) => spawn(process.execPath, ["dist/cli.js", ...args], { stdio: "ignore" }).on("exit", done));
 }
 
@@ -45,7 +45,7 @@ try {
     await cdp.send("Extensions.uninstall" as never, { id: EXTENSION_ID } as never).catch(() => undefined);
     await cdp.send("Extensions.loadUnpacked" as never, { path: resolve("extension") } as never);
     assert.equal(await tabsBecome(1), 1, "the page opens when the extension is added");
-    await loadExtension(cdp, CDP_URL); // ferme la page ouverte, après un second chargement
+    await loadExtension(cdp, CDP_URL); // closes the page that opened, after a second load
     await new Promise((r) => setTimeout(r, 1500));
     assert.equal(await setupTabs(), 0, "the page does not open again on an update");
     console.log("ok: opens once, when the extension is added");
@@ -86,7 +86,7 @@ try {
     }
   }
 
-  // Clavier : le bouton de copie s'atteint, garde le focus pendant les relectures, et copie.
+  // Keyboard: the copy button can be reached, keeps the focus during the re-reads, and copies.
   await page.locator(".command button").first().focus();
   await page.waitForTimeout(4500);
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), "BUTTON", "the focus stays while the page reads the states again");
@@ -94,7 +94,7 @@ try {
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Copié");
 
-  // Le raccourci : l'événement que Chrome envoie quand on appuie sur Alt+C sur cette page.
+  // The shortcut: the event Chrome sends when Alt+C is pressed on this page.
   const direct = await connectCdp(CDP_URL);
   try {
     if ((await evaluateInExtension(direct, EXTENSION_ID, `chrome.commands.getAll().then((all) => Boolean(all.find((c) => c.name === "toggle-annotate")?.shortcut))`)) === true) {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { pageKeyOf, redactAttribute, redactUrl } from "../../src/core/model.ts";
 import { fieldReason, findJoinedSecrets, findSecrets, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 
-// Assemblés ici : écrits d'un bloc, les contrôles de secrets des dépôts les prendraient pour des vrais.
+// Assembled here: written in one piece, the repositories' secret checks would take them for real ones.
 const JWT = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJl"].join(".");
 const KEYS = [
   JWT,

@@ -25,7 +25,7 @@
     --term-dim: #9aa0ae;
     --font: "Atkinson", sans-serif;
     --mono: "Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace;
-    /* L'écran : la même place pour les images filmées et les cartes, le texte dessous. */
+    /* The screen: the same place for the filmed images and the cards, the text below. */
     --screen-x: 240px;
     --screen-y: 40px;
     --screen-w: 1440px;
@@ -69,7 +69,7 @@
     background: rgb(242 255 58 / 0.45);
   }
 
-  /* Titre : le mot-symbole reçoit le surlignage de l'extension, puis sa pastille. */
+  /* Title: the wordmark gets the extension's highlight, then its pin. */
   .title { position: absolute; left: var(--screen-x); top: 360px; }
   .title-row { display: flex; align-items: center; gap: 48px; }
   .title-row img { width: 168px; height: 168px; }
@@ -98,7 +98,7 @@
   .title .pin { left: -38px; top: -38px; }
   .tagline { margin: 72px 0 0; font-size: 56px; line-height: 1.25; max-width: 1440px; text-wrap: balance; }
 
-  /* Terminal : une session Claude Code, tapée puis répondue. */
+  /* Terminal: a Claude Code session, typed then answered. */
   .terminal { background: var(--ink); color: var(--term-text); padding: 72px 88px; }
   .terminal .app { margin: 0 0 56px; font-size: 30px; color: var(--term-dim); }
   .terminal pre { margin: 0; font: 46px/1.4 var(--mono); white-space: pre; color: var(--paper); }
@@ -153,7 +153,7 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
-  /** Une entrée : fondu et petite montée, de start à start + dur (secondes). */
+  /** An entrance: fade and small rise, from start to start + dur (seconds). */
   const enter = (node, t, start, dur = 0.45, rise = 14) => {
     const k = ease(clamp01((t - start) / dur));
     node.style.opacity = String(k);
@@ -180,7 +180,7 @@
         settle: 1.3,
         frame(t) {
           enter(row, t, 0, 0.4, 10);
-          // Le surlignage se trace de gauche à droite, comme quand le pointeur arrive sur un élément.
+          // The highlight is drawn from left to right, as when the pointer reaches an element.
           const k = ease(clamp01((t - 0.3) / 0.4));
           mark.style.clipPath = `inset(-20px ${(1 - k) * 100}% -20px -20px)`;
           const p = ease(clamp01((t - 0.65) / 0.25));
@@ -257,7 +257,7 @@
     },
   };
 
-  /** Prépare une scène. spec : { kind, card?, caption?, captionIn, captionOut, text, pending? }. */
+  /** Prepares a scene. spec: { kind, card?, caption?, captionIn, captionOut, text, pending? }. */
   window.setup = async (spec) => {
     const stage = document.getElementById("stage");
     stage.replaceChildren();
@@ -293,8 +293,8 @@
   };
 
   /**
-   * Dessine l'instant t (secondes). Pour une prise filmée, shot = { src, x, y, sinceClick, camera? } en
-   * px CSS de la prise ; camera, pour la vidéo zoomée : le centre du cadre et le grossissement z. Rend une signature : deux images de même signature sont identiques.
+   * Draws the instant t (seconds). For a filmed take, shot = { src, x, y, sinceClick, camera? } in
+   * CSS px of the take; camera, for the zoomed video: the frame's center and the magnification z. Returns a signature: two images with the same signature are identical.
    */
   window.frame = async (t, shot) => {
     const { card, img, cursor, ring, caption, scale, size, captionIn, captionOut } = scene;
@@ -302,7 +302,7 @@
     if (card) card.frame(tt);
     let signature = `${tt.toFixed(4)}`;
     if (caption) {
-      // Le texte sortant a disparu avant le fondu entre deux scènes ; l'entrant vient après.
+      // The outgoing text is gone before the crossfade between two scenes; the incoming one comes after.
       enter(caption, Math.min(t, captionIn + 0.45), captionIn, 0.45, 10);
       const out = 1 - ease(clamp01((t - captionOut) / 0.3));
       caption.style.opacity = String(Number(caption.style.opacity) * out);
@@ -319,13 +319,13 @@
         img.style.transformOrigin = "0 0";
         img.style.transform = `scale(${z}) translate(${-left * scale}px, ${-top * scale}px)`;
         signature += `|${cx.toFixed(2)}|${cy.toFixed(2)}|${z.toFixed(4)}`;
-        // Le cadre peut regarder ailleurs : un pointeur hors de l'image ne se dessine pas.
+        // The frame may be looking elsewhere: a pointer outside the image is not drawn.
         const seen = shot.x >= left && shot.y >= top && shot.x <= left + size.width / z && shot.y <= top + size.height / z;
         cursor.style.visibility = ring.style.visibility = seen ? "visible" : "hidden";
       }
       const x = 240 + (shot.x - left) * scale * z;
       const y = 40 + (shot.y - top) * scale * z;
-      // Pointe de la flèche sur le point visé.
+      // Tip of the arrow on the target point.
       cursor.style.left = `${x - 3}px`;
       cursor.style.top = `${y - 3}px`;
       const k = shot.sinceClick === null ? 1 : clamp01(shot.sinceClick / 10);

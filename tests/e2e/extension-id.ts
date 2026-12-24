@@ -1,4 +1,4 @@
-// Identifiant de l'extension construite, lu dans extension/manifest.json comme le fait build.mjs.
+// ID of the built extension, read from extension/manifest.json as build.mjs does.
 
 import { readFileSync } from "node:fs";
 import { extensionIdFromKey } from "../../src/cli/extension-id.ts";

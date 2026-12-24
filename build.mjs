@@ -1,13 +1,13 @@
-// Construit dist/cli.js (Node) et l'extension.
-//   node build.mjs                 extension complète dans extension/dist/ (hôte natif)
-//   node build.mjs --trial [dir]   extension d'essai complète dans dir (défaut ~/markspot-essai),
-//                                  sans hôte natif : les notes restent dans le navigateur
-//   node build.mjs --out <dir>     extension complète (avec hôte natif) dans dir, par exemple le
-//                                  dossier déjà chargé dans un navigateur : « Recharger » suffit et
-//                                  les notes de l'essai partent au programme local
-//   node build.mjs --store         paquet du Chrome Web Store : store/markspot-<version>.zip,
-//                                  manifeste sans « key » (la boutique la refuse)
-// L'identifiant de l'extension est calculé ici à partir de la clé publique du manifeste.
+// Builds dist/cli.js (Node) and the extension.
+//   node build.mjs                 full extension in extension/dist/ (native host)
+//   node build.mjs --trial [dir]   full trial extension in dir (default ~/markspot-essai),
+//                                  without the native host: the notes stay in the browser
+//   node build.mjs --out <dir>     full extension (with the native host) in dir, for example the
+//                                  folder already loaded in a browser: "Reload" is enough and
+//                                  the trial's notes go to the local program
+//   node build.mjs --store         Chrome Web Store package: store/markspot-<version>.zip,
+//                                  manifest without "key" (the store refuses it)
+// The extension's ID is computed here from the public key in the manifest.
 
 import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -36,8 +36,8 @@ const extensionRoot = trial
 
 const extensionId = extensionIdFromKey(manifest.key);
 
-// Chrome n'accepte que des chiffres dans « version » : une préversion (0.4.0-beta.0) y garde
-// 0.4.0 et met la version complète dans « version_name ».
+// Chrome accepts only digits in "version": a prerelease (0.4.0-beta.0) keeps 0.4.0 there
+// and puts the full version in "version_name".
 const [release, prerelease] = pkg.version.split("-");
 if (manifest.version !== release || (manifest.version_name ?? manifest.version) !== pkg.version) {
   throw new Error(
@@ -83,10 +83,10 @@ for (const weight of [400, 700]) {
     join(dist, "fonts", `atkinson-${weight}.woff2`),
   );
 }
-// La licence SIL OFL demande que son texte accompagne chaque copie des polices.
+// The SIL OFL license requires its text to come with every copy of the fonts.
 await copyFile("node_modules/@fontsource/atkinson-hyperlegible/LICENSE", join(dist, "fonts", "OFL.txt"));
 
-// Le manifeste a default_locale et des icônes : Chrome refuse de charger l'extension sans eux.
+// The manifest has default_locale and icons: Chrome refuses to load the extension without them.
 if (extensionRoot !== "extension") {
   await cp("extension/_locales", join(extensionRoot, "_locales"), { recursive: true });
   await mkdir(join(extensionRoot, "icons"), { recursive: true });
@@ -123,7 +123,7 @@ const where = trial
       : "";
 console.log(`built markspot ${pkg.version}${where}, extension id ${extensionId}`);
 
-/** ZIP minimal (deflate, sans dépendance) des fichiers de dir, chemins relatifs à dir. */
+/** Minimal ZIP (deflate, no dependency) of the files in dir, with paths relative to dir. */
 async function zip(dir) {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
   const files = entries.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort();
@@ -135,7 +135,7 @@ async function zip(dir) {
     const data = await readFile(file);
     const packed = deflateRawSync(data, { level: 9 });
     const crc = crc32(data);
-    // Date DOS fixe (1er janvier 2026) : le même contenu donne le même ZIP.
+    // Fixed DOS date (January 1, 2026): the same content gives the same ZIP.
     const time = 0;
     const date = ((2026 - 1980) << 9) | (1 << 5) | 1;
     const local = Buffer.alloc(30);

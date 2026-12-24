@@ -1,6 +1,6 @@
-// Hôte natif : Chrome ou Brave le lance quand l'extension appelle connectNative, et le
-// tue quand le port se ferme. Il écrit les notes que la page envoie et pousse à
-// l'extension les changements faits par les serveurs MCP (note réglée, retirée).
+// Native host: Chrome or Brave starts it when the extension calls connectNative, and
+// kills it when the port closes. It writes the notes that the page sends and pushes to
+// the extension the changes made by the MCP servers (note resolved, removed).
 
 import type { Readable, Writable } from "node:stream";
 import { fromBase64 } from "../core/base64.ts";
@@ -28,7 +28,7 @@ export function encodeFrame(message: HostToExtension): Buffer {
 
 export type Decoded = { ok: true; value: unknown } | { ok: false; error: string };
 
-/** Recolle les trames coupées entre plusieurs morceaux de stdin. Ne lève jamais. */
+/** Joins the frames split over several chunks of stdin. Never throws. */
 export class FrameDecoder {
   #buffer = Buffer.alloc(0);
   #broken = false;
@@ -44,7 +44,7 @@ export class FrameDecoder {
     while (this.#buffer.length >= 4) {
       const length = this.#buffer.readUInt32LE(0);
       if (length > MAX_FRAME_TO_HOST) {
-        // Flux désynchronisé : impossible de retrouver le début de la trame suivante.
+        // Stream out of sync: impossible to find the start of the next frame.
         this.#broken = true;
         out.push({ ok: false, error: `frame of ${length} bytes exceeds the 64 MB limit` });
         return out;
@@ -63,15 +63,15 @@ export class FrameDecoder {
 }
 
 export interface HostOptions {
-  /** chrome-extension://<id>/ attendu ; le navigateur passe l'origine réelle en premier argument. */
+  /** chrome-extension://<id>/ expected; the browser passes the real origin as the first argument. */
   expectedOrigin: string;
   origin: string | undefined;
   version: string;
   input: Readable;
   output: Writable;
-  /** Ouvert seulement après le contrôle d'origine. */
+  /** Opened only after the origin check. */
   openStore: () => Promise<HostStore>;
-  /** L'état de l'installation, avec les étapes de doctor quand full est vrai. */
+  /** The state of the installation, with the doctor steps when full is true. */
   status: (full: boolean) => Promise<InstallStatus>;
 }
 
@@ -121,7 +121,7 @@ async function handle(
       });
       return;
     case "resolve": {
-      // L'auteur est la personne devant le navigateur : jamais lu dans le message.
+      // The author is the person at the browser: never read from the message.
       const outcome = await store.resolve(message.id, message.reply, LOCAL_USER);
       if (outcome.kind === "not_found") send({ type: "rejected", requestId: message.requestId, reason: "note not found" });
       else send({ type: "resolved", requestId: message.requestId, thread: outcome.thread });
@@ -139,7 +139,7 @@ async function handle(
       return;
     }
     case "send": {
-      // Seules les notes connues et encore ouvertes partent.
+      // Only the known notes that are still open go out.
       const open: typeof message.ids = [];
       for (const id of message.ids) {
         const thread = await store.get(id);
@@ -190,7 +190,7 @@ async function handle(
   }
 }
 
-/** Se termine quand le navigateur ferme stdin. Rend le code de sortie. */
+/** Ends when the browser closes stdin. Returns the exit code. */
 export async function runHost(options: HostOptions): Promise<number> {
   const { input, output } = options;
   const send = (message: HostToExtension) => {
@@ -216,7 +216,7 @@ export async function runHost(options: HostOptions): Promise<number> {
   return new Promise((resolve) => {
     input.on("data", (chunk: Buffer) => {
       for (const frame of decoder.push(chunk)) {
-        // Une requête à la fois, dans l'ordre d'arrivée.
+        // One request at a time, in order of arrival.
         queue = queue.then(async () => {
           if (!frame.ok) {
             send({ type: "rejected", requestId: null, reason: frame.error });
@@ -229,7 +229,7 @@ export async function runHost(options: HostOptions): Promise<number> {
           }
           const message = parsed.data as ExtensionToHost;
           if (message.type === "status") {
-            // Lent (claude, reg, PowerShell) : hors de la file, les notes passent pendant ce temps.
+            // Slow (claude, reg, PowerShell): outside the queue, the notes go through in the meantime.
             const { requestId } = message;
             void options.status(message.full).then(
               (status) => send({ type: "status", requestId, status }),

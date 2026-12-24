@@ -1,7 +1,7 @@
-// La barre d'aide et le menu des notes ne se chevauchent à aucune largeur (issue #40).
-// Lancer : node tests/e2e/top-row.e2e.ts
-// Navigateur sans fenêtre et profil jetable (voir scripts/demo-browser.ts) : les notes y restent.
-// Captures dans MARKSPOT_ARTIFACTS (défaut tests/e2e/artifacts).
+// The help bar and the notes menu do not overlap at any width (issue #40).
+// Run: node tests/e2e/top-row.e2e.ts
+// Headless browser and throwaway profile (see scripts/demo-browser.ts): the notes stay there.
+// Captures in MARKSPOT_ARTIFACTS (default tests/e2e/artifacts).
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -18,8 +18,8 @@ const overlap = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 const extensionDir = await mkdtemp(join(tmpdir(), "markspot-ext-"));
-// La version complète montre tous les boutons. Sous Windows, l'hôte se trouve par le registre,
-// même avec un profil jetable : la version d'essai évite d'écrire dans les vraies notes.
+// The full version shows all the buttons. On Windows, the host is found through the registry,
+// even with a throwaway profile: the trial version avoids writing to the real notes.
 execFileSync(process.execPath, ["build.mjs", process.platform === "win32" ? "--trial" : "--out", extensionDir]);
 await mkdir(ARTIFACTS, { recursive: true });
 
@@ -46,7 +46,7 @@ try {
       };
 
       await demo.toggleAnnotate();
-      // Sans programme local, l'extension l'attend quelques secondes avant de montrer le menu.
+      // Without the local program, the extension waits for it a few seconds before showing the menu.
       for (let i = 0; i < 40; i++) {
         if (await overlayBox(demo, { tag: "div", cls: "menu-top" }).catch(() => null)) break;
         await demo.page.waitForTimeout(250);

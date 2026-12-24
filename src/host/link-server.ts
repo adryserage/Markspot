@@ -1,9 +1,9 @@
-// `markspot link` : le programme local d'un autre ordinateur, joint par un lien collé dans la page
-// « Installation ». Même protocole que l'hôte natif (runHost), porté par HTTP :
-//   POST /connect  le jeton du lien, une seule fois, contre un secret gardé en mémoire
-//   GET  /events   tout ce que l'hôte envoie, un message JSON par ligne
-//   POST /send     une requête de l'extension
-// Le serveur n'écoute que sur 127.0.0.1 : un tunnel (ssh -L, ou un proxy https) fait le reste.
+// `markspot link`: the local program of another computer, reached by a link pasted in the
+// "Setup" page. Same protocol as the native host (runHost), carried over HTTP:
+//   POST /connect  the token of the link, once only, for a secret kept in memory
+//   GET  /events   everything the host sends, one JSON message per line
+//   POST /send     a request from the extension
+// The server only listens on 127.0.0.1: a tunnel (ssh -L, or an https proxy) does the rest.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -17,11 +17,11 @@ const IDLE_STOP_MS = 12 * 60 * 60_000;
 const HEARTBEAT_MS = 15_000;
 
 export interface LinkServerOptions {
-  /** chrome-extension://<id>/ : la seule origine qui reçoit une réponse. */
+  /** chrome-extension://<id>/: the only origin that gets an answer. */
   expectedOrigin: string;
-  /** 0 : un port libre. */
+  /** 0: a free port. */
   port: number;
-  /** Un hôte neuf par connexion, sur ces flux. */
+  /** A new host per connection, on these streams. */
   run: (input: Readable, output: Writable) => Promise<number>;
   log?: (line: string) => void;
   linkTtlMs?: number;
@@ -32,19 +32,19 @@ export interface LinkServer {
   port: number;
   token: string;
   close(): void;
-  /** Le code de sortie : 0 après une connexion, 2 si le lien n'a pas servi à temps. */
+  /** The exit code: 0 after a connection, 2 if the link was not used in time. */
   closed: Promise<number>;
 }
 
 const newSecret = () => randomBytes(32).toString("base64url");
 
-/** Temps constant, longueurs différentes comprises. */
+/** Constant time, different lengths included. */
 function same(a: string, b: string): boolean {
   const digest = (value: string) => createHash("sha256").update(value).digest();
   return timingSafeEqual(digest(a), digest(b));
 }
 
-/** null si le corps dépasse max. */
+/** null if the body exceeds max. */
 async function readBody(request: IncomingMessage, max: number): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -62,14 +62,14 @@ export async function startLinkServer(options: LinkServerOptions): Promise<LinkS
   const token = newSecret();
   let tokenOpen = true;
   let secret: string | null = null;
-  /** La connexion en cours : une seule, la dernière gagne (le navigateur a pu perdre l'ancienne). */
+  /** The current connection: only one, the last one wins (the browser may have lost the old one). */
   let current: { input: PassThrough; end(): void } | null = null;
   let timer: ReturnType<typeof setTimeout>;
   let finish: (code: number) => void = () => undefined;
   const closed = new Promise<number>((resolve) => (finish = resolve));
 
   function stop(code: number): void {
-    current?.end(); // réarme la minuterie : l'arrêter après
+    current?.end(); // restarts the timer: stop it after
     clearTimeout(timer);
     server.close();
     server.closeAllConnections();
@@ -148,7 +148,7 @@ export async function startLinkServer(options: LinkServerOptions): Promise<LinkS
   }
 
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    // Une page web, un autre site ou une adresse ouverte à la main : rien, avant même le jeton.
+    // A web page, another site or an address opened by hand: nothing, even before the token.
     if (request.headers.origin !== origin) {
       response.writeHead(403, { "content-type": "text/plain" }).end("Paste this link in the Setup page of the Markspot extension.\n");
       return;

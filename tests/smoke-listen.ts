@@ -1,6 +1,6 @@
-// Essai de `markspot listen` construit : un envoi déposé pendant l'attente le fait sortir
-// avec la note ; sans envoi, il sort au délai avec le code 2.
-// Lancer : npm run build && node tests/smoke-listen.ts
+// Test of the built `markspot listen`: a dispatch dropped while it waits makes it exit
+// with the note; without a dispatch, it exits at the timeout with code 2.
+// Run: npm run build && node tests/smoke-listen.ts
 
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
@@ -26,12 +26,12 @@ function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | n
 const home = await mkdtemp(join(tmpdir(), "markspot-listen-"));
 try {
   const dataDir = join(home, "data");
-  // LOCALAPPDATA sert sous Windows, XDG ailleurs : rien ne touche les vraies notes.
+  // LOCALAPPDATA is used on Windows, XDG elsewhere: nothing touches the real notes.
   const env = { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), MARKSPOT_BYPASS: "0", XDG_DATA_HOME: join(home, "share") };
   const paths = pathsFor(currentPlatform(), env, home);
   await mkdir(paths.configDir, { recursive: true });
   await writeFile(join(paths.configDir, "config.json"), JSON.stringify({ dataDir }));
-  // La clé d'envoi du poste factice : le processus lancé la lit, le store de l'essai aussi.
+  // The fake computer's dispatch key: the started process reads it, and so does the test's store.
   const dispatchKey = randomBytes(32);
   await mkdir(dirname(paths.keyFile), { recursive: true });
   await writeFile(paths.keyFile, dispatchKey.toString("base64"));
@@ -58,10 +58,10 @@ try {
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await store.create(note, { zone: png, context: png });
 
-  // Deux projets écoutent : l'envoi visé « b » ne réveille que « b ».
+  // Two projects listen: the dispatch aimed at "b" wakes only "b".
   const a = run(["listen", "--name", "a", "--timeout", "8"], env);
   const listening = run(["listen", "--name", "b", "--url", "http://localhost:3000", "--timeout", "30"], env);
-  // Attendre les deux annonces, pas un délai fixe : sur un poste chargé, Node met plus de 1,5 s à partir.
+  // Wait for both announcements, not a fixed delay: on a busy computer, Node takes more than 1.5 s to start.
   const began = Date.now();
   while ((await store.listeners("http://localhost:3000/prix")).length < 2 && Date.now() - began < 6000) {
     await new Promise((r) => setTimeout(r, 100));

@@ -1,7 +1,7 @@
-// Lit l'indice de fichier source dans le monde MAIN de la page, où vivent les objets de Vue,
-// Svelte et React. readSourceHint est sérialisée par chrome.scripting : elle ne doit rien
-// importer ni utiliser de variable extérieure, et ne rend que des primitives déjà coupées.
-// Son résultat passe ensuite par cleanSourceHint (aussi dans la version d'essai, sans zod).
+// Reads the source file hint in the page's MAIN world, where the objects of Vue, Svelte
+// and React live. readSourceHint is serialized by chrome.scripting: it must not import
+// anything or use any outside variable, and returns only primitives that are already cut.
+// Its result then goes through cleanSourceHint (also in the trial version, without zod).
 
 import { cleanSourceHint, type SourceHint } from "../../src/core/source-hint.ts";
 
@@ -21,7 +21,7 @@ function readSourceHint(selector: string): unknown {
       if (vue3?.type) return { framework: "vue", component: nameOf(vue3.type), file: str(vue3.type.__file) };
       const vue2 = node.__vue__ as { $options?: { __file?: unknown; name?: unknown } } | undefined;
       if (vue2?.$options) return { framework: "vue", component: str(vue2.$options.name), file: str(vue2.$options.__file) };
-      // Svelte : les numéros sont rendus tels quels (leur base varie selon la version).
+      // Svelte: the numbers are returned as they are (their base varies with the version).
       const svelte = node.__svelte_meta as { loc?: { file?: unknown; line?: unknown; column?: unknown } } | undefined;
       if (svelte?.loc) {
         return { framework: "svelte", component: null, file: str(svelte.loc.file), line: num(svelte.loc.line), column: num(svelte.loc.column) };
@@ -30,7 +30,7 @@ function readSourceHint(selector: string): unknown {
       if (key) {
         type Fiber = { type?: unknown; return?: Fiber | null; _debugSource?: { fileName?: unknown; lineNumber?: unknown; columnNumber?: unknown } };
         let fiber = node[key] as Fiber | null;
-        const source = fiber?._debugSource; // React 18 et avant, en développement ; absent de React 19
+        const source = fiber?._debugSource; // React 18 and earlier, in development; absent from React 19
         let component: string | null = null;
         for (let up = 0; fiber && up < 50 && !component; up++, fiber = fiber.return ?? null) {
           if (typeof fiber.type !== "string") component = nameOf(fiber.type);
@@ -45,12 +45,12 @@ function readSourceHint(selector: string): unknown {
       }
     }
   } catch {
-    // getter ou Proxy piégé par la page : pas d'indice
+    // getter or Proxy booby-trapped by the page: no hint
   }
   return null;
 }
 
-/** L'indice pour l'élément de ce sélecteur dans cet onglet, ou null. Ne lève jamais, 1 s au plus. */
+/** The hint for the element of this selector in this tab, or null. Never throws, 1 s at most. */
 export async function sourceHintFor(tabId: number | undefined, selector: string): Promise<SourceHint | null> {
   if (tabId === undefined || !selector) return null;
   try {

@@ -1,7 +1,7 @@
-// Menu des notes, dans le coin haut droit pendant le mode annotation. « Cette page » : la liste
-// des notes de la page ; « Tout le site » : celles de la même origine, groupées par page, pour
-// retrouver une note dont la page n'existe plus. Dans la page, un clic va à la note, « Modifier » change le commentaire d'une note ouverte,
-// et « Effacer les notes réglées » retire celles que Claude a déjà réglées.
+// Notes menu, in the top right corner during annotation mode. "This page": the list of the
+// page's notes; "Whole site": those of the same origin, grouped by page, to find a note
+// whose page no longer exists. In the page, a click goes to the note, "Edit" changes the comment of an open note,
+// and "Clear resolved notes" removes those Claude has already resolved.
 
 import { t, type Key } from "../../../src/core/i18n.ts";
 import type { PublicListener, SendTarget } from "../../../src/core/protocol.ts";
@@ -11,24 +11,24 @@ import { CommentField } from "./comment-field.ts";
 
 export interface MenuActions {
   goTo(note: NoteView): void;
-  /** Rend un message d'erreur, ou null si c'est enregistré. */
+  /** Returns an error message, or null if it is saved. */
   edit(note: NoteView, comment: string): Promise<string | null>;
   clearResolved(notes: NoteView[]): Promise<string | null>;
   clearAll(notes: NoteView[]): Promise<string | null>;
-  /** Supprime cette note seule, ouverte ou réglée. */
+  /** Deletes this note only, open or resolved. */
   clearOne(note: NoteView): Promise<string | null>;
-  /** Marque la note réglée (true) ou la rouvre (false). */
+  /** Marks the note resolved (true) or reopens it (false). */
   setResolved(note: NoteView, resolved: boolean): Promise<string | null>;
-  /** Règle ces notes ; rend celles qui ont été réglées et un message s'il en manque. */
+  /** Resolves these notes; returns the ones that were resolved, and a message if some are missing. */
   resolveAll(notes: NoteView[]): Promise<{ done: NoteView[]; error: string | null }>;
   openExport(): Promise<string | null>;
-  /** La page « Installation », qui dit quoi faire et vérifie chaque étape. */
+  /** The setup page, which says what to do and checks each step. */
   openSetup(): void;
-  /** « Envoyer à Claude » ; rend le message à afficher, et choose quand il faut choisir la session. */
+  /** "Send to Claude"; returns the message to show, and choose when the session must be chosen. */
   sendToClaude(notes: NoteView[]): Promise<{ text: string; error: boolean; choose?: boolean }>;
-  /** Copie ces notes dans le presse-papiers ; rend le message à afficher. */
+  /** Copies these notes to the clipboard; returns the message to show. */
   copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }>;
-  /** Les sessions qui écoutent cette page, et le projet choisi pour ce site. */
+  /** The sessions listening to this page, and the project chosen for this site. */
   loadTargets(): Promise<{ listeners: PublicListener[]; chosen: SendTarget | null }>;
   setTarget(target: SendTarget | null): Promise<void>;
 }
@@ -36,8 +36,8 @@ export interface MenuActions {
 const UNDO_MS = 8000;
 
 /**
- * Le formulaire qui modifie un commentaire, dans le menu comme dans la fiche d'une note.
- * save rend un message d'erreur, ou null : done est alors appelé.
+ * The form that edits a comment, both in the menu and in a note's card.
+ * save returns an error message, or null: done is then called.
  */
 export function commentForm(
   note: NoteView,
@@ -80,9 +80,9 @@ export function commentForm(
 
 export type NoteState = "pending" | "copied" | "open" | "resolved";
 const STATE_KEY: Record<NoteState, Key> = { pending: "state.pending", copied: "state.copied", open: "state.open", resolved: "state.resolved" };
-/** Lu à chaque rendu : la langue peut changer pendant que la page est ouverte. */
+/** Read on every render: the language can change while the page is open. */
 export const stateLabel = (state: NoteState): string => t(STATE_KEY[state]);
-/** Une note réglée s'affiche réglée, une note copiée copiée, même si elle attend encore le programme local. */
+/** A resolved note shows as resolved, a copied note as copied, even if it is still waiting for the local program. */
 export const stateOf = (note: NoteView): NoteState =>
   note.resolution ? "resolved" : note.copied ? "copied" : note.pending ? "pending" : "open";
 
@@ -93,19 +93,19 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node;
 }
 
-/** Le commentaire dans la liste : 90 caractères au plus, coupé entre deux mots, avec « … ». Entier au survol. */
+/** The comment in the list: 90 characters at most, cut between two words, with "…". In full on hover. */
 function menuComment(comment: string): HTMLSpanElement {
   const flat = comment.replace(/\s+/g, " ").trim();
-  // Un caractère de plus : si le 91e est une espace, le 90e mot est entier et reste.
+  // One extra character: if the 91st is a space, the word that ends at the 90th is whole and stays.
   const head = flat.slice(0, 91);
-  const words = /\s/.test(head) ? head.replace(/\s+\S*$/, "") : ""; // un seul mot : coupé net à 90
+  const words = /\s/.test(head) ? head.replace(/\s+\S*$/, "") : ""; // a single word: cut off at exactly 90
   const cut = flat.length <= 90 ? flat : `${(words || flat.slice(0, 90)).trimEnd()}…`;
   const span = el("span", "menu-comment", cut);
   span.title = flat;
   return span;
 }
 
-/** Les notes par page : les pages aux notes les plus récentes d'abord. */
+/** Notes by page: pages with the most recent notes first. */
 function byPage(notes: NoteView[]): NoteView[][] {
   const pages = new Map<string, NoteView[]>();
   for (const note of notes) {
@@ -126,15 +126,15 @@ export class NotesMenu {
   readonly #sendInPanel = el("button", "primary menu-clear");
   readonly #target = el("label", "menu-target");
   readonly #targetSelect = el("select", "menu-target-select");
-  /** Rangée « Envoyer à » + « Rafraîchir » : le bouton reste hors du label du choix. */
+  /** "Send to" + "Refresh" row: the button stays outside the label of the select. */
   readonly #targetRow = el("div", "menu-target-row");
   readonly #refresh = el("button", "ghost small");
   #refreshing = false;
   #targetFocused = false;
-  /** La session de chaque option, par sa position : aucune option réelle ne vaut "" comme le choix vide. */
+  /** The session of each option, by position: no real option has the value "", which is the empty choice. */
   #targetOptions: SendTarget[] = [];
   #canSend = true;
-  /** À la place de « Envoyer à Claude » dans les boutons express quand le programme local manque. */
+  /** Replaces "Send to Claude" in the quick buttons when the local program is missing. */
   readonly #quickCopy = el("button", "quick-button send");
   readonly #copyRow = el("div", "menu-copy-row");
   readonly #copyAll = el("button", "ghost");
@@ -159,14 +159,14 @@ export class NotesMenu {
   readonly #no = el("button", "primary");
   readonly #yes = el("button", "ghost danger");
   readonly #message = el("p", "hint");
-  /** Le programme local manque : comment l'installer. */
+  /** The local program is missing: how to install it. */
   readonly #install = el("div", "menu-install");
-  /** « Envoyer à », devant le choix de la session. */
+  /** "Send to", in front of the session select. */
   readonly #targetLabel = el("span", "");
   #hostMissing = false;
-  /** Les notes de la page ouverte. */
+  /** The notes of the open page. */
   #notes: NoteView[] = [];
-  /** Toutes les notes du site, celles de la page comprises. */
+  /** All the notes of the site, including those of the page. */
   #site: NoteView[] = [];
   #view: View = "page";
   #open = false;
@@ -192,7 +192,7 @@ export class NotesMenu {
     this.#yes.addEventListener("click", (e) => {
       if (e.isTrusted) void this.#doClearAll();
     });
-    // « Oui » à gauche, sous le texte : un double-clic sur « Tout effacer » ne le touche pas.
+    // "Yes" on the left, under the text: a double-click on "Clear all" does not hit it.
     const answers = el("div", "actions");
     answers.append(this.#yes, this.#no);
     this.#confirm.append(this.#confirmText, answers);
@@ -253,11 +253,11 @@ export class NotesMenu {
     this.#quickClear.addEventListener("click", (e) => {
       if (e.isTrusted) void this.#clearResolved();
     });
-    // La confirmation vit dans le panneau : le bouton express l'ouvre puis la montre.
+    // The confirmation lives in the panel: the quick button opens the panel, then shows it.
     this.#quickClearAll.addEventListener("click", (e) => {
       if (!e.isTrusted) return;
       this.#setOpen(true);
-      this.#show("page"); // la question porte sur les notes de la page : on les montre
+      this.#show("page"); // the question is about the page's notes: show them
       this.#askClearAll();
     });
     this.#undoButton.addEventListener("click", (e) => {
@@ -273,7 +273,7 @@ export class NotesMenu {
     this.update([], []);
   }
 
-  /** Les textes des boutons posés une fois pour toutes dans le constructeur. */
+  /** The texts of the buttons placed once and for all in the constructor. */
   #labelFixed(): void {
     const labels: Array<[HTMLElement, Key]> = [
       [this.#quickSend, "menu.sendToClaude"],
@@ -297,8 +297,8 @@ export class NotesMenu {
   }
 
   /**
-   * La langue a changé : boutons fixes, compte, liste (sauf pendant une modification), aide à
-   * l'installation et choix de la session. Le message affiché et l'annulation gardent leur texte.
+   * The language changed: fixed buttons, count, list (except during an edit), install help
+   * and session select. The message on screen and the undo keep their text.
    */
   relabel(): void {
     this.#labelFixed();
@@ -312,7 +312,7 @@ export class NotesMenu {
     if (this.#open) void this.#refreshTargets();
   }
 
-  /** Une modification, une confirmation ou la liste des sessions est en cours : Échap s'arrête là. */
+  /** An edit, a confirmation or the session list is in progress: Escape stops there. */
   get editing(): boolean {
     return this.#editing || !this.#confirm.hidden || this.#targetFocused;
   }
@@ -335,7 +335,7 @@ export class NotesMenu {
     if (this.#open && !this.#editing) this.#render();
   }
 
-  /** Ce qui change avec la vue. Les boutons qui touchent toute la page n'existent que dans la sienne. */
+  /** What changes with the view. The buttons that affect the whole page exist only in the page view. */
   #layoutView(): void {
     const onPage = this.#view === "page";
     for (const view of ["page", "site"] as const) {
@@ -354,7 +354,7 @@ export class NotesMenu {
     this.#sendInPanel.textContent = onPage ? t("menu.sendToClaude") : t("menu.sendSite", { count: open });
   }
 
-  /** Les notes ouvertes de la vue affichée : ce que le bouton du panneau envoie. */
+  /** The open notes of the view on screen: what the panel button sends. */
   #openShown(): NoteView[] {
     return (this.#view === "page" ? this.#notes : this.#site).filter((n) => stateOf(n) !== "resolved");
   }
@@ -373,7 +373,7 @@ export class NotesMenu {
     this.#setOpen(false);
   }
 
-  /** Sans programme local, les notes restent dans le navigateur : la page « Installation » dit quoi faire. */
+  /** Without the local program, notes stay in the browser: the setup page says what to do. */
   setHostMissing(missing: boolean): void {
     this.#hostMissing = missing;
     this.update(this.#notes, this.#site);
@@ -387,7 +387,7 @@ export class NotesMenu {
     this.#install.append(el("strong", "", t("menu.installTitle")), el("p", "", t("menu.installText")), open);
   }
 
-  /** Version d'essai (pas de programme local) : pas de bouton « Envoyer à Claude ». */
+  /** Trial version (no local program): no "Send to Claude" button. */
   setCanSend(canSend: boolean): void {
     this.#canSend = canSend;
     this.update(this.#notes, this.#site);
@@ -411,7 +411,7 @@ export class NotesMenu {
     this.#say(text, error);
   }
 
-  /** Remplit « Envoyer à » : les projets qui écoutent, plus le choix gardé s'il n'écoute pas. */
+  /** Fills "Send to": the projects that are listening, plus the saved choice if it is not listening. */
   async #refreshTargets(byHand = false): Promise<void> {
     if (!this.#canSend || this.#hostMissing || this.#targetFocused || this.#refreshing) return;
     this.#refreshing = true;
@@ -423,11 +423,11 @@ export class NotesMenu {
       this.#refreshing = false;
       this.#refresh.disabled = false;
     }
-    // Le choix a pu être ouvert pendant la lecture : ne pas le refaire sous la souris.
+    // The select may have been opened during the read: do not rebuild it under the mouse.
     if (this.#targetFocused) return;
     const { listeners, chosen } = loaded;
-    // Une option par dossier et par poste. Le poste ne s'affiche que si le nom existe sur deux postes, le
-    // dossier parent que si deux dossiers d'un poste portent ce nom (suivi de l'empreinte s'il ne suffit pas).
+    // One option per folder and per computer. The computer shows only if the name exists on two computers, the
+    // parent folder only if two folders on one computer have that name (followed by the hash if that is not enough).
     const groups = new Map<string, { target: SendTarget; parent: string; count: number; bypass: boolean }>();
     for (const l of listeners) {
       const key = `${l.name}\n${l.host}\n${l.dir ?? ""}`;
@@ -460,7 +460,7 @@ export class NotesMenu {
     let selected = "";
     for (const { target, count, bypass } of groups.values()) {
       if (!target.name) {
-        // Écoute d'une ancienne version, sans nom : on ne peut pas la viser.
+        // Listener from an old version, without a name: it cannot be targeted.
         const old = new Option(t("menu.unnamedSession"), "");
         old.disabled = true;
         options.push(old);
@@ -489,7 +489,7 @@ export class NotesMenu {
   }
 
   #say(text: string, error: boolean): void {
-    // Ouvrir d'abord : l'ouverture redessine la liste et vide le message.
+    // Open first: opening redraws the list and empties the message.
     if (text) this.#setOpen(true);
     this.#message.textContent = text;
     this.#message.classList.toggle("error", error);
@@ -503,7 +503,7 @@ export class NotesMenu {
     this.#quickResolve.disabled = false;
     if (error) this.#say(error, true);
     if (done.length === 0) return;
-    // L'annulation vit ici, hors de update() : les notes poussées pendant la boucle ne l'effacent pas.
+    // The undo lives here, outside update(): notes pushed during the loop do not erase it.
     this.#undoNotes = done;
     this.#undoText.textContent = t("menu.resolvedUndo", { count: done.length });
     this.#undo.hidden = false;
@@ -525,7 +525,7 @@ export class NotesMenu {
     this.#undo.hidden = true;
   }
 
-  /** Un message du service worker (par exemple une résolution refusée par le programme local). */
+  /** A message from the service worker (for example a resolution refused by the local program). */
   notify(text: string): void {
     this.#say(text, true);
   }
@@ -578,7 +578,7 @@ export class NotesMenu {
     if (this.#list.childElementCount === 0) this.#list.append(el("li", "menu-empty", t("menu.empty")));
   }
 
-  /** Une page du site et ses notes. Son titre l'ouvre dans un nouvel onglet. */
+  /** A page of the site and its notes. Its title opens it in a new tab. */
   #pageGroup(notes: NoteView[]): HTMLLIElement {
     const here = this.#notes.some((n) => n.annotation.id === notes[0]!.annotation.id);
     const { url, title } = notes.at(-1)!.annotation.page;
@@ -601,7 +601,7 @@ export class NotesMenu {
     return group;
   }
 
-  /** here : la note est sur la page ouverte, un clic y va. Sinon elle s'envoie d'ici. */
+  /** here: the note is on the open page, a click goes to it. Otherwise it is sent from here. */
   #item(note: NoteView, here: boolean): HTMLLIElement {
     const state = stateOf(note);
     const item = el("li", "menu-item");
@@ -675,7 +675,7 @@ export class NotesMenu {
     );
   }
 
-  /** « Supprimer » : la ligne devient une question, Oui retire la note, Non (ou Échap) annule. */
+  /** "Delete": the row becomes a question, Yes removes the note, No (or Escape) cancels. */
   #confirmDelete(item: HTMLLIElement, note: NoteView): void {
     this.#editing = true;
     const box = el("div", "menu-delete");

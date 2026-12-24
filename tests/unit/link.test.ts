@@ -18,7 +18,7 @@ test("a link is https, or http to this computer only", () => {
   assert.equal(remoteOrigin("http://example.com"), null);
 });
 
-/** Un hôte qui répond pong à chaque requête, et compte ses connexions. */
+/** A host that answers pong to every request, and counts its connections. */
 async function start(t: TestContext, options: Partial<LinkServerOptions> = {}) {
   let runs = 0;
   const server = await startLinkServer({

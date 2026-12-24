@@ -1,7 +1,7 @@
-// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : rien de sensible n'arrive dans les deux captures.
-// Tout ce qui doit être couvert a un fond magenta : un seul pixel magenta dans une image est une fuite.
-// Ce qui doit rester visible a un fond vert. Demande le programme local.
-// Lancer : npm run build && node tests/e2e/masks.e2e.ts
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): nothing sensitive reaches the two captures.
+// Everything that must be covered has a magenta background: a single magenta pixel in an image is a leak.
+// What must stay visible has a green background. Needs the local program.
+// Run: npm run build && node tests/e2e/masks.e2e.ts
 
 import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright-core";
@@ -30,7 +30,7 @@ async function inWorker<T>(expression: string): Promise<T> {
   }
 }
 
-/** Les pixels de chaque couleur dans les deux images du brouillon ouvert. */
+/** The pixels of each color in the two images of the open draft. */
 const countPixels = `(async () => {
   const key = (await chrome.storage.local.getKeys()).find((k) => k.startsWith("draft:"));
   if (!key) return null;
@@ -79,7 +79,7 @@ try {
     (document.getElementById("same") as HTMLIFrameElement).srcdoc = `<body style="margin:4px"><input type="password" value="x" style="${hide}">`;
   }, TOKEN);
   await page.waitForTimeout(500);
-  // Sans masque, l'essai verrait bien une fuite : la page montre du magenta.
+  // Without a mask, the test would indeed see a leak: the page shows magenta.
   await startAnnotating(cdp, page);
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
@@ -108,7 +108,7 @@ try {
   for (const reason of ["password", "code", "card", "secret", "frame"] as const) assert.ok(reasons.includes(reason), `no ${reason} in ${reasons}`);
   const saved = JSON.stringify(note);
   for (const secret of [TOKEN, "3f9a8b7c6d5e4f3a2b1c", "abc-123-def", "hunter2"]) assert.ok(!saved.includes(secret), `the note holds ${secret.slice(0, 8)}…`);
-  // Le texte d'un élément : clé collée au mot d'avant, puis un autre bloc, et des majuscules mises par le style.
+  // An element's text: key stuck to the word before it, then another block, and capitals added by the style.
   await page.evaluate((token) => {
     document.querySelector("#zone")!.insertAdjacentHTML("afterbegin", `<div id="text" style="text-transform:uppercase;padding:9px"><span>Token</span><code>${token}</code><div>Copy</div></div>`);
   }, TOKEN);
@@ -122,7 +122,7 @@ try {
   await until(async () => (await second()) !== undefined);
   assert.match((await second())?.annotation.mark.anchor.text ?? "", /^TOKEN\[masqué\] COPY$/i);
   console.log("ok: the note lists the covered parts and holds no secret");
-  // Un secret qui bouge pendant la capture : le trajet est couvert, ou aucune image n'est gardée.
+  // A secret that moves during the capture: the path is covered, or no image is kept.
   await page.evaluate(() => {
     const box = document.querySelector<HTMLElement>("#zone")!;
     let x = 0;

@@ -1,7 +1,7 @@
-// Rend les icônes PNG de l'extension à partir des SVG de extension/icons/src/, et la petite vignette de la
-// boutique (440×280) à partir de scripts/store-tile.html.
+// Renders the extension's PNG icons from the SVGs in extension/icons/src/, and the small store
+// tile (440×280) from scripts/store-tile.html.
 //   node scripts/icons.mjs
-// Chromium vient de MARKSPOT_CHROMIUM, sinon du premier navigateur trouvé dans la liste ci-dessous.
+// Chromium comes from MARKSPOT_CHROMIUM, else from the first browser found in the list below.
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -11,8 +11,8 @@ import { chromium } from "playwright-core";
 const SRC = "extension/icons/src";
 const OUT = "extension/icons";
 
-// 128 garde 16 px de marge transparente, comme le demande le Chrome Web Store.
-// 48 recadre le même dessin sans marge. 32 et 16 ont chacun un dessin calé sur leur grille de pixels.
+// 128 keeps 16 px of transparent margin, as the Chrome Web Store asks.
+// 48 crops the same drawing without margin. 32 and 16 each have a drawing aligned to their pixel grid.
 const RENDERS = [
   { size: 128, svg: "icon.svg" },
   { size: 48, svg: "icon.svg", viewBox: "16 16 96 96" },

@@ -1,13 +1,13 @@
-// Canal Claude Code : le serveur MCP d'une session écoute lui-même les envois « Envoyer à
-// Claude » et les pousse dans la session, qui se réveille même inactive.
-// Actif seulement quand la session a été lancée avec le drapeau des canaux (MARKSPOT_CHANNEL=1,
-// posé par `markspot claude`).
+// Claude Code channel: the MCP server of a session listens itself for "Send to Claude"
+// dispatches and pushes them into the session, which wakes up even when idle.
+// Active only when the session was started with the channels flag (MARKSPOT_CHANNEL=1,
+// set by `markspot claude`).
 //
-// Claude Code ne confirme pas la réception et peut jeter un message sans erreur (canal refusé,
-// canaux désactivés). Un envoi poussé reste donc réclamé jusqu'à ce que Claude ouvre ou règle
-// une de ses notes (seen). Sans signe après ackMs, il revient dans la file et la session se
-// tait (ni battement ni réclamation) jusqu'au prochain appel d'outil : la page la montre
-// « n'écoute pas », et un `markspot listen` du même nom peut prendre l'envoi.
+// Claude Code does not confirm receipt and can drop a message without an error (channel refused,
+// channels disabled). So a pushed dispatch stays claimed until Claude opens or resolves
+// one of its notes (seen). With no sign after ackMs, it goes back in the queue and the session goes
+// silent (no heartbeat, no claim) until the next tool call: the page shows it as
+// "not listening", and a `markspot listen` with the same name can take the dispatch.
 
 import { hostname } from "node:os";
 import { ulid } from "ulid";
@@ -38,18 +38,18 @@ export interface ChannelOptions {
   store: AgentStore;
   name: string;
   push: Push;
-  /** La session agit sans demander (--dangerously-skip-permissions). */
+  /** The session acts without asking (--dangerously-skip-permissions). */
   bypass?: boolean;
-  /** Clé qui vérifie les envois, et liste des envois déjà transmis. */
+  /** Key that verifies the dispatches, and list of the dispatches already delivered. */
   auth: DispatchAuth;
-  /** Délai sans signe de Claude avant de rendre l'envoi (2 minutes). */
+  /** Time without a sign from Claude before the dispatch is given back (2 minutes). */
   ackMs?: number;
   scanMs?: number;
   beatMs?: number;
 }
 
 export interface Channel {
-  /** Claude a appelé un outil ; avec un id, il a ouvert ou réglé cette note. */
+  /** Claude called a tool; with an id, it opened or resolved this note. */
   seen(id?: AnnotationId): void;
   stop(): Promise<void>;
 }
@@ -75,14 +75,14 @@ export function startChannel(options: ChannelOptions): Channel {
     ...(options.bypass ? { bypass: true } : {}),
   };
   const pending = new Map<string, Pending>();
-  /** Envois rendus faute de signe : un seen tardif les marque reçus, sans nouvelle poussée. */
+  /** Dispatches given back for lack of a sign: a late seen marks them received, without a new push. */
   const released = new Map<string, AnnotationId[]>();
   const received = new Set<string>();
   let deaf = false;
   let stopped = false;
   let lastBeat = 0;
   let timer: NodeJS.Timeout | undefined;
-  /** Un envoi refusé (non signé) reste dans la file : tant qu'elle ne change pas, on la relit moins souvent. */
+  /** A refused dispatch (not signed) stays in the queue: as long as the queue does not change, read it less often. */
   let emptyQueue = "";
   let emptyAt = 0;
 
@@ -91,16 +91,16 @@ export function startChannel(options: ChannelOptions): Channel {
     for (const [id, entry] of pending) {
       const threads = await Promise.all(entry.dispatch.ids.map((n) => store.get(n)));
       if (threads.every((t) => !t || t.resolution)) {
-        pending.delete(id); // tout est réglé, par Claude ou à la main
+        pending.delete(id); // everything is resolved, by Claude or by hand
         await completeClaim(dataDir, entry.dispatch, me, options.auth);
       } else if (now - entry.pushedAt >= ackMs) {
         pending.delete(id);
         released.set(id, entry.dispatch.ids);
         await releaseClaim(dataDir, entry.dispatch, me);
-        deaf = true; // le canal ne marche pas : on se tait jusqu'au prochain appel d'outil
+        deaf = true; // the channel does not work: stay silent until the next tool call
         await removeBeat(dataDir, me.id);
       } else {
-        await touchClaim(dataDir, entry.dispatch, me); // ne pas passer pour une réclamation abandonnée
+        await touchClaim(dataDir, entry.dispatch, me); // do not pass for an abandoned claim
       }
     }
   };
@@ -114,7 +114,7 @@ export function startChannel(options: ChannelOptions): Channel {
     }
     const queue = await pendingWork(dataDir);
     if (queue === "") return;
-    if (queue === emptyQueue && Date.now() - emptyAt < GRACE_MS) return; // rien de neuf depuis le dernier essai
+    if (queue === emptyQueue && Date.now() - emptyAt < GRACE_MS) return; // nothing new since the last try
     const dispatch = await claimNext(dataDir, me, options.auth);
     if (!dispatch) {
       emptyQueue = queue;
@@ -122,17 +122,17 @@ export function startChannel(options: ChannelOptions): Channel {
       return;
     }
     emptyQueue = "";
-    if (pending.has(dispatch.id)) return; // déjà poussé, en attente de son accusé : rien à refaire
+    if (pending.has(dispatch.id)) return; // already pushed, waiting for its receipt: nothing to redo
     if (received.has(dispatch.id)) {
       received.delete(dispatch.id);
-      return completeClaim(dataDir, dispatch, me, options.auth); // Claude l'avait ouvert après le délai
+      return completeClaim(dataDir, dispatch, me, options.auth); // Claude had opened it after the delay
     }
     const open = await notesToDeliver(store, dispatch, me);
     if (open.length === 0) return completeClaim(dataDir, dispatch, me, options.auth);
     try {
       await push(renderDispatch(dispatch.id, open), { dispatch_id: dispatch.id, notes: String(open.length) });
     } catch {
-      return releaseClaim(dataDir, dispatch, me); // la session est partie : l'envoi revient dans la file
+      return releaseClaim(dataDir, dispatch, me); // the session is gone: the dispatch goes back in the queue
     }
     pending.set(dispatch.id, { dispatch, pushedAt: Date.now() });
   };
@@ -142,7 +142,7 @@ export function startChannel(options: ChannelOptions): Channel {
     try {
       await tick();
     } catch {
-      // partage coupé : on réessaie au tour suivant
+      // share cut off: try again next round
     }
     if (!stopped) {
       timer = setTimeout(() => void loop(), scanMs);
@@ -155,7 +155,7 @@ export function startChannel(options: ChannelOptions): Channel {
     seen(id) {
       if (deaf) {
         deaf = false;
-        lastBeat = 0; // se réannoncer au prochain tour
+        lastBeat = 0; // announce itself again next round
       }
       if (!id) return;
       for (const [key, entry] of pending) {

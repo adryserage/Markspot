@@ -1,4 +1,4 @@
-// Messages entre l'overlay (dans la page) et le service worker.
+// Messages between the overlay (in the page) and the service worker.
 
 import type { Stroke } from "../../src/core/drawing.ts";
 import type { Lang } from "../../src/core/i18n.ts";
@@ -7,12 +7,12 @@ import type { SetupState } from "../../src/core/setup.ts";
 import type { Annotation, AnnotationId, Mark, Rect, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
 
-/** Une partie de la fenêtre à couvrir dans la capture, en px CSS. */
+/** A part of the window to cover in the capture, in CSS px. */
 export interface MaskBox { rect: Rect; reason: MaskReason }
 
 /**
- * Ce que la page affiche d'une note. pending : pas encore écrite par l'hôte.
- * copied : la personne l'a copiée pour la coller ailleurs (gardé dans ce navigateur).
+ * What the page shows of a note. pending: not written by the host yet.
+ * copied: the person copied it to paste it elsewhere (kept in this browser).
  */
 export interface NoteView {
   annotation: Annotation;
@@ -22,7 +22,7 @@ export interface NoteView {
 }
 
 export type OverlayRequest =
-  /** Capture l'onglet, couvre masks (masked : combien dans le gros plan), garde le brouillon, rend la vignette du gros plan. */
+  /** Captures the tab, covers masks (masked: how many in the close-up), keeps the draft, returns the close-up's thumbnail. */
   | { type: "capture"; zone: ViewportRect; pageZone: Mark["rect"]; viewport: Viewport; masks: MaskBox[] }
   | {
       type: "save";
@@ -32,36 +32,36 @@ export type OverlayRequest =
       mark: Mark;
       viewport: Viewport;
       comment: string;
-      /** Traits dessinés sur le gros plan, incrustés par le service worker. */
+      /** Strokes drawn on the close-up, merged in by the service worker. */
       strokes: Stroke[];
     }
   | { type: "edit"; id: AnnotationId; comment: string }
-  /** Retire ces notes de ce site : les réglées seulement, ou toutes avec includeOpen. */
+  /** Removes these notes from this site: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; ids: AnnotationId[]; includeOpen: boolean }
-  /** La personne règle la note à la main, ou la rouvre. */
+  /** The person resolves the note by hand, or reopens it. */
   | { type: "resolve"; id: AnnotationId; reply: string }
   | { type: "reopen"; id: AnnotationId }
-  /** Ouvre la page d'export dans un nouvel onglet. */
+  /** Opens the export page in a new tab. */
   | { type: "openExport" }
-  /** Ouvre la page « Installation » dans un nouvel onglet. */
+  /** Opens the "Setup" page in a new tab. */
   | { type: "openSetup" }
-  /** L'état de l'installation, pour la page « Installation » seulement. full : les étapes de doctor aussi. */
+  /** The state of the installation, for the "Setup" page only. full: the doctor steps too. */
   | { type: "setup"; full: boolean }
-  /** Le lien de `markspot link`, collé dans la page « Installation » : les notes vont à cet ordinateur. */
+  /** The link from `markspot link`, pasted in the "Setup" page: notes go to that computer. */
   | { type: "connectRemote"; link: string }
   | { type: "disconnectRemote" }
-  /** « Envoyer à Claude » : ces notes ouvertes de ce site, au projet choisi pour lui. */
+  /** "Send to Claude": these open notes of this site, to the project chosen for it. */
   | { type: "send"; ids: AnnotationId[] }
-  /** Les sessions qui écoutent cette page, et le projet choisi pour ce site. */
+  /** The sessions that listen to this page, and the project chosen for this site. */
   | { type: "targets" }
-  /** Le projet qui reçoit les envois de ce site (null : plus de choix gardé). */
+  /** The project that receives this site's sends (null: no saved choice any more). */
   | { type: "setTarget"; target: SendTarget | null }
-  /** Ces notes viennent d'être copiées dans le presse-papiers. */
+  /** These notes have just been copied to the clipboard. */
   | { type: "copied"; ids: AnnotationId[] }
-  /** Une note réglée par Claude vient de s'ouvrir : faut-il montrer le lien d'avis ? Vrai une seule fois. */
+  /** A note resolved by Claude has just been opened: should the review link show? True only once. */
   | { type: "rate" }
   | { type: "discard"; draftId: string }
-  /** Toutes les notes du site de la page qui demande. */
+  /** All the notes of the site of the page that asks. */
   | { type: "list" }
   | { type: "thumbnail"; id: AnnotationId }
   | { type: "status" };
@@ -70,50 +70,50 @@ export type OverlayReply =
   | { ok: true; type: "captured"; draftId: string; png: string; masked: number }
   | { ok: true; type: "saved"; note: NoteView }
   | { ok: true; type: "edited"; note: NoteView }
-  /** error : une partie seulement a été effacée (ids dit lesquelles). */
+  /** error: only some were cleared (ids says which). */
   | { ok: true; type: "cleared"; ids: AnnotationId[]; error?: string }
   | { ok: true; type: "state"; note: NoteView }
   | { ok: true; type: "sent"; count: number; to: string; host?: string; listening: number }
-  /** Plusieurs projets écoutent et aucun n'est choisi pour ce site. */
+  /** Several projects listen and none is chosen for this site. */
   | { ok: true; type: "choose"; listeners: PublicListener[] }
   | { ok: true; type: "targets"; listeners: PublicListener[]; chosen: SendTarget | null }
   | { ok: true; type: "notes"; notes: NoteView[] }
   | { ok: true; type: "thumbnail"; png: string | null }
   | { ok: true; type: "rate"; show: boolean }
   /**
-   * missing : le navigateur ne trouve pas le programme local (pas installé sur ce poste).
-   * lang : la langue de l'interface, choisie dans le menu de l'icône.
+   * missing: the browser does not find the local program (not installed on this computer).
+   * lang: the interface language, chosen in the icon's menu.
    */
   | { ok: true; type: "status"; native: boolean; connected: boolean; missing: boolean; lang: Lang }
   | { ok: true; type: "setup"; state: SetupState }
   | { ok: true; type: "done" }
   | { ok: false; error: string };
 
-/** Poussé par le service worker sur le port « overlay » ouvert par la page. */
+/** Pushed by the service worker on the "overlay" port opened by the page. */
 export type OverlayPush =
   | { type: "note"; note: NoteView }
   | { type: "removed"; id: AnnotationId }
-  /** Un message pour la personne, montré dans le menu des notes. */
+  /** A message for the person, shown in the notes menu. */
   | { type: "notice"; text: string }
-  /** La langue de l'interface a changé : envoyé à tous les overlays, sur toutes les pages. */
+  /** The interface language has changed: sent to all overlays, on all pages. */
   | { type: "lang"; lang: Lang };
 
-/** Du service worker à la page « Installation » : le raccourci clavier vient d'arriver. */
+/** From the service worker to the "Setup" page: the keyboard shortcut has just arrived. */
 export interface ShortcutPush {
   type: "shortcut";
 }
 
 export const OVERLAY_PORT = "markspot-overlay";
 
-/** Port ouvert par l'iframe du champ de commentaire vers l'overlay : ce préfixe, puis le jeton. */
+/** Port opened by the comment field's iframe to the overlay: this prefix, then the token. */
 export const COMPOSE_PORT = "markspot-compose:";
 
-/** De l'overlay à l'iframe. */
+/** From the overlay to the iframe. */
 export type ComposeOrder =
   | { type: "init"; value: string; label: string; placeholder: string; enterSubmits: boolean; lang: Lang }
   | { type: "focus" };
 
-/** De l'iframe à l'overlay. */
+/** From the iframe to the overlay. */
 export type ComposeEvent =
   | { type: "ready" }
   | { type: "input"; value: string }

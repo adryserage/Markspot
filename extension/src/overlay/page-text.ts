@@ -1,5 +1,5 @@
-// Les secrets écrits dans le texte de la page, retrouvés même quand la mise en page les coupe en
-// plusieurs nœuds ou les colle au mot d'avant. Tourne dans la page.
+// The secrets written in the page text, found even when the layout splits them into several
+// nodes or sticks them to the word before. Runs in the page.
 
 import { findJoinedSecrets } from "../../../src/core/secrets.ts";
 
@@ -13,11 +13,11 @@ function blockOf(node: Node): Node | null {
 
 export interface PageSecret {
   text: string;
-  /** Les morceaux de ce secret, nœud par nœud. */
+  /** The pieces of this secret, node by node. */
   parts: Array<{ node: Text; from: number; to: number }>;
 }
 
-/** Les nœuds sont lus bout à bout ; deux blocs sont séparés par un retour à la ligne. */
+/** The nodes are read end to end; two blocks are separated by a line break. */
 export function pageSecrets(nodes: Text[]): PageSecret[] {
   let joined = "";
   let block: Node | null = null;

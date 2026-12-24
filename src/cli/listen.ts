@@ -1,7 +1,7 @@
-// markspot listen : attend un envoi « Envoyer à Claude » et sort en l'imprimant.
-// Une session Claude Code le lance en tâche de fond : elle n'est réveillée qu'à la sortie
-// du processus, donc l'attente ne coûte aucun tour de Claude.
-// Codes de sortie : 0 notes reçues, 2 délai atteint, 3 session parente disparue.
+// markspot listen: waits for a "Send to Claude" dispatch, prints it and exits.
+// A Claude Code session runs it as a background task: it is only woken when the process
+// exits, so the wait costs no Claude turn.
+// Exit codes: 0 notes received, 2 timeout reached, 3 parent session gone.
 
 import { hostname } from "node:os";
 import { ulid } from "ulid";
@@ -32,7 +32,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
     ...(actsWithoutAsking() ? { bypass: true } : {}),
   };
   const parent = process.ppid;
-  // Sous Windows, ppid ne change pas à la mort du parent : on vérifie qu'il existe encore.
+  // On Windows, ppid does not change when the parent dies: check that it still exists.
   const parentAlive = () => {
     if (process.ppid !== parent) return false;
     try {
@@ -50,7 +50,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
   let lastBeat = 0;
   try {
     while (Date.now() < deadline) {
-      if (!parentAlive()) return 3; // orpheline : ne pas voler les envois d'une autre session
+      if (!parentAlive()) return 3; // orphan: do not steal the dispatches of another session
       if (Date.now() - lastBeat >= BEAT_MS) {
         await beat(config.dataDir, me);
         lastBeat = Date.now();
@@ -59,7 +59,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
       if (dispatch) {
         const open = await notesToDeliver(store, dispatch, me);
         if (open.length === 0) {
-          await completeClaim(config.dataDir, dispatch, me, auth); // déjà réglées entre-temps : on continue d'écouter
+          await completeClaim(config.dataDir, dispatch, me, auth); // already resolved in the meantime: keep listening
           continue;
         }
         const text = `${renderDispatch(dispatch.id, open)}\n`;

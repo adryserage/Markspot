@@ -1,7 +1,7 @@
-// Page « Installation » : ouverte une fois après l'ajout de l'extension, et par le menu de l'icône.
-// Elle relit chaque état toutes les 2 secondes tant qu'elle est visible. Le contrôle complet du
-// programme local est lent : à l'ouverture, au bouton, au retour sur la page, et de loin en loin
-// tant qu'une étape manque.
+// "Setup" page: opened once after the extension is added, and from the icon's menu.
+// It reads each state again every 2 seconds while it is visible. The local program's full
+// check is slow: on opening, on the button, on coming back to the page, and now and then
+// while a step is missing.
 
 import { setLang, t, type Key } from "../../src/core/i18n.ts";
 import type { InstallStatus } from "../../src/core/protocol.ts";
@@ -30,9 +30,9 @@ let steps: InstallStatus["steps"] = null;
 let lastFull = 0;
 let tested = false;
 let busy = false;
-/** Un contrôle complet demandé pendant une autre lecture : fait juste après. */
+/** A full check requested during another read: done right after. */
 let fullAsked = false;
-/** Ce que montre chaque ligne : une ligne inchangée n'est pas refaite, et garde le focus. */
+/** What each row shows: an unchanged row is not rebuilt, and keeps the focus. */
 const shown = new Map<string, string>();
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -100,12 +100,12 @@ function render(): void {
   remoteText.textContent = remote ? t("setup.remoteOn", { address: remote }) : t("setup.remoteHelp");
   const focused = document.activeElement;
   remoteStop.hidden = remote === null;
-  // Relié et joignable : plus rien à coller. Lien perdu : le champ revient pour le nouveau.
+  // Linked and reachable: nothing left to paste. Link lost: the field comes back for the new one.
   remoteForm.hidden = remote !== null && last.host !== null;
-  // Ce qui avait le focus disparaît : le clavier passe à ce qui le remplace.
+  // What had the focus disappears: the keyboard moves to what replaces it.
   if (remoteForm.hidden && remoteForm.contains(focused)) remoteStop.focus();
   if (remoteStop.hidden && focused === remoteStop) remoteLink.focus();
-  // Sans programme local, l'extension sert déjà : la première note se copie.
+  // Without a local program, the extension is already useful: the first note is copied.
   nextText.textContent = t(last.host ? "setup.nextWithHost" : "setup.nextWithoutHost", { shortcut: last.shortcut || t("setup.icon") });
 }
 
@@ -127,7 +127,7 @@ async function refresh(full: boolean): Promise<void> {
     if (last.host?.status && (full || appeared || (failing && Date.now() - lastFull > FULL_RETRY_MS))) {
       lastFull = Date.now();
       const checked = await ask({ type: "setup", full: true });
-      // Sans réponse à temps, on garde la lecture rapide : le programme n'est pas trop ancien pour autant.
+      // Without a reply in time, we keep the quick read: that does not make the program too old.
       if (checked.ok && checked.type === "setup" && checked.state.host?.status) {
         last = checked.state;
         steps = checked.state.host.status.steps;
@@ -163,9 +163,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[LANG_KEY]) void translate();
 });
 let changing = false;
-/** Change l'ordinateur qui reçoit les notes, puis relit tout : les étapes décrivent alors le nouveau. */
+/** Changes the computer that receives the notes, then reads everything again: the steps then describe the new one. */
 async function changeRemote(request: { type: "connectRemote"; link: string } | { type: "disconnectRemote" }): Promise<void> {
-  // Pas de bouton désactivé : il perdrait le focus.
+  // No disabled button: it would lose the focus.
   if (changing) return;
   changing = true;
   remoteError.textContent = "";
