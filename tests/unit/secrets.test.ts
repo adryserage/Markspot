@@ -30,6 +30,15 @@ test("redactUrl masks a secret by its shape, in the path, the query and the frag
   assert.equal(redactUrl(`https://app.test/d/${JWT}/view?next=${JWT}#/x/${JWT}`), `https://app.test/d/${mask}/view?next=${mask}#/x/${mask}`);
   assert.equal(redactUrl("https://app.test/reset/3f9a8b7c6d5e4f3a2b1c"), `https://app.test/reset/${mask}`);
   assert.equal(redactUrl("https://app.test/#/password-reset/3f9a8b7c6d5e4f3a2b1c"), `https://app.test/#/password-reset/${mask}`);
+  for (const page of ["reset-password", "verify-email/12", "confirm-email", "invitations"]) {
+    assert.equal(redactUrl(`https://app.test/${page}/3f9a8b7c6d5e4f3a2b1c`), `https://app.test/${page}/${mask}`);
+  }
+  assert.equal(redactUrl("https://app.test/invite/550e8400-e29b-41d4-a716-446655440000"), `https://app.test/invite/${mask}`);
+  assert.equal(redactUrl("https://app.test/confirm/order-summary-2024-page"), "https://app.test/confirm/order-summary-2024-page");
+  assert.ok(!redactUrl(`https://app.test/login?next=%2Fcb%3Fx%3D${KEYS[3]}`).includes("a1B2"), "after an encoded character");
+  const nested = redactUrl("https://app.test/login?next=%2Fcb%3Ftoken%3Dabcdef123");
+  assert.ok(!nested.includes("abcdef123"), nested);
+  assert.equal(redactUrl(nested), nested, "masking twice changes nothing");
   assert.equal(redactUrl("https://app.test/reset/done"), "https://app.test/reset/done");
   assert.equal(redactUrl("https://app.test/orders/3f9a8b7c6d5e4f3a2b1c"), "https://app.test/orders/3f9a8b7c6d5e4f3a2b1c", "an id is not a one-time token");
 });
@@ -52,9 +61,19 @@ test("fieldReason reads the type, the autocomplete and the names", () => {
   assert.equal(fieldReason("text", "", ["", "Mot de passe"]), "password");
   assert.equal(fieldReason("text", "one-time-code", []), "code");
   assert.equal(fieldReason("tel", "", ["userOtp"]), "code");
+  for (const name of ["One-time code", "oneTimeCode", "OTP", "Enter OTP", "TOTP", "2FA code", "otp1"]) assert.equal(fieldReason("text", "", [name]), "code", name);
+  for (const name of ["cardCvc", "cvvCode", "cardNumber"]) assert.equal(fieldReason("text", "", [name]), "card", name);
   assert.equal(fieldReason("tel", "section-a billing cc-number", []), "card");
   assert.equal(fieldReason("text", "", ["card_number"]), "card");
   assert.equal(fieldReason("text", "", ["client_secret"]), "secret");
   assert.equal(fieldReason("text", "", ["access_token"]), "secret");
   for (const name of ["email", "footprint", "hotpink", "card_note", "postal_code", "company"]) assert.equal(fieldReason("text", "", [name]), null, name);
+});
+
+test("a private key is masked to its end, and a lone header does not swallow the text after it", () => {
+  const dash = "-----";
+  const body = "MIIEvQIBADANBgkqhkiG9w0BAQ";
+  assert.equal(maskSecrets(`a ${dash}BEGIN PRIVATE KEY${dash}\n${body}\n${dash}END PRIVATE KEY${dash} b`), "a [masqué] b");
+  assert.equal(maskSecrets(`${dash}BEGIN RSA PRIVATE KEY${dash}\n${body}\n${body}`), "[masqué]");
+  assert.equal(maskSecrets(`${dash}BEGIN PRIVATE KEY${dash} is the first line.`), "[masqué] is the first line.");
 });

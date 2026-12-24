@@ -68,6 +68,9 @@ try {
         <p><input autocomplete="one-time-code" value="123456" style="${hide}"> <input autocomplete="cc-number" value="4242424242424242" style="${hide}"></p>
         <p><textarea name="client_secret" style="${hide}">abc</textarea> <input name="note" value="${token}" style="${hide}"></p>
         <p>Jeton : <span style="${hide}">${token}</span></p>
+        <p><strong>Key</strong><code>${token.split(".").map((part) => `<span style="${hide}">${part}</span>`).join(`<span style="${hide}">.</span>`)}</code></p>
+        <p id="label">Enter OTP</p><p><input aria-labelledby="label" value="123456" style="${hide}"></p>
+        <button id="copy" aria-label="Copy ${token}">Token<code style="${hide}">${token}</code></button>
         <p id="closed"></p>
         <iframe id="same" style="padding:7px;border:3px solid #999;width:360px;height:60px;transform:scale(.8);transform-origin:0 0"></iframe>
         <iframe src="data:text/html,<body style='background:%23f0f'>" style="border:3px solid #999;width:200px;height:60px"></iframe>
@@ -106,6 +109,19 @@ try {
   const saved = JSON.stringify(note);
   for (const secret of [TOKEN, "3f9a8b7c6d5e4f3a2b1c", "abc-123-def", "hunter2"]) assert.ok(!saved.includes(secret), `the note holds ${secret.slice(0, 8)}…`);
   console.log("ok: the note lists the covered parts and holds no secret");
+  // Un secret qui bouge pendant la capture : le trajet est couvert, ou aucune image n'est gardée.
+  await page.evaluate(() => {
+    const box = document.querySelector<HTMLElement>("#zone")!;
+    let x = 0;
+    setInterval(() => (box.style.transform = `translateX(${(x = (x + 3) % 300)}px)`), 16);
+  });
+  await page.mouse.click(400, 40);
+  const settled = async () => (await flat(dom)).some((n) => /^(Save note|Enregistrer la note)$|^Capture failed|^Capture impossible/.test(textOf(n)));
+  await until(settled);
+  const moving = await inWorker<Record<string, { leaked: number }> | null>(countPixels);
+  assert.equal(moving?.context?.leaked ?? 0, 0, "a moving field shows in the screenshot");
+  console.log(`ok: a moving secret never shows (${moving ? "path covered" : "no image kept"})`);
+  await page.keyboard.press("Escape");
   await until(async () => (await flat(dom)).some((n) => n.attributes?.some((a) => a.split(" ").includes("pin")) ?? false));
   assert.ok((await flat(dom)).some((n) => n.attributes?.some((a) => a.split(" ").includes("pin"))), "no pin on the page with a one-time address");
   console.log("masks test passed");

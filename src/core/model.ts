@@ -195,7 +195,15 @@ function maskPairs(pairs: string): string {
       } catch {
         // nom mal encodé : jugé tel quel
       }
-      return SENSITIVE_PARAM.test(name) ? `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}` : pair;
+      if (SENSITIVE_PARAM.test(name)) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
+      // Une adresse passée dans un paramètre au nom neutre : ?next=%2Fcb%3Ftoken%3D…
+      try {
+        const value = decodeURIComponent(pair.slice(cut + 1));
+        const masked = maskNamedValues(maskPath(value));
+        return masked === value ? pair : `${pair.slice(0, cut)}=${encodeURIComponent(masked)}`;
+      } catch {
+        return pair;
+      }
     })
     .join("&");
 }

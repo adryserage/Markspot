@@ -14,7 +14,7 @@ import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush } from
 import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
-import { covered, findMasks } from "./masks.ts";
+import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
 import { commentForm, NotesMenu, stateLabel, stateOf } from "./menu.ts";
 import css from "./overlay.css";
@@ -452,13 +452,16 @@ class Overlay {
     await nextFrame();
     await nextFrame();
     const capture = (masks: MaskBox[]) => ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport, masks });
-    const masks = findMasks(this.#host);
+    let masks = findMasks(this.#host);
     let reply = await capture(masks);
-    // La page a pu bouger entre la lecture et l'image : on recommence une fois, en couvrant les deux places.
-    const moved = findMasks(this.#host);
-    if (reply.ok && reply.type === "captured" && !covered(moved, masks)) {
+    // La page a pu bouger entre la lecture et l'image. Une seconde fois, en couvrant le trajet ;
+    // si un secret en sort encore, aucune image n'est gardée.
+    for (let left = 1; reply.ok && reply.type === "captured"; left--) {
+      const moved = findMasks(this.#host);
+      if (covered(moved, masks)) break;
       void ask({ type: "discard", draftId: reply.draftId });
-      reply = await capture([...masks, ...moved]);
+      if (left === 0) reply = { ok: false, error: t("overlay.moving") };
+      else reply = await capture((masks = swept(masks, moved)));
     }
     this.#host.style.setProperty("visibility", "visible", "important");
 

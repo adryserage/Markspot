@@ -31,11 +31,13 @@ test("each failure of the local program has its own cause", () => {
   assert.match(detail("odd"), /\(odd\)/);
 });
 
-test("an old local program is to be updated, whether it says so or refuses the question", () => {
+test("an old local program is to be updated, a recent one that does not answer in time is not", () => {
   const old = step(setupSteps({ ...ready, host: { version: "0.5.2", status } }, allDone, true, false), "version");
   assert.equal(old.state, "missing");
   assert.equal(old.command, "npm install -g markspot@latest; markspot install");
-  assert.equal(step(setupSteps({ ...ready, host: { version: "0.6.0", status: null } }, null, false, false), "version").state, "missing");
+  assert.deepEqual(states(setupSteps({ ...ready, host: { version: "0.5.2", status: null } }, null, false, false)).notes, "wait");
+  const silent = states(setupSteps({ ...ready, host: { version: "0.6.0", status: null } }, null, false, false));
+  assert.deepEqual([silent.version, silent.notes, silent.claude], ["ok", "missing", "wait"]);
 });
 
 test("a failed install step is named, and a missing shortcut opens the browser's page", () => {

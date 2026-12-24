@@ -11,7 +11,7 @@ export type MaskReason = (typeof MASK_REASONS)[number];
 const SHAPES = new RegExp(
   [
     "eyJ[\\w-]{10,}\\.[\\w-]{10,}(?:\\.[\\w-]*)*",
-    "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
+    "-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\\s\\S]{0,8000}?-----END [A-Z ]*PRIVATE KEY-----|(?:\\s*[A-Za-z0-9+/=]{16,})*)",
     "sk-(?=[\\w-]*[A-Z])(?=[\\w-]*\\d)[\\w-]{20,}", // majuscule et chiffre exigés : sk-… est aussi une classe CSS
     "(?:sk|rk)_(?:live|test)_\\w{16,}",
     "whsec_[\\w+/=]{16,}",
@@ -29,7 +29,8 @@ const SHAPES = new RegExp(
     "shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}",
     "do[opr]_v1_[a-f0-9]{64}",
   ]
-    .map((shape) => `(?<![A-Za-z0-9])(?:${shape})`)
+    // Début de mot, ou juste après un caractère encodé d'une adresse (%3Dghp_…).
+    .map((shape) => `(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))(?:${shape})`)
     .join("|"),
   "g",
 );
@@ -45,9 +46,16 @@ export const maskSecrets = (text: string, mask = MASK): string => text.replace(S
 const NAMED_VALUE = /((?:token|secret|passw(?:or)?d|pwd|jwt|csrf|api[-_]?key|private[-_]?key)[\w-]*["']?\s*[:=]\s*["']?)([^"'\s,;&{}[\]]{6,})/gi;
 export const maskNamedValues = (text: string): string => text.replace(NAMED_VALUE, (_all, name: string) => `${name}${MASK}`);
 
-/** Les pages dont l'adresse finit par un jeton à usage unique : /reset/<jeton>. */
-const ONE_TIME_PAGE = /(?:^|[-_.])(?:reset|verify|verification|confirm|confirmation|activate|activation|invite|invitation|magic|magic-link|unsubscribe)$/i;
-const OPAQUE = /^(?=.*\d)(?=.*[a-z])[\w.~%=-]{16,}$/i;
+const ONE_TIME_WORD = "(?:reset|verify|verification|confirm|confirmation|activate|activation|invites?|invitations?|magic|unsubscribe)";
+/** Les pages dont l'adresse finit par un jeton à usage unique : /reset/<jeton>, /verify-email/<jeton>. */
+const ONE_TIME_PAGE = new RegExp(`^${ONE_TIME_WORD}(?:[-_.]|$)|[-_.]${ONE_TIME_WORD}$`, "i");
+
+/** Un segment tiré au hasard, pas des mots reliés par des tirets (order-summary-2024-page). */
+function isOpaque(segment: string): boolean {
+  if (!/^[\w.~%=-]{16,}$/.test(segment) || !/\d/.test(segment)) return false;
+  const mixed = segment.split(/[-_.~]/).filter((part) => /[a-z][A-Z]|\d[a-z]|[a-z]\d/.test(part) || /\d[A-Z]|[A-Z]\d/.test(part));
+  return mixed.join("").length >= 8;
+}
 
 /** Chemin d'une adresse sans ses secrets. Le même chemin déjà masqué ne change plus. */
 export function maskPath(path: string): string {
@@ -56,22 +64,25 @@ export function maskPath(path: string): string {
   return maskSecrets(path, mask)
     .split("/")
     .map((segment) => {
-      if (oneTime && segment !== mask && OPAQUE.test(segment)) return mask;
+      if (oneTime && segment !== mask && isOpaque(segment)) return mask;
       oneTime ||= ONE_TIME_PAGE.test(segment);
       return segment;
     })
     .join("/");
 }
 
-const PASSWORD_NAME = /passw|passphrase|passcode|(?<![a-z])pwd|pwd(?![a-z])|mot[-_ ]?de[-_ ]?passe|(?<![a-z])mdp(?![a-z])/i;
-const CARD_NAME = /card[-_ ]?(?:num|no(?![a-z]))|cardnumber|(?<![a-z])cv[cv]2?(?![a-z])|num[eé]ro[-_ ]de[-_ ]carte/i;
-const CODE_NAME = /one[-_ ]?time|(?<![a-z])(?:t?otp|2fa|mfa)|[a-z](?:Otp|OTP)/;
-const SECRET_NAME = /token|secret|jeton|api[-_ ]?key|private[-_ ]?key|cl[eé][-_ ]api/i;
+// Lus sur un nom en minuscules, aux mots séparés par une espace (cardCvc, card_cvc : « card cvc »).
+const PASSWORD_NAME = /passw|passphrase|passcode|\bpwd|pwd\b|mot ?de ?passe|\bmdp\b/;
+const CARD_NAME = /card ?(?:num|no\b)|\bcv[cv]2?\b|num[eé]ro de carte/;
+const CODE_NAME = /\bone ?time\b|\b(?:t?otp|2fa|mfa)\d*\b/;
+const SECRET_NAME = /token|secret|jeton|(?:api|private) ?key|cl[eé] (?:d )?api/;
+const words = (name: string): string => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[^\p{L}\d]+/gu, " ").toLowerCase();
 
 /** Un champ de formulaire à couvrir, d'après son type, son autocomplete et ses noms (name, id, étiquette). */
 export function fieldReason(type: string, autocomplete: string, names: string[]): MaskReason | null {
   const auto = autocomplete.toLowerCase().split(/\s+/);
-  const named = (pattern: RegExp) => names.some((name) => pattern.test(name));
+  const read = names.map(words);
+  const named = (pattern: RegExp) => read.some((name) => pattern.test(name));
   if (type === "password" || auto.includes("current-password") || auto.includes("new-password") || named(PASSWORD_NAME)) return "password";
   if (auto.includes("one-time-code") || named(CODE_NAME)) return "code";
   if (auto.some((token) => token.startsWith("cc-")) || named(CARD_NAME)) return "card";
