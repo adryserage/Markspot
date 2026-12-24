@@ -2,7 +2,9 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
-## Non publié
+## 0.6.0 (2026-12-24)
+
+Après la mise à jour, lance `markspot install`, relance tes sessions Claude Code, et refais les choix « Réveil automatique » et « Claude Desktop peut envoyer des notes » : les deux sont revenus à leur valeur de départ.
 
 ### Ajouts
 

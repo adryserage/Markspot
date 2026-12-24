@@ -56,6 +56,8 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
   const demo = await openDemo({ extensionDir, lang, native: true, ...WINDOW });
   try {
     const { page } = demo;
+    // Page resserrée : la fiche de la note 1, la plus haute, tient dans l'image avec ses boutons.
+    await page.addStyleTag({ content: "header { padding-top: 52px } main { padding-top: 8px } main > p { margin-top: 0 } .plan { padding-block: 16px } .price { margin-bottom: 12px }" });
     const button = await page.locator("#buy-starter").boundingBox();
     const intro = await page.locator("main > p").boundingBox();
     const team = await page.locator(".plan h2").nth(1).boundingBox();

@@ -180,7 +180,8 @@ export async function openDemo(options: {
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     const [width, height, scale] = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
-    assert.ok(width === options.width && height === options.height && Math.abs(scale! - options.scale) < 1e-6, "the page did not take the asked size");
+    // À une échelle non entière, la fenêtre s'arrondit au pixel d'écran : 1 px CSS d'écart.
+    assert.ok(Math.abs(width! - options.width) <= 1 && Math.abs(height! - options.height) <= 1 && Math.abs(scale! - options.scale) < 1e-6, `the page did not take the asked size: ${width}x${height} at ${scale}`);
 
     const toggleAnnotate = async () => {
       const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as {
