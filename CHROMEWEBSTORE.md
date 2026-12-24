@@ -46,7 +46,7 @@ The "Send to Claude" button sends your open notes to a Claude Code session that 
 WHAT CLAUDE RECEIVES
 - Your comment and your drawing.
 - The page address and the element: selector, visible text, useful attributes and computed styles.
-- The component and its source file, on a site in development with Vue, Svelte or React.
+- The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
 - Two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
 
 PRIVATE BY DESIGN
@@ -81,7 +81,7 @@ Le bouton « Envoyer à Claude » envoie tes notes ouvertes à une session Claud
 CE QUE CLAUDE REÇOIT
 - Ton commentaire et ton dessin.
 - L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles et styles calculés.
-- Le composant et son fichier source, sur un site en développement avec Vue, Svelte ou React.
+- Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
 - Deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
 
 PRIVÉ PAR CONCEPTION
