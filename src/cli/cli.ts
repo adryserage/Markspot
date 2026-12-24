@@ -38,7 +38,7 @@ const USAGE = `markspot ${VERSION}
   markspot mcp                 MCP server on stdio, started by Claude Code
   markspot claude [args…]      start Claude Code with the Markspot channel: "Send to Claude"
                                wakes the session up (research preview, asks for confirmation)
-  markspot listen [--name <projet>] [--url <prefix>] [--timeout <s>]
+  markspot listen [--name <project>] [--url <prefix>] [--timeout <s>]
                                wait for notes sent with "Send to Claude" (exit 0), or time out (exit 2)
   markspot link [--port <n>] [--url <https address>]
                                take the notes of a browser on another computer: shows a link to

@@ -47,6 +47,8 @@ export interface HostLink {
   onConnected(listener: () => void): void;
   /** Called when an open port closes (local program stopped or removed). */
   onDisconnected(listener: () => void): void;
+  /** Called when a port closes before the host has answered (local program absent): nothing to wait for. */
+  onUnreachable(listener: () => void): void;
   connect(): void;
   /** Closes the port and switches to another; null: no more port. */
   use(next: OpenPort | null): Promise<void>;
@@ -66,6 +68,7 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
   const pushListeners: Array<(push: HostPush) => void> = [];
   const connectedListeners: Array<() => void> = [];
   const disconnectedListeners: Array<() => void> = [];
+  const unreachableListeners: Array<() => void> = [];
 
   function failAll(reason: string): void {
     for (const [id, waiter] of pending) {
@@ -95,7 +98,9 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     port = null;
     ready = false;
     failAll(reason ?? "host changed");
+    // No reason: the port is replaced by another, whose answer is still to come.
     if (wasReady) for (const listener of disconnectedListeners) listener();
+    else if (reason !== null) for (const listener of unreachableListeners) listener();
   }
 
   function connect(): void {
@@ -146,6 +151,7 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     onPush: (listener) => void pushListeners.push(listener),
     onConnected: (listener) => void connectedListeners.push(listener),
     onDisconnected: (listener) => void disconnectedListeners.push(listener),
+    onUnreachable: (listener) => void unreachableListeners.push(listener),
     connect: () => void started.then(connect),
     async use(next) {
       await started;

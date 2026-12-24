@@ -187,6 +187,8 @@ host.onConnected(async () => {
   await loadHostMenus();
 });
 host.onDisconnected(() => void showHostMenus(null, null));
+// Without a local program, the first Alt+C does not wait for a sync that never comes.
+host.onUnreachable(() => threadsSync.done());
 
 /** Switches computer: the old one's notes leave the pages, the new one's sync brings its own. */
 async function changeHost(url: string | null): Promise<void> {

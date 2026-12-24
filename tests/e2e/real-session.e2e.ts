@@ -95,14 +95,14 @@ const context = browser.contexts()[0]!;
 let page: Page | undefined;
 let restoreLang: (() => Promise<void>) | undefined;
 try {
-  log(`session « ${PROJECT} » lancée, attente de son annonce`);
+  log(`session "${PROJECT}" started, waiting for its announcement`);
   let listed = false;
   for (let i = 0; i < 180 && !listed; i++) {
     listed = (await liveListeners(config.dataDir)).some((l) => l.name === PROJECT);
     if (!listed) await sleep(500);
   }
   assert.ok(listed, `the session never announced itself.\n${screen.slice(-1500)}`);
-  log("la session écoute (battement vu)");
+  log("the session listens (heartbeat seen)");
 
   // 2. The dedicated Chrome: up-to-date extension, test page, one note.
   await loadExtension(cdp, CDP_URL);
@@ -124,7 +124,7 @@ try {
   const mine = (await agent.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment.startsWith("Essai de bout en bout"));
   assert.ok(mine, "the note was not written");
   const noteId = mine.annotation.id;
-  log(`note ${mine.annotation.seq} écrite`);
+  log(`note ${mine.annotation.seq} written`);
 
   // 3. The menu, like a person: open, "Refresh", choose the session, "Send to Claude".
   const pageCdp = await context.newCDPSession(page);
@@ -141,7 +141,7 @@ try {
   const select = nodes.find((n) => n.nodeName === "SELECT" && (attr(n, "class") ?? "").includes("menu-target-select"));
   assert.ok(select, "picker not found");
   const options = nodes.filter((n) => n.nodeName === "OPTION" && n.parentId === select.nodeId).map(textOf);
-  log(`« Envoyer à » propose : ${options.join(" | ")}`);
+  log(`"Send to" offers: ${options.join(" | ")}`);
   const index = options.findIndex((o) => o.startsWith(PROJECT));
   assert.ok(index > 0, "the listening session is not in the picker");
   // Choose with the keyboard, without opening the list: trusted events, like a person.
@@ -152,8 +152,8 @@ try {
   await page.waitForTimeout(500);
   await clickNode((n) => n.nodeName === "BUTTON" && textOf(n) === "Envoyer à Claude" && (attr(n, "class") ?? "").includes("primary"), "Envoyer à Claude");
   await mkdir(ARTIFACTS, { recursive: true });
-  await page.screenshot({ path: join(ARTIFACTS, "reel-1-envoye.png") });
-  log("« Envoyer à Claude » cliqué");
+  await page.screenshot({ path: join(ARTIFACTS, "real-1-sent.png") });
+  log("\"Send to Claude\" clicked");
 
   // 4. The session wakes up and resolves the note.
   let woke = false;
@@ -162,16 +162,16 @@ try {
     if (!woke) await sleep(500);
   }
   assert.ok(woke, `the session did not wake up.\n${screen.slice(-2000)}`);
-  log("la session s'est réveillée avec la note");
+  log("the session woke up with the note");
   let reply = "";
   for (let i = 0; i < 360 && !reply; i++) {
     reply = (await agent.get(noteId))?.resolution?.reply ?? "";
     if (!reply) await sleep(500);
   }
   assert.ok(reply, `the note was not resolved.\n${screen.slice(-2000)}`);
-  log(`note réglée par Claude : « ${reply} »`);
+  log(`note resolved by Claude: "${reply}"`);
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: join(ARTIFACTS, "reel-2-reglee.png") });
+  await page.screenshot({ path: join(ARTIFACTS, "real-2-resolved.png") });
   console.log("real session test passed");
 } finally {
   await restoreLang?.().catch((error: Error) => console.error(`warning: language not restored (${error.message})`));

@@ -28,6 +28,9 @@ export interface SetupStep {
   openShortcuts?: boolean;
 }
 
+/** The install step that waits for a browser on the computer of the local program. */
+export const BROWSER_STEP = "extension in the browser";
+
 /** PowerShell 5.1, the one in Windows, does not know "&&". */
 export const installCommand = (windows: boolean): string => `npm install -g markspot${windows ? ";" : " &&"} markspot install`;
 
@@ -83,7 +86,8 @@ export function setupSteps(state: SetupState, steps: InstallStatus["steps"], win
   else if (status.notesWritable) result.push({ id: "notes", state: "ok", title: t("setup.notes"), detail: t("setup.notesOk") });
   else result.push({ id: "notes", state: "missing", title: t("setup.notesMissing"), detail: t("setup.notesCause"), command: "markspot doctor" });
 
-  const missing = steps?.filter((s) => !s.ok).map((s) => s.name) ?? [];
+  // Another computer often has no browser: the extension that asks is connected through its link.
+  const missing = steps?.filter((s) => !s.ok && !(remote && s.name === BROWSER_STEP)).map((s) => s.name) ?? [];
   if (!status) result.push(wait("claude", t("setup.claude")));
   else if (!steps) result.push({ id: "claude", state: "unknown", title: t("setup.claude"), detail: t("setup.checking") });
   else if (missing.length === 0) result.push({ id: "claude", state: "ok", title: t("setup.claude"), detail: t("setup.claudeOk") });

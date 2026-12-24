@@ -17,7 +17,7 @@ export function shBlock(launcher: string): string[] {
   return [
     BEGIN,
     "# Added by markspot install, removed by markspot uninstall: each interactive claude session",
-    "# can listen to Markspot's \"Envoyer a Claude\" (markspot launch).",
+    "# can listen to Markspot's \"Send to Claude\" (markspot launch).",
     // A claude alias defined above would be expanded in the definition: remove it first.
     "unalias claude 2>/dev/null",
     "function claude {",
@@ -35,7 +35,7 @@ export function psBlock(nodePath: string, cliPath: string): string[] {
   return [
     BEGIN,
     "# Added by markspot install, removed by markspot uninstall: each interactive claude session",
-    "# can listen to Markspot's \"Envoyer a Claude\" (markspot launch).",
+    "# can listen to Markspot's \"Send to Claude\" (markspot launch).",
     "function claude {",
     `    if (Test-Path -LiteralPath ${psQuote(cliPath)}) { & ${psQuote(nodePath)} ${psQuote(cliPath)} launch @args }`,
     "    else { & (Get-Command claude -CommandType Application | Select-Object -First 1) @args }",

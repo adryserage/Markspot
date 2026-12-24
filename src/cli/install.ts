@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { binDirOf, consumedDirOf, currentPlatform, pathsFor, type Paths } from "../core/paths.ts";
 import { HOST_NAME } from "../core/protocol.ts";
+import { BROWSER_STEP } from "../core/setup.ts";
 import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browsers.ts";
 import { connectCdp, evaluateInExtension } from "./cdp.ts";
 import { claudeCommand, realProbe } from "./claude-command.ts";
@@ -346,7 +347,7 @@ function browserSteps(ctx: Context): InstallStep[] {
     });
   } else {
     steps.push({
-      name: "extension in the browser",
+      name: BROWSER_STEP,
       // The host writes host-status.json at each connection of the extension.
       satisfied: () => exists(HOST_STATUS_FILE),
       apply: async () => {},

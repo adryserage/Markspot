@@ -225,7 +225,7 @@ try {
     assert.equal(resolvedInWorker, 1, "the extension did not receive the resolution");
     await page.mouse.click(box.x, box.y);
     await page.waitForTimeout(500);
-    await page.screenshot({ path: join(ARTIFACTS, "5-reglee.png") });
+    await page.screenshot({ path: join(ARTIFACTS, "5-resolved.png") });
     await page.keyboard.press("Escape");
     console.log("ok: resolution pushed to the page");
 
