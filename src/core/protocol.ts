@@ -75,7 +75,10 @@ export type ExtensionToHost =
   | { type: "setWakeUp"; requestId: number; wakeUp: WakeUp }
   /** The "Claude Desktop can send notes" option, kept in the notes folder; "desktopSend" answers both. */
   | { type: "getDesktopSend"; requestId: number }
-  | { type: "setDesktopSend"; requestId: number; on: boolean };
+  | { type: "setDesktopSend"; requestId: number; on: boolean }
+  /** The "Permanent listening" option, kept in the notes folder; "alwaysListen" answers both. */
+  | { type: "getAlwaysListen"; requestId: number }
+  | { type: "setAlwaysListen"; requestId: number; on: boolean };
 
 export type HostReply =
   | { type: "pong"; requestId: number; version: string; node: string }
@@ -94,6 +97,7 @@ export type HostReply =
   /** The value read back from the folder, after the write for setWakeUp. */
   | { type: "wakeUp"; requestId: number; wakeUp: WakeUp }
   | { type: "desktopSend"; requestId: number; on: boolean }
+  | { type: "alwaysListen"; requestId: number; on: boolean }
   | { type: "rejected"; requestId: number | null; reason: string };
 
 export type HostPush =

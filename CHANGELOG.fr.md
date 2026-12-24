@@ -4,6 +4,11 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## Non publié
 
+### Ajouts
+
+- Les options ont leur page : clic droit sur l'icône Markspot, puis « Options ». La langue, le réveil automatique et « Claude Desktop peut envoyer des notes » y passent. Le menu du clic droit garde « Installation » et « Exporter les notes ». ([#113](https://github.com/adryserage/Markspot/issues/113))
+- Nouvelle option « Écoute permanente » : une session à l'écoute reste disponible tant qu'elle est ouverte, au lieu de s'arrêter après une heure sans note. Désactivée par défaut. ([#113](https://github.com/adryserage/Markspot/issues/113))
+
 ### Changements
 
 - Le README est plus court, commence par ce que fait Markspot et montre ses fonctions en courtes animations. Les détails sont dans des guides du dossier `docs/`, en anglais et en français : installation et dépannage, envoi des notes, autre ordinateur, confidentialité et sécurité. ([#99](https://github.com/adryserage/Markspot/issues/99))

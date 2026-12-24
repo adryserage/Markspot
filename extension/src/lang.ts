@@ -1,4 +1,4 @@
-// Language chosen in the icon's menu, kept in chrome.storage.local (key "lang").
+// Language chosen in the "Options" page, kept in chrome.storage.local (key "lang").
 // "auto" follows the language of the browser's interface.
 
 import { parseLangChoice, resolveLang, type Lang, type LangChoice } from "../../src/core/i18n.ts";

@@ -152,7 +152,7 @@ Each note holds two PNG screenshots. When the local program is not running, seve
 `contextMenus` :
 
 ```
-Adds items to the menu of the Markspot toolbar icon: "Export notes", "Setup", "Language" and, when the local program is installed, "Automatic wake-up" and "Claude Desktop can send notes".
+Adds items to the menu of the Markspot toolbar icon: "Export notes" and "Setup".
 ```
 
 `nativeMessaging` :

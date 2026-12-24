@@ -160,6 +160,8 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("setWakeUp"), requestId: z.number().int(), wakeUp: z.enum(WAKE_UPS) }),
   z.object({ type: z.literal("getDesktopSend"), requestId: z.number().int() }),
   z.object({ type: z.literal("setDesktopSend"), requestId: z.number().int(), on: z.boolean() }),
+  z.object({ type: z.literal("getAlwaysListen"), requestId: z.number().int() }),
+  z.object({ type: z.literal("setAlwaysListen"), requestId: z.number().int(), on: z.boolean() }),
 ]);
 
 /** <dataDir>/settings.json. Any other content, or a wrong signature, reads as absent (wake-up "ask"). */
@@ -170,3 +172,6 @@ export const SettingsSchema = z.strictObject({ schemaVersion: z.literal(1), wake
  * would set the wake-up back to "ask" on an unknown key. Any other content reads as "off".
  */
 export const FeaturesSchema = z.strictObject({ schemaVersion: z.literal(1), desktopSend: z.boolean(), sig: z.string() });
+
+/** <dataDir>/listening.json, a third file for the same reason: 0.6.0 reads features.json strictly. */
+export const ListeningSchema = z.strictObject({ schemaVersion: z.literal(1), alwaysListen: z.boolean(), sig: z.string() });

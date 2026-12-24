@@ -88,7 +88,7 @@ It opens when you add the extension, gives the command that is missing and updat
 
 ### Let Claude Desktop review a site
 
-Turn on "Claude Desktop can send notes" (right-click the Markspot icon; off by default) and [add the Markspot MCP server to Claude Desktop](docs/sending-notes.md#using-markspot-from-claude-desktop). Then ask:
+Turn on "Claude Desktop can send notes" (right-click the Markspot icon, then "Options"; off by default) and [add the Markspot MCP server to Claude Desktop](docs/sending-notes.md#using-markspot-from-claude-desktop). Then ask:
 
 ```text
 Analyze this website and send it to one of my sessions.

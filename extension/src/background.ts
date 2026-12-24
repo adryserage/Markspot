@@ -21,7 +21,7 @@ import {
 import { maskSecrets } from "../../src/core/secrets.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type Key, type LangChoice } from "../../src/core/i18n.ts";
-import type { SendTarget, WakeUp } from "../../src/core/protocol.ts";
+import type { SendTarget } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
@@ -45,7 +45,7 @@ import {
   putDraft,
   removeFromOutbox,
 } from "./local-store.ts";
-import { OVERLAY_PORT, type NoteView, type OverlayPush, type OverlayReply, type OverlayRequest, type ShortcutPush } from "./messages.ts";
+import { OVERLAY_PORT, type HostOption, type HostOptions, type NoteView, type OverlayPush, type OverlayReply, type OverlayRequest, type ShortcutPush } from "./messages.ts";
 import { createSyncGate } from "./sync-gate.ts";
 
 declare const __MARKSPOT_NATIVE__: boolean;
@@ -184,9 +184,7 @@ host.onConnected(async () => {
   await host.request({ type: "sync" }).catch(() => null);
   threadsSync.done();
   await flushOutbox();
-  await loadHostMenus();
 });
-host.onDisconnected(() => void showHostMenus(null, null));
 // Without a local program, the first Alt+C does not wait for a sync that never comes.
 host.onUnreachable(() => threadsSync.done());
 
@@ -302,6 +300,7 @@ async function saveTarget(url: string, target: SendTarget | null): Promise<void>
 // ------------------------------------------------------------------ overlay
 
 const SETUP_URL = chrome.runtime.getURL("dist/setup.html");
+const OPTIONS_URL = chrome.runtime.getURL("dist/options.html");
 
 async function injectOverlay(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (tab?.id === undefined) return;
@@ -366,6 +365,12 @@ async function pageOf(id: AnnotationId): Promise<string | undefined> {
 
 async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSender): Promise<OverlayReply> {
   await ready; // the language is read before the first text sent back to the page
+  if (request.type === "options" || request.type === "setOption") {
+    // Same rule as below: a web page neither reads nor changes the options.
+    if (!sender.url?.startsWith(OPTIONS_URL)) return { ok: false, error: t("worker.unknownPage") };
+    if (request.type === "setOption") await setHostOption(request.option);
+    return { ok: true, type: "options", options: await hostOptions() };
+  }
   if (request.type === "setup" || request.type === "connectRemote" || request.type === "disconnectRemote") {
     // Only for the extension's page: a web page has no business knowing the computer's state, or choosing where notes go.
     if (!sender.url?.startsWith(SETUP_URL)) return { ok: false, error: t("worker.unknownPage") };
@@ -569,29 +574,12 @@ chrome.runtime.onMessage.addListener((request: OverlayRequest, sender, sendRespo
 
 const SETUP_MENU = "markspot-setup";
 const EXPORT_MENU = "markspot-export";
-const LANG_MENU = "markspot-lang";
-const LANG_ITEMS: ReadonlyArray<{ id: string; choice: LangChoice; title: Key }> = [
-  { id: "markspot-lang-auto", choice: "auto", title: "worker.langAuto" },
-  { id: "markspot-lang-en", choice: "en", title: "worker.langEn" },
-  { id: "markspot-lang-fr", choice: "fr", title: "worker.langFr" },
-];
-const WAKE_MENU = "markspot-wake";
-const WAKE_ITEMS: ReadonlyArray<{ id: string; choice: WakeUp; title: Key }> = [
-  { id: "markspot-wake-ask", choice: "ask", title: "worker.wakeAsk" },
-  { id: "markspot-wake-on", choice: "on", title: "worker.wakeOn" },
-  { id: "markspot-wake-off", choice: "off", title: "worker.wakeOff" },
-];
-const DESKTOP_MENU = "markspot-desktop-send";
 
 /** The choice kept in storage ("auto": the browser's language). */
 let langChoice: LangChoice = "auto";
-/** The automatic wake-up setting, as reported by the local program; null: no local program, no submenu. */
-let wakeUp: WakeUp | null = null;
-/** The "Claude Desktop can send notes" option, as reported by the local program; null: no checkbox. */
-let desktopSend: boolean | null = null;
 let menus: Promise<void> = Promise.resolve();
 
-/** Rebuilds the icon's menu in the current language. Queued: two rebuilds never overlap. */
+/** Rebuilds the icon's menu in the current language; Chrome adds "Options" to it by itself. Queued: two rebuilds never overlap. */
 function buildMenus(): Promise<void> {
   const create = (props: chrome.contextMenus.CreateProperties) =>
     new Promise<void>((resolve) => {
@@ -605,19 +593,6 @@ function buildMenus(): Promise<void> {
       await chrome.contextMenus.removeAll();
       if (__MARKSPOT_NATIVE__) await create({ id: SETUP_MENU, title: t("worker.setupMenu"), contexts: ["action"] });
       await create({ id: EXPORT_MENU, title: t("worker.exportMenu"), contexts: ["action"] });
-      await create({ id: LANG_MENU, title: t("worker.langMenu"), contexts: ["action"] });
-      for (const item of LANG_ITEMS) {
-        await create({ id: item.id, parentId: LANG_MENU, type: "radio", title: t(item.title), checked: item.choice === langChoice, contexts: ["action"] });
-      }
-      if (wakeUp !== null) {
-        await create({ id: WAKE_MENU, title: t("worker.wakeMenu"), contexts: ["action"] });
-        for (const item of WAKE_ITEMS) {
-          await create({ id: item.id, parentId: WAKE_MENU, type: "radio", title: t(item.title), checked: item.choice === wakeUp, contexts: ["action"] });
-        }
-      }
-      if (desktopSend !== null) {
-        await create({ id: DESKTOP_MENU, type: "checkbox", title: t("worker.desktopSend"), checked: desktopSend, contexts: ["action"] });
-      }
     })
     .catch(() => undefined);
   return menus;
@@ -634,30 +609,26 @@ async function applyLangChoice(choice: LangChoice): Promise<void> {
   await buildMenus();
 }
 
-/** Shows the local program's settings with these values checked, or hides them (null). */
-async function showHostMenus(wake: WakeUp | null, desktop: boolean | null): Promise<void> {
-  await ready;
-  wakeUp = wake;
-  desktopSend = desktop;
-  await buildMenus();
+async function hostOptions(): Promise<HostOptions> {
+  // Without the local program, or with an older one that refuses the request: null, and the page hides the option.
+  const [wake, desktop, listen] = await Promise.all([
+    host.request({ type: "getWakeUp" }).catch(() => null),
+    host.request({ type: "getDesktopSend" }).catch(() => null),
+    host.request({ type: "getAlwaysListen" }).catch(() => null),
+  ]);
+  return {
+    wakeUp: wake?.type === "wakeUp" ? wake.wakeUp : null,
+    desktopSend: desktop?.type === "desktopSend" ? desktop.on : null,
+    alwaysListen: listen?.type === "alwaysListen" ? listen.on : null,
+  };
 }
 
-async function loadHostMenus(): Promise<void> {
-  // An older local program refuses the request: no submenu, no checkbox.
-  const wake = await host.request({ type: "getWakeUp" }).catch(() => null);
-  const desktop = await host.request({ type: "getDesktopSend" }).catch(() => null);
-  await showHostMenus(wake?.type === "wakeUp" ? wake.wakeUp : null, desktop?.type === "desktopSend" ? desktop.on : null);
-}
-
-/** Chrome checks the clicked item right away: the menu is rebuilt with the saved value, or the old one on failure. */
-async function chooseWakeUp(choice: WakeUp): Promise<void> {
-  const reply = await host.request({ type: "setWakeUp", wakeUp: choice }).catch(() => null);
-  await showHostMenus(reply?.type === "wakeUp" ? reply.wakeUp : wakeUp, desktopSend);
-}
-
-async function chooseDesktopSend(on: boolean): Promise<void> {
-  const reply = await host.request({ type: "setDesktopSend", on }).catch(() => null);
-  await showHostMenus(wakeUp, reply?.type === "desktopSend" ? reply.on : desktopSend);
+async function setHostOption(option: HostOption): Promise<void> {
+  const request =
+    option.name === "wakeUp"
+      ? ({ type: "setWakeUp", wakeUp: option.value } as const)
+      : ({ type: option.name === "desktopSend" ? "setDesktopSend" : "setAlwaysListen", on: option.value } as const);
+  await host.request(request).catch(() => undefined); // the page then shows the value read back
 }
 
 /** The language and the copied notes are read when the worker starts: answer() waits for them before producing any text. */
@@ -684,15 +655,6 @@ const openSetupPage = (nextTo?: chrome.tabs.Tab) => openPage(SETUP_URL, nextTo);
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === EXPORT_MENU) return openExportPage(tab);
   if (info.menuItemId === SETUP_MENU) return openSetupPage(tab);
-  const wake = WAKE_ITEMS.find((i) => i.id === info.menuItemId);
-  if (wake) return chooseWakeUp(wake.choice);
-  if (info.menuItemId === DESKTOP_MENU) return chooseDesktopSend(info.checked === true);
-  const item = LANG_ITEMS.find((i) => i.id === info.menuItemId);
-  if (!item) return;
-  await ready;
-  // Applied before writing: onChanged then sees the same choice and does not apply it a second time.
-  if (item.choice !== langChoice) await applyLangChoice(item.choice);
-  await chrome.storage.local.set({ [LANG_KEY]: item.choice });
 });
 
 // ---------------------------------------------------- doctor and tests

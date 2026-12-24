@@ -4,6 +4,11 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ## Unreleased
 
+### Added
+
+- The options have their own page: right-click the Markspot icon, then "Options". The language, the automatic wake-up and "Claude Desktop can send notes" moved there from the right-click menu, which keeps "Setup" and "Export notes". ([#113](https://github.com/adryserage/Markspot/issues/113))
+- New option "Permanent listening": a session that listens stays available for as long as it is open, instead of stopping after an hour without notes. Off by default. ([#113](https://github.com/adryserage/Markspot/issues/113))
+
 ### Changed
 
 - The README is shorter, starts with what Markspot does and shows its features in short animations. The details moved to guides in `docs/`, in English and in French: installation and troubleshooting, sending notes, another computer, privacy and security. ([#99](https://github.com/adryserage/Markspot/issues/99))

@@ -125,17 +125,25 @@ Right-click the Markspot icon, then "Export notes", or use the "Export" button. 
 
 ### Changing the language
 
-The interface is in English by default, and also in French. Right-click the Markspot icon, then "Language": "Auto (browser language)" uses French when the browser is in French and English otherwise, and "English" and "Français" set the language. The choice is kept in the browser. Pages where annotation mode is on switch at once: the bar, the notes menu and the open card. A new note being written and an edit in progress keep their text. A note resolved by hand gets "Resolved by hand." or « Réglée à la main. », depending on the language at that moment.
+The interface is in English by default, and also in French. Right-click the Markspot icon, then "Options": under "Language", "Auto (browser language)" uses French when the browser is in French and English otherwise, and "English" and "Français" set the language. The choice is kept in the browser. Pages where annotation mode is on switch at once: the bar, the notes menu and the open card. A new note being written and an edit in progress keep their text. A note resolved by hand gets "Resolved by hand." or « Réglée à la main. », depending on the language at that moment.
 
 The question that `markspot launch` asks follows the terminal language (`LC_ALL`, `LC_MESSAGES`, then `LANG`), or the system language if none is set: French when it starts with `fr`, English otherwise.
 
+### The options page
+
+Right-click the Markspot icon, then "Options". The language is kept in the browser. The three options below are kept in the notes folder and signed, so every computer that uses that folder with the same key follows them. They show only while the extension is connected to the local program, so the trial version does not have them.
+
+### Permanent listening
+
+With "Permanent listening", a session that runs `markspot listen` stays available for as long as it is open, and wakes up when notes are sent. The option is off by default: the session then stops listening after an hour without notes. A change applies to the sessions that already listen. `--timeout` always wins over the option. It needs the local program 0.7.0 or later on the computer that listens. On Windows, a session that is killed can leave its command listening: end it in the Task Manager.
+
 ### Choosing the automatic wake-up
 
-Right-click the Markspot icon, then "Automatic wake-up", to choose what `claude` does when it starts a session. "Ask each time" asks "Should Markspot listen to this session?" (the default). "Always" starts Claude with Markspot, and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder and signed, so every computer that uses that folder with the same key follows it. "Always" still asks when Claude starts with `--dangerously-skip-permissions`. The menu shows only while the extension is connected to the local program, so the trial version does not have it.
+"Automatic wake-up" in the options page sets what `claude` does when it starts a session. "Ask each time" asks "Should Markspot listen to this session?" (the default). "Always listen to Markspot" starts Claude with Markspot, and "Never" starts it without Markspot, both without asking. "Always" still asks when Claude starts with `--dangerously-skip-permissions`.
 
 ### Letting Claude Desktop send notes
 
-Right-click the Markspot icon, then check "Claude Desktop can send notes" to let Claude Desktop prepare notes on a page and send them to a Claude Code session (see [In Claude Desktop](#in-claude-desktop)). The option is off by default. It is saved in the notes folder, and the menu shows it only while the extension is connected to the local program. A note from Claude Desktop shows "From Claude Desktop" in its card and under its comment in the notes menu.
+Check "Claude Desktop can send notes" in the options page to let Claude Desktop prepare notes on a page and send them to a Claude Code session (see [In Claude Desktop](#in-claude-desktop)). The option is off by default. A note from Claude Desktop shows "From Claude Desktop" in its card and under its comment in the notes menu.
 
 ### The trial version
 
@@ -196,7 +204,7 @@ After `npm install -g markspot`, the `markspot` command is on your `PATH`. `inst
 - `markspot key`: prints this computer's dispatch key, to copy once to the other one. Keep it secret;
 - `markspot doctor`: checks each install step, write access to the notes folder and, with `--cdp`, the round trip between the extension and the local program;
 - `markspot uninstall`: undoes each step, then deletes the notes and Markspot's folders (a notes folder chosen with `--data-dir` stays);
-- `markspot listen [--name <project>] [--url <prefix>] [--timeout <seconds>]`: waits for a dispatch. Exit code 0 when notes arrive, 2 after the timeout (one hour by default);
+- `markspot listen [--name <project>] [--url <prefix>] [--timeout <seconds>]`: waits for a dispatch. Exit code 0 when notes arrive, 2 after the timeout (one hour by default, no limit with [Permanent listening](#permanent-listening));
 - `markspot link [--port <n>] [--url <https address>]`: takes the notes of a browser on another computer. Prints the link to paste in the Setup page;
 - `markspot launch [claude options]`: what the `claude` function added by `install` runs (the question, then claude with or without Markspot);
 - `markspot claude [claude options]`: starts Claude Code with the Markspot channel, in the "ask before each command" permission mode unless you choose another one;

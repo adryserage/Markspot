@@ -1,8 +1,10 @@
 // markspot listen: waits for a "Send to Claude" dispatch, prints it and exits.
 // A Claude Code session runs it as a background task: it is only woken when the process
 // exits, so the wait costs no Claude turn.
-// Exit codes: 0 notes received, 2 timeout reached, 3 parent session gone.
+// Exit codes: 0 notes received, 2 limit reached, 3 parent session gone. The limit is --timeout, or an
+// hour; with the "Permanent listening" option and no --timeout, there is none.
 
+import { execFile } from "node:child_process";
 import { hostname } from "node:os";
 import { ulid } from "ulid";
 import { renderDispatch } from "../mcp/render.ts";
@@ -12,8 +14,13 @@ import { actsWithoutAsking } from "./claude-command.ts";
 
 const BEAT_MS = 10_000;
 const SCAN_MS = 2_000;
+const DEFAULT_SECONDS = 3600;
 
-export async function listen(options: { urlPrefix: string; timeoutSeconds: number; name: string }): Promise<number> {
+/** The parent of a process; null where it cannot be read (Windows). */
+const parentOf = (pid: number) =>
+  new Promise<string | null>((done) => execFile("ps", ["-o", "ppid=", "-p", String(pid)], (error, out) => done(error ? null : out.trim())));
+
+export async function listen(options: { urlPrefix: string; timeoutSeconds: number | null; name: string }): Promise<number> {
   const config = await loadConfig();
   const auth = config.dispatchKey && config.consumedDir ? { key: config.dispatchKey, consumedDir: config.consumedDir } : null;
   if (!auth) {
@@ -42,16 +49,33 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
       return (error as NodeJS.ErrnoException).code === "EPERM";
     }
   };
+  // Claude Code starts this command through a shell, which can outlive a session that was killed.
+  const session = await parentOf(parent);
+  const sessionAlive = async () => {
+    const now = await parentOf(parent);
+    return session === null || now === null || now === session;
+  };
   const stop = () => void removeBeat(config.dataDir, me.id).finally(() => process.exit(130));
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
 
-  const deadline = Date.now() + Math.max(5, options.timeoutSeconds) * 1000;
+  const seconds = options.timeoutSeconds ?? DEFAULT_SECONDS;
+  const deadline = Date.now() + seconds * 1000;
+  // Read again at each turn once the hour has passed: the option also applies to a session that already listens.
+  // One failed read on a shared folder also says "off": only three in a row end a wait.
+  let offs = 0;
+  const over = async () => {
+    if (Date.now() < deadline) return false;
+    if (options.timeoutSeconds !== null) return true;
+    offs = (await store.alwaysListen()) ? 0 : offs + 1;
+    return offs >= 3;
+  };
   let lastBeat = 0;
   try {
-    while (Date.now() < deadline) {
+    while (!(await over())) {
       if (!parentAlive()) return 3; // orphan: do not steal the dispatches of another session
       if (Date.now() - lastBeat >= BEAT_MS) {
+        if (!(await sessionAlive())) return 3;
         await beat(config.dataDir, me);
         lastBeat = Date.now();
       }
@@ -73,7 +97,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
       }
       await new Promise((r) => setTimeout(r, SCAN_MS));
     }
-    process.stdout.write(`Markspot: no note sent in ${options.timeoutSeconds} s. Run markspot listen again to keep listening.\n`);
+    process.stdout.write(`Markspot: no note sent in ${seconds} s. Run markspot listen again to keep listening.\n`);
     return 2;
   } finally {
     await removeBeat(config.dataDir, me.id);

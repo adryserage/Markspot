@@ -24,7 +24,7 @@ Markspot écoute cette session ? [o/N] (non dans 5 s)
 
 `o` (ou `y`) lance Claude avec Markspot. Entrée, une autre touche ou rien pendant 5 secondes le lance sans Markspot, et Ctrl+C ne lance rien. La question est en français quand la locale du terminal commence par `fr`, en anglais sinon.
 
-Pour ne plus voir la question, fais un clic droit sur l'icône Markspot dans la barre d'outils et ouvre « Réveil automatique ». « Demander à chaque fois » garde la question. « Toujours » lance Claude avec Markspot et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes et signé avec la clé : deux postes qui partagent le dossier et la clé suivent le même choix. Le sous-menu n'apparaît que lorsque l'extension est reliée au programme local.
+Pour ne plus voir la question, fais un clic droit sur l'icône Markspot dans la barre d'outils, ouvre « Options » et règle « Réveil automatique ». « Demander à chaque fois » garde la question. « Toujours écouter Markspot » lance Claude avec Markspot et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes et signé avec la clé : deux postes qui partagent le dossier et la clé suivent le même choix. L'option n'apparaît que lorsque l'extension est reliée au programme local.
 
 - Si une session écoute déjà ce projet (même dossier) sur ce poste, la nouvelle session démarre sans Markspot et sans la question, quel que soit le choix.
 - Avec `--dangerously-skip-permissions` (ou `--permission-mode bypassPermissions`), « Toujours » pose quand même la question, et elle dit qu'une note peut faire lancer des commandes à la session. « Envoyer à » montre qu'une telle session « agit sans demander », et elle ne prend que les notes que tu as écrites toi-même, jamais celles de Claude Desktop. Markspot lit ces options sur la ligne de commande : il ne voit pas un mode choisi dans les réglages de Claude Code ou pendant la session. Sous Windows, il ne les voit que si `claude` a été lancé par Markspot (la fonction du shell ou `markspot claude`).
@@ -66,7 +66,7 @@ Claude Desktop peut revoir un site pour toi et passer ses notes à une de tes se
    ```
 
    Puis relance Claude Desktop.
-2. Coche l'option : clic droit sur l'icône Markspot dans la barre d'outils, puis « Claude Desktop peut envoyer des notes ». L'option est gardée dans le dossier des notes et n'apparaît que lorsque l'extension est reliée au programme local. Claude Desktop reçoit trois outils de plus en quelques secondes. S'ils n'apparaissent pas, relance Claude Desktop.
+2. Coche l'option : clic droit sur l'icône Markspot dans la barre d'outils, « Options », puis « Claude Desktop peut envoyer des notes ». L'option est gardée dans le dossier des notes et n'apparaît que lorsque l'extension est reliée au programme local. Claude Desktop reçoit trois outils de plus en quelques secondes. S'ils n'apparaissent pas, relance Claude Desktop.
 3. Lance une session Claude Code qui écoute, en [mode écoute](#mode-écoute-par-défaut) ou avec le [réveil automatique](#réveil-automatique-aperçu-de-recherche).
 
 Claude Desktop travaille alors dans cet ordre :
