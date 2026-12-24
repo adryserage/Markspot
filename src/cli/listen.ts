@@ -6,7 +6,7 @@
 import { hostname } from "node:os";
 import { ulid } from "ulid";
 import { renderDispatch } from "../mcp/render.ts";
-import { beat, claimNext, cleanName, commentHash, completeClaim, releaseClaim, removeBeat, type Listener } from "../store/dispatch.ts";
+import { beat, claimNext, cleanName, commentHash, completeClaim, projectOf, releaseClaim, removeBeat, type Listener } from "../store/dispatch.ts";
 import { loadConfig, openAgentStore } from "../store/store.ts";
 
 const BEAT_MS = 10_000;
@@ -23,7 +23,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
   const me: Listener = {
     id: ulid(),
     name: cleanName(options.name),
-    cwd: process.cwd(),
+    ...projectOf(cleanName(options.name), process.cwd()),
     urlPrefix: options.urlPrefix,
     startedAt: new Date().toISOString(),
     pid: process.pid,

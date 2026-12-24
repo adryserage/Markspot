@@ -40,7 +40,7 @@
     "test": "node --test tests/unit/",
     "smoke": "node tests/smoke-mcp.ts && node tests/smoke-listen.ts && node tests/smoke-desktop.ts",
     "e2e:real": "npm run build && node tests/e2e/real-session.e2e.ts",
-    "e2e": "node tests/e2e/annotate.e2e.ts && node tests/e2e/edit-delete.e2e.ts && node tests/e2e/site-notes.e2e.ts && node tests/e2e/copy.e2e.ts && node tests/e2e/top-row.e2e.ts"
+    "e2e": "node tests/e2e/annotate.e2e.ts && node tests/e2e/edit-delete.e2e.ts && node tests/e2e/site-notes.e2e.ts && node tests/e2e/copy.e2e.ts && node tests/e2e/top-row.e2e.ts && node tests/e2e/send-target.e2e.ts"
   },
   "devDependencies": {
     "@fontsource/atkinson-hyperlegible": "5.3.1",

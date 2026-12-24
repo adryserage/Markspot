@@ -69,7 +69,7 @@ export function createServer(
         "page, the marked element and the screenshots.",
       inputSchema: z.strictObject({
         state: z.enum(["open", "resolved", "all"]).default("open").describe("open (default), resolved or all"),
-        url: z.string().optional().describe("Keep notes whose page URL starts with this, e.g. http://localhost:3000"),
+        url: z.string().optional().describe("Keep notes whose page is under this address, e.g. http://localhost:3000"),
         limit: z.number().int().min(1).max(100).default(20),
         offset: z.number().int().min(0).default(0),
       }),
@@ -118,7 +118,7 @@ export function createServer(
         "waiting there costs no turn.",
       inputSchema: z.strictObject({
         after_seq: z.number().int().min(0).default(0).describe("Return notes with a pin number above this (last_seq of the previous call)"),
-        url: z.string().optional().describe("Only notes whose page URL starts with this"),
+        url: z.string().optional().describe("Only notes whose page is under this address, e.g. http://localhost:3000"),
         timeout_seconds: z.number().int().min(5).max(600).default(300),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -255,7 +255,7 @@ export function createServer(
         "\"all\" only when the user asked to delete open notes too.",
       inputSchema: z.strictObject({
         state: z.enum(["resolved", "open", "all"]),
-        url: z.string().optional().describe("Only notes whose page URL starts with this"),
+        url: z.string().optional().describe("Only notes whose page is under this address, e.g. http://localhost:3000"),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },

@@ -11,6 +11,8 @@ import type { AnnotationId, CaptureKind, NewAnnotation, Thread } from "./model.t
 export interface SendTarget {
   name: string;
   host?: string;
+  /** Empreinte du dossier du projet : deux dossiers de même nom sur un poste restent deux choix. */
+  dir?: string;
 }
 
 export interface PublicListener {
@@ -18,6 +20,9 @@ export interface PublicListener {
   host: string;
   urlPrefix: string;
   since: string;
+  /** Empreinte du dossier, et nom du dossier parent pour l'affichage. Absents avant la 0.6.0. */
+  dir?: string;
+  parent?: string;
 }
 
 /**
@@ -49,7 +54,7 @@ export type ExtensionToHost =
   /** Rouvre la note si sa résolution est toujours celle de resolvedAt. */
   | { type: "reopen"; requestId: number; id: AnnotationId; resolvedAt: string }
   /** « Envoyer à Claude » : ces notes, depuis cette page, au projet `to` (ou au seul qui écoute). */
-  | { type: "send"; requestId: number; ids: AnnotationId[]; url: string; to?: string; host?: string }
+  | { type: "send"; requestId: number; ids: AnnotationId[]; url: string; to?: string; host?: string; dir?: string }
   /** Les sessions qui écoutent cette adresse. */
   | { type: "listeners"; requestId: number; url: string }
   /** Le réveil automatique gardé dans le dossier des notes ; « wakeUp » répond aux deux. */
@@ -68,7 +73,7 @@ export type HostReply =
   | { type: "cleared"; requestId: number; ids: AnnotationId[] }
   | { type: "resolved"; requestId: number; thread: Thread }
   | { type: "reopened"; requestId: number; thread: Thread }
-  | { type: "sent"; requestId: number; to: string; host?: string; listening: number }
+  | { type: "sent"; requestId: number; to: string; host?: string; dir?: string; listening: number }
   /** Plusieurs projets écoutent et aucun n'est choisi ; ou la liste demandée. */
   | { type: "choose"; requestId: number; listeners: PublicListener[] }
   | { type: "listeners"; requestId: number; listeners: PublicListener[] }

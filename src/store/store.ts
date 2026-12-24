@@ -36,7 +36,7 @@ import type {
   Thread,
   ThreadState,
 } from "../core/model.ts";
-import { CAPTURE_KINDS, LOCAL_SCOPE, redactUrl, stateOf } from "../core/model.ts";
+import { CAPTURE_KINDS, LOCAL_SCOPE, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import type { WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
@@ -69,7 +69,7 @@ export async function loadConfig(): Promise<StoreConfig> {
 
 export interface ThreadFilter {
   state?: ThreadState;
-  /** Préfixe de l'adresse : « http://localhost:3000 » prend toute l'application. */
+  /** Préfixe de l'adresse (underUrl) : « http://localhost:3000 » prend toute l'application. */
   urlPrefix?: string;
 }
 
@@ -97,9 +97,10 @@ interface NoteWriter {
   create(annotation: NewAnnotation, pngs: CapturePngs): Promise<Thread>;
   /**
    * « Envoyer à Claude » : dépose un envoi pour le projet `to`. Sans `to`, le seul projet
-   * qui écoute cette adresse ; s'il y en a plusieurs, ou aucun, rien n'est déposé.
+   * qui écoute cette adresse ; s'il y en a plusieurs, ou aucun, rien n'est déposé. Rien non plus
+   * si `to` désigne deux dossiers de même nom, ou un dossier muet alors qu'un homonyme écoute.
    */
-  send(ids: AnnotationId[], url: string, to?: string, host?: string): Promise<SendOutcome>;
+  send(ids: AnnotationId[], url: string, to?: string, host?: string, dir?: string): Promise<SendOutcome>;
   /** Les sessions qui écoutent cette adresse, pour le choix dans la page. */
   listeners(url: string): Promise<PublicListener[]>;
   /** L'option « Claude Desktop peut envoyer des notes » de ce dossier. */
@@ -131,7 +132,7 @@ export interface HostStore extends ThreadReader, NoteWriter {
 }
 
 export type SendOutcome =
-  | { kind: "sent"; to: string; host?: string; listening: number }
+  | { kind: "sent"; to: string; host?: string; dir?: string; listening: number }
   | { kind: "choose"; listeners: PublicListener[] }
   | { kind: "nobody" }
   /** Pas de clé sur ce poste : markspot install la crée. */
@@ -217,7 +218,7 @@ function reader(paths: Layout): ThreadReader {
         const thread = await readThread(paths, id);
         if (!thread) continue;
         if (filter.state && stateOf(thread) !== filter.state) continue;
-        if (filter.urlPrefix && !thread.annotation.page.url.startsWith(filter.urlPrefix)) continue;
+        if (filter.urlPrefix && !underUrl(filter.urlPrefix, thread.annotation.page.url)) continue;
         threads.push(thread);
       }
       return threads.sort((a, b) => a.annotation.seq - b.annotation.seq);
@@ -449,7 +450,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
   return {
     create: (input, pngs) => createNote(paths, read, input, pngs),
 
-    async send(ids, rawUrl, to, host) {
+    async send(ids, rawUrl, to, host, dir) {
       // L'adresse vient de l'onglet telle quelle : ses secrets ne vont pas dans le dossier, qui peut être partagé.
       const url = redactUrl(rawUrl);
       const { cleanName, commentHash, publicListeners, purgeDispatch, writeDispatch } = await import("./dispatch.ts");
@@ -457,26 +458,34 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       if (!key) return { kind: "nokey" };
       await purgeDispatch(config.dataDir);
       const live = await publicListeners(config.dataDir, url);
-      let target = to ? cleanName(to) : "";
-      let onHost = host ? cleanName(host) : "";
-      if (!target) {
-        // Une écoute = un projet sur un poste : le même dossier sous Linux et Windows fait deux choix.
-        const pairs = new Set(live.map((l) => `${l.name}\n${l.host}`));
-        if (pairs.size === 0) return { kind: "nobody" };
-        if (pairs.size > 1) return { kind: "choose", listeners: live };
-        target = live[0]!.name;
-      } else if (!onHost && new Set(live.filter((l) => l.name === target).map((l) => l.host)).size > 1) {
-        return { kind: "choose", listeners: live }; // ancien choix sans poste, et ce projet écoute sur deux postes
+      const name = to ? cleanName(to) : "";
+      const onHost = host ? cleanName(host) : "";
+      const named = live.filter((l) => (!name || l.name === name) && (!onHost || l.host === onHost));
+      const targets = dir ? named.filter((l) => l.dir === dir) : named;
+      if (!name && targets.length === 0) return { kind: "nobody" };
+      // Une écoute = un dossier sur un poste. Plusieurs, ou un homonyme du dossier choisi : la personne choisit.
+      if (new Set(targets.map((l) => `${l.name}\n${l.host}\n${l.dir ?? ""}`)).size > 1 || (targets.length === 0 && named.length > 0)) {
+        return { kind: "choose", listeners: live };
       }
-      // Un seul poste écoute ce projet : l'envoi le nomme, une copie ne peut pas réveiller l'autre poste.
-      const hosts = [...new Set(live.filter((l) => l.name === target).map((l) => l.host))];
-      if (!onHost && hosts.length === 1) onHost = hosts[0]!;
+      // L'envoi nomme le poste et le dossier : ni une copie ni un projet de même nom ne peut le prendre.
+      const target = targets[0];
+      const aimed = {
+        to: target?.name ?? name,
+        ...(target?.host || onHost ? { host: target?.host || onHost } : {}),
+        ...(target?.dir || dir ? { dir: (target?.dir || dir)! } : {}),
+      };
       // Le commentaire de chaque note est signé avec l'envoi : changé ensuite sur le partage, la note ne part pas.
       const hashes: string[] = [];
       for (const id of ids) hashes.push(commentHash((await read.get(id))?.annotation.comment ?? ""));
-      await writeDispatch(config.dataDir, key, { ids, url, to: target, ...(onHost ? { toHost: onHost } : {}), hashes });
-      const listening = live.filter((l) => l.name === target && (!onHost || l.host === onHost)).length;
-      return { kind: "sent", to: target, ...(onHost ? { host: onHost } : {}), listening };
+      await writeDispatch(config.dataDir, key, {
+        ids,
+        url,
+        to: aimed.to,
+        ...(aimed.host ? { toHost: aimed.host } : {}),
+        ...(aimed.dir ? { toDir: aimed.dir } : {}),
+        hashes,
+      });
+      return { kind: "sent", ...aimed, listening: targets.length };
     },
 
     async listeners(url) {

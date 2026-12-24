@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clampToViewport, contains, contextSize, coversMost, cropBox, visiblePart } from "../../src/core/geometry.ts";
-import { pageKeyOf, redactAttribute, redactUrl, sameSite } from "../../src/core/model.ts";
+import { pageKeyOf, redactAttribute, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
 
 const viewport = { width: 1000, height: 800 };
 
@@ -87,4 +87,28 @@ test("sameSite compares origins, and keeps pages without an origin apart", () =>
   assert.ok(sameSite("file:///tmp/a.html#x", "file:///tmp/a.html"));
   assert.ok(!sameSite("file:///tmp/a.html", "file:///tmp/b.html"));
   assert.ok(!sameSite("about:blank", "file:///tmp/a.html"));
+});
+
+test("an address filter stops at the end of the site or folder name", () => {
+  const yes: Array<[string, string]> = [
+    ["https://site.test", "https://site.test/"],
+    ["https://site.test/", "https://site.test/prix?x=1"],
+    ["http://localhost:3000/app", "http://localhost:3000/app"],
+    ["http://localhost:3000/app", "http://localhost:3000/app/x"],
+    ["http://localhost:3000/app/", "http://localhost:3000/app?tab=1"],
+    ["http://localhost:3000/?tab=1", "http://localhost:3000/?tab=1&page=2"],
+    ["file:///tmp/site", "file:///tmp/site/a.html"],
+  ];
+  const no: Array<[string, string]> = [
+    ["https://site.test", "https://site.test.autre.example/"],
+    ["https://site.test", "https://site.test@autre.example/"],
+    ["https://site.test", "https://site.test:8443/"],
+    ["https://site.test", "http://site.test/"],
+    ["http://localhost:3000", "http://localhost:30001/"],
+    ["http://localhost:3000/app", "http://localhost:3000/application"],
+    ["http://localhost:3000/?tab=1", "http://localhost:3000/?tab=12"],
+    ["site.test", "https://site.test/"],
+  ];
+  for (const [prefix, url] of yes) assert.ok(underUrl(prefix, url), `${prefix} takes ${url}`);
+  for (const [prefix, url] of no) assert.ok(!underUrl(prefix, url), `${prefix} refuses ${url}`);
 });

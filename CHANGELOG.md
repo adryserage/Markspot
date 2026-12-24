@@ -21,6 +21,8 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ### Security
 
+- Two projects whose folders have the same name are now two choices in "Send to", told apart by their parent folder, and the send goes only to the one you picked. Before, they were one choice and the notes went to the session started first. ([#84](https://github.com/adryserage/Markspot/issues/84))
+- An address filter (`markspot listen --url`, and `url` in the MCP tools, deletion included) now stops at the end of the site or folder name: `https://site.test` no longer accepts `https://site.test.other.example` or another port, and `/app` no longer accepts `/application`. ([#84](https://github.com/adryserage/Markspot/issues/84))
 - The two launchers that the browser, the shell and Claude Code sessions run are no longer in the notes folder, which can be shared over the network. Anyone who could write to that share could change them. Run `markspot install` after the update to move them, then restart your Claude Code sessions. If you share the notes folder, do it on every computer. ([#81](https://github.com/adryserage/Markspot/issues/81))
 - You now type a comment in a frame that belongs to the extension. The page cannot see any key, paste or text, not even with a capturing listener on `window`. On a page that forbids scripts in frames (`Content-Security-Policy: sandbox`), Markspot goes back to a plain field and warns that the page can see what you type. The field grows with the text. ([#39](https://github.com/adryserage/Markspot/issues/39))
 - "Send to Claude" wrote the page address as is in the notes folder, including any token in it. Sensitive parameters are now masked there too, as they already were in the note. A user name and password in an address are removed.

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type NewAnnotation } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
+import { beat, type Listener } from "../../src/store/dispatch.ts";
 import { openAgentStore, openHostStore, readDesktopSend, readWakeUp, type StoreConfig } from "../../src/store/store.ts";
 
 const dirs: string[] = [];
@@ -323,4 +324,23 @@ test("a note without screenshots is written, read back and listed; a capture wit
   const half = { ...newAnnotation(), captures: { zone: newAnnotation().captures.zone! } };
   await assert.rejects(agent.create(half, {}), /must come together/);
   assert.equal(await agent.get(half.id), null, "nothing written");
+});
+
+test("send: two folders of the same name must be chosen, and a silent one never falls back to its namesake", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const note = newAnnotation();
+  await store.create(note, pngs);
+  const session = (id: string, name: string, dir?: string): Listener => ({ id, name, urlPrefix: "", startedAt: "2026-11-12T08:00:00.000Z", pid: 1, host: "poste", ...(dir ? { dir, parent: `client-${dir[0]}` } : {}) });
+  const [A, B, C] = ["a", "b", "c"].map((c) => c.repeat(12)) as [string, string, string];
+  const send = (to?: string, dir?: string) => store.send([note.id], note.page.url, to, to ? "poste" : undefined, dir);
+  await beat(cfg.dataDir, session("1", "app", A));
+  assert.deepEqual(await send(), { kind: "sent", to: "app", host: "poste", dir: A, listening: 1 }, "the only session");
+  assert.deepEqual(await send("app"), { kind: "sent", to: "app", host: "poste", dir: A, listening: 1 }, "a choice saved before folders existed");
+  await beat(cfg.dataDir, session("2", "app", B));
+  assert.equal((await send()).kind, "choose");
+  assert.equal((await send("app")).kind, "choose", "the name alone is no longer enough");
+  assert.deepEqual(await send("app", B), { kind: "sent", to: "app", host: "poste", dir: B, listening: 1 });
+  assert.equal((await send("app", C)).kind, "choose", "the chosen folder is silent and a namesake listens");
+  assert.deepEqual(await send("site", C), { kind: "sent", to: "site", host: "poste", dir: C, listening: 0 }, "nobody of that name: the send waits for that folder");
 });

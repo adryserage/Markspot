@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { currentPlatform, pathsFor } from "../src/core/paths.ts";
 import { LOCAL_SCOPE, STYLE_PROPS, type NewAnnotation } from "../src/core/model.ts";
 import { NewAnnotationSchema } from "../src/core/schema.ts";
+import { projectOf } from "../src/store/dispatch.ts";
 import { openHostStore } from "../src/store/store.ts";
 
 function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
@@ -68,7 +69,7 @@ try {
   const unchosen = await store.send([note.id], "http://localhost:3000/prix");
   assert.equal(unchosen.kind, "choose", "two projects listen: the page must choose");
   const sent = await store.send([note.id], "http://localhost:3000/prix", "b");
-  assert.deepEqual(sent, { kind: "sent", to: "b", host: hostname(), listening: 1 });
+  assert.deepEqual(sent, { kind: "sent", to: "b", host: hostname(), dir: projectOf("b", process.cwd()).dir, listening: 1 });
   const got = await listening;
   assert.equal((await a).code, 2, "project a never receives a dispatch aimed at b");
   assert.equal(got.code, 0, got.out);

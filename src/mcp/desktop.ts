@@ -7,7 +7,7 @@ import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
 import * as z from "zod/v4";
 import { CAPTURE_KINDS, CLAUDE_DESKTOP, COMMENT_MAX, pageKeyOf, redactUrl, type AnnotationId, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
-import { NewAnnotationSchema, parseAnnotationId } from "../core/schema.ts";
+import { NewAnnotationSchema, PROJECT_DIR, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore, CapturePngs } from "../store/store.ts";
 
 export const DESKTOP_TOOLS = ["markspot_list_sessions", "markspot_create_annotation", "markspot_send"] as const;
@@ -136,11 +136,18 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
       guarded(async ({ url }: { url: string }) => {
-        const sessions = (await store.listeners(url)).map((l) => ({ name: l.name, host: l.host, url_prefix: l.urlPrefix, since: l.since }));
+        const sessions = (await store.listeners(url)).map((l) => ({
+          name: l.name,
+          host: l.host,
+          url_prefix: l.urlPrefix,
+          since: l.since,
+          parent_folder: l.parent ?? null,
+          dir: l.dir ?? null,
+        }));
         const text =
           sessions.length === 0
             ? "No Claude Code session is listening for this page."
-            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"} on ${s.host || "unknown computer"}`).join("\n");
+            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"}${s.parent_folder ? ` (in ${s.parent_folder})` : ""} on ${s.host || "unknown computer"}`).join("\n");
         return { content: [{ type: "text", text: `${text}\n\n${JSON.stringify({ sessions })}` }], structuredContent: { sessions } };
       }),
     ),
@@ -184,21 +191,22 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
           ids: z.array(z.string()).min(1).max(50).describe("Ids of the notes the user confirmed"),
           to: z.string().min(1).max(80).describe("Project name of the session the user chose, from markspot_list_sessions"),
           host: z.string().min(1).max(80).optional().describe("Computer of that session, from markspot_list_sessions"),
+          dir: z.string().regex(PROJECT_DIR).optional().describe("dir of that session, from markspot_list_sessions: tells apart two projects with the same name"),
         }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       },
-      guarded(async ({ ids, to, host }: { ids: string[]; to: string; host?: string | undefined }) => {
+      guarded(async ({ ids, to, host, dir }: { ids: string[]; to: string; host?: string | undefined; dir?: string | undefined }) => {
         const chosen = await sendable(store, ids);
         if ("error" in chosen) return refuse(chosen.error);
-        const outcome = await store.send(chosen.ids, chosen.url, to, host);
+        const outcome = await store.send(chosen.ids, chosen.url, to, host, dir);
         switch (outcome.kind) {
           case "nokey":
             return refuse("No dispatch key on this computer. The user runs `markspot install`, then you send again.");
           case "nobody":
             return refuse("No Claude Code session is listening for this page.");
           case "choose": {
-            const list = outcome.listeners.map((l) => `${l.name} on ${l.host}`).join(", ");
-            return refuse(`Several sessions named ${to} listen on different computers (${list}). Ask the user which one, then pass host.`);
+            const list = outcome.listeners.map((l) => `${l.name}${l.parent ? ` in ${l.parent}` : ""} on ${l.host}`).join(", ");
+            return refuse(`${to} does not name one listening session (${list}). Ask the user which one, then pass its host and dir from markspot_list_sessions.`);
           }
           case "sent": {
             const result = { sent: chosen.ids.length, to: outcome.to, host: outcome.host ?? null, listening: outcome.listening };
