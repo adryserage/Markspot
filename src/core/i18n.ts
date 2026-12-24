@@ -132,7 +132,7 @@ export const en = {
   "copy.done": { one: "Note copied: paste it in Claude Code or another agent.", other: "{count} notes copied: paste them in Claude Code or another agent." },
   "copy.imageDone": "Screenshot copied.",
   "copy.failed": "Not copied: {error}",
-  "copy.refused": "this page blocks the clipboard",
+  "copy.refused": "the browser refused the clipboard. Try again from the note",
   "copy.imageInsecure": "the browser only copies images on an https or localhost page",
 
   // Dessin
@@ -310,7 +310,7 @@ export const fr = {
   "copy.done": { one: "Note copiée : colle-la dans Claude Code ou un autre agent.", other: "{count} notes copiées : colle-les dans Claude Code ou un autre agent." },
   "copy.imageDone": "Capture copiée.",
   "copy.failed": "Non copié : {error}",
-  "copy.refused": "cette page bloque le presse-papiers",
+  "copy.refused": "le navigateur a refusé le presse-papiers. Réessaie depuis la note",
   "copy.imageInsecure": "le navigateur ne copie une image que sur une page en https ou sur localhost",
   "draw.arrow": "Flèche",
   "draw.rect": "Rectangle",

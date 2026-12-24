@@ -36,8 +36,10 @@ function renderNote({ seq, author, page, comment, mark, viewport }: Annotation):
   if (styleList) lines.push(`- ${t("copy.styles")} ${code(styleList)}`);
   if (viewport) lines.push(`- ${t("copy.screen")} ${viewport.width}×${viewport.height}`);
   // Un agent a pu recopier un texte de la page : sa note est une suggestion, pas une demande.
-  const label = author.kind === "agent" ? t("copy.suggestion", { name: flat(author.name) }) : t("copy.request");
-  return [`## ${t("overlay.note", { seq })} — ${flat(page.url)}`, "", `**${label}** ${comment.trim()}`, "", ...lines].join("\n");
+  // Son texte tient sur une ligne : il ne peut pas imiter une autre note.
+  const byAgent = author.kind === "agent";
+  const label = byAgent ? t("copy.suggestion", { name: flat(author.name) }) : t("copy.request");
+  return [`## ${t("overlay.note", { seq })} — ${flat(page.url)}`, "", `**${label}** ${byAgent ? flat(comment) : comment.trim()}`, "", ...lines].join("\n");
 }
 
 export function renderMarkdown(annotations: Annotation[]): string {

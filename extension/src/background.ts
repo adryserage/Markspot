@@ -362,6 +362,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "state", note: hostView(answer.thread) };
     }
     case "reopen": {
+      await markCopied([request.id], false); // rouverte : la correction est à refaire, donc à recopier
       if (await afterFlush(() => setQueuedResolution(request.id, null))) {
         return { ok: true, type: "state", note: await queuedView(request.id) };
       }
