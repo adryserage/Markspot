@@ -22,6 +22,8 @@ export interface MenuActions {
   /** Règle ces notes ; rend celles qui ont été réglées et un message s'il en manque. */
   resolveAll(notes: NoteView[]): Promise<{ done: NoteView[]; error: string | null }>;
   openExport(): Promise<string | null>;
+  /** La page « Installation », qui dit quoi faire et vérifie chaque étape. */
+  openSetup(): void;
   /** « Envoyer à Claude » ; rend le message à afficher, et choose quand il faut choisir la session. */
   sendToClaude(notes: NoteView[]): Promise<{ text: string; error: boolean; choose?: boolean }>;
   /** Copie ces notes dans le presse-papiers ; rend le message à afficher. */
@@ -371,29 +373,21 @@ export class NotesMenu {
     this.#setOpen(false);
   }
 
-  /** Version d'essai (pas de programme local) : pas de bouton « Envoyer à Claude ». */
-  /** Sans programme local, les notes restent dans le navigateur : on dit comment l'installer. */
+  /** Sans programme local, les notes restent dans le navigateur : la page « Installation » dit quoi faire. */
   setHostMissing(missing: boolean): void {
     this.#hostMissing = missing;
     this.update(this.#notes, this.#site);
     this.#install.hidden = !missing;
     if (!missing || this.#install.childElementCount > 0) return;
-    const command = "npm install -g markspot && markspot install";
-    const code = el("code", "", command);
-    const copy = el("button", "ghost small", t("menu.copy"));
-    copy.type = "button";
-    copy.addEventListener("click", (e) => {
-      if (!e.isTrusted) return;
-      void navigator.clipboard.writeText(command).then(
-        () => (copy.textContent = t("menu.copied")),
-        () => (copy.textContent = t("menu.selectCommand")),
-      );
+    const open = el("button", "ghost small", t("menu.installOpen"));
+    open.type = "button";
+    open.addEventListener("click", (e) => {
+      if (e.isTrusted) this.actions.openSetup();
     });
-    const row = el("div", "menu-install-row");
-    row.append(code, copy);
-    this.#install.append(el("strong", "", t("menu.installTitle")), el("p", "", t("menu.installText")), row);
+    this.#install.append(el("strong", "", t("menu.installTitle")), el("p", "", t("menu.installText")), open);
   }
 
+  /** Version d'essai (pas de programme local) : pas de bouton « Envoyer à Claude ». */
   setCanSend(canSend: boolean): void {
     this.#canSend = canSend;
     this.update(this.#notes, this.#site);

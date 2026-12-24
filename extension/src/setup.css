@@ -1,0 +1,170 @@
+@font-face {
+  font-family: "Markspot Atkinson";
+  src: url("fonts/atkinson-400.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Markspot Atkinson";
+  src: url("fonts/atkinson-700.woff2") format("woff2");
+  font-weight: 700;
+}
+
+:root {
+  --ink: #151821;
+  --paper: #ffffff;
+  --marker: #f2ff3a;
+  --muted: #4a5060;
+  --line: #d9dce3;
+  --done: #2f8f5b;
+  --error: #b3261e;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 17px/1.5 "Markspot Atkinson", "Segoe UI", system-ui, sans-serif;
+}
+
+main {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 56px 20px 80px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+h2 {
+  margin: 40px 0 4px;
+  font-size: 20px;
+}
+
+#summary {
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
+#steps {
+  margin: 0 0 20px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 0 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* L'état se lit sans la couleur : une forme différente, et un texte pour le lecteur d'écran. */
+.mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ok .mark {
+  border-color: var(--done);
+  background: var(--done);
+  color: var(--paper);
+}
+
+.missing .mark {
+  background: var(--marker);
+}
+
+.wait .mark,
+.unknown .mark {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.wait .title {
+  color: var(--muted);
+}
+
+.title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.detail {
+  margin: 2px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.missing .detail {
+  color: var(--ink);
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.command code {
+  flex: 1 1 18rem;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f6f7f9;
+  font: 15px/1.4 "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+button {
+  padding: 8px 16px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 15px/1.4 "Markspot Atkinson", "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--marker);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--marker);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 5px var(--ink);
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

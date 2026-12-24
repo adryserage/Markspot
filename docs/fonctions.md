@@ -4,6 +4,10 @@ English: [features.md](features.md)
 
 Ce guide décrit chaque fonction, dans la page puis dans Claude Code. L'installation est dans le [README](../README.fr.md#installer).
 
+## Page d'installation
+
+La page d'installation s'ouvre une fois, à l'ajout de l'extension. Pour la rouvrir, clic droit sur l'icône Markspot, puis « Installation ». Elle montre ce qui est fait et ce qui manque : l'extension, le programme local, les versions compatibles, l'écriture dans le dossier des notes, le lien avec Claude Code, une session à l'écoute et le raccourci Alt+C. Une étape qui manque vient avec la commande ou la phrase à copier. La page se met à jour toute seule pendant l'installation et ne fait aucune requête réseau. Appuie sur Alt+C dans cette page pour essayer le raccourci.
+
 ## Dans la page
 
 ### Ouvrir et fermer le mode annotation
@@ -60,7 +64,7 @@ Une note a un de ces états :
 
 ### Le menu des notes
 
-Si le programme local n'est pas installé sur ce poste, le menu commence par « Installer Markspot sur ce poste », avec la commande à lancer dans un terminal (`npm install -g markspot && markspot install`) et un bouton « Copier ». D'ici là, tes notes restent dans le navigateur, « Envoyer à Claude » est désactivé et « Copier pour Claude » marche.
+Si le programme local n'est pas installé sur ce poste, le menu commence par « Installer Markspot sur ce poste » et un bouton qui ouvre la [page d'installation](#page-dinstallation). D'ici là, tes notes restent dans le navigateur, « Envoyer à Claude » est désactivé et « Copier pour Claude » marche.
 
 Le bouton en haut à droite de la page (« 1 note », « 3 notes ») compte les notes de la page et ouvre le menu. Le menu a deux vues, « Cette page » et « Tout le site ». Il s'ouvre sur « Tout le site » quand la page n'a aucune note et que le site en a.
 

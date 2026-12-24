@@ -10,7 +10,7 @@ Français : [README.fr.md](README.fr.md). Every feature is described in the [fea
 
 ## Requirements
 
-- Node 22.18 or later.
+- Node 20 or later.
 - Claude Code.
 - Chrome or Brave.
 
@@ -29,6 +29,8 @@ markspot install
 2. Open a new terminal, so that your shell picks up the `claude` function that `install` added.
 3. Open a web page and press Alt+C. The extension connects to the local program.
 4. Run `markspot doctor` to check every step.
+
+You can also start with the extension: its setup page opens when you add it, shows each missing step with the command to copy, and updates by itself. To open it again, right-click the Markspot icon, then "Setup".
 
 If Alt+C does nothing, set the shortcut in `chrome://extensions/shortcuts`.
 

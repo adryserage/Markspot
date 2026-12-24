@@ -4,6 +4,10 @@ Français : [fonctions.md](fonctions.md)
 
 This guide describes each feature, first on the page, then in Claude Code. Installation is in the [README](../README.md#install).
 
+## Setup page
+
+The setup page opens once, when you add the extension. To open it again, right-click the Markspot icon, then "Setup". It shows what is done and what is missing: the extension, the local program, matching versions, write access to the notes folder, the link with Claude Code, a session that listens and the Alt+C shortcut. A missing step comes with the command or the sentence to copy. The page updates by itself while you install, and makes no network request. Press Alt+C on it to test the shortcut.
+
 ## On the page
 
 ### Turning annotation mode on and off
@@ -60,7 +64,7 @@ A note has one of these states:
 
 ### The notes menu
 
-If the local program is not installed on this computer, the menu starts with "Install Markspot on this computer", with the command to run in a terminal (`npm install -g markspot && markspot install`) and a "Copy" button. Your notes stay in the browser until then, "Send to Claude" is off and "Copy for Claude" works.
+If the local program is not installed on this computer, the menu starts with "Install Markspot on this computer" and a button that opens the [setup page](#setup-page). Your notes stay in the browser until then, "Send to Claude" is off and "Copy for Claude" works.
 
 The button at the top right of the page ("1 note", "3 notes") counts the notes of the page and opens the menu. The menu has two views, "This page" and "Whole site". It opens on "Whole site" when the page has no note and the site has some.
 

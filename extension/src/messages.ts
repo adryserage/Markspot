@@ -3,6 +3,7 @@
 import type { Stroke } from "../../src/core/drawing.ts";
 import type { Lang } from "../../src/core/i18n.ts";
 import type { PublicListener, SendTarget } from "../../src/core/protocol.ts";
+import type { SetupState } from "../../src/core/setup.ts";
 import type { Annotation, AnnotationId, Mark, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
 
 /**
@@ -38,6 +39,10 @@ export type OverlayRequest =
   | { type: "reopen"; id: AnnotationId }
   /** Ouvre la page d'export dans un nouvel onglet. */
   | { type: "openExport" }
+  /** Ouvre la page « Installation » dans un nouvel onglet. */
+  | { type: "openSetup" }
+  /** L'état de l'installation, pour la page « Installation » seulement. full : les étapes de doctor aussi. */
+  | { type: "setup"; full: boolean }
   /** « Envoyer à Claude » : ces notes ouvertes de ce site, au projet choisi pour lui. */
   | { type: "send"; ids: AnnotationId[] }
   /** Les sessions qui écoutent cette page, et le projet choisi pour ce site. */
@@ -70,6 +75,7 @@ export type OverlayReply =
    * lang : la langue de l'interface, choisie dans le menu de l'icône.
    */
   | { ok: true; type: "status"; native: boolean; connected: boolean; missing: boolean; lang: Lang }
+  | { ok: true; type: "setup"; state: SetupState }
   | { ok: true; type: "done" }
   | { ok: false; error: string };
 
@@ -81,6 +87,11 @@ export type OverlayPush =
   | { type: "notice"; text: string }
   /** La langue de l'interface a changé : envoyé à tous les overlays, sur toutes les pages. */
   | { type: "lang"; lang: Lang };
+
+/** Du service worker à la page « Installation » : le raccourci clavier vient d'arriver. */
+export interface ShortcutPush {
+  type: "shortcut";
+}
 
 export const OVERLAY_PORT = "markspot-overlay";
 

@@ -11,6 +11,7 @@ import {
   MAX_FRAME_TO_HOST,
   type ExtensionToHost,
   type HostToExtension,
+  type InstallStatus,
 } from "../core/protocol.ts";
 import { ExtensionToHostSchema } from "../core/schema.ts";
 import type { HostStore } from "../store/store.ts";
@@ -70,6 +71,8 @@ export interface HostOptions {
   output: Writable;
   /** Ouvert seulement après le contrôle d'origine. */
   openStore: () => Promise<HostStore>;
+  /** L'état de l'installation, avec les étapes de doctor quand full est vrai. */
+  status: (full: boolean) => Promise<InstallStatus>;
 }
 
 function requestIdOf(raw: unknown): number | null {
@@ -78,7 +81,7 @@ function requestIdOf(raw: unknown): number | null {
 }
 
 async function handle(
-  message: ExtensionToHost,
+  message: Exclude<ExtensionToHost, { type: "status" }>,
   store: HostStore,
   version: string,
   send: (m: HostToExtension) => void,
@@ -224,8 +227,18 @@ export async function runHost(options: HostOptions): Promise<number> {
             send({ type: "rejected", requestId: requestIdOf(frame.value), reason: "invalid message" });
             return;
           }
+          const message = parsed.data as ExtensionToHost;
+          if (message.type === "status") {
+            // Lent (claude, reg, PowerShell) : hors de la file, les notes passent pendant ce temps.
+            const { requestId } = message;
+            void options.status(message.full).then(
+              (status) => send({ type: "status", requestId, status }),
+              (error: Error) => send({ type: "rejected", requestId, reason: error.message }),
+            );
+            return;
+          }
           try {
-            await handle(parsed.data as ExtensionToHost, store, options.version, send);
+            await handle(message, store, options.version, send);
           } catch (error) {
             send({ type: "rejected", requestId: parsed.data.requestId, reason: (error as Error).message });
           }

@@ -104,6 +104,7 @@ const Base64Schema = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/).max(40 * 1024 * 
 
 export const ExtensionToHostSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping"), requestId: z.number().int() }),
+  z.object({ type: z.literal("status"), requestId: z.number().int(), full: z.boolean() }),
   z.object({ type: z.literal("sync"), requestId: z.number().int() }),
   z.object({
     type: z.literal("create"),

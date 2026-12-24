@@ -13,6 +13,7 @@ import { loadConfig, openAgentStore, openHostStore } from "../store/store.ts";
 import { BROWSER_IDS, isBrowserId } from "./browsers.ts";
 import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, doctor, install, readSettings, uninstall, type Context } from "./install.ts";
 import { stableNodePath } from "./launcher.ts";
+import { installStatus } from "./status.ts";
 
 /** Trace de la dernière connexion de l'extension, lue par doctor quand il n'a pas de port de débogage. */
 async function writeHostStatus(): Promise<void> {
@@ -98,16 +99,19 @@ async function main(argv: string[]): Promise<number> {
   const log = (line: string) => console.log(line);
 
   switch (command) {
-    case "host":
+    case "host": {
       if (rest[0] === EXTENSION_ORIGIN) await writeHostStatus();
+      const config = await loadConfig();
       return runHost({
         expectedOrigin: EXTENSION_ORIGIN,
         origin: rest[0],
         version: VERSION,
         input: process.stdin,
         output: process.stdout,
-        openStore: async () => openHostStore(await loadConfig()),
+        openStore: () => openHostStore(config),
+        status: installStatus(config.dataDir, () => context({})),
       });
+    }
     case "mcp": {
       // Import différé : l'hôte, lancé par le navigateur, ne charge pas le SDK MCP.
       const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { actsWithoutAsking, keepsChannel, parentCommand }] = await Promise.all([
@@ -256,6 +260,10 @@ async function main(argv: string[]): Promise<number> {
       const ctx = await context(values);
       // Windows cherche reg, pwsh et powershell d'abord dans le dossier courant : jamais ici.
       if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
+      if (command === "install" && /[\\/]_npx[\\/]/.test(ctx.cliPath)) {
+        // npx garde le paquet dans un cache qu'il vide : les lanceurs pointeraient sur un fichier disparu.
+        throw new Error("npx keeps this package in a temporary folder. Run: npm install -g markspot, then: markspot install");
+      }
       if (command === "install") await install(ctx, log);
       if (command === "uninstall") await uninstall(ctx, log);
       if (command === "doctor") return (await doctor(ctx, log)) ? 0 : 1;

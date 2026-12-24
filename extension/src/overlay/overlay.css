@@ -830,20 +830,6 @@ button.danger:hover {
   margin: 6px 0;
 }
 
-.menu-install-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.menu-install code {
-  flex: 1;
-  border-radius: 4px;
-  background: var(--paper);
-  font: 13px/1.4 ui-monospace, monospace;
-  user-select: all;
-  overflow-wrap: anywhere;
-}
 
 /* Supprimer une note : texte rouge, et une confirmation qui se voit. */
 button.danger-text {

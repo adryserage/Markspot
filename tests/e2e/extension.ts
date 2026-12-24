@@ -20,12 +20,21 @@ export async function loadExtension(cdp: CDPSession, cdpUrl: string): Promise<vo
     await cdp.send("Extensions.loadUnpacked", { path: resolve("extension") });
     for (let i = 0; i < 60; i++) {
       const fresh = await evaluateInExtension(direct, EXTENSION_ID, "!globalThis.beforeReload && Boolean(globalThis.markspot)").catch(() => false);
-      if (fresh) return;
+      if (fresh) return closeSetupPage(cdp);
       await new Promise((r) => setTimeout(r, 250));
     }
     assert.fail("the reloaded extension service worker did not start");
   } finally {
     direct.close();
+  }
+}
+
+/** Au premier chargement, l'extension ouvre sa page « Installation » : elle prendrait la place de la page d'essai. */
+async function closeSetupPage(cdp: CDPSession): Promise<void> {
+  await new Promise((r) => setTimeout(r, 500));
+  const { targetInfos } = (await cdp.send("Target.getTargets")) as { targetInfos: { targetId: string; type: string; url: string }[] };
+  for (const t of targetInfos) {
+    if (t.type === "page" && t.url === `chrome-extension://${EXTENSION_ID}/dist/setup.html`) await cdp.send("Target.closeTarget", { targetId: t.targetId });
   }
 }
 
