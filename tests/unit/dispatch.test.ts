@@ -15,6 +15,7 @@ import {
   dispatchPaths,
   hasWork,
   liveListeners,
+  projectOf,
   purgeDispatch,
   signPayload,
   writeDispatch,
@@ -245,4 +246,50 @@ test("a copy dropped next to a dispatch still waiting for its acknowledgement is
   const other = listener("01JD8000000000000000000096");
   await beat(dir, other);
   assert.equal(await claimNext(dir, other, AUTH), null, "the original is still claimed: the copy is not taken");
+});
+
+test("projectOf tells apart two folders of the same name, and finds the project from a subfolder", () => {
+  const a = projectOf("app", join("/clients", "a", "app"));
+  const b = projectOf("app", join("/clients", "b", "app"));
+  assert.notEqual(a.dir, b.dir);
+  assert.deepEqual([a.parent, b.parent], ["a", "b"]);
+  assert.match(a.dir, /^[0-9a-f]{12}$/);
+  assert.equal(projectOf("app", join("/clients", "a", "app", "src", "ui")).dir, a.dir, "markspot listen started from a subfolder");
+  assert.notEqual(projectOf("autre", join("/clients", "a", "app")).dir, projectOf("autre", join("/clients", "b", "app")).dir, "a name given by hand");
+});
+
+test("a dispatch aimed at a folder is never taken by a project of the same name, and its folder is signed", async () => {
+  const dir = await dataDir();
+  const a = { ...listener("01JD8000000000000000000111", "", "2026-11-12T07:00:00.000Z", "app"), dir: "aaaaaaaaaaaa" };
+  const b = { ...listener("01JD8000000000000000000112", "", "2026-11-12T08:00:00.000Z", "app"), dir: "bbbbbbbbbbbb" };
+  const old = listener("01JD8000000000000000000113", "", "2026-11-12T06:00:00.000Z", "app");
+  for (const l of [a, b, old]) await beat(dir, l);
+  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "app", toHost: "test", toDir: "bbbbbbbbbbbb", hashes: HASHES });
+  const file = join(dispatchPaths(dir).dispatch, `${sent.id}.json`);
+  const past = new Date(Date.now() - 60_000);
+  await utimes(file, past, past);
+  assert.equal(await claimNext(dir, a, AUTH), null);
+  assert.equal(await claimNext(dir, old, AUTH), null, "a listener that gives no folder");
+  const raw = JSON.parse(await readFileText(file));
+  await writeFile(file, JSON.stringify({ ...raw, toDir: "aaaaaaaaaaaa" }));
+  assert.equal(await claimNext(dir, a, AUTH), null, "the folder cannot be changed on the share");
+  await writeFile(file, JSON.stringify({ ...raw, toDir: undefined }));
+  assert.equal(await claimNext(dir, a, AUTH), null, "nor removed");
+  await writeFile(file, JSON.stringify(raw));
+  assert.equal((await claimNext(dir, b, AUTH))?.toDir, "bbbbbbbbbbbb");
+});
+
+test("a claim of a living listener whose id has dashes is not put back in the queue", async () => {
+  const dir = await dataDir();
+  const relay = listener("t3-03ce6d51-cce5");
+  await beat(dir, relay);
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
+  assert.ok(await claimNext(dir, relay, AUTH));
+  const [name] = (await readdir(dispatchPaths(dir).claimed)).filter((n) => n.endsWith(".json"));
+  const past = new Date(Date.now() - 120_000);
+  await utimes(join(dispatchPaths(dir).claimed, name!), past, past);
+  const other = listener("01JD8000000000000000000114", "", undefined, "autre");
+  await beat(dir, other);
+  await claimNext(dir, other, AUTH);
+  assert.deepEqual((await readdir(dispatchPaths(dir).claimed)).filter((n) => n.endsWith(".json")), [name]);
 });

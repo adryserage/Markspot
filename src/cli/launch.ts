@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { constants, hostname } from "node:os";
 import { basename } from "node:path";
 import type { WakeUp } from "../core/protocol.ts";
-import { cleanName, liveListeners } from "../store/dispatch.ts";
+import { cleanName, liveListeners, projectOf } from "../store/dispatch.ts";
 import { loadConfig, readWakeUp } from "../store/store.ts";
 import { claudeCommand, realProbe } from "./claude-command.ts";
 
@@ -48,8 +48,9 @@ async function readStart(): Promise<Start> {
     const { dataDir } = await loadConfig();
     const name = cleanName(basename(process.cwd()));
     const host = hostname().slice(0, 80);
+    const { dir } = projectOf(name, process.cwd());
     const [wakeUp, listeners] = await Promise.all([readWakeUp(dataDir), liveListeners(dataDir)]);
-    return startFor(wakeUp, listeners.some((l) => l.name === name && l.host === host));
+    return startFor(wakeUp, listeners.some((l) => l.name === name && l.host === host && (l.dir === undefined || l.dir === dir)));
   } catch {
     return "ask";
   }

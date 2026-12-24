@@ -138,6 +138,22 @@ export function sameSite(a: string | undefined, b: string | undefined): boolean 
   }
 }
 
+/**
+ * Cette adresse est-elle sous ce préfixe ? « https://site.test » prend tout le site, mais ni
+ * https://site.test.autre.example ni un autre port ; /app prend /app/x, pas /application.
+ */
+export function underUrl(prefix: string, url: string): boolean {
+  try {
+    const base = new URL(prefix).href.replace(/\/$/, "");
+    const { href } = new URL(url);
+    if (!href.startsWith(base)) return false;
+    const next = href[base.length];
+    return next === undefined || "/?#".includes(next) || (next === "&" && /[?#]/.test(base));
+  } catch {
+    return false; // pas une adresse complète : aucun site
+  }
+}
+
 const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp/i;
 /** Plus étroit que pour une adresse : data-key ou data-author aident à retrouver l'élément. */
 const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signature|api-?key/i;

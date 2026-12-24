@@ -14,6 +14,7 @@ import {
   commentHash,
   completeClaim,
   pendingWork,
+  projectOf,
   releaseClaim,
   removeBeat,
   type Dispatch,
@@ -49,6 +50,8 @@ export function startWaitListener(options: {
   let me: Listener | null = null;
   let timer: NodeJS.Timeout | undefined;
   let lastCall = 0;
+  /** Le battement en cours d'écriture : stop l'attend, sinon il réécrirait le fichier que stop retire. */
+  let beating: Promise<void> = Promise.resolve();
 
   const tick = async () => {
     if (!me) return;
@@ -60,7 +63,8 @@ export function startWaitListener(options: {
       await removeBeat(dataDir, gone.id).catch(() => undefined);
       return;
     }
-    await beat(dataDir, me).catch(() => undefined);
+    beating = beat(dataDir, me).catch(() => undefined);
+    await beating;
   };
 
   return {
@@ -70,7 +74,7 @@ export function startWaitListener(options: {
         me = {
           id: ulid(),
           name: cleanName(options.name),
-          cwd: process.cwd(),
+          ...projectOf(cleanName(options.name), process.cwd()),
           urlPrefix: "",
           startedAt: new Date().toISOString(),
           pid: process.pid,
@@ -104,7 +108,8 @@ export function startWaitListener(options: {
     },
     async stop() {
       clearInterval(timer);
-      if (me) await removeBeat(dataDir, me.id).catch(() => undefined);
+      await beating;
+      if (me) await removeBeat(dataDir, me.id).catch(() => undefined); // un second stop attend aussi le retrait
       me = null;
     },
   };

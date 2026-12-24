@@ -432,16 +432,32 @@ export class NotesMenu {
     // Le choix a pu être ouvert pendant la lecture : ne pas le refaire sous la souris.
     if (this.#targetFocused) return;
     const { listeners, chosen } = loaded;
-    // Une option par projet et par poste ; le poste ne s'affiche que si le nom existe sur deux postes.
-    const groups = new Map<string, { target: SendTarget; count: number }>();
+    // Une option par dossier et par poste. Le poste ne s'affiche que si le nom existe sur deux postes, le
+    // dossier parent que si deux dossiers d'un poste portent ce nom (suivi de l'empreinte s'il ne suffit pas).
+    const groups = new Map<string, { target: SendTarget; parent: string; count: number }>();
     for (const l of listeners) {
-      const key = `${l.name}\n${l.host}`;
+      const key = `${l.name}\n${l.host}\n${l.dir ?? ""}`;
       const group = groups.get(key);
       if (group) group.count++;
-      else groups.set(key, { target: { name: l.name, host: l.host }, count: 1 });
+      else groups.set(key, { target: { name: l.name, host: l.host, ...(l.dir ? { dir: l.dir } : {}) }, parent: l.parent ?? "", count: 1 });
     }
     const hostsOf = (name: string) => new Set([...groups.values()].filter((g) => g.target.name === name).map((g) => g.target.host));
-    const label = (t: SendTarget) => (t.host && hostsOf(t.name).size > 1 ? `${t.name} (${t.host})` : t.name);
+    const twinsOf = (t: SendTarget) => [...groups.values()].filter((g) => g.target.name === t.name && g.target.host === t.host);
+    const label = (t: SendTarget) => {
+      const twins = twinsOf(t);
+      const parent = twins.find((g) => g.target.dir === t.dir)?.parent ?? "";
+      const unclear = parent === "" || twins.filter((g) => g.parent === parent).length > 1;
+      const where = [
+        ...(twins.length > 1 ? [`${parent}${unclear && t.dir ? ` ${t.dir.slice(0, 4)}` : ""}`.trim()] : []),
+        ...(t.host && hostsOf(t.name).size > 1 ? [t.host] : []),
+      ].filter(Boolean);
+      return where.length > 0 ? `${t.name} (${where.join(", ")})` : t.name;
+    };
+    const isChosen = (t: SendTarget) =>
+      chosen !== null &&
+      chosen.name === t.name &&
+      (chosen.host ? chosen.host === t.host : hostsOf(t.name).size === 1) &&
+      (chosen.dir ? chosen.dir === t.dir : twinsOf(t).length === 1);
     const options: HTMLOptionElement[] = [new Option(groups.size === 0 ? t("menu.noListener") : t("menu.chooseSession"), "")];
     this.#targetOptions = [];
     let selected = "";
@@ -455,12 +471,10 @@ export class NotesMenu {
       }
       const value = String(this.#targetOptions.push(target) - 1);
       options.push(new Option(count > 1 ? t("menu.sessionCount", { label: label(target), count }) : label(target), value));
-      if (chosen && chosen.name === target.name && (chosen.host ? chosen.host === target.host : hostsOf(target.name).size === 1)) {
-        selected = value;
-      }
+      if (isChosen(target)) selected = value;
     }
     const projects = this.#targetOptions.length;
-    if (chosen && !listeners.some((l) => l.name === chosen.name && (!chosen.host || l.host === chosen.host))) {
+    if (chosen && !listeners.some((l) => l.name === chosen.name && (!chosen.host || l.host === chosen.host) && (!chosen.dir || l.dir === chosen.dir))) {
       const value = String(this.#targetOptions.push(chosen) - 1);
       options.push(new Option(t("menu.notListening", { label: chosen.host ? `${chosen.name} (${chosen.host})` : chosen.name }), value));
       selected = value;

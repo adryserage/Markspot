@@ -97,7 +97,7 @@ A note shows "Pending" until the local program has received it, for example when
 
 ## Sending notes to Claude
 
-On the page, the "Send to Claude" button sends the open notes to a Claude Code session. The "Send to" picker lists the sessions that are listening, by project name (the name of the session's folder). The choice is kept per site, and "Refresh" reloads the list. A dispatch waits up to 24 hours for the chosen session to listen.
+On the page, the "Send to Claude" button sends the open notes to a Claude Code session. The "Send to" picker lists the sessions that are listening, by project name (the name of the session's folder). Two folders with the same name are two choices, shown with their parent folder. The choice is kept per site, and "Refresh" reloads the list. A dispatch waits up to 24 hours for the chosen session to listen.
 
 A session listens in one of two ways.
 

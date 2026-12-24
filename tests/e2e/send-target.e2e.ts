@@ -1,0 +1,96 @@
+// Essai sur le Chrome dédié (CDP 127.0.0.1:9223) : deux projets de même nom écoutent. « Envoyer à »
+// montre deux choix, distingués par leur dossier parent, et l'envoi ne va qu'à celui choisi.
+// Lancer : npm run build && node tests/e2e/send-target.e2e.ts
+
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium, type Page } from "playwright-core";
+import { loadConfig, openAgentStore } from "../../src/store/store.ts";
+import { serveFixtures } from "../fixtures/serve.ts";
+import { EXTENSION_ID } from "./extension-id.ts";
+import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { useFrench } from "./french.ts";
+import { classes, click, flat, textOf, until } from "./ui.ts";
+
+const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
+const NAME = `app-${process.pid}`;
+
+const site = await serveFixtures();
+const root = await mkdtemp(join(tmpdir(), "markspot-target-"));
+const browser = await chromium.connectOverCDP(CDP_URL);
+const cdp = await browser.newBrowserCDPSession();
+const context = browser.contexts()[0]!;
+const agent = await openAgentStore(await loadConfig());
+const sessions: ChildProcess[] = [];
+let page: Page | undefined;
+let restoreLang: (() => Promise<void>) | undefined;
+
+/** Une session qui écoute dans <client>/<NAME>, et ce qu'elle a reçu. */
+async function session(client: string): Promise<() => string> {
+  const cwd = join(root, client, NAME);
+  await mkdir(cwd, { recursive: true });
+  const child = spawn(process.execPath, [resolve("dist/cli.js"), "listen", "--name", NAME, "--timeout", "60"], { cwd, stdio: ["ignore", "pipe", "inherit"] });
+  sessions.push(child);
+  let output = "";
+  child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  return () => output;
+}
+
+try {
+  await loadExtension(cdp, CDP_URL);
+  restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
+  const [clientA, clientB] = [await session("client-a"), await session("client-b")];
+  await until(async () => (await agent.listeners(site.url)).filter((l) => l.name === NAME).length === 2);
+
+  const opened = context.waitForEvent("page", (p) => p.url().startsWith(site.url));
+  await cdp.send("Target.createTarget", { url: site.url, ...WINDOW });
+  page = await opened;
+  await page.waitForLoadState("domcontentloaded");
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  const dom = await context.newCDPSession(page);
+  await dom.send("DOM.enable");
+  const box = (await page.locator("#acheter").boundingBox())!;
+  await page.mouse.click(box.x + 10, box.y + box.height / 2);
+  await page.waitForTimeout(800);
+  await page.keyboard.type("Pour le client B");
+  await page.keyboard.press("Enter");
+  await until(async () => (await agent.list({ urlPrefix: site.url })).length === 1);
+  await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle");
+
+  const options = async () => (await flat(dom)).filter((n) => n.nodeName === "OPTION").map(textOf);
+  const [a, b] = [`${NAME} (client-a)`, `${NAME} (client-b)`];
+  await until(async () => (await options()).includes(b));
+  const shown = await options();
+  assert.ok(shown.includes(a) && shown.includes(b), `two choices, told apart by their parent folder: ${shown.join(" | ")}`);
+  assert.ok(!shown.join().includes(root), "never the full path");
+
+  // Sans choix, rien ne part : la page demande laquelle.
+  const send = () => click(page!, dom, (n, text) => n.nodeName === "BUTTON" && text.startsWith("Envoyer à Claude"), "Envoyer à Claude");
+  await send();
+  assert.ok((await flat(dom)).map(textOf).some((text) => text.startsWith("Plusieurs sessions écoutent")), "the page asks which one");
+  assert.equal(clientA() + clientB(), "", "nothing is sent without a choice");
+
+  const select = (await flat(dom)).find((n) => n.nodeName === "SELECT")!;
+  await dom.send("DOM.focus", { nodeId: select.nodeId });
+  for (let i = 0; i < shown.indexOf(b); i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(400);
+  await send();
+  await until(async () => clientB().includes("Pour le client B"));
+  assert.match(clientB(), /Pour le client B/, "the chosen folder receives the note");
+  await page.waitForTimeout(6000); // plus que le délai de grâce : l'autre dossier ne le prend jamais
+  assert.equal(clientA(), "", "the project of the same name receives nothing");
+  console.log("send target test passed");
+} finally {
+  for (const child of sessions) child.kill();
+  await restoreLang?.().catch((error: Error) => console.error(`warning: language not restored (${error.message})`));
+  await agent.clear({ state: "all", urlPrefix: site.url }).catch((error: Error) => console.error(`warning: clear ${site.url} by hand (${error.message})`));
+  await page?.close().catch(() => undefined);
+  await browser.close().catch(() => undefined);
+  site.server.close();
+  await rm(root, { recursive: true, force: true });
+}

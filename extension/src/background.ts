@@ -226,14 +226,22 @@ async function chosenTarget(url: string): Promise<SendTarget | null> {
   const saved: unknown = (await chrome.storage.local.get(key))[key];
   if (typeof saved === "string" && saved) return { name: saved.slice(0, 80) };
   if (!saved || typeof saved !== "object") return null;
-  const { name, host } = saved as { name?: unknown; host?: unknown };
+  const { name, host, dir } = saved as { name?: unknown; host?: unknown; dir?: unknown };
   if (typeof name !== "string" || !name) return null;
-  return { name: name.slice(0, 80), ...(typeof host === "string" && host ? { host: host.slice(0, 80) } : {}) };
+  return {
+    name: name.slice(0, 80),
+    ...(typeof host === "string" && host ? { host: host.slice(0, 80) } : {}),
+    ...(typeof dir === "string" && dir ? { dir } : {}),
+  };
 }
 
 async function saveTarget(url: string, target: SendTarget | null): Promise<void> {
   if (target?.name) {
-    const value = { name: target.name.slice(0, 80), ...(target.host ? { host: target.host.slice(0, 80) } : {}) };
+    const value = {
+      name: target.name.slice(0, 80),
+      ...(target.host ? { host: target.host.slice(0, 80) } : {}),
+      ...(target.dir ? { dir: target.dir } : {}),
+    };
     await chrome.storage.local.set({ [targetKey(url)]: value });
   } else await chrome.storage.local.remove(targetKey(url));
 }
@@ -390,7 +398,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         type: "send",
         ids,
         url: sender.url,
-        ...(to ? { to: to.name, ...(to.host ? { host: to.host } : {}) } : {}),
+        ...(to ? { to: to.name, ...(to.host ? { host: to.host } : {}), ...(to.dir ? { dir: to.dir } : {}) } : {}),
       });
       if (reply.type === "choose") return { ok: true, type: "choose", listeners: reply.listeners };
       if (reply.type === "rejected" && reply.reason === "nobody listens") {
@@ -400,7 +408,11 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         return { ok: false, error: t("worker.noDispatchKey") };
       }
       if (reply.type !== "sent") return { ok: false, error: t("worker.refusedUpdate") };
-      await saveTarget(sender.url, { name: reply.to, ...(reply.host ? { host: reply.host } : {}) });
+      await saveTarget(sender.url, {
+        name: reply.to,
+        ...(reply.host ? { host: reply.host } : {}),
+        ...(reply.dir ? { dir: reply.dir } : {}),
+      });
       return { ok: true, type: "sent", count: ids.length, to: reply.to, ...(reply.host ? { host: reply.host } : {}), listening: reply.listening };
     }
     case "targets": {

@@ -20,6 +20,7 @@ import {
   completeClaim,
   GRACE_MS,
   pendingWork,
+  projectOf,
   releaseClaim,
   removeBeat,
   touchClaim,
@@ -64,7 +65,7 @@ export function startChannel(options: ChannelOptions): Channel {
   const me: Listener = {
     id: ulid(),
     name: cleanName(options.name),
-    cwd: process.cwd(),
+    ...projectOf(cleanName(options.name), process.cwd()),
     urlPrefix: "",
     startedAt: new Date().toISOString(),
     pid: process.pid,

@@ -146,13 +146,14 @@ async function handle(
         send({ type: "rejected", requestId: message.requestId, reason: "no open note" });
         return;
       }
-      const outcome = await store.send(open, message.url, message.to, message.host);
+      const outcome = await store.send(open, message.url, message.to, message.host, message.dir);
       if (outcome.kind === "sent") {
         send({
           type: "sent",
           requestId: message.requestId,
           to: outcome.to,
           ...(outcome.host ? { host: outcome.host } : {}),
+          ...(outcome.dir ? { dir: outcome.dir } : {}),
           listening: outcome.listening,
         });
       }

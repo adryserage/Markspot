@@ -14,6 +14,9 @@ export const MAX_ATTRIBUTES = 40;
 export const REPLY_MAX = 4000;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
+/** Empreinte du dossier d'un projet (projectOf, src/store/dispatch.ts). */
+export const PROJECT_DIR = /^[0-9a-f]{12}$/;
+
 const clip = (max: number) => z.string().transform((s) => s.slice(0, max));
 const finite = z.number().finite();
 
@@ -136,6 +139,8 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     to: z.string().min(1).max(80).optional(),
     /** Poste visé : deux dossiers de même nom sous Linux et Windows restent deux choix. */
     host: z.string().min(1).max(80).optional(),
+    /** Dossier visé : deux projets de même nom sur un poste restent deux choix. */
+    dir: z.string().regex(PROJECT_DIR).optional(),
   }),
   z.object({ type: z.literal("listeners"), requestId: z.number().int(), url: z.string().max(2000) }),
   z.object({ type: z.literal("getWakeUp"), requestId: z.number().int() }),

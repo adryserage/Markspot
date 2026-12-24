@@ -10,9 +10,11 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { ulid } from "ulid";
-import type { AnnotationId } from "../core/model.ts";
+import { underUrl, type AnnotationId } from "../core/model.ts";
+import type { PublicListener } from "../core/protocol.ts";
+import { PROJECT_DIR } from "../core/schema.ts";
 import { DIR_MODE, FILE_MODE, renameRetry } from "./store.ts";
 
 export interface Dispatch {
@@ -25,6 +27,8 @@ export interface Dispatch {
   to?: string;
   /** Poste visé, avec to : seule l'écoute de ce nom sur ce poste le prend. */
   toHost?: string;
+  /** Dossier visé, quand l'écoute choisie a donné le sien : un autre projet de même nom ne le prend pas. */
+  toDir?: string;
   /** commentHash du commentaire de chaque note, dans l'ordre de ids. */
   hashes: string[];
   /** HMAC-SHA256 de l'envoi par la clé du poste (signPayload). */
@@ -94,8 +98,12 @@ export const newDispatchKey = () => randomBytes(KEY_BYTES).toString("base64");
 export const commentHash = (comment: string) => createHash("sha256").update(comment, "utf8").digest("hex");
 
 /** Les champs signés, dans un ordre fixe, tels qu'ils sont écrits dans le fichier. */
-export function signPayload(key: Buffer, d: { id: string; ids: string[]; url: string; at: string; to?: string; toHost?: string; hashes: string[] }): string {
-  const payload = JSON.stringify(["markspot-dispatch-v1", d.id, d.ids, d.url, d.at, d.to ?? null, d.toHost ?? null, d.hashes]);
+export function signPayload(key: Buffer, d: { id: string; ids: string[]; url: string; at: string; to?: string; toHost?: string; toDir?: string; hashes: string[] }): string {
+  // toDir seulement s'il est là : un poste resté à une version sans dossier vérifie encore les autres envois.
+  const payload = JSON.stringify([
+    "markspot-dispatch-v1", d.id, d.ids, d.url, d.at, d.to ?? null, d.toHost ?? null, d.hashes,
+    ...(d.toDir === undefined ? [] : [d.toDir]),
+  ]);
   return createHmac("sha256", key).update(payload, "utf8").digest("base64url");
 }
 
@@ -123,21 +131,31 @@ export interface Listener {
   host: string;
   /** Dossier de la session : reste dans le battement, jamais rendu à la page. */
   cwd?: string;
+  /** Voir projectOf. Absents pour une écoute d'une version plus ancienne. */
+  dir?: string;
+  parent?: string;
 }
 
-/** Ce que la page voit d'une écoute. */
-export interface PublicListener {
-  name: string;
-  host: string;
-  urlPrefix: string;
-  since: string;
-}
+export type { PublicListener };
 
 export const NAME_MAX = 80;
 
 /** Nom de projet affichable : sans caractère de contrôle, borné. */
 export function cleanName(raw: string): string {
   return raw.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, NAME_MAX);
+}
+
+/**
+ * Le dossier du projet d'une écoute : le plus proche dossier qui porte ce nom en remontant depuis cwd
+ * (markspot listen peut partir d'un sous-dossier), sinon cwd. dir distingue deux projets de même nom
+ * sans donner leur chemin à la page ; parent est le nom affiché pour les reconnaître.
+ */
+export function projectOf(name: string, cwd: string): { cwd: string; dir: string; parent: string } {
+  let root = cwd;
+  while (cleanName(basename(root)) !== name && dirname(root) !== root) root = dirname(root);
+  if (cleanName(basename(root)) !== name) root = cwd;
+  const dir = createHash("sha256").update(root, "utf8").digest("hex").slice(0, 12);
+  return { cwd, dir, parent: cleanName(basename(dirname(root))) };
 }
 
 const LISTENER_ALIVE_MS = 30_000;
@@ -151,7 +169,7 @@ export function dispatchPaths(dataDir: string) {
   return { dispatch, claimed: join(dispatch, ".claimed"), listeners: join(dataDir, ".listeners") };
 }
 
-export const matches = (prefix: string, url: string) => prefix === "" || url.startsWith(prefix);
+export const matches = (prefix: string, url: string) => prefix === "" || underUrl(prefix, url);
 
 /** L'écoute qui doit prendre un envoi : préfixe le plus long, puis la plus ancienne, puis l'identifiant. */
 export function chooseListener(listeners: Listener[], url: string): Listener | undefined {
@@ -190,6 +208,7 @@ function asDispatch(raw: unknown, key: Buffer | null): Dispatch | null {
   if (!Number.isFinite(signedAt) || Math.abs(Date.now() - signedAt) > MAX_DISPATCH_AGE_MS) return null;
   const to = typeof d.to === "string" && d.to !== "" ? cleanName(d.to) : undefined;
   const toHost = to && typeof d.toHost === "string" && d.toHost !== "" ? cleanName(d.toHost) : undefined;
+  if (d.toDir !== undefined && (typeof d.toDir !== "string" || !PROJECT_DIR.test(d.toDir))) return null;
   return {
     id: d.id,
     ids: d.ids,
@@ -197,6 +216,7 @@ function asDispatch(raw: unknown, key: Buffer | null): Dispatch | null {
     at: d.at,
     ...(to ? { to } : {}),
     ...(toHost ? { toHost } : {}),
+    ...(d.toDir ? { toDir: d.toDir } : {}),
     hashes: d.hashes as string[],
     sig: d.sig as string,
   };
@@ -212,6 +232,8 @@ function asListener(raw: unknown): Listener | null {
     startedAt: l.startedAt,
     pid: typeof l.pid === "number" ? l.pid : 0,
     host: typeof l.host === "string" ? l.host.slice(0, 80) : "",
+    ...(typeof l.dir === "string" && PROJECT_DIR.test(l.dir) ? { dir: l.dir } : {}),
+    ...(typeof l.parent === "string" ? { parent: cleanName(l.parent) } : {}),
   };
 }
 
@@ -230,7 +252,7 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
 export async function writeDispatch(
   dataDir: string,
   key: Buffer,
-  input: { ids: AnnotationId[]; url: string; to: string; toHost?: string; hashes: string[] },
+  input: { ids: AnnotationId[]; url: string; to: string; toHost?: string; toDir?: string; hashes: string[] },
 ): Promise<Dispatch> {
   const paths = dispatchPaths(dataDir);
   await privateDir(paths.dispatch);
@@ -242,6 +264,7 @@ export async function writeDispatch(
     at: new Date().toISOString(),
     to: cleanName(input.to),
     ...(input.toHost ? { toHost: cleanName(input.toHost) } : {}),
+    ...(input.toDir ? { toDir: input.toDir } : {}),
     hashes: input.hashes,
   };
   const dispatch: Dispatch = { ...fields, sig: signPayload(key, fields) };
@@ -308,6 +331,7 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
     // Envoi visé : seules les écoutes de ce nom, même après le délai de grâce.
     if (dispatch.to !== undefined && dispatch.to !== me.name) continue;
     if (dispatch.toHost !== undefined && dispatch.toHost !== cleanName(me.host)) continue;
+    if (dispatch.toDir !== undefined && dispatch.toDir !== me.dir) continue;
     let age: number;
     try {
       age = now - (await stat(file)).mtimeMs;
@@ -315,7 +339,10 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
       continue;
     }
     const group = others.filter(
-      (l) => (dispatch.to === undefined || l.name === dispatch.to) && (dispatch.toHost === undefined || cleanName(l.host) === dispatch.toHost),
+      (l) =>
+        (dispatch.to === undefined || l.name === dispatch.to) &&
+        (dispatch.toHost === undefined || cleanName(l.host) === dispatch.toHost) &&
+        (dispatch.toDir === undefined || l.dir === dispatch.toDir),
     );
     if (chooseListener([...group, me], dispatch.url)?.id !== me.id && age < GRACE_MS) continue;
     const claimed = join(paths.claimed, `${dispatch.id}-${me.id}.json`);
@@ -373,7 +400,7 @@ export async function pendingWork(dataDir: string): Promise<string> {
 async function requeueAbandoned(dataDir: string, now: number, alive: Set<string>): Promise<void> {
   const paths = dispatchPaths(dataDir);
   for (const name of await readdir(paths.claimed).catch(() => [] as string[])) {
-    const owner = name.replace(/\.json$/, "").split("-")[1];
+    const owner = name.slice(27, -".json".length); // après l'ULID de l'envoi et son tiret : l'écoute peut avoir des tirets
     if (!owner || alive.has(owner)) continue;
     const file = join(paths.claimed, name);
     try {
@@ -402,7 +429,14 @@ export async function publicListeners(dataDir: string, url: string): Promise<Pub
   return (await liveListeners(dataDir))
     .filter((l) => matches(l.urlPrefix, url))
     .sort((a, b) => a.name.localeCompare(b.name) || a.startedAt.localeCompare(b.startedAt))
-    .map((l) => ({ name: l.name, host: l.host, urlPrefix: l.urlPrefix, since: l.startedAt }));
+    .map((l) => ({
+      name: l.name,
+      host: l.host,
+      urlPrefix: l.urlPrefix,
+      since: l.startedAt,
+      ...(l.dir ? { dir: l.dir } : {}),
+      ...(l.parent ? { parent: l.parent } : {}),
+    }));
 }
 
 /** Remet un envoi réclamé dans la file (l'écoute n'a pas pu le transmettre). */
