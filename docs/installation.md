@@ -33,7 +33,7 @@ If Alt+C does nothing, set the shortcut in `chrome://extensions/shortcuts`.
 - `--browser chrome`, `--browser brave`, `--browser chrome,brave` or `--browser all` (the default).
 - `--chrome-profile <folder>` for a Chrome started with `--user-data-dir`.
 - `--cdp http://127.0.0.1:9222` for a Chrome started with a debugging port. `install` loads the extension there, and `doctor` checks the round trip between the extension and the local program.
-- `--data-dir <absolute path>` keeps the notes in another folder, for example a network share.
+- `--data-dir <absolute path>` keeps the notes in another folder, for example a network share. By default, notes are JSON and PNG files in `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS and `%LOCALAPPDATA%\markspot` on Windows.
 - `--key-file <file>` uses the dispatch key of your other computer.
 - `--no-shell` leaves your shell startup files alone. `--shell` adds the `claude` function again after an earlier `--no-shell`.
 
@@ -79,11 +79,11 @@ Coming from 0.5.0 or earlier, run `markspot install`, restart your Claude Code s
 markspot uninstall
 ```
 
-This also deletes your notes. To keep them, export them first: right-click the Markspot icon, then "Export notes". Then remove the extension in `chrome://extensions`.
+This also deletes your notes, except in a folder chosen with `--data-dir`. To keep them, export them first: right-click the Markspot icon, then "Export notes". Then remove the extension in `chrome://extensions` and run `npm uninstall -g markspot`.
 
 ## Troubleshooting
 
-Start with the setup page (right-click the Markspot icon, then "Setup") and `markspot doctor`. Both show the step that is missing.
+Start with the setup page (right-click the Markspot icon, then "Setup") and `markspot doctor`. Both show the install step that is missing. The setup page also checks the shortcut and the listening session.
 
 | What you see | What to do |
 | --- | --- |
@@ -93,9 +93,9 @@ Start with the setup page (right-click the Markspot icon, then "Setup") and `mar
 | "Local program too old" on the setup page | The program is older than the extension. Update it with `npm install -g markspot@latest`, then run `markspot install`. |
 | "Notes folder not writable" | Most often a network share that is not mounted, or a full disk. `markspot doctor` shows the folder. |
 | "No session is listening" | Say "listen to my annotations" in a Claude Code session, then click "Refresh". |
-| `claude` does not ask the Markspot question | Open a new terminal. Fish and cmd.exe are not supported: use `markspot claude`. The question is also skipped when a session already listens to this project, or when "Automatic wake-up" is on "Always" or "Never". |
+| `claude` does not ask the Markspot question | Open a new terminal. Fish and cmd.exe are not supported: use `markspot claude`. If you installed with `--no-shell`, run `markspot install --shell`. The question is also skipped when a session already listens to this project, or when "Automatic wake-up" is on "Always" or "Never". |
 | A session started with Markspot gets no notes | Check that `DO_NOT_TRACK` and `DISABLE_TELEMETRY` are not set ([details](sending-notes.md#automatic-wake-up-research-preview)), or say "listen to my annotations". |
 | Claude Code does not know Markspot in one of your profiles | Run `markspot install` in a terminal where `CLAUDE_CONFIG_DIR` points to that profile. |
-| Claude says the author of a note is unknown | The note is not signed with this computer's key: it was written before 0.6.0, or on a computer with another key ([details](other-computers.md#two-machines-one-notes-folder)). |
+| Claude says the author of a note is unknown | The note is not signed with this computer's key: it was written before 0.6.0, comes from a computer with another key, or was added or changed in the notes folder by someone else. Read it before you let Claude act ([details](other-computers.md#two-machines-one-notes-folder)). |
 
 Still stuck? Open an [issue](https://github.com/adryserage/Markspot/issues/new) with your system, your browser, the Markspot version and what `markspot doctor` prints. Remove anything private from it first.

@@ -4,7 +4,7 @@ Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé 
 
 ## Ce qui a changé depuis la phase 1 (état à la 0.6.0)
 
-| Sujet | Phase 1 | Aujourd'hui |
+| Sujet | Conception de la phase 1 | Aujourd'hui |
 |---|---|---|
 | Transitions | ouverte vers réglée | la personne peut aussi régler, rouvrir, modifier et supprimer une note depuis la page |
 | Outils MCP | 4 | 5 (`markspot_wait_for_annotations` en plus), et 3 de plus pour Claude Desktop quand l'option est cochée (`src/mcp/desktop.ts`) |

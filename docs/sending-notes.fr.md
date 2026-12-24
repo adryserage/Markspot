@@ -67,7 +67,7 @@ Claude Desktop peut revoir un site pour toi et passer ses notes à une de tes se
 
    Puis relance Claude Desktop.
 2. Coche l'option : clic droit sur l'icône Markspot dans la barre d'outils, puis « Claude Desktop peut envoyer des notes ». L'option est gardée dans le dossier des notes et n'apparaît que lorsque l'extension est reliée au programme local. Claude Desktop reçoit trois outils de plus en quelques secondes. S'ils n'apparaissent pas, relance Claude Desktop.
-3. Lance une session Claude Code qui écoute, comme dans [Envoyer les notes à Claude](#).
+3. Lance une session Claude Code qui écoute, en [mode écoute](#mode-écoute-par-défaut) ou avec le [réveil automatique](#réveil-automatique-aperçu-de-recherche).
 
 Claude Desktop travaille alors dans cet ordre :
 

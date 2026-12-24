@@ -16,7 +16,7 @@ Describing a visual problem in a terminal takes longer than pointing at it. With
 - **You can draw on the screenshot.** An arrow, a rectangle or a free line shows what words do not.
 - **The answer comes back on the page.** The pin turns to "Resolved" and shows what Claude changed.
 - **Claude Desktop can review a site for you.** It prepares the notes, you pick the ones to send, and a Claude Code session fixes them.
-- **It stays on your computer.** No account, no server, no telemetry. Passwords, card fields and known tokens are covered in the screenshots.
+- **No Markspot server.** Notes are files on your computer. No account, no telemetry. Passwords, card fields and known tokens are covered in the screenshots.
 
 ## Install
 
@@ -85,7 +85,7 @@ When Claude Code runs on a server, run `markspot link` there and paste the link 
 | `markspot listen` | Waits for notes sent with "Send to Claude" |
 | `markspot claude` | Starts Claude Code with Markspot listening |
 | `markspot link` | Takes the notes of a browser on another computer |
-| `markspot uninstall` | Removes everything, your notes included |
+| `markspot uninstall` | Undoes the install and deletes your notes |
 
 The options are in the [feature guide](docs/features.md#commands).
 
@@ -97,7 +97,7 @@ The options are in the [feature guide](docs/features.md#commands).
 
 ## Privacy and security
 
-Notes reach the model only when your own Claude Code session reads them, or when you paste them somewhere yourself. Markspot sends nothing to its developer. The extension makes no network request, unless you connect it to another computer of yours.
+Notes reach the model only when your own Claude Code session reads them, or Claude Desktop if you connected it, or when you paste them somewhere yourself. Markspot sends nothing to its developer. The extension makes no network request, unless you connect it to another computer of yours.
 
 The covering of screenshots does not catch everything: a secret with no known shape stays visible. Look at the preview before you save.
 

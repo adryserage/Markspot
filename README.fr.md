@@ -16,7 +16,7 @@ Décrire un problème visuel dans un terminal prend plus de temps que de le mont
 - **Tu peux dessiner sur la capture.** Une flèche, un rectangle ou un trait libre montre ce que les mots disent mal.
 - **La réponse revient dans la page.** La pastille passe à « Réglée » et montre ce que Claude a changé.
 - **Claude Desktop peut revoir un site pour toi.** Il prépare les notes, tu choisis celles à envoyer, et une session Claude Code les règle.
-- **Tout reste sur ton ordinateur.** Ni compte, ni serveur, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures.
+- **Aucun serveur Markspot.** Les notes sont des fichiers sur ton ordinateur. Ni compte, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures.
 
 ## Installer
 
@@ -85,7 +85,7 @@ Quand Claude Code tourne sur un serveur, lances-y `markspot link` et colle le li
 | `markspot listen` | Attend les notes envoyées avec « Envoyer à Claude » |
 | `markspot claude` | Lance Claude Code avec Markspot à l'écoute |
 | `markspot link` | Prend les notes d'un navigateur sur un autre ordinateur |
-| `markspot uninstall` | Retire tout, tes notes comprises |
+| `markspot uninstall` | Défait l'installation et supprime tes notes |
 
 Les options sont dans le [guide des fonctions](docs/fonctions.md#les-commandes).
 
@@ -97,7 +97,7 @@ Les options sont dans le [guide des fonctions](docs/fonctions.md#les-commandes).
 
 ## Confidentialité et sécurité
 
-Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit, ou quand tu les colles toi-même quelque part. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs.
+Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit, ou Claude Desktop si tu l'as relié, ou quand tu les colles toi-même quelque part. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs.
 
 Le masquage des captures ne reconnaît pas tout : un secret sans forme connue reste visible. Regarde l'aperçu avant d'enregistrer.
 

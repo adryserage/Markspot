@@ -67,7 +67,7 @@ Claude Desktop can review a site for you and hand its notes to one of your Claud
 
    Then restart Claude Desktop.
 2. Turn the option on: right-click the Markspot toolbar icon and check "Claude Desktop can send notes". The option is saved in the notes folder and shows only while the extension is connected to the local program. Claude Desktop gets three more tools within a few seconds. If they do not appear, restart Claude Desktop.
-3. Start a Claude Code session that listens, as described in [Sending notes to Claude](#).
+3. Start a Claude Code session that listens, in [listen mode](#listen-mode-default) or with [automatic wake-up](#automatic-wake-up-research-preview).
 
 Claude Desktop then works in this order:
 
