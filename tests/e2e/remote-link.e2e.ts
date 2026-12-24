@@ -72,6 +72,7 @@ try {
   const first = await link();
   await paste(first.url);
   await setup.getByText("Autre ordinateur relié").waitFor({ timeout: 20_000 });
+  await setup.waitForFunction(() => (document.getElementById("remote-form") as HTMLFormElement).hidden);
   assert.equal(await setup.evaluate(() => document.activeElement?.id), "remote-stop", "the keyboard focus moves to the button that replaces the field");
   assert.ok(!(await setup.locator("body").innerText()).includes(first.url.split("#")[1]!), "the token is not shown");
   console.log("ok: the pasted link connects the other computer");
@@ -83,12 +84,19 @@ try {
   await startAnnotating(cdp, page);
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
-  const box = (await page.locator("#acheter").boundingBox())!;
-  await page.mouse.click(box.x + 10, box.y + box.height / 2);
-  await page.waitForTimeout(800);
-  await page.keyboard.type("Vu de loin");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(1500);
+  const seen = async () => (await flat(dom)).map(textOf).join(" ");
+  const annotate = async (selector: string, text: string) => {
+    const box = (await page.locator(selector).first().boundingBox())!;
+    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    const writing = async () => (await flat(dom)).some((n) => n.nodeName === "IFRAME" && classes(n).includes("comment-frame"));
+    await until(writing);
+    await page.waitForTimeout(800); // le champ prend le focus
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await until(async () => !(await writing()));
+    assert.equal(await writing(), false, `the note "${text}" is saved`);
+  };
+  await annotate("#acheter", "Vu de loin");
   await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle");
   await click(page, dom, (n, text) => n.nodeName === "BUTTON" && text.startsWith("Envoyer à Claude"), "Envoyer à Claude");
   await until(async () => listening.output().includes("Vu de loin"));
@@ -102,12 +110,7 @@ try {
   await setup.getByText("Autre ordinateur pas relié").waitFor({ timeout: 20_000 });
   assert.equal(await setup.locator("#remote-link").isVisible(), true);
   await page.bringToFront();
-  const heading = (await page.locator("h1").first().boundingBox())!;
-  await page.mouse.click(heading.x + 20, heading.y + heading.height / 2);
-  await page.waitForTimeout(800);
-  await page.keyboard.type("Pendant la coupure");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(1500);
+  await annotate("h1", "Pendant la coupure");
   assert.equal((await here.list({ urlPrefix: site.url })).length, 0, "a cut link never falls back to this computer");
   const second = await link();
   await setup.bringToFront();
@@ -115,7 +118,6 @@ try {
   await setup.getByText("ce lien a déjà servi").waitFor();
   await paste(second.url);
   await setup.getByText("Autre ordinateur relié").waitFor({ timeout: 20_000 });
-  const seen = async () => (await flat(dom)).map(textOf).join(" ");
   await until(async () => !/en attente/i.test(await seen()));
   assert.match(await seen(), /Pendant la coupure/);
   console.log("ok: after a cut, the note waits, then a new link takes it");
@@ -128,6 +130,7 @@ try {
   const back = await open(SETUP);
   await back.locator("#remote-stop").click();
   await back.locator("#remote-link").waitFor();
+  assert.equal(await back.evaluate(() => document.activeElement?.id), "remote-link", "and back to the field");
   await until(async () => second.output().includes("disconnected"));
   assert.match(second.output(), /disconnected/);
   await until(async () => !(await seen()).includes("Vu de loin"));

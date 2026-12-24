@@ -98,9 +98,13 @@ function render(): void {
   if (summary.textContent !== text) summary.textContent = text;
   const { remote } = last;
   remoteText.textContent = remote ? t("setup.remoteOn", { address: remote }) : t("setup.remoteHelp");
+  const focused = document.activeElement;
   remoteStop.hidden = remote === null;
   // Relié et joignable : plus rien à coller. Lien perdu : le champ revient pour le nouveau.
   remoteForm.hidden = remote !== null && last.host !== null;
+  // Ce qui avait le focus disparaît : le clavier passe à ce qui le remplace.
+  if (remoteForm.hidden && remoteForm.contains(focused)) remoteStop.focus();
+  if (remoteStop.hidden && focused === remoteStop) remoteLink.focus();
   // Sans programme local, l'extension sert déjà : la première note se copie.
   nextText.textContent = t(last.host ? "setup.nextWithHost" : "setup.nextWithoutHost", { shortcut: last.shortcut || t("setup.icon") });
 }
@@ -158,13 +162,15 @@ chrome.runtime.onMessage.addListener((message: ShortcutPush) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[LANG_KEY]) void translate();
 });
+let changing = false;
 /** Change l'ordinateur qui reçoit les notes, puis relit tout : les étapes décrivent alors le nouveau. */
 async function changeRemote(request: { type: "connectRemote"; link: string } | { type: "disconnectRemote" }): Promise<void> {
-  const button = remoteForm.querySelector("button") as HTMLButtonElement;
+  // Pas de bouton désactivé : il perdrait le focus.
+  if (changing) return;
+  changing = true;
   remoteError.textContent = "";
-  button.disabled = remoteStop.disabled = true;
   const reply = await ask(request);
-  button.disabled = remoteStop.disabled = false;
+  changing = false;
   if (!reply.ok) {
     remoteError.textContent = reply.error;
     remoteLink.focus();
@@ -173,8 +179,6 @@ async function changeRemote(request: { type: "connectRemote"; link: string } | {
   remoteLink.value = "";
   steps = null;
   await refresh(true);
-  // Le bouton cliqué vient de disparaître : le clavier repart de l'élément qui le remplace.
-  (remoteStop.hidden ? remoteLink : remoteStop).focus();
 }
 remoteForm.addEventListener("submit", (event) => {
   event.preventDefault();
