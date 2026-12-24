@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Markspot",
+  "name": "__MSG_extName__",
+  "short_name": "Markspot",
   "version": "0.6.0",
   "description": "__MSG_extDescription__",
   "default_locale": "en",

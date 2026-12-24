@@ -1,4 +1,5 @@
-// Rend les icônes PNG de l'extension à partir des SVG de extension/icons/src/.
+// Rend les icônes PNG de l'extension à partir des SVG de extension/icons/src/, et la petite vignette de la
+// boutique (440×280) à partir de scripts/store-tile.html.
 //   node scripts/icons.mjs
 // Chromium vient de MARKSPOT_CHROMIUM, sinon du premier navigateur trouvé dans la liste ci-dessous.
 
@@ -33,6 +34,12 @@ if (!executablePath) throw new Error("no Chromium found: set MARKSPOT_CHROMIUM")
 const browser = await chromium.launch({ executablePath, headless: true });
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 });
+  const font = (await readFile("node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2")).toString("base64");
+  await page.setViewportSize({ width: 440, height: 280 });
+  await page.setContent((await readFile("scripts/store-tile.html", "utf8")).replace("FONT", font));
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: "store-assets/promo-tile.png" });
+  console.log("promo-tile.png");
   for (const { size, svg, viewBox } of RENDERS) {
     let markup = await readFile(join(SRC, svg), "utf8");
     if (viewBox) markup = markup.replace(/viewBox="[^"]*"/, `viewBox="${viewBox}"`);

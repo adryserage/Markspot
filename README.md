@@ -258,3 +258,5 @@ The changes in each version are in [CHANGELOG.md](CHANGELOG.md).
 ## License
 
 Apache 2.0. See the LICENSE and NOTICE files (the Atkinson Hyperlegible fonts are under the SIL OFL 1.1 license).
+
+Markspot is an independent tool. It is not affiliated with, endorsed by or sponsored by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.

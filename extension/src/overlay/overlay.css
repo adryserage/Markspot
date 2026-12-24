@@ -338,6 +338,13 @@ button:focus-visible,
   overflow-wrap: anywhere;
 }
 
+.card-rate {
+  display: inline-block;
+  margin: 0 0 10px;
+  color: inherit;
+  font-size: 13px;
+}
+
 /* Menu des notes, coin haut droit. */
 .menu {
   grid-column: 3;

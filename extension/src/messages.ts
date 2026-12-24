@@ -55,6 +55,8 @@ export type OverlayRequest =
   | { type: "setTarget"; target: SendTarget | null }
   /** Ces notes viennent d'être copiées dans le presse-papiers. */
   | { type: "copied"; ids: AnnotationId[] }
+  /** Une note réglée par Claude vient de s'ouvrir : faut-il montrer le lien d'avis ? Vrai une seule fois. */
+  | { type: "rate" }
   | { type: "discard"; draftId: string }
   /** Toutes les notes du site de la page qui demande. */
   | { type: "list" }
@@ -74,6 +76,7 @@ export type OverlayReply =
   | { ok: true; type: "targets"; listeners: PublicListener[]; chosen: SendTarget | null }
   | { ok: true; type: "notes"; notes: NoteView[] }
   | { ok: true; type: "thumbnail"; png: string | null }
+  | { ok: true; type: "rate"; show: boolean }
   /**
    * missing : le navigateur ne trouve pas le programme local (pas installé sur ce poste).
    * lang : la langue de l'interface, choisie dans le menu de l'icône.
