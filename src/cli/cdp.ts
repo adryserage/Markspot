@@ -20,10 +20,26 @@ export async function connectCdp(httpUrl: string): Promise<Cdp> {
   });
 
   let nextId = 0;
-  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; sessionId: string | undefined }>();
   socket.onmessage = (event) => {
-    const message = JSON.parse(String(event.data)) as { id?: number; result?: unknown; error?: { message: string } };
-    if (message.id === undefined) return;
+    const message = JSON.parse(String(event.data)) as {
+      id?: number;
+      result?: unknown;
+      error?: { message: string };
+      method?: string;
+      params?: { sessionId?: string };
+    };
+    if (message.id === undefined) {
+      // Cible arrêtée (service worker relancé) : Chrome ne répondra plus aux appels de sa session.
+      if (message.method === "Target.detachedFromTarget") {
+        for (const [id, waiter] of pending) {
+          if (waiter.sessionId === undefined || waiter.sessionId !== message.params?.sessionId) continue;
+          pending.delete(id);
+          waiter.reject(new Error("the DevTools target went away"));
+        }
+      }
+      return;
+    }
     const waiter = pending.get(message.id);
     if (!waiter) return;
     pending.delete(message.id);
@@ -35,7 +51,7 @@ export async function connectCdp(httpUrl: string): Promise<Cdp> {
     send<T>(method: string, params: object = {}, sessionId?: string): Promise<T> {
       const id = ++nextId;
       return new Promise<T>((resolve, reject) => {
-        pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+        pending.set(id, { resolve: resolve as (v: unknown) => void, reject, sessionId });
         socket.send(JSON.stringify({ id, method, params, sessionId }));
       });
     },
@@ -65,6 +81,6 @@ export async function evaluateInExtension(cdp: Cdp, extensionId: string, express
     if (evaluated.exceptionDetails) throw new Error(evaluated.exceptionDetails.text);
     return evaluated.result.value ?? null;
   } finally {
-    await cdp.send("Target.detachFromTarget", { sessionId });
+    await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); // déjà détachée
   }
 }

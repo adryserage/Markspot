@@ -11,6 +11,7 @@ import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
+import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -23,38 +24,29 @@ const cdp = await browser.newBrowserCDPSession();
 const context = browser.contexts()[0];
 assert.ok(context, "no browser context");
 
+/** Brouillons, notes en file et résolutions gardés par le navigateur : le profil peut en avoir d'avant. */
+async function keptInBrowser(): Promise<string[]> {
+  const direct = await connectCdp(CDP_URL);
+  try {
+    return (await evaluateInExtension(direct, EXTENSION_ID, `chrome.storage.local.getKeys().then((k) => k.filter((x) => /^(draft|ann|res):/.test(x)))`)) as string[];
+  } finally {
+    direct.close();
+  }
+}
 
 let page: Page | undefined;
 let restoreLang: (() => Promise<void>) | undefined;
 try {
-  await cdp.send("Extensions.loadUnpacked", { path: resolve("extension") });
-  // Le rechargement redémarre le service worker : attendre qu'il réponde avant d'activer le mode.
-  const ready = await connectCdp(CDP_URL);
-  try {
-    for (let i = 0; i < 20; i++) {
-      const status = await evaluateInExtension(ready, EXTENSION_ID, "globalThis.markspot?.status()").catch(() => null);
-      if (status) break;
-      await new Promise((r) => setTimeout(r, 250));
-    }
-  } finally {
-    ready.close();
-  }
+  await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
+  const keptBefore = await keptInBrowser();
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, newWindow: true });
+  await cdp.send("Target.createTarget", { url, ...WINDOW });
   page = await opened;
   await page.waitForLoadState("domcontentloaded");
   await page.bringToFront();
 
-  // triggerAction veut la cible « tab » qui porte la page, pas la cible « page ».
-  const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as {
-    targetInfos: { targetId: string; url: string }[];
-  };
-  const tab = targetInfos.find((t) => t.url.startsWith(url));
-  assert.ok(tab, "no tab target for the fixture page");
-  await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: tab.targetId });
-  await page.waitForFunction(() => document.querySelector("markspot-overlay") !== null);
-  await page.waitForTimeout(500);
+  const targetId = await startAnnotating(cdp, page);
 
   const button = page.locator("#acheter");
   const box = await button.boundingBox();
@@ -122,7 +114,7 @@ try {
   // Une 2e note sur un élément sans classe ni id : sélecteur court, pas de chemin depuis html.
   const second = await page.getByText("52 projets").boundingBox();
   assert.ok(second, "fixture list item not visible");
-  await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: tab.targetId });
+  await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId });
   await page.waitForTimeout(500);
   await page.mouse.click(second.x + 5, second.y + second.height / 2);
   await page.waitForTimeout(800);
@@ -151,8 +143,8 @@ try {
     assert.doesNotMatch(listNote.mark.anchor.selector, /^html/, "selector fell back to the full path");
     assert.match(listNote.mark.anchor.selector, /li:nth-of-type\(2\)$/);
     assert.equal(stored.length, 2, "Escape during capture must not save a note");
-    const leftovers = (await evaluateInExtension(direct, EXTENSION_ID, `chrome.storage.local.getKeys().then((k) => k.filter((x) => x.startsWith("draft:") || x.startsWith("ann:") || x.startsWith("res:")).length)`)) as number;
-    assert.equal(leftovers, 0, "a draft or a queued note was left in the browser");
+    const leftovers = (await keptInBrowser()).filter((key) => !keptBefore.includes(key));
+    assert.deepEqual(leftovers, [], "a draft or a queued note was left in the browser");
     assert.equal(note.comment, "Le bouton déborde de sa carte sur cette largeur.");
     assert.equal(note.mark.anchor.selector, "#acheter");
     assert.equal(note.mark.anchor.text, "Acheter");
@@ -216,7 +208,7 @@ try {
     }
 
     // Claude règle la note : la pastille passe à « réglée » et la fiche montre la réponse.
-    await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: tab.targetId });
+    await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId });
     await page.waitForTimeout(500);
     const outcome = await agentStore.resolve(note.id, "Largeur du bouton ramenée à 100 % de la carte.", {
       kind: "agent",

@@ -7,12 +7,11 @@
 // Lancer : npm run build && node tests/e2e/edit-delete.e2e.ts
 
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
 import { chromium, type CDPSession, type Frame, type Page } from "playwright-core";
-import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
+import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -81,16 +80,13 @@ const seenByPage = (page: Page) => page.evaluate(() => (globalThis as unknown as
 /** Ouvre une page d'essai dans une fenêtre neuve et active le mode. */
 async function openPage(address: string): Promise<Page> {
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
-  await cdp.send("Target.createTarget", { url: address, newWindow: true });
+  await cdp.send("Target.createTarget", { url: address, ...WINDOW });
   const page = await opened;
   await page.waitForLoadState("domcontentloaded");
   await page.bringToFront();
   await page.evaluate(spyTyping);
   await page.evaluate(stealTyping);
-  const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as { targetInfos: { targetId: string; url: string }[] };
-  await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: targetInfos.find((t) => t.url === address)!.targetId });
-  await page.waitForFunction(() => document.querySelector("markspot-overlay") !== null);
-  await page.waitForTimeout(500);
+  await startAnnotating(cdp, page);
   return page;
 }
 const saved = async (text: string) => (await agent.list({ urlPrefix: url })).some((t) => t.annotation.comment === text);
@@ -129,16 +125,7 @@ const agent = await openAgentStore(await loadConfig());
 let page: Page | undefined;
 let restoreLang: (() => Promise<void>) | undefined;
 try {
-  await cdp.send("Extensions.loadUnpacked", { path: resolve("extension") });
-  const ready = await connectCdp(CDP_URL);
-  try {
-    for (let i = 0; i < 20; i++) {
-      if (await evaluateInExtension(ready, EXTENSION_ID, "globalThis.markspot?.status()").catch(() => null)) break;
-      await sleep(250);
-    }
-  } finally {
-    ready.close();
-  }
+  await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
   page = await openPage(url);
 

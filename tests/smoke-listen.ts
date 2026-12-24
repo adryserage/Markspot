@@ -7,7 +7,8 @@ import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { currentPlatform, pathsFor } from "../src/core/paths.ts";
 import { LOCAL_SCOPE, STYLE_PROPS, type NewAnnotation } from "../src/core/model.ts";
 import { NewAnnotationSchema } from "../src/core/schema.ts";
 import { openHostStore } from "../src/store/store.ts";
@@ -24,12 +25,15 @@ function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | n
 const home = await mkdtemp(join(tmpdir(), "markspot-listen-"));
 try {
   const dataDir = join(home, "data");
-  await mkdir(join(home, ".config", "markspot"), { recursive: true });
-  await writeFile(join(home, ".config", "markspot", "config.json"), JSON.stringify({ dataDir }));
+  // LOCALAPPDATA sert sous Windows, XDG ailleurs : rien ne touche les vraies notes.
+  const env = { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share") };
+  const paths = pathsFor(currentPlatform(), env, home);
+  await mkdir(paths.configDir, { recursive: true });
+  await writeFile(join(paths.configDir, "config.json"), JSON.stringify({ dataDir }));
   // La clé d'envoi du poste factice : le processus lancé la lit, le store de l'essai aussi.
   const dispatchKey = randomBytes(32);
-  await writeFile(join(join(home, ".config", "markspot"), "dispatch.key"), dispatchKey.toString("base64"));
-  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share") };
+  await mkdir(dirname(paths.keyFile), { recursive: true });
+  await writeFile(paths.keyFile, dispatchKey.toString("base64"));
 
   const store = await openHostStore({ dataDir, scope: LOCAL_SCOPE, dispatchKey });
   const rect = { x: 1, y: 2, width: 3, height: 4 };
