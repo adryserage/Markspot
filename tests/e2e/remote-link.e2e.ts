@@ -22,7 +22,7 @@ const NAME = `ailleurs-${process.pid}`;
 
 const site = await serveFixtures();
 const away = await mkdtemp(join(tmpdir(), "markspot-away-"));
-const env: NodeJS.ProcessEnv = { ...process.env, HOME: away, USERPROFILE: away, LOCALAPPDATA: away, XDG_CONFIG_HOME: join(away, ".config"), XDG_DATA_HOME: join(away, "share"), MARKSPOT_BYPASS: "0" };
+const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: undefined, HOME: away, USERPROFILE: away, LOCALAPPDATA: away, XDG_CONFIG_HOME: join(away, ".config"), XDG_DATA_HOME: join(away, "share"), MARKSPOT_BYPASS: "0" };
 const browser = await chromium.connectOverCDP(CDP_URL);
 const cdp = await browser.newBrowserCDPSession();
 const context = browser.contexts()[0]!;
