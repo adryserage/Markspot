@@ -54,7 +54,6 @@ try {
   await startAnnotating(cdp, page);
   dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
-  // Without the local program, the extension waits for it a few seconds before showing the menu.
   const menuShown = () => flat(dom).then((nodes) => {
     const toggle = nodes.find(cls("menu-toggle"));
     return toggle ? dom.send("DOM.getBoxModel", { nodeId: toggle.nodeId }).then(() => true, () => false) : false;

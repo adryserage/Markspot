@@ -9,6 +9,12 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 - The README is shorter, starts with what Markspot does and shows its features in short animations. The details moved to guides in `docs/`, in English and in French: installation and troubleshooting, sending notes, another computer, privacy and security. ([#99](https://github.com/adryserage/Markspot/issues/99))
 - English is the default language of the documentation, and each document has a French version next to it, named `.fr.md`: the privacy policy, the security policy, the contribution guide and the design notes now have both. ([#105](https://github.com/adryserage/Markspot/issues/105))
 
+### Fixed
+
+- Without the local program, the first Alt+C no longer waits 3 seconds, during which clicks went to the page. ([#103](https://github.com/adryserage/Markspot/issues/103))
+- The setup page no longer reports the step "extension in the browser" as missing when the notes go to another computer through `markspot link`. ([#102](https://github.com/adryserage/Markspot/issues/102))
+- The texts for Claude, the help of `markspot listen` and the block added to the shell startup files no longer mix French into English. Run `markspot install` after the update: `markspot doctor` reports the `claude` function as missing until then. ([#106](https://github.com/adryserage/Markspot/issues/106))
+
 ## 0.6.0 (2026-12-24)
 
 After the update, run `markspot install`, restart your Claude Code sessions, and choose "Automatic wake-up" and "Claude Desktop can send notes" again: both went back to their default.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { InstallStatus } from "../../src/core/protocol.ts";
-import { hostIsRecent, installCommand, setupSteps, type SetupState, type SetupStep } from "../../src/core/setup.ts";
+import { BROWSER_STEP, hostIsRecent, installCommand, setupSteps, type SetupState, type SetupStep } from "../../src/core/setup.ts";
 
 const status: InstallStatus = { notesWritable: true, sessions: 1, steps: null };
 const ready: SetupState = { extensionVersion: "0.6.0", host: { version: "0.6.0", status }, hostError: null, remote: null, shortcut: "Alt+C" };
@@ -32,6 +32,15 @@ test("with another computer, the host step names it and never asks to install he
   assert.match(lost.title, /localhost:8737/);
   const old = setupSteps({ ...ready, remote, host: { version: "0.5.0", status } }, allDone, true, true);
   assert.match(step(old, "version").command!, / && /, "the other computer is not this Windows");
+});
+
+test("a computer reached through a link needs no browser of its own", () => {
+  const steps = [...allDone, { name: BROWSER_STEP, ok: false }];
+  assert.equal(step(setupSteps({ ...ready, remote: "http://localhost:8737" }, steps, false, true), "claude").state, "ok");
+  assert.match(step(setupSteps(ready, steps, false, true), "claude").detail, /extension in the browser/, "on this computer, it is missing");
+  const other = setupSteps({ ...ready, remote: "http://localhost:8737" }, [...steps, { name: "MCP server", ok: false }], false, true);
+  assert.match(step(other, "claude").title, /1/, "only the real one counts");
+  assert.doesNotMatch(step(other, "claude").detail, /extension in the browser/);
 });
 
 test("each failure of the local program has its own cause", () => {

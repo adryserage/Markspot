@@ -1,6 +1,6 @@
 // Builds dist/cli.js (Node) and the extension.
 //   node build.mjs                 full extension in extension/dist/ (native host)
-//   node build.mjs --trial [dir]   full trial extension in dir (default ~/markspot-essai),
+//   node build.mjs --trial [dir]   full trial extension in dir (default ~/markspot-trial),
 //                                  without the native host: the notes stay in the browser
 //   node build.mjs --out <dir>     full extension (with the native host) in dir, for example the
 //                                  folder already loaded in a browser: "Reload" is enough and
@@ -27,7 +27,7 @@ if (outIndex !== -1 && !outDir) throw new Error("--out needs a folder");
 const store = process.argv.includes("--store");
 const storeDir = resolve("store", `markspot-${pkg.version}`);
 const extensionRoot = trial
-  ? resolve(process.argv[trialIndex + 1] ?? join(homedir(), "markspot-essai"))
+  ? resolve(process.argv[trialIndex + 1] ?? join(homedir(), "markspot-trial"))
   : store
     ? storeDir
     : outDir
@@ -108,7 +108,7 @@ if (store) {
 if (trial) {
   const trialManifest = {
     ...manifest,
-    name: "Markspot (essai)",
+    name: "Markspot (trial)",
     permissions: manifest.permissions.filter((p) => p !== "nativeMessaging"),
   };
   await writeFile(join(extensionRoot, "manifest.json"), JSON.stringify(trialManifest, null, 2) + "\n");
