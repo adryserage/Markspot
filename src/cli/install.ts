@@ -49,7 +49,7 @@ export interface Context extends Settings {
   importKey?: string;
 }
 
-export interface InstallStep {
+interface InstallStep {
   name: string;
   satisfied(): Promise<boolean>;
   apply(): Promise<void>;
@@ -110,7 +110,7 @@ async function writePrivate(path: string, content: string, mode = 0o600): Promis
 }
 
 /** Asks the service worker for a round trip with the host. Returns the answer or the reason of the failure. */
-export async function pingThroughChrome(cdpUrl: string, extensionId: string): Promise<{ ok: boolean; detail: string }> {
+async function pingThroughChrome(cdpUrl: string, extensionId: string): Promise<{ ok: boolean; detail: string }> {
   let cdp;
   try {
     cdp = await connectCdp(cdpUrl);

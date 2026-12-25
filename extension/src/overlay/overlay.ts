@@ -467,7 +467,7 @@ class Overlay {
     }
     this.#draftId = reply.draftId;
     this.#bar.hidden = true;
-    await this.#openComposer(mark, viewport, zone, reply.png, reply.masked);
+    await this.#openComposer(mark, viewport, reply.png, reply.masked);
   }
 
   /** A screenshot where everything sensitive is covered, or none. */
@@ -490,7 +490,7 @@ class Overlay {
   }
 
   /** The box opens directly on the screenshot, ready for drawing. */
-  async #openComposer(mark: Mark, viewport: Viewport, zone: Rect, png: string, masked: number): Promise<void> {
+  async #openComposer(mark: Mark, viewport: Viewport, png: string, masked: number): Promise<void> {
     const panel = el("form", "panel composer wide");
     const bar = el("div", "panel-bar");
     bar.append(el("span", "panel-title", t("overlay.newNote")), el("span", "grip"));

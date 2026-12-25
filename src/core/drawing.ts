@@ -2,7 +2,7 @@
 // same drawing renders on the overlay's thumbnail and on the full-size image.
 // Pure: the rendering receives a 2D context (browser or OffscreenCanvas).
 
-export const DRAW_COLORS = { yellow: "#F2FF3A", red: "#E5484D" } as const;
+const DRAW_COLORS = { yellow: "#F2FF3A", red: "#E5484D" } as const;
 export type DrawColor = keyof typeof DRAW_COLORS;
 export type DrawTool = "pen" | "arrow" | "rect";
 
@@ -14,9 +14,9 @@ export interface Stroke {
 }
 
 export const MAX_STROKES = 50;
-export const MAX_POINTS = 2000;
+const MAX_POINTS = 2000;
 /** Total points of all strokes: keeps a note well under 1 MB once in JSON. */
-export const MAX_TOTAL_POINTS = 8000;
+const MAX_TOTAL_POINTS = 8000;
 
 export interface Ctx2D {
   strokeStyle: string | CanvasGradient | CanvasPattern;
@@ -41,7 +41,8 @@ export function sanitizeStrokes(raw: unknown): Stroke[] {
   const out: Stroke[] = [];
   let budget = MAX_TOTAL_POINTS;
   for (const item of raw.slice(0, MAX_STROKES)) {
-    const s = item as Partial<Stroke>;
+    const s = item as Partial<Stroke> | null;
+    if (!s) continue;
     if (s.tool !== "pen" && s.tool !== "arrow" && s.tool !== "rect") continue;
     if (s.color !== "yellow" && s.color !== "red") continue;
     if (!Array.isArray(s.points)) continue;

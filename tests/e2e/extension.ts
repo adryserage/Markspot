@@ -29,6 +29,16 @@ export async function loadExtension(cdp: CDPSession, cdpUrl: string, folder = "e
   }
 }
 
+/** Runs an expression in the extension's service worker. */
+export async function inExtension<T>(cdpUrl: string, expression: string): Promise<T> {
+  const direct = await connectCdp(cdpUrl);
+  try {
+    return (await evaluateInExtension(direct, EXTENSION_ID, expression)) as T;
+  } finally {
+    direct.close();
+  }
+}
+
 /** On first load, the extension opens its "Setup" page: it would take the test page's place. */
 async function closeSetupPage(cdp: CDPSession): Promise<void> {
   await new Promise((r) => setTimeout(r, 500));

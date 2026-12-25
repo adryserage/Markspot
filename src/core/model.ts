@@ -11,9 +11,9 @@ export type AnnotationId = Brand<string, "AnnotationId">;
 export type ScopeId = Brand<string, "ScopeId">;
 export type IsoTime = Brand<string, "IsoTime">;
 /** Address passed through redactUrl. */
-export type PageUrl = Brand<string, "PageUrl">;
+type PageUrl = Brand<string, "PageUrl">;
 /** Origin + path: decides which annotations a page shows. Derived, never stored. */
-export type PageKey = Brand<string, "PageKey">;
+type PageKey = Brand<string, "PageKey">;
 
 export interface Rect { x: number; y: number; width: number; height: number }
 /** CSS px from the top of the document. */
@@ -46,7 +46,7 @@ export const CLAUDE_DESKTOP: Author = { kind: "agent", id: "claude-desktop", nam
  * the "Claude Desktop can send notes" option is checked.
  * Hosted version: { kind: "hub-widget"; trust: "untrusted" }.
  */
-export type Source = { kind: "extension"; trust: "owner" } | { kind: "mcp"; trust: "owner" };
+type Source = { kind: "extension"; trust: "owner" } | { kind: "mcp"; trust: "owner" };
 
 export interface ElementAnchor {
   selector: string;
@@ -184,13 +184,23 @@ export const redactAttribute = (name: string, value: string): string =>
 
 /** An address, complete or not, found in the value of a parameter. Any other text loses only its known secrets. */
 function maskAddress(value: string): string {
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) {
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value) && URL.canParse(value)) {
     const masked = redactUrl(value);
     return masked === new URL(value).href ? value : masked;
   }
   const [, path = "", mark = "", pairs = ""] = /^([^?#]*)([?#]?)(.*)$/s.exec(value) ?? [];
   return maskPath(path) + mark + (mark && maskPairs(pairs));
 }
+
+/** decodeURIComponent that leaves a badly encoded part as it is, instead of giving up on the whole text. */
+const decodeLoosely = (text: string): string =>
+  text.replace(/(?:%[\da-f]{2})+/gi, (part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
 
 /** Masks the sensitive values of a name=value&… sequence, without touching the rest. */
 function maskPairs(pairs: string): string {
@@ -199,21 +209,11 @@ function maskPairs(pairs: string): string {
     .map((pair) => {
       const cut = pair.indexOf("=");
       if (cut < 0) return pair;
-      let name = pair.slice(0, cut);
-      try {
-        name = decodeURIComponent(name);
-      } catch {
-        // badly encoded name: judged as it is
-      }
-      if (SENSITIVE_PARAM.test(name)) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
+      if (SENSITIVE_PARAM.test(decodeLoosely(pair.slice(0, cut)))) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
       // An address passed in a parameter with a neutral name: ?next=%2Fcb%3Ftoken%3D…
-      try {
-        const value = decodeURIComponent(pair.slice(cut + 1));
-        const masked = maskNamedValues(maskAddress(value));
-        return masked === value ? pair : `${pair.slice(0, cut)}=${encodeURIComponent(masked)}`;
-      } catch {
-        return pair;
-      }
+      const value = decodeLoosely(pair.slice(cut + 1));
+      const masked = maskNamedValues(maskAddress(value));
+      return masked === value ? pair : `${pair.slice(0, cut)}=${encodeURIComponent(masked)}`;
     })
     .join("&");
 }

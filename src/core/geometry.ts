@@ -2,7 +2,7 @@
 
 import type { Rect } from "./model.ts";
 
-export const CONTEXT_MAX_WIDTH = 1600;
+const CONTEXT_MAX_WIDTH = 1600;
 
 /** Part of the rectangle visible in the window, or null if it is entirely outside. */
 export function visiblePart(rect: Rect, viewportWidth: number, viewportHeight: number): Rect | null {

@@ -9,7 +9,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { CaptureKind } from "../core/model.ts";
 
 type PngHashes = Partial<Record<CaptureKind, string>>;
-export type Integrity = PngHashes & { sig: string };
+type Integrity = PngHashes & { sig: string };
 
 export const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 

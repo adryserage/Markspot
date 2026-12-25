@@ -11,7 +11,7 @@ import { HOST_NAME } from "../core/protocol.ts";
  *       is installed (its profile folder exists).
  * registry: HKCU key whose default value is the path of the manifest (Windows).
  */
-export type HostLocation =
+type HostLocation =
   | { kind: "dir"; path: string; root: string }
   | { kind: "registry"; key: string };
 
@@ -32,7 +32,7 @@ function linuxDir(home: string, ...vendor: string[]): HostLocation {
   return { kind: "dir", path: posix.join(root, "NativeMessagingHosts"), root };
 }
 
-export const BROWSERS = {
+const BROWSERS = {
   chrome: {
     label: "Google Chrome",
     locations: (platform, home) => {

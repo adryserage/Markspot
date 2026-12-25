@@ -3,9 +3,9 @@
 
 import type { Annotation, CaptureKind, Resolution, ThreadState } from "./model.ts";
 
-export const EXPORT_FORMAT = "markspot-export";
+const EXPORT_FORMAT = "markspot-export";
 
-export interface ExportedAnnotation extends Annotation {
+interface ExportedAnnotation extends Annotation {
   /** "resolved" if the person or Claude has resolved the note. */
   state: ThreadState;
   resolution: Resolution | null;

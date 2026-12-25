@@ -61,7 +61,7 @@ async function readStart(bypass: boolean): Promise<Start> {
 }
 
 /** The question and the echo of the answer. Pure. */
-export interface PromptText {
+interface PromptText {
   question: string;
   yes: string;
   no: string;

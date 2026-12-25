@@ -20,7 +20,7 @@ import {
 } from "../../src/core/model.ts";
 import { maskSecrets } from "../../src/core/secrets.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
-import { currentLang, parseLangChoice, setLang, t, type Key, type LangChoice } from "../../src/core/i18n.ts";
+import { currentLang, parseLangChoice, setLang, t, type LangChoice } from "../../src/core/i18n.ts";
 import type { SendTarget } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab } from "./capture.ts";

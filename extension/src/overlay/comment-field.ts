@@ -12,7 +12,7 @@ const MAX_WAIT_MS = 4000;
 /** This page has already refused the iframe: the next fields open without waiting. */
 let blocked = false;
 
-export interface CommentFieldOptions {
+interface CommentFieldOptions {
   value: string;
   label: string;
   placeholder?: string;

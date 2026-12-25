@@ -12,7 +12,7 @@ import {
 } from "../../src/core/protocol.ts";
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
-export type HostRequest = DistributiveOmit<ExtensionToHost, "requestId">;
+type HostRequest = DistributiveOmit<ExtensionToHost, "requestId">;
 
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
@@ -25,7 +25,7 @@ interface Pending {
 }
 
 /** An open port. After disconnect(), it no longer calls back. */
-export interface HostPort {
+interface HostPort {
   postMessage(message: ExtensionToHost): void;
   disconnect(): void;
 }
@@ -38,15 +38,13 @@ export const nativePort: OpenPort = (onMessage, onClosed) => {
   return port;
 };
 
-export interface HostLink {
+interface HostLink {
   readonly connected: boolean;
   readonly lastError: string | null;
   request(message: HostRequest, timeoutMs?: number): Promise<HostReply>;
   onPush(listener: (push: HostPush) => void): void;
   /** Called each time the port opens successfully (once the host has answered the first ping). */
   onConnected(listener: () => void): void;
-  /** Called when an open port closes (local program stopped or removed). */
-  onDisconnected(listener: () => void): void;
   /** Called when a port closes before the host has answered (local program absent): nothing to wait for. */
   onUnreachable(listener: () => void): void;
   connect(): void;
@@ -67,7 +65,6 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
   const pending = new Map<number, Pending>();
   const pushListeners: Array<(push: HostPush) => void> = [];
   const connectedListeners: Array<() => void> = [];
-  const disconnectedListeners: Array<() => void> = [];
   const unreachableListeners: Array<() => void> = [];
 
   function failAll(reason: string): void {
@@ -99,8 +96,7 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     ready = false;
     failAll(reason ?? "host changed");
     // No reason: the port is replaced by another, whose answer is still to come.
-    if (wasReady) for (const listener of disconnectedListeners) listener();
-    else if (reason !== null) for (const listener of unreachableListeners) listener();
+    if (!wasReady && reason !== null) for (const listener of unreachableListeners) listener();
   }
 
   function connect(): void {
@@ -150,7 +146,6 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     },
     onPush: (listener) => void pushListeners.push(listener),
     onConnected: (listener) => void connectedListeners.push(listener),
-    onDisconnected: (listener) => void disconnectedListeners.push(listener),
     onUnreachable: (listener) => void unreachableListeners.push(listener),
     connect: () => void started.then(connect),
     async use(next) {

@@ -43,7 +43,7 @@ const Base64Png = z
   .max(MAX_PNG_BASE64)
   .regex(/^[A-Za-z0-9+/]*={0,2}$/, "base64 without a data: prefix");
 
-export const CreateInput = z.strictObject({
+const CreateInput = z.strictObject({
   url: z.string().min(1).max(2000).describe("Full URL of the page, as opened in your browser"),
   title: z.string().max(300).default("").describe("Page title"),
   selector: z.string().min(1).max(1000).describe("CSS selector that finds the element on that page with document.querySelector"),
@@ -54,10 +54,10 @@ export const CreateInput = z.strictObject({
   zone_png: Base64Png.optional().describe("PNG screenshot of the element, base64"),
   context_png: Base64Png.optional().describe("PNG screenshot of the visible page, base64"),
 });
-export type CreateInput = z.output<typeof CreateInput>;
+type CreateInput = z.output<typeof CreateInput>;
 
 /** The note as the folder stores it, from what Claude Desktop gives. Throws on invalid input. */
-export function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { annotation: NewAnnotation; pngs: CapturePngs } {
+function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { annotation: NewAnnotation; pngs: CapturePngs } {
   let url: string;
   try {
     url = redactUrl(input.url);

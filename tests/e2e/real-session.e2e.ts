@@ -9,13 +9,13 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type CDPSession, type Page } from "playwright-core";
-import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { liveListeners } from "../../src/store/dispatch.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
+import { classes, flat, textOf, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const PROJECT = `essai-reel-${Date.now().toString(36)}`;
@@ -24,25 +24,6 @@ const LAUNCHER = join(process.env.HOME ?? "", ".config/markspot/bin/markspot");
 const log = (s: string) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${s}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type FlatNode = { nodeId: number; parentId?: number; nodeName: string; attributes?: string[]; children?: Array<{ nodeType: number; nodeValue: string }> };
-const attr = (n: FlatNode, name: string) => {
-  const a = n.attributes ?? [];
-  const i = a.indexOf(name);
-  return i >= 0 && i % 2 === 0 ? (a[i + 1] ?? "") : null;
-};
-/** A node's text: in the flattened view, its text nodes are separate entries (parentId). */
-let textByParent = new Map<number, string>();
-const textOf = (n: FlatNode) => textByParent.get(n.nodeId) ?? "";
-
-/** The overlay's nodes: CDP goes through its closed shadow root (pierce). */
-async function flat(cdp: CDPSession): Promise<FlatNode[]> {
-  const nodes = ((await cdp.send("DOM.getFlattenedDocument", { depth: -1, pierce: true })) as { nodes: Array<FlatNode & { nodeType?: number; nodeValue?: string }> }).nodes;
-  textByParent = new Map();
-  for (const n of nodes) {
-    if (n.nodeType === 3 && n.parentId !== undefined) textByParent.set(n.parentId, (textByParent.get(n.parentId) ?? "") + (n.nodeValue ?? ""));
-  }
-  return nodes;
-}
 async function centerOf(cdp: CDPSession, node: FlatNode | undefined) {
   assert.ok(node, "node not found in the overlay");
   const { model } = (await cdp.send("DOM.getBoxModel", { nodeId: node.nodeId })) as { model: { content: number[] } };
@@ -135,10 +116,10 @@ try {
     await page!.mouse.click(where.x, where.y);
     await page!.waitForTimeout(800);
   };
-  await clickNode((n) => n.nodeName === "BUTTON" && (attr(n, "class") ?? "").split(/\s+/).includes("menu-toggle"), "menu toggle");
+  await clickNode((n) => n.nodeName === "BUTTON" && classes(n).includes("menu-toggle"), "menu toggle");
   await clickNode((n) => n.nodeName === "BUTTON" && textOf(n) === "Rafraîchir", "Rafraîchir");
   const nodes = await flat(pageCdp);
-  const select = nodes.find((n) => n.nodeName === "SELECT" && (attr(n, "class") ?? "").includes("menu-target-select"));
+  const select = nodes.find((n) => n.nodeName === "SELECT" && classes(n).includes("menu-target-select"));
   assert.ok(select, "picker not found");
   const options = nodes.filter((n) => n.nodeName === "OPTION" && n.parentId === select.nodeId).map(textOf);
   log(`"Send to" offers: ${options.join(" | ")}`);
@@ -150,7 +131,7 @@ try {
   for (let i = current; i < index; i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Tab"); // leave the list: the menu ignores the send while it has the focus
   await page.waitForTimeout(500);
-  await clickNode((n) => n.nodeName === "BUTTON" && textOf(n) === "Envoyer à Claude" && (attr(n, "class") ?? "").includes("primary"), "Envoyer à Claude");
+  await clickNode((n) => n.nodeName === "BUTTON" && textOf(n) === "Envoyer à Claude" && classes(n).includes("primary"), "Envoyer à Claude");
   await mkdir(ARTIFACTS, { recursive: true });
   await page.screenshot({ path: join(ARTIFACTS, "real-1-sent.png") });
   log("\"Send to Claude\" clicked");

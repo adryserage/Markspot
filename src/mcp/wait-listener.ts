@@ -23,7 +23,7 @@ import {
 } from "../store/dispatch.ts";
 import type { AgentStore } from "../store/store.ts";
 
-export const WAIT_LINGER_MS = 10 * 60 * 1000;
+const WAIT_LINGER_MS = 10 * 60 * 1000;
 const BEAT_MS = 10_000;
 
 export interface WaitListener {

@@ -9,10 +9,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { currentPlatform, pathsFor } from "../src/core/paths.ts";
-import { LOCAL_SCOPE, STYLE_PROPS, type NewAnnotation } from "../src/core/model.ts";
-import { NewAnnotationSchema } from "../src/core/schema.ts";
+import { LOCAL_SCOPE } from "../src/core/model.ts";
 import { projectOf } from "../src/store/dispatch.ts";
 import { openHostStore } from "../src/store/store.ts";
+import { PNG, sampleNote } from "./fixtures/note.ts";
 
 function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve) => {
@@ -37,26 +37,8 @@ try {
   await writeFile(paths.keyFile, dispatchKey.toString("base64"));
 
   const store = await openHostStore({ dataDir, scope: LOCAL_SCOPE, dispatchKey });
-  const rect = { x: 1, y: 2, width: 3, height: 4 };
-  const note = NewAnnotationSchema.parse({
-    id: "01JD8000000000000000000009",
-    scope: "local",
-    createdAt: "2026-11-12T08:15:00.000Z",
-    author: { kind: "user", id: "local", name: "local" },
-    source: { kind: "extension", trust: "owner" },
-    page: { url: "http://localhost:3000/prix", title: "Prix" },
-    mark: {
-      kind: "element",
-      anchor: { selector: "#acheter", tag: "button", role: null, text: "Acheter", attributes: {}, styles: Object.fromEntries(STYLE_PROPS.map((p) => [p, ""])) },
-      rect,
-      rectInAnchor: rect,
-    },
-    viewport: { width: 1000, height: 800, devicePixelRatio: 1, scrollX: 0, scrollY: 0 },
-    comment: "Le bouton déborde",
-    captures: { zone: { rect, width: 3, height: 4 }, context: { rect, width: 10, height: 8 } },
-  }) as unknown as NewAnnotation;
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-  await store.create(note, { zone: png, context: png });
+  const note = sampleNote("01JD8000000000000000000009");
+  await store.create(note, { zone: PNG, context: PNG });
 
   // Two projects listen: the dispatch aimed at "b" wakes only "b".
   const a = run(["listen", "--name", "a", "--timeout", "8"], env);
