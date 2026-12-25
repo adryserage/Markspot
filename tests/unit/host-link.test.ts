@@ -47,14 +47,15 @@ test("a local program that answered then stopped is a disconnection, not an abse
     close = onClosed;
     return { postMessage: ({ requestId }) => void setTimeout(() => onMessage({ type: "pong", requestId, version: "0.6.0", node: "" })), disconnect: () => undefined };
   }));
-  const seen: string[] = [];
-  link.onUnreachable(() => seen.push("unreachable"));
-  link.onDisconnected(() => seen.push("disconnected"));
+  let unreachable = false;
+  link.onUnreachable(() => (unreachable = true));
   await new Promise<void>((resolve) => {
     link.onConnected(resolve);
     link.connect();
   });
   close("Native host has exited.");
-  assert.deepEqual(seen, ["disconnected"]);
+  assert.equal(link.connected, false);
+  assert.equal(link.lastError, "Native host has exited.");
+  assert.equal(unreachable, false);
   await link.use(null);
 });

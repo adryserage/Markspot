@@ -11,7 +11,7 @@ function blockOf(node: Node): Node | null {
   return parent;
 }
 
-export interface PageSecret {
+interface PageSecret {
   text: string;
   /** The pieces of this secret, node by node. */
   parts: Array<{ node: Text; from: number; to: number }>;

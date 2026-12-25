@@ -176,15 +176,30 @@ export const en = {
   "worker.actionTitle": "Markspot: annotate this page (Alt+C)",
   "worker.setupMenu": "Setup",
   "worker.exportMenu": "Export notes",
-  "worker.langMenu": "Language",
-  "worker.langAuto": "Auto (browser language)",
-  "worker.langEn": "English",
-  "worker.langFr": "Français",
-  "worker.wakeMenu": "Automatic wake-up",
-  "worker.wakeAsk": "Ask each time",
-  "worker.wakeOn": "Always",
-  "worker.wakeOff": "Never",
-  "worker.desktopSend": "Claude Desktop can send notes",
+
+  // "Options" page
+  "options.pageTitle": "Markspot options",
+  "options.heading": "Markspot options",
+  "options.saved": "Saved.",
+  "options.notSaved": "Not saved: the local program did not answer.",
+  "options.lang": "Language",
+  "options.langAuto": "Auto (browser language)",
+  "options.langEn": "English",
+  "options.langFr": "Français",
+  "options.listenTitle": "Listening",
+  "options.alwaysListen": "Permanent listening",
+  "options.alwaysListenHelp": "A Claude Code session that listens stays available for as long as it is open, and wakes up when you send notes. When this is off, it stops listening after an hour without notes.",
+  "options.wake": "Automatic wake-up",
+  "options.wakeHelp": "What to do when you start Claude Code with the claude command.",
+  "options.wakeAsk": "Ask each time",
+  "options.wakeOn": "Always listen to Markspot",
+  "options.wakeOff": "Never",
+  "options.desktopTitle": "Claude Desktop",
+  "options.desktopSend": "Claude Desktop can send notes",
+  "options.desktopSendHelp": "Claude Desktop can prepare notes on a page and send them to a Claude Code session.",
+  "options.oldHost": "Update the local program to turn on permanent listening.",
+  "options.noHost": "The other options need the local program, which does not answer.",
+  "options.openSetup": "Open setup",
 
   // "Setup" page
   "setup.pageTitle": "Set up Markspot",
@@ -420,15 +435,30 @@ export const fr = {
   "worker.actionTitle": "Markspot : annoter cette page (Alt+C)",
   "worker.setupMenu": "Installation",
   "worker.exportMenu": "Exporter les notes",
-  "worker.langMenu": "Langue",
-  "worker.langAuto": "Auto (langue du navigateur)",
-  "worker.langEn": "English",
-  "worker.langFr": "Français",
-  "worker.wakeMenu": "Réveil automatique",
-  "worker.wakeAsk": "Demander à chaque fois",
-  "worker.wakeOn": "Toujours",
-  "worker.wakeOff": "Jamais",
-  "worker.desktopSend": "Claude Desktop peut envoyer des notes",
+
+  // "Options" page
+  "options.pageTitle": "Options de Markspot",
+  "options.heading": "Options de Markspot",
+  "options.saved": "Enregistré.",
+  "options.notSaved": "Pas enregistré : le programme local ne répond pas.",
+  "options.lang": "Langue",
+  "options.langAuto": "Auto (langue du navigateur)",
+  "options.langEn": "English",
+  "options.langFr": "Français",
+  "options.listenTitle": "Écoute",
+  "options.alwaysListen": "Écoute permanente",
+  "options.alwaysListenHelp": "Une session Claude Code à l'écoute reste disponible tant qu'elle est ouverte, et se réveille quand tu envoies des notes. Sans cette option, elle cesse d'écouter après une heure sans note.",
+  "options.wake": "Réveil automatique",
+  "options.wakeHelp": "Que faire quand tu lances Claude Code avec la commande claude.",
+  "options.wakeAsk": "Demander à chaque fois",
+  "options.wakeOn": "Toujours écouter Markspot",
+  "options.wakeOff": "Jamais",
+  "options.desktopTitle": "Claude Desktop",
+  "options.desktopSend": "Claude Desktop peut envoyer des notes",
+  "options.desktopSendHelp": "Claude Desktop peut préparer des notes sur une page et les envoyer à une session Claude Code.",
+  "options.oldHost": "Mets à jour le programme local pour activer l'écoute permanente.",
+  "options.noHost": "Les autres options ont besoin du programme local, qui ne répond pas.",
+  "options.openSetup": "Ouvrir l'installation",
 
   "setup.pageTitle": "Installer Markspot",
   "setup.heading": "Installer Markspot",
@@ -520,7 +550,7 @@ export function currentLang(): Lang {
   return lang;
 }
 
-export type Params = Record<string, string | number>;
+type Params = Record<string, string | number>;
 
 /** The text of key in the current language, variables replaced. A missing variable stays {name}. */
 export function t(key: Key, params: Params = {}): string {

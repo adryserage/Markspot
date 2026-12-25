@@ -4,18 +4,17 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type NewAnnotation } from "../../src/core/model.ts";
-import { NewAnnotationSchema } from "../../src/core/schema.ts";
+import { LOCAL_SCOPE, type AnnotationId } from "../../src/core/model.ts";
 import { startChannel } from "../../src/mcp/channel.ts";
 import { dispatchPaths, liveListeners } from "../../src/store/dispatch.ts";
 import { openAgentStore, openHostStore } from "../../src/store/store.ts";
+import { PNG, sampleNote } from "../fixtures/note.ts";
 
 const dirs: string[] = [];
 after(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
-const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const until = async (check: () => Promise<boolean> | boolean, ms = 3000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -30,25 +29,8 @@ async function setup(id: string) {
   dirs.push(dataDir);
   const config = { dataDir, scope: LOCAL_SCOPE, dispatchKey: randomBytes(32) };
   const host = await openHostStore(config);
-  const rect = { x: 1, y: 2, width: 3, height: 4 };
-  const note = NewAnnotationSchema.parse({
-    id,
-    scope: "local",
-    createdAt: "2026-11-12T08:15:00.000Z",
-    author: { kind: "user", id: "local", name: "local" },
-    source: { kind: "extension", trust: "owner" },
-    page: { url: "http://localhost:3000/prix", title: "Prix" },
-    mark: {
-      kind: "element",
-      anchor: { selector: "#acheter", tag: "button", role: null, text: "Acheter", attributes: {}, styles: Object.fromEntries(STYLE_PROPS.map((p) => [p, ""])) },
-      rect,
-      rectInAnchor: rect,
-    },
-    viewport: { width: 1000, height: 800, devicePixelRatio: 1, scrollX: 0, scrollY: 0 },
-    comment: "Le bouton déborde",
-    captures: { zone: { rect, width: 3, height: 4 }, context: { rect, width: 10, height: 8 } },
-  }) as unknown as NewAnnotation;
-  await host.create(note, { zone: png, context: png });
+  const note = sampleNote(id);
+  await host.create(note, { zone: PNG, context: PNG });
   const pushed: string[] = [];
   const channel = startChannel({
     dataDir,

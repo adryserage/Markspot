@@ -29,6 +29,7 @@ const thread = { annotation: { id: "01JD8000000000000000000001", seq: 1 }, resol
 function fakeStore(): HostStore & { emit(change: ThreadChange): void; saved: WakeUp[]; desktop: boolean[] } {
   let listener: (c: ThreadChange) => void = () => {};
   const saved: WakeUp[] = [];
+  const listening: boolean[] = [];
   const desktop: boolean[] = [];
   return {
     saved,
@@ -52,6 +53,11 @@ function fakeStore(): HostStore & { emit(change: ThreadChange): void; saved: Wak
     desktopSend: async () => desktop.at(-1) ?? false,
     setDesktopSend: async (on) => {
       desktop.push(on);
+      return on;
+    },
+    alwaysListen: async () => listening.at(-1) ?? false,
+    setAlwaysListen: async (on) => {
+      listening.push(on);
       return on;
     },
     watch(onChange) {
@@ -196,6 +202,25 @@ test("host reads and saves the Claude Desktop option, and refuses anything but a
     { type: "desktopSend", requestId: 2, on: true },
     { type: "rejected", requestId: 3, reason: "invalid message" },
     { type: "desktopSend", requestId: 4, on: true },
+  ]);
+});
+
+test("host reads and saves the permanent listening option, and refuses anything but a boolean", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received = collect(output);
+  const done = runHost(options(input, output, fakeStore()));
+  input.write(frame({ type: "setAlwaysListen", requestId: 1, on: "yes" }));
+  input.write(frame({ type: "getAlwaysListen", requestId: 2 }));
+  input.write(frame({ type: "setAlwaysListen", requestId: 3, on: true }));
+  input.write(frame({ type: "getAlwaysListen", requestId: 4 }));
+  input.end();
+  assert.equal(await done, 0);
+  assert.deepEqual(received(), [
+    { type: "rejected", requestId: 1, reason: "invalid message" },
+    { type: "alwaysListen", requestId: 2, on: false },
+    { type: "alwaysListen", requestId: 3, on: true },
+    { type: "alwaysListen", requestId: 4, on: true },
   ]);
 });
 

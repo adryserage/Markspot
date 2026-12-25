@@ -6,19 +6,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { chromium } from "playwright-core";
-import { launcherFor } from "../../src/cli/launcher.ts";
-import { LOCAL_SCOPE } from "../../src/core/model.ts";
-import { currentPlatform, pathsFor } from "../../src/core/paths.ts";
-import { HOST_NAME } from "../../src/core/protocol.ts";
-import { openAgentStore } from "../../src/store/store.ts";
+import { join, resolve } from "node:path";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { startAnnotating, WINDOW } from "./extension.ts";
+import { ownChrome } from "./own-chrome.ts";
 import { classes, click, flat, textOf, until } from "./ui.ts";
 
 const root = await mkdtemp(join(tmpdir(), "markspot-store-"));
@@ -53,37 +47,9 @@ try {
   const extension = await fetchExtension(process.argv[2]);
   const { version } = JSON.parse(await readFile(join(extension, "manifest.json"), "utf8")) as { version: string };
 
-  // A fake computer: Chrome, the local program it starts and the session all get this environment.
-  const profile = join(root, "chrome");
-  const env = { ...process.env, HOME: root, LOCALAPPDATA: join(root, "local"), XDG_CONFIG_HOME: join(root, ".config"), XDG_DATA_HOME: join(root, "share"), MARKSPOT_BYPASS: "0" };
-  const paths = pathsFor(currentPlatform(), env, root);
-  const dispatchKey = randomBytes(32);
-  await mkdir(dirname(paths.keyFile), { recursive: true });
-  await writeFile(paths.keyFile, dispatchKey.toString("base64"));
-  const launcher = launcherFor(currentPlatform(), process.execPath, resolve("dist/cli.js"));
-  const launcherPath = join(root, launcher.fileName);
-  await writeFile(launcherPath, launcher.content, { mode: launcher.mode });
-  await mkdir(join(profile, "NativeMessagingHosts"), { recursive: true });
-  await writeFile(
-    join(profile, "NativeMessagingHosts", `${HOST_NAME}.json`),
-    JSON.stringify({ name: HOST_NAME, description: "Markspot native host", path: launcherPath, type: "stdio", allowed_origins: [`chrome-extension://${EXTENSION_ID}/`] }),
-  );
-  const agent = await openAgentStore({ dataDir: paths.dataDir, scope: LOCAL_SCOPE, dispatchKey });
-
-  const chrome = spawn(
-    process.env.MARKSPOT_CHROME ?? "google-chrome",
-    ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--lang=en-US", "about:blank"],
-    { env: { ...env, LANGUAGE: "en" }, stdio: "ignore" },
-  );
+  const { browser, cdp, env, agent, chrome } = await ownChrome(root, extension);
   processes.push(chrome);
-  let port = "";
-  await until(async () => Boolean((port = (await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "")).split("\n")[0]!)));
-  assert.ok(port, "Chrome did not start (set MARKSPOT_CHROME to its path)");
-  const cdpUrl = `http://127.0.0.1:${port}`;
-  const browser = await chromium.connectOverCDP(cdpUrl);
   close = () => browser.close();
-  const cdp = await browser.newBrowserCDPSession();
-  await loadExtension(cdp, cdpUrl, extension);
 
   const session = spawn(process.execPath, [resolve("dist/cli.js"), "listen", "--name", "shop", "--timeout", "60"], { env, stdio: ["ignore", "pipe", "inherit"] });
   processes.push(session);

@@ -6,16 +6,25 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 After the update, run `markspot install`.
 
+### Added
+
+- The options have their own page: right-click the Markspot icon, then "Options". The language, the automatic wake-up and "Claude Desktop can send notes" moved there from the right-click menu, which keeps "Setup" and "Export notes". ([#113](https://github.com/adryserage/Markspot/issues/113))
+- New option "Permanent listening": a session that listens stays available for as long as it is open, instead of stopping after an hour without notes. Off by default. ([#113](https://github.com/adryserage/Markspot/issues/113))
+
 ### Changed
 
 - The README is shorter, starts with what Markspot does and shows its features in short animations. The details moved to guides in `docs/`, in English and in French: installation and troubleshooting, sending notes, another computer, privacy and security. ([#99](https://github.com/adryserage/Markspot/issues/99))
 - English is the default language of the documentation, and each document has a French version next to it, named `.fr.md`: the privacy policy, the security policy, the contribution guide and the design notes now have both. ([#105](https://github.com/adryserage/Markspot/issues/105))
+- The local program is half its former size, and the extension's code is a quarter smaller. ([#115](https://github.com/adryserage/Markspot/issues/115))
 
 ### Fixed
 
 - Without the local program, the first Alt+C no longer waits 3 seconds, during which clicks went to the page. ([#103](https://github.com/adryserage/Markspot/issues/103))
 - The setup page no longer reports the step "extension in the browser" as missing when the notes go to another computer through `markspot link`. ([#102](https://github.com/adryserage/Markspot/issues/102))
 - The texts for Claude, the help of `markspot listen` and the block added to the shell startup files no longer mix French into English. Run `markspot install` after the update: `markspot doctor` reports the `claude` function as missing until then. ([#106](https://github.com/adryserage/Markspot/issues/106))
+- One damaged note no longer hides all the others or stops the local program. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- A token or a password in an address inside another address is masked even when that address is badly written. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- A page with unusual text can no longer freeze Markspot for several seconds while it looks for secrets, and a note with large screenshots reaches the local program faster. ([#115](https://github.com/adryserage/Markspot/issues/115))
 
 ## 0.6.0 (2026-12-24)
 

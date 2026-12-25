@@ -12,7 +12,7 @@ import { PassThrough, type Readable, type Writable } from "node:stream";
 import { MAX_FRAME_TO_HOST } from "../core/protocol.ts";
 import { FrameDecoder } from "./host.ts";
 
-export const LINK_TTL_MS = 10 * 60_000;
+const LINK_TTL_MS = 10 * 60_000;
 const IDLE_STOP_MS = 12 * 60 * 60_000;
 const HEARTBEAT_MS = 15_000;
 
@@ -28,7 +28,7 @@ export interface LinkServerOptions {
   idleStopMs?: number;
 }
 
-export interface LinkServer {
+interface LinkServer {
   port: number;
   token: string;
   close(): void;

@@ -4,7 +4,7 @@
 
 import type { Platform } from "../core/paths.ts";
 
-export interface Launcher {
+interface Launcher {
   fileName: string;
   content: string;
   mode: number;

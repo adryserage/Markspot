@@ -29,7 +29,7 @@ To annotate on one computer and let Claude Code fix the notes from another, both
 markspot install --data-dir \\server\markspot-notes
 ```
 
-The launchers and the host manifest stay on each computer, outside the notes folder, next to the key. Up to version 0.5.0 the launchers were in the `bin` folder of the notes folder: anyone who could write to the share could change a program this computer runs. Run `markspot install` after the update to move them, then restart your Claude Code sessions. Only the notes, the dispatches, the listening sessions (project name, folder path, computer name) and the two options of the right-click menu go through the share.
+The launchers and the host manifest stay on each computer, outside the notes folder, next to the key. Up to version 0.5.0 the launchers were in the `bin` folder of the notes folder: anyone who could write to the share could change a program this computer runs. Run `markspot install` after the update to move them, then restart your Claude Code sessions. Only the notes, the dispatches, the listening sessions (project name, folder path, computer name) and the three options kept in the notes folder go through the share.
 
 Both computers sign their "Send to Claude" dispatches with the same key. A session only accepts dispatches that are signed, less than 25 hours old and never seen before, so a file dropped or copied on the share cannot wake it up.
 

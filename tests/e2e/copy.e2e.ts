@@ -5,10 +5,9 @@
 
 import assert from "node:assert/strict";
 import { chromium, type CDPSession, type Page } from "playwright-core";
-import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -21,14 +20,7 @@ let page: Page | undefined;
 let dom!: CDPSession;
 let restoreLang: (() => Promise<void>) | undefined;
 
-async function inWorker(expression: string): Promise<unknown> {
-  const direct = await connectCdp(CDP_URL);
-  try {
-    return await evaluateInExtension(direct, EXTENSION_ID, expression);
-  } finally {
-    direct.close();
-  }
-}
+const inWorker = <T = unknown>(expression: string) => inExtension<T>(CDP_URL, expression);
 const clipboard = () => page!.evaluate(() => navigator.clipboard.readText());
 async function openNote(selector: string): Promise<void> {
   const box = (await page!.locator(selector).boundingBox())!;

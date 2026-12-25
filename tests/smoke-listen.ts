@@ -9,10 +9,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { currentPlatform, pathsFor } from "../src/core/paths.ts";
-import { LOCAL_SCOPE, STYLE_PROPS, type NewAnnotation } from "../src/core/model.ts";
-import { NewAnnotationSchema } from "../src/core/schema.ts";
+import { LOCAL_SCOPE } from "../src/core/model.ts";
 import { projectOf } from "../src/store/dispatch.ts";
 import { openHostStore } from "../src/store/store.ts";
+import { PNG, sampleNote } from "./fixtures/note.ts";
 
 function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve) => {
@@ -37,26 +37,8 @@ try {
   await writeFile(paths.keyFile, dispatchKey.toString("base64"));
 
   const store = await openHostStore({ dataDir, scope: LOCAL_SCOPE, dispatchKey });
-  const rect = { x: 1, y: 2, width: 3, height: 4 };
-  const note = NewAnnotationSchema.parse({
-    id: "01JD8000000000000000000009",
-    scope: "local",
-    createdAt: "2026-11-12T08:15:00.000Z",
-    author: { kind: "user", id: "local", name: "local" },
-    source: { kind: "extension", trust: "owner" },
-    page: { url: "http://localhost:3000/prix", title: "Prix" },
-    mark: {
-      kind: "element",
-      anchor: { selector: "#acheter", tag: "button", role: null, text: "Acheter", attributes: {}, styles: Object.fromEntries(STYLE_PROPS.map((p) => [p, ""])) },
-      rect,
-      rectInAnchor: rect,
-    },
-    viewport: { width: 1000, height: 800, devicePixelRatio: 1, scrollX: 0, scrollY: 0 },
-    comment: "Le bouton déborde",
-    captures: { zone: { rect, width: 3, height: 4 }, context: { rect, width: 10, height: 8 } },
-  }) as unknown as NewAnnotation;
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-  await store.create(note, { zone: png, context: png });
+  const note = sampleNote("01JD8000000000000000000009");
+  await store.create(note, { zone: PNG, context: PNG });
 
   // Two projects listen: the dispatch aimed at "b" wakes only "b".
   const a = run(["listen", "--name", "a", "--timeout", "8"], env);
@@ -76,6 +58,35 @@ try {
   assert.match(got.out, /01JD8000000000000000000009/);
   assert.match(got.out, /Le bouton déborde/);
   assert.doesNotMatch(got.out, /#acheter|\/prix/, "no page data in the summary");
+
+  // In these processes one second counts as an hour. The option is read while they listen.
+  const fast = "data:text/javascript,const now=Date.now,start=now();Date.now=()=>start+(now()-start)*3600";
+  const hours = (...args: string[]) => {
+    const child = spawn(process.execPath, ["--import", fast, "dist/cli.js", "listen", ...args], { env, stdio: "ignore" });
+    return { child, exit: new Promise<number | null>((done) => child.on("exit", done)) };
+  };
+  assert.equal(await hours().exit, 2, "an hour without a note, option off");
+  assert.equal(await store.setAlwaysListen(true), true);
+  const limited = hours("--timeout", "3600");
+  const forever = hours();
+  assert.equal(await limited.exit, 2, "--timeout wins over the option");
+  await new Promise((r) => setTimeout(r, 6000));
+  assert.equal(forever.child.exitCode, null, "still listening after hours without a note");
+  await store.setAlwaysListen(false);
+  assert.equal(await forever.exit, 2, "turned off: the session stops listening");
+
+  // Like Claude Code: a session, its shell, then listen. The session is killed and its shell survives.
+  if (process.platform !== "win32") {
+    const session = spawn("sh", ["-c", `sh -c '"${process.execPath}" dist/cli.js listen --name orphan --timeout 60; echo "code $?"' & wait`], { env, stdio: ["ignore", "pipe", "ignore"] });
+    let said = "";
+    session.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
+    const listeners = async () => (await store.listeners("http://localhost:3000/prix")).filter((l) => l.name === "orphan").length;
+    while ((await listeners()) === 0) await new Promise((r) => setTimeout(r, 200));
+    session.kill("SIGKILL");
+    for (let i = 0; i < 80 && !said.includes("code"); i++) await new Promise((r) => setTimeout(r, 200));
+    assert.match(said, /code 3/, "a killed session no longer listens");
+    assert.equal(await listeners(), 0);
+  }
 
   const quiet = await run(["listen", "--timeout", "5"], env);
   assert.equal(quiet.code, 2);

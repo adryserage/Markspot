@@ -41,7 +41,7 @@ export interface Dispatch {
 // there and wake a Claude session. Only a dispatch signed with the key of the owner's
 // computers (kept outside the notes folder) is taken.
 
-export const KEY_BYTES = 32;
+const KEY_BYTES = 32;
 
 /** What it takes to accept a dispatch: the key, and the local list of dispatches already delivered. */
 export interface DispatchAuth {
@@ -140,7 +140,7 @@ export interface Listener {
 
 export type { PublicListener };
 
-export const NAME_MAX = 80;
+const NAME_MAX = 80;
 
 /** Project name fit for display: no control characters, limited length. */
 export function cleanName(raw: string): string {
@@ -382,14 +382,9 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
 }
 
 /**
- * Is a dispatch waiting or claimed? Read only: a session that listens all the time
- * runs claimNext (which writes to the share) only if there is work.
+ * The waiting or claimed dispatches, by name: empty if there are none. Read only: a session that
+ * listens all the time runs claimNext (which writes to the share) only if there is work.
  */
-export async function hasWork(dataDir: string): Promise<boolean> {
-  return (await pendingWork(dataDir)) !== "";
-}
-
-/** The waiting or claimed dispatches, by name: empty if there are none. Read only. */
 export async function pendingWork(dataDir: string): Promise<string> {
   const paths = dispatchPaths(dataDir);
   const names: string[] = [];

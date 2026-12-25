@@ -24,7 +24,7 @@ Should Markspot listen to this session? [y/N] (no in 5 s)
 
 `y` (or `o`) starts Claude with Markspot. Enter, any other key or no answer for 5 seconds starts Claude without it, and Ctrl+C starts nothing. The question is in French when your terminal locale starts with `fr`, in English otherwise.
 
-To skip the question, right-click the Markspot toolbar icon and open "Automatic wake-up". "Ask each time" keeps the question. "Always" starts Claude with Markspot and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder and signed with the key, so two computers that share the folder and the key follow the same choice. The submenu shows only while the extension is connected to the local program.
+To skip the question, right-click the Markspot toolbar icon, open "Options" and set "Automatic wake-up". "Ask each time" keeps the question. "Always listen to Markspot" starts Claude with Markspot and "Never" starts it without Markspot, both without asking. The choice is saved in the notes folder and signed with the key, so two computers that share the folder and the key follow the same choice. The option shows only while the extension is connected to the local program.
 
 - When a session already listens to this project (same folder) on this computer, the new session starts without Markspot and without the question, whatever the choice.
 - With `--dangerously-skip-permissions` (or `--permission-mode bypassPermissions`), "Always" still asks, and the question says that a note can make the session run commands. "Send to" shows such a session as "acts without asking", and it only takes the notes you wrote yourself, never those of Claude Desktop. Markspot reads these options on the command line: it does not see a mode chosen in Claude Code's settings or during the session. On Windows, it only sees them when `claude` was started through Markspot (the shell function or `markspot claude`).
@@ -66,7 +66,7 @@ Claude Desktop can review a site for you and hand its notes to one of your Claud
    ```
 
    Then restart Claude Desktop.
-2. Turn the option on: right-click the Markspot toolbar icon and check "Claude Desktop can send notes". The option is saved in the notes folder and shows only while the extension is connected to the local program. Claude Desktop gets three more tools within a few seconds. If they do not appear, restart Claude Desktop.
+2. Turn the option on: right-click the Markspot toolbar icon, open "Options" and check "Claude Desktop can send notes". The option is saved in the notes folder and shows only while the extension is connected to the local program. Claude Desktop gets three more tools within a few seconds. If they do not appear, restart Claude Desktop.
 3. Start a Claude Code session that listens, in [listen mode](#listen-mode-default) or with [automatic wake-up](#automatic-wake-up-research-preview).
 
 Claude Desktop then works in this order:

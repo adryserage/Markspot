@@ -1,7 +1,7 @@
 // Claude Desktop tools: prepare notes on a page, then send them to a Claude Code session
 // that listens, with the same signed dispatch as "Send to Claude".
 // Visible only when the "Claude Desktop can send notes" option is checked in the icon's
-// menu (features.json); each call also reads it again, in case the list is behind.
+// options (features.json); each call also reads it again, in case the list is behind.
 
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
@@ -14,8 +14,8 @@ import type { AgentStore, CapturePngs } from "../store/store.ts";
 export const DESKTOP_TOOLS = ["markspot_list_sessions", "markspot_create_annotation", "markspot_send"] as const;
 
 const OFF =
-  'Markspot refuses: the option "Claude Desktop can send notes" is off. The user turns it on in the menu of the ' +
-  "Markspot icon in the browser (right-click the icon).";
+  'Markspot refuses: the option "Claude Desktop can send notes" is off. The user turns it on in the options of the ' +
+  "Markspot extension in the browser (right-click its icon, then Options).";
 
 /** A larger image is refused (10 MB once decoded). */
 const MAX_PNG_BASE64 = 14 * 1024 * 1024;
@@ -43,7 +43,7 @@ const Base64Png = z
   .max(MAX_PNG_BASE64)
   .regex(/^[A-Za-z0-9+/]*={0,2}$/, "base64 without a data: prefix");
 
-export const CreateInput = z.strictObject({
+const CreateInput = z.strictObject({
   url: z.string().min(1).max(2000).describe("Full URL of the page, as opened in your browser"),
   title: z.string().max(300).default("").describe("Page title"),
   selector: z.string().min(1).max(1000).describe("CSS selector that finds the element on that page with document.querySelector"),
@@ -54,10 +54,10 @@ export const CreateInput = z.strictObject({
   zone_png: Base64Png.optional().describe("PNG screenshot of the element, base64"),
   context_png: Base64Png.optional().describe("PNG screenshot of the visible page, base64"),
 });
-export type CreateInput = z.output<typeof CreateInput>;
+type CreateInput = z.output<typeof CreateInput>;
 
 /** The note as the folder stores it, from what Claude Desktop gives. Throws on invalid input. */
-export function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { annotation: NewAnnotation; pngs: CapturePngs } {
+function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { annotation: NewAnnotation; pngs: CapturePngs } {
   let url: string;
   try {
     url = redactUrl(input.url);

@@ -125,15 +125,23 @@ Clic droit sur l'icône Markspot, « Exporter les notes », ou le bouton « Expo
 
 ### Changer la langue
 
-L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'icône Markspot, « Langue » (« Language » en anglais) : « Auto (langue du navigateur) » prend le français si le navigateur est en français et l'anglais sinon, « English » et « Français » fixent la langue. Le choix est gardé dans le navigateur. Les pages où le mode annotation est ouvert changent tout de suite : la barre, le menu des notes et la fiche ouverte. Une nouvelle note en cours d'écriture et une modification en cours gardent leur texte. Une note réglée à la main reçoit « Réglée à la main. » ou « Resolved by hand. » selon la langue du moment. La question de `markspot launch` suit la langue du terminal (`LC_ALL`, `LC_MESSAGES` puis `LANG`), ou celle du système si aucune n'est définie : en français si elle commence par `fr`, en anglais sinon.
+L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'icône Markspot, puis « Options » : sous « Langue », « Auto (langue du navigateur) » prend le français si le navigateur est en français et l'anglais sinon, « English » et « Français » fixent la langue. Le choix est gardé dans le navigateur. Les pages où le mode annotation est ouvert changent tout de suite : la barre, le menu des notes et la fiche ouverte. Une nouvelle note en cours d'écriture et une modification en cours gardent leur texte. Une note réglée à la main reçoit « Réglée à la main. » ou « Resolved by hand. » selon la langue du moment. La question de `markspot launch` suit la langue du terminal (`LC_ALL`, `LC_MESSAGES` puis `LANG`), ou celle du système si aucune n'est définie : en français si elle commence par `fr`, en anglais sinon.
+
+### La page d'options
+
+Clic droit sur l'icône Markspot, puis « Options ». La langue est gardée dans le navigateur. Les trois options ci-dessous sont gardées dans le dossier des notes et signées : chaque poste qui utilise ce dossier avec la même clé les suit. Elles n'apparaissent que lorsque l'extension est reliée au programme local : la version d'essai ne les a pas.
+
+### Écoute permanente
+
+Avec « Écoute permanente », une session qui lance `markspot listen` reste disponible tant qu'elle est ouverte, et se réveille quand des notes sont envoyées. L'option est désactivée par défaut : la session cesse alors d'écouter après une heure sans note. Un changement s'applique aux sessions qui écoutent déjà. `--timeout` passe toujours avant l'option. Il faut le programme local 0.7.0 ou plus récent sur le poste qui écoute. Sous Windows, une session tuée peut laisser sa commande à l'écoute : arrête-la dans le Gestionnaire des tâches.
 
 ### Choisir le réveil automatique
 
-Clic droit sur l'icône Markspot, puis « Réveil automatique » (« Automatic wake-up » en anglais), pour choisir ce que fait `claude` quand il lance une session. « Demander à chaque fois » pose la question « Markspot écoute cette session ? » (le choix par défaut). « Toujours » lance Claude avec Markspot, et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes et signé : chaque poste qui utilise ce dossier avec la même clé le suit. « Toujours » pose quand même la question quand Claude démarre avec `--dangerously-skip-permissions`. Le menu n'apparaît que lorsque l'extension est reliée au programme local : la version d'essai ne l'a pas.
+« Réveil automatique », dans la page d'options, règle ce que fait `claude` quand il lance une session. « Demander à chaque fois » pose la question « Markspot écoute cette session ? » (le choix par défaut). « Toujours écouter Markspot » lance Claude avec Markspot, et « Jamais » le lance sans Markspot, les deux sans demander. « Toujours » pose quand même la question quand Claude démarre avec `--dangerously-skip-permissions`.
 
 ### Laisser Claude Desktop envoyer des notes
 
-Clic droit sur l'icône Markspot, puis coche « Claude Desktop peut envoyer des notes » (« Claude Desktop can send notes » en anglais) pour laisser Claude Desktop préparer des notes sur une page et les envoyer à une session Claude Code (voir [Dans Claude Desktop](#dans-claude-desktop)). L'option est décochée par défaut. Elle est gardée dans le dossier des notes, et le menu ne la montre que lorsque l'extension est reliée au programme local. Une note de Claude Desktop affiche « De Claude Desktop » dans sa fiche et sous son commentaire dans le menu des notes.
+Coche « Claude Desktop peut envoyer des notes » dans la page d'options pour laisser Claude Desktop préparer des notes sur une page et les envoyer à une session Claude Code (voir [Dans Claude Desktop](#dans-claude-desktop)). L'option est décochée par défaut. Une note de Claude Desktop affiche « De Claude Desktop » dans sa fiche et sous son commentaire dans le menu des notes.
 
 ### La version d'essai
 
@@ -194,7 +202,7 @@ Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `in
 - `markspot key` : affiche la clé d'envoi de ce poste, à recopier une fois sur l'autre. Garde-la secrète ;
 - `markspot doctor` : vérifie chaque étape de l'installation, l'accès en écriture au dossier des notes et, avec `--cdp`, l'aller-retour entre l'extension et le programme local ;
 - `markspot uninstall` : défait chaque étape, puis supprime les notes et les dossiers de Markspot (un dossier de notes choisi avec `--data-dir` reste) ;
-- `markspot listen [--name <projet>] [--url <adresse>] [--timeout <secondes>]` : attend un envoi. Code 0 quand des notes arrivent, 2 après le délai (une heure par défaut) ;
+- `markspot listen [--name <projet>] [--url <adresse>] [--timeout <secondes>]` : attend un envoi. Code 0 quand des notes arrivent, 2 après le délai (une heure par défaut, sans limite avec l'[écoute permanente](#écoute-permanente)) ;
 - `markspot link [--port <n>] [--url <adresse https>]` : prend les notes d'un navigateur sur un autre ordinateur. Affiche le lien à coller dans la page « Installation » ;
 - `markspot launch [options de claude]` : ce que lance la fonction `claude` ajoutée par `install` (la question, puis claude avec ou sans Markspot) ;
 - `markspot claude [options de claude]` : lance Claude Code avec le canal Markspot, en mode « demande avant chaque commande » sauf si tu choisis un autre mode ;

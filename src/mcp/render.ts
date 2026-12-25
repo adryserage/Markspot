@@ -12,7 +12,7 @@ import type { MaskReason } from "../core/secrets.ts";
 import { describeSourceHint } from "../core/source-hint.ts";
 
 /** The path of each capture the note has. */
-export type RenderPaths = Partial<Record<CaptureKind, string>>;
+type RenderPaths = Partial<Record<CaptureKind, string>>;
 
 const CAPTURE_LABELS: Record<CaptureKind, string> = {
   zone: "close-up of the marked zone",

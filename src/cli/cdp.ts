@@ -1,7 +1,7 @@
 // Small Chrome DevTools protocol client, on Node's global WebSocket.
 // Used to install the extension and to check that it talks to the host.
 
-export interface Cdp {
+interface Cdp {
   send<T = unknown>(method: string, params?: object, sessionId?: string): Promise<T>;
   close(): void;
 }

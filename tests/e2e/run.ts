@@ -1,0 +1,54 @@
+// Runs the e2e tests, three at a time, each in its own Chrome with its own notes folder: nothing touches
+// the real notes or a Chrome already open, and one test cannot disturb another.
+// Run: npm run build && npm run e2e [name…]   (MARKSPOT_CHROME: path of Chrome)
+
+import { spawn } from "node:child_process";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ownChrome } from "./own-chrome.ts";
+
+const AT_ONCE = 3;
+const LIMIT_MS = 5 * 60_000;
+/** By hand only: one costs Claude turns, the other downloads the store's extension (npm run e2e:store). */
+const BY_HAND = ["real-session", "store-extension"];
+
+const wanted = process.argv.slice(2);
+const names = (await readdir(import.meta.dirname))
+  .flatMap((file) => /^(.+)\.e2e\.ts$/.exec(file)?.[1] ?? [])
+  .filter((name) => (wanted.length > 0 ? wanted.includes(name) : !BY_HAND.includes(name)));
+if (names.length === 0 || names.length < wanted.length) throw new Error(`unknown test in: ${wanted.join(", ")}`);
+
+async function run(name: string): Promise<boolean> {
+  const began = Date.now();
+  const root = await mkdtemp(join(tmpdir(), `markspot-e2e-${name}-`));
+  let chrome: Awaited<ReturnType<typeof ownChrome>> | undefined;
+  let out = "";
+  let code: number | null = 1;
+  try {
+    chrome = await ownChrome(root, "extension");
+    const { env, cdpUrl } = chrome;
+    code = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [join(import.meta.dirname, `${name}.e2e.ts`)], { env: { ...env, MARKSPOT_CDP: cdpUrl }, timeout: LIMIT_MS });
+      child.stdout.on("data", (chunk) => (out += chunk));
+      child.stderr.on("data", (chunk) => (out += chunk));
+      child.on("close", resolve);
+    });
+  } catch (error) {
+    out += (error as Error).stack;
+  } finally {
+    await chrome?.browser.close().catch(() => undefined);
+    if (chrome && chrome.chrome.exitCode === null && chrome.chrome.signalCode === null) await new Promise((resolve) => (chrome!.chrome.once("exit", resolve), chrome!.chrome.kill()));
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+  console.log(`${code === 0 ? "ok  " : "FAIL"} ${name} (${Math.round((Date.now() - began) / 1000)} s)${code === 0 ? "" : `\n${out}`}`);
+  return code === 0;
+}
+
+const queue = [...names];
+let failed = 0;
+await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+  for (let name = queue.shift(); name; name = queue.shift()) if (!(await run(name))) failed++;
+}));
+console.log(failed === 0 ? `${names.length} e2e tests passed` : `${failed} of ${names.length} e2e tests failed`);
+process.exit(failed === 0 ? 0 : 1);
