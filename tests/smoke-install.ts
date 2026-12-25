@@ -404,3 +404,110 @@ test("a new notes folder reaches the server of Codex", linuxOnly, () =>
     run("uninstall");
     assert.equal(await codexToml(home), CODEX_TOML);
   }));
+
+const RECORD = [".config", "markspot", "agents.json"];
+/** Codex wrote our table again: only its command can take it away. */
+const rewritten = (toml: string) => toml.replace("tool_timeout_sec = 660", 'default_tools_approval_mode = "approve"\ntool_timeout_sec = 660');
+
+test("an uninstall of Codex that fails says so, and the next one tries only that: Claude Code was never installed", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    const file = join(home, ".codex", "config.toml");
+    run("install", "--agent", "codex");
+    // Another program's server and skill under our name in Claude Code.
+    await mkdir(join(home, ".claude", "skills", "markspot"), { recursive: true });
+    await writeFile(join(home, ".claude", "mcp"), "mine");
+    await writeFile(join(home, ".bashrc"), "# mine\n");
+    await writeFile(file, rewritten((await codexToml(home))!));
+    const left = await codexToml(home);
+    await rm(join(home, "bin", "codex"));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const out = run("uninstall");
+      assert.match(out, /skipped {2}MCP server in Codex[^\n]*by hand[^]*exit 1/, `attempt ${attempt}`);
+      assert.doesNotMatch(out, /Claude|claude/, `attempt ${attempt}`);
+      assert.match(run("doctor"), /failed {3}removal from Codex[^]*exit 1/);
+      assert.equal(await settings(home), null);
+      assert.equal(await codexToml(home), left);
+      assert.ok(await read(home, ...RECORD), "what is left is remembered");
+    }
+    await program(home, "codex", FAKE_CODEX);
+    const done = run("uninstall");
+    assert.match(done, /removed {2}MCP server in Codex[^]*exit 0/);
+    assert.doesNotMatch(done, /Claude|claude/);
+    assert.equal(await codexToml(home), CODEX_TOML);
+    assert.equal(await read(home, ".claude", "mcp"), "mine");
+    assert.ok((await lstat(join(home, ".claude", "skills", "markspot"))).isDirectory());
+    assert.equal(await read(home, ".bashrc"), "# mine\n");
+    await assert.rejects(lstat(join(home, ".config", "markspot")), "nothing is left to remember");
+  }));
+
+test("Claude Code left out and not removed: uninstall fails until it is, and keeps its profile", linuxOnly, () =>
+  withCodex(async (home, run, env) => {
+    const profile = join(home, "profile-2");
+    env.CLAUDE_CONFIG_DIR = profile;
+    run("install");
+    delete env.CLAUDE_CONFIG_DIR;
+    await rm(join(home, "bin", "claude"));
+    await writeFile(join(profile, ".claude.json"), '{"mcpServers":{"markspot":{}}}');
+    assert.match(run("install", "--agent", "codex"), /not everything could be removed from Claude Code[^]*exit 1/);
+    const skipped = /skipped {2}MCP server in Claude Code[^\n]*profile-2[^\n]*by hand[^]*exit 1/;
+    assert.match(run("uninstall"), /skipped {2}MCP server in Claude Code[^\n]*profile-2[^]*removed {2}MCP server in Codex[^]*exit 1/);
+    assert.equal(await codexToml(home), CODEX_TOML, "Codex is done");
+    assert.equal(await settings(home), null);
+    const again = run("uninstall");
+    assert.match(again, skipped, "without config.json, the profile is still known");
+    assert.doesNotMatch(again, /Codex/);
+    assert.match(run("doctor"), /failed {3}removal from Claude Code[^]*exit 1/);
+    // A new install tries again too, and forgets it once done.
+    assert.match(run("install", "--agent", "codex"), skipped);
+    await writeFile(join(profile, ".claude.json"), "{}");
+    assert.match(run("uninstall"), /removed {2}MCP server in Claude Code[^]*exit 0/);
+    await assert.rejects(lstat(join(home, ".config", "markspot")));
+  }));
+
+test("a config.toml that cannot be read is neither emptied nor forgotten", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    const file = join(home, ".codex", "config.toml");
+    await chmod(file, 0o200);
+    assert.match(run("install", "--agent", "codex"), /EACCES[^]*exit 1/);
+    await chmod(file, 0o644);
+    assert.equal(await codexToml(home), CODEX_TOML);
+    assert.equal(await read(home, ...RECORD), null, "nothing was added");
+
+    run("install", "--agent", "codex");
+    const installed = await codexToml(home);
+    await chmod(file, 0o200);
+    assert.match(run("uninstall"), /skipped {2}MCP server in Codex[^\n]*EACCES[^]*exit 1/);
+    await chmod(file, 0o644);
+    assert.equal(await codexToml(home), installed);
+    assert.match(run("uninstall"), /removed {2}MCP server in Codex[^]*exit 0/);
+    assert.equal(await codexToml(home), CODEX_TOML);
+  }));
+
+test("a variable added at the end of our table leaves with it, never into another server's table", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    const file = join(home, ".codex", "config.toml");
+    run("install", "--agent", "codex");
+    const added = `${await codexToml(home)}EXTRA = "1"\n`;
+    await writeFile(file, added);
+    await rm(join(home, "bin", "codex"));
+    assert.match(run("uninstall"), /skipped {2}MCP server in Codex[^\n]*by hand[^]*exit 1/);
+    assert.equal(await codexToml(home), added, "in doubt, nothing is cut");
+    await program(home, "codex", FAKE_CODEX);
+    assert.match(run("uninstall"), /removed {2}MCP server in Codex[^]*exit 0/);
+    assert.equal(await codexToml(home), CODEX_TOML);
+  }));
+
+test("a record that someone else can write is not believed: nothing is removed on its word", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    run("install", "--agent", "codex");
+    const installed = await codexToml(home);
+    const record = join(home, ...RECORD);
+    assert.equal((await lstat(record)).mode & 0o077, 0, "private");
+    await chmod(record, 0o666);
+    assert.match(run("uninstall"), /agents\.json cannot be read or trusted[^]*exit 1/);
+    assert.equal(await codexToml(home), installed);
+    assert.ok(await isLink(home, ...SKILL));
+    await chmod(record, 0o600);
+    assert.match(run("uninstall"), /exit 0/);
+    assert.equal(await codexToml(home), CODEX_TOML);
+  }));

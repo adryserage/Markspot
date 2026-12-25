@@ -88,4 +88,7 @@ test("Codex: what is added to config.toml comes out to the byte, or not at all",
   assert.equal(withoutBlock(`a = 1${block}[mine]\n`, block), "a = 1\n[mine]\n", "a table added after stays on its own line");
   assert.equal(withoutBlock("a = 1", block), null);
   assert.equal(withoutBlock(block + block, block), null, "in doubt, nothing is cut");
+  // A key written after the block belongs to our table: cut alone, it would move into the table before.
+  for (const added of ['EXTRA = "1"\n', '\n# mine\r\n  EXTRA = "1"\n[mine]\n']) assert.equal(withoutBlock(`[other]\n${block}${added}`, block), null, added);
+  for (const after of ["\n# mine\n", "  # mine\n\n[mine]\nEXTRA = 1\n", "\n[[mine]]\n"]) assert.equal(withoutBlock(`a = 1\n${block}${after}`, block), `a = 1\n${after}`, after);
 });

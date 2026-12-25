@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { oldLaunchersStep, removeLeftovers } from "../../src/cli/install.ts";
-import { binDirOf, pathsFor } from "../../src/core/paths.ts";
+import { agentRecordOf, binDirOf, pathsFor } from "../../src/core/paths.ts";
 
 async function file(path: string): Promise<void> {
   await mkdir(join(path, ".."), { recursive: true });
@@ -55,6 +55,33 @@ test("uninstall leaves nothing behind when the folders hold only Markspot files"
     assert.equal(existsSync(keyDir), false);
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("what is left to remove from an agent survives the cleanup, also where settings and notes share a folder", async () => {
+  for (const platform of ["win32", "darwin", "linux"] as const) {
+    const root = await mkdtemp(join(tmpdir(), "markspot-uninstall-"));
+    try {
+      const made = pathsFor(platform, { LOCALAPPDATA: root.replaceAll("/", "\\") }, root);
+      // The same layout, in folders of this computer.
+      const here = (path: string) => (platform === "win32" ? path.replaceAll("\\", "/") : path);
+      const paths = { configDir: here(made.configDir), dataDir: here(made.dataDir), keyFile: here(made.keyFile) };
+      const record = agentRecordOf(paths.keyFile);
+      assert.ok(!record.startsWith(`${paths.dataDir}/`), `${platform}: never in the notes folder, which can be shared`);
+      assert.equal(join(record, ".."), join(paths.keyFile, ".."), `${platform}: next to the key`);
+      await file(join(paths.configDir, "config.json"));
+      await file(join(paths.dataDir, "local", "01J", "annotation.json"));
+      await file(join(paths.keyFile, "..", "dispatch-consumed", "abc"));
+      await file(record);
+
+      const lines: string[] = [];
+      await removeLeftovers(paths, undefined, (l) => lines.push(l));
+
+      assert.equal(existsSync(record), true, `${platform}: ${lines.join(" | ")}`);
+      assert.equal(existsSync(paths.dataDir), false, platform);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   }
 });
 

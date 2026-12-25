@@ -55,7 +55,7 @@ Pour Codex, `install` fait deux choses :
 - il ajoute le serveur `markspot` à la fin du `config.toml` de Codex, avec `tool_timeout_sec = 660`, car Codex arrête un outil après 60 secondes par défaut et l'attente des notes dure jusqu'à 10 minutes. Le reste du fichier ne change pas. Si tu as déjà un serveur nommé `markspot`, `install` s'arrête et n'y touche pas ;
 - il relie `~/.agents/skills/markspot` au skill du paquet, le même que pour Claude Code. Si tu as déjà autre chose sous ce nom, `install` s'arrête et n'y touche pas.
 
-`install` note ce qu'il a ajouté dans `codex.json`, à côté de `config.json`. `doctor` vérifie ces étapes, et `uninstall` défait ces deux changements seulement. Si un retrait échoue, `install` et `doctor` le disent jusqu'à ce qu'il soit fait.
+`install` note ce qu'il a ajouté dans `agents.json`, à côté de la clé d'envoi et hors du dossier de notes. `doctor` vérifie ces étapes, et `uninstall` défait ces deux changements seulement. Si un retrait échoue, `install`, `uninstall` et `doctor` le disent jusqu'à ce qu'il soit fait, et le prochain `uninstall` ne reprend que ce qui reste.
 
 Avec `CODEX_HOME` définie dans le terminal, le premier `install` prend ce dossier. Les `install`, `doctor` et `uninstall` suivants y reviennent, même sans la variable. Pour changer de dossier, lance `install` avec le nouveau `CODEX_HOME` : le serveur quitte l'ancien. Si tu changes `XDG_DATA_HOME` ou `XDG_CONFIG_HOME`, relance `install`. Lance une nouvelle session Codex après l'installation.
 

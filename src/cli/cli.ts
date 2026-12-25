@@ -12,7 +12,7 @@ import type { WaitListener } from "../mcp/wait-listener.ts";
 import { runHost } from "../host/host.ts";
 import { loadConfig, openAgentStore, openHostStore } from "../store/store.ts";
 import { BROWSER_IDS, isBrowserId } from "./browsers.ts";
-import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, INSTALL_AGENTS, codexRecorded, doctor, install, installedAgents, isInstallAgent, readSettings, uninstall, type Context } from "./install.ts";
+import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, INSTALL_AGENTS, agentsLeft, doctor, install, installedAgents, isInstallAgent, readSettings, uninstall, type Context } from "./install.ts";
 import { stableNodePath } from "./launcher.ts";
 import { canOpen } from "./open-page.ts";
 import { installStatus } from "./status.ts";
@@ -69,7 +69,9 @@ interface Flags {
  */
 async function context(flags: Flags, installing = false): Promise<Context> {
   const previous = await readSettings();
-  const saved = previous ?? DEFAULT_SETTINGS;
+  const left = await agentsLeft();
+  // Without settings, after an uninstall that could not finish: only what is left is tried again, no agent by default.
+  const saved = previous ?? { ...DEFAULT_SETTINGS, ...(!installing && left.agents.length > 0 ? { agents: [] } : {}) };
   const cliPath = fileURLToPath(import.meta.url);
   const browsers = flags.browser
     ? flags.browser === "all"
@@ -82,7 +84,7 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   const unknownAgents = agents.filter((a) => !isInstallAgent(a));
   if (unknownAgents.length > 0) throw new Error(`unknown agent ${unknownAgents.join(", ")}; known: ${INSTALL_AGENTS.join(", ")}`);
   // Left out now, or by an earlier install that could not remove everything.
-  const toRemove = [...(installing && previous ? previous.agents : []), ...(saved.removedAgents ?? []), ...((await codexRecorded()) ? ["codex"] : [])];
+  const toRemove = [...(installing && previous ? previous.agents : []), ...(saved.removedAgents ?? []), ...left.agents];
   const removedAgents = INSTALL_AGENTS.filter((a) => toRemove.includes(a) && !agents.includes(a));
   const chromeProfile = flags["chrome-profile"] ?? saved.chromeProfile;
   const cdpUrl = flags.cdp ?? saved.cdpUrl;
@@ -101,7 +103,7 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   // --shell cancels a --no-shell kept in config.json.
   const shell = flags["no-shell"] ? false : flags.shell ? undefined : saved.shell;
   // An agent that goes away is removed from where it was installed.
-  const claudeConfigDir = removedAgents.includes("claude") ? saved.claudeConfigDir : process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
+  const claudeConfigDir = removedAgents.includes("claude") ? (previous ? saved.claudeConfigDir : left.claudeConfigDir) : process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
   const codexHome = (!installing && previous?.agents.includes("codex") ? undefined : process.env.CODEX_HOME) || saved.codexHome;
   return {
     ...(importKey ? { importKey } : {}),
