@@ -40,7 +40,7 @@ This uses Claude Code channels, which are a research preview. For a server that 
 
 - at startup, Claude Code shows a warning and asks you to confirm "I am using this for local development";
 - the flag is meant for development, so its form can change from one Claude Code version to the next;
-- the regular `--channels` flag only accepts Anthropic-approved plugins, and Markspot is not one, so listen mode stays the default;
+- the regular `--channels` flag only accepts Anthropic-approved plugins, and the [Markspot plugin](installation.md#with-claude-code) is not one, so listen mode stays the default;
 - channels need an interactive session (not `claude -p`) and a claude.ai login or a Console key. In a Team or Enterprise organization, an admin has to turn channels on;
 - `DO_NOT_TRACK` and `DISABLE_TELEMETRY` must be unset, in your shell and in the `env` block of `~/.claude/settings.json`. Either one turns off Claude Code's feature flags, channels included, and the session then starts with "Channels are not currently available". Some plugins suggest `DO_NOT_TRACK=1` to stop their own telemetry, so check there first if notes never arrive.
 
@@ -52,7 +52,7 @@ Claude Code does not confirm that it received the message, so the dispatch stays
 
 Claude Desktop can review a site for you and hand its notes to one of your Claude Code sessions. For example, tell it "analyze this website and send it to one of my sessions". This option is off by default.
 
-1. Add the Markspot MCP server to Claude Desktop. After `markspot install`, `claude mcp get markspot` prints the two paths to use: `Command` is Node and `Args` starts with Markspot's `cli.js`. In Claude Desktop, open Settings, then Developer, then "Edit Config", and add this to `claude_desktop_config.json` with your own paths (on Windows, double each backslash):
+1. Add the Markspot MCP server to Claude Desktop. After `markspot install`, `claude mcp get markspot` prints the two paths to use: `Command` is Node and `Args` starts with Markspot's `cli.js`. With the [plugin](installation.md#with-claude-code), it prints `markspot` instead: take the path of Node from `node -p process.execPath`, and `cli.js` from `markspot/dist/` in the folder that `npm root -g` prints. In Claude Desktop, open Settings, then Developer, then "Edit Config", and add this to `claude_desktop_config.json` with your own paths (on Windows, double each backslash):
 
    ```json
    {

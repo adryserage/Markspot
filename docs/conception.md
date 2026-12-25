@@ -253,3 +253,15 @@ Outside the repository, written by `markspot install` and removed by `uninstall`
 - Source file: Vue (`__vueParentComponent.type.__file`) and Svelte (`__svelte_meta.loc`) give the file and the line in development. React 19 removed `_debugSource`: it gives the component name, rarely the file. In production, no framework gives anything, and the search by text and attributes takes over.
 - A page can forge the hint read in the MAIN world: it stays a hint, rendered to Claude as data.
 - First step: a host reduced to an echo and a ten-line extension, to prove a `connectNative` round trip on the dedicated Chrome.
+
+## Adding the extension: "External Extensions" study (issue #65)
+
+Chrome can offer an extension at its next start when a program leaves a file (Linux, macOS) or a registry key (Windows) with its id and `external_update_url`. Decision: `markspot install` does not use it, and opens the store page instead. Sources: the Chrome documentation and the current Chromium code. Nothing was tried in a real browser.
+
+- **Linux, Chrome**: only `/opt/google/chrome/extensions` and `/usr/share/google-chrome/extensions`, so root is needed, and Markspot never asks for sudo. Chrome then installs without asking.
+- **macOS**: a folder of the user works. Chrome asks for a confirmation.
+- **Windows**: the documentation gives `HKLM`, and the code also reads `HKCU`. Chrome asks for a confirmation.
+- **Brave**: no documented path. The files read in its code do not replace those of Chromium. Its real behavior is not checked.
+- An extension that the person removed is blocked, and does not come back this way.
+
+The store page takes the same single click, without a restart or root, and in the same way on every system.

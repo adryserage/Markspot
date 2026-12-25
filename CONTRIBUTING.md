@@ -28,7 +28,7 @@ npm run build
 node dist/cli.js install
 ```
 
-Then, in `chrome://extensions`, turn on developer mode, click "Load unpacked" and choose the `extension/` folder of the repository. Remove the store copy first, since both have the same id, and check before that no note shows "Pending". From a clone, `node dist/cli.js` stands in for `markspot` in every command of the documentation.
+Then, in `chrome://extensions`, turn on developer mode, click "Load unpacked" and choose the `extension/` folder of the repository. Remove the store copy first, since both have the same id, and check before that no note shows "Pending". From a clone, `node dist/cli.js` stands in for `markspot` in every command of the documentation. Do not use the Claude Code plugin with a clone: it runs the `markspot` of your `PATH`, not the clone.
 
 ```sh
 npm run build       # dist/cli.js and extension/dist/
@@ -51,6 +51,10 @@ The design notes are in [docs/conception.md](docs/conception.md).
 ## Adding a browser
 
 Chromium-based browsers (Edge, Vivaldi, Arc…) are declared in `src/cli/browsers.ts`, one entry each, saying where the browser looks for the local program on each system. `install`, `uninstall` and `doctor` pick it up on their own. Add its test to `tests/unit/browsers.test.ts`.
+
+## Changing the version
+
+The version is in `package.json`, `package-lock.json`, `extension/manifest.json` and `.claude-plugin/plugin.json`. Change them together: `npm run build` stops when the extension manifest differs from `package.json`, and `npm test` fails when the plugin or `package-lock.json` does.
 
 ## Language and documentation
 

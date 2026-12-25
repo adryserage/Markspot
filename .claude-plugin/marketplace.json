@@ -1,0 +1,15 @@
+{
+  "name": "markspot",
+  "description": "Markspot: visual notes on web pages, read and fixed by Claude Code.",
+  "owner": {
+    "name": "adryserage",
+    "url": "https://github.com/adryserage"
+  },
+  "plugins": [
+    {
+      "name": "markspot",
+      "source": "./",
+      "description": "Mark a spot on a web page and leave a note: Claude Code reads it, fixes the code and answers on the page."
+    }
+  ]
+}

@@ -40,7 +40,7 @@ Cette fonction utilise les canaux de Claude Code, encore en aperçu de recherche
 
 - au lancement, Claude Code affiche un avertissement et demande de confirmer « I am using this for local development » ;
 - le drapeau est prévu pour le développement, donc sa forme peut changer d'une version de Claude Code à l'autre ;
-- la voie normale, `--channels`, n'accepte que les plugins approuvés par Anthropic, et Markspot n'en est pas un, donc le mode écoute reste le mode par défaut ;
+- la voie normale, `--channels`, n'accepte que les plugins approuvés par Anthropic, et le [plugin Markspot](installation.fr.md#avec-claude-code) n'en est pas un, donc le mode écoute reste le mode par défaut ;
 - il faut une session interactive (pas `claude -p`) et une connexion claude.ai ou une clé de la Console. Dans une organisation Team ou Enterprise, un administrateur doit activer les canaux ;
 - `DO_NOT_TRACK` et `DISABLE_TELEMETRY` ne doivent pas être définies, ni dans ton shell ni dans le bloc `env` de `~/.claude/settings.json`. L'une ou l'autre coupe les drapeaux de fonctions de Claude Code, canaux compris, et la session démarre alors avec « Channels are not currently available ». Certains plugins proposent `DO_NOT_TRACK=1` pour couper leur propre télémétrie : vérifie d'abord là si les notes n'arrivent jamais.
 
@@ -52,7 +52,7 @@ Claude Code ne confirme pas la réception, donc l'envoi reste en attente jusqu'�
 
 Claude Desktop peut revoir un site pour toi et passer ses notes à une de tes sessions Claude Code. Dis-lui par exemple « analyse ce site et envoie-le à une de mes sessions ». L'option est décochée par défaut.
 
-1. Ajoute le serveur MCP de Markspot à Claude Desktop. Après `markspot install`, `claude mcp get markspot` affiche les deux chemins à prendre : `Command` est Node et `Args` commence par le `cli.js` de Markspot. Dans Claude Desktop, ouvre Settings, puis Developer, puis « Edit Config » (libellés de la version anglaise), et ajoute ceci à `claude_desktop_config.json` avec tes propres chemins (sous Windows, double chaque barre oblique inverse) :
+1. Ajoute le serveur MCP de Markspot à Claude Desktop. Après `markspot install`, `claude mcp get markspot` affiche les deux chemins à prendre : `Command` est Node et `Args` commence par le `cli.js` de Markspot. Avec le [plugin](installation.fr.md#avec-claude-code), elle affiche `markspot` à la place : prends le chemin de Node avec `node -p process.execPath`, et `cli.js` dans `markspot/dist/` du dossier qu'affiche `npm root -g`. Dans Claude Desktop, ouvre Settings, puis Developer, puis « Edit Config » (libellés de la version anglaise), et ajoute ceci à `claude_desktop_config.json` avec tes propres chemins (sous Windows, double chaque barre oblique inverse) :
 
    ```json
    {

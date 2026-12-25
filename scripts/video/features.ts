@@ -302,7 +302,7 @@ const CLIPS: Record<string, Film> = {
     const env = { ...inherited, HOME: away, XDG_CONFIG_HOME: join(away, ".config"), XDG_DATA_HOME: join(away, "share"), PATH: `${join(away, ".local", "bin")}:/usr/bin:/bin` };
     try {
       await fakeClaude(away);
-      spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--chrome-profile", join(away, "chrome"), "--no-shell"], { env, stdio: "ignore" });
+      spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--chrome-profile", join(away, "chrome"), "--no-shell", "--no-open"], { env, stdio: "ignore" });
       // This computer has already seen the extension in its own browser: without this, the page counts one step too many (#102).
       await mkdir(join(away, "share", "markspot"), { recursive: true });
       await writeFile(join(away, "share", "markspot", "host-status.json"), "{}");

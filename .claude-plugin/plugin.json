@@ -1,0 +1,20 @@
+{
+  "name": "markspot",
+  "version": "0.6.1",
+  "description": "Mark a spot on a web page and leave a note: Claude Code reads it, fixes the code and answers on the page.",
+  "author": {
+    "name": "adryserage",
+    "url": "https://github.com/adryserage"
+  },
+  "homepage": "https://github.com/adryserage/Markspot#readme",
+  "repository": "https://github.com/adryserage/Markspot",
+  "license": "Apache-2.0",
+  "keywords": ["annotation", "browser", "mcp"],
+  "skills": ["./skill"],
+  "mcpServers": {
+    "markspot": {
+      "command": "markspot",
+      "args": ["mcp"]
+    }
+  }
+}

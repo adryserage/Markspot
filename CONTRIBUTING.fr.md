@@ -28,7 +28,7 @@ npm run build
 node dist/cli.js install
 ```
 
-Ensuite, dans `chrome://extensions`, active le mode développeur, clique sur « Charger l'extension non empaquetée » et choisis le dossier `extension/` du dépôt. Retire d'abord la copie de la boutique, car les deux ont le même identifiant, et vérifie avant qu'aucune note n'affiche « En attente ». Depuis un clone, `node dist/cli.js` remplace `markspot` dans toutes les commandes de la documentation.
+Ensuite, dans `chrome://extensions`, active le mode développeur, clique sur « Charger l'extension non empaquetée » et choisis le dossier `extension/` du dépôt. Retire d'abord la copie de la boutique, car les deux ont le même identifiant, et vérifie avant qu'aucune note n'affiche « En attente ». Depuis un clone, `node dist/cli.js` remplace `markspot` dans toutes les commandes de la documentation. N'utilise pas le plugin Claude Code avec un clone : il lance le `markspot` de ton `PATH`, pas le clone.
 
 ```sh
 npm run build       # dist/cli.js et extension/dist/
@@ -51,6 +51,10 @@ Les notes de conception sont dans [docs/conception.fr.md](docs/conception.fr.md)
 ## Ajouter un navigateur
 
 Les navigateurs basés sur Chromium (Edge, Vivaldi, Arc…) sont déclarés dans `src/cli/browsers.ts`, une entrée chacun, qui dit où le navigateur cherche le programme local sur chaque système. `install`, `uninstall` et `doctor` le prennent en compte tout seuls. Ajoute son essai à `tests/unit/browsers.test.ts`.
+
+## Changer la version
+
+La version est dans `package.json`, `package-lock.json`, `extension/manifest.json` et `.claude-plugin/plugin.json`. Change-les ensemble : `npm run build` s'arrête quand le manifeste de l'extension diffère de `package.json`, et `npm test` échoue quand le plugin ou `package-lock.json` en diffère.
 
 ## Langue et documentation
 

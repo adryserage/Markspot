@@ -22,6 +22,23 @@ Describing a visual problem in a terminal takes longer than pointing at it. With
 
 You need Node 20 or later, Claude Code, and Chrome or Brave.
 
+Paste this in Claude Code. It installs everything, and one click is left for you: "Add to Chrome".
+
+```text
+Install Markspot on this computer: run `npm install -g markspot && markspot install`, then `markspot doctor`.
+Fix each step that fails, without sudo and without turning off any Claude Code permission.
+Then tell me what is left for me to do in the browser.
+```
+
+Or install the Claude Code plugin, then run `/markspot:install`:
+
+```
+/plugin marketplace add adryserage/Markspot
+/plugin install markspot@markspot
+```
+
+Or do it yourself in a terminal:
+
 ```sh
 npm install -g markspot
 markspot install
@@ -29,7 +46,7 @@ markspot install
 
 Then:
 
-1. Add the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave uses the same page.
+1. `install` opens the [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie): click "Add to Chrome". Brave uses the same page.
 2. Open a new terminal, so that your shell picks up what `install` added.
 3. Open a web page and press Alt+C.
 4. Run `markspot doctor` to check every step.
@@ -38,7 +55,7 @@ Markspot is tested on Linux and Windows. The install on macOS has not been tried
 
 Want to try it first? Add only the extension: "Copy for Claude" copies a note as text, to paste in Claude Code or any other agent.
 
-To update, run the same two commands again. Do not run `markspot uninstall` to update: it deletes your notes. Options, details and [troubleshooting](docs/installation.md#troubleshooting) are in the [installation guide](docs/installation.md).
+To update, run the two terminal commands again. Do not run `markspot uninstall` to update: it deletes your notes. Options, details and [troubleshooting](docs/installation.md#troubleshooting) are in the [installation guide](docs/installation.md).
 
 ## Use
 

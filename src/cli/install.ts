@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { chmod, lstat, mkdir, readFile, readlink, rm, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { binDirOf, consumedDirOf, currentPlatform, pathsFor, type Paths } from "../core/paths.ts";
 import { HOST_NAME } from "../core/protocol.ts";
@@ -14,6 +15,7 @@ import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browser
 import { connectCdp, evaluateInExtension } from "./cdp.ts";
 import { claudeCommand, realProbe } from "./claude-command.ts";
 import { launcherFor } from "./launcher.ts";
+import { openPage, waitTime } from "./open-page.ts";
 import { hasBlock, psBlock, rcTargets, removeBlock, shBlock, upsertBlock } from "./shell.ts";
 import { newDispatchKey, readDispatchKey } from "../store/dispatch.ts";
 
@@ -67,6 +69,8 @@ export const HOST_STATUS_FILE = join(PATHS.dataDir, "host-status.json");
 const BIN_DIR = binDirOf(PATHS.keyFile);
 /** The markspot command for Claude Code sessions (markspot listen), always local to this computer. */
 export const CLI_LAUNCHER = join(BIN_DIR, launcherFor(PLATFORM, "", "", "cli").fileName);
+
+const storePage = (extensionId: string) => `https://chromewebstore.google.com/detail/${extensionId}`;
 
 export const DEFAULT_SETTINGS: Settings = { browsers: [...BROWSER_IDS] };
 
@@ -353,7 +357,7 @@ function browserSteps(ctx: Context): InstallStep[] {
       apply: async () => {},
       revert: async () => {},
       manual:
-        `add Markspot from the Chrome Web Store: https://chromewebstore.google.com/detail/${ctx.extensionId} ` +
+        `add Markspot from the Chrome Web Store: ${storePage(ctx.extensionId)} ` +
         `(for a beta from npm: in chrome://extensions, turn on developer mode, click "Load unpacked" and choose ${ctx.extensionDir})`,
     });
   }
@@ -387,29 +391,49 @@ export function registeredMcpCommand(output: string): { command: string; args: s
 }
 
 /**
- * Does the registered server run this node and this cli.js? Claude Code shows the arguments
+ * Does the registered server run this command? Claude Code shows the arguments
  * joined with a space: compare the same join. On Windows, case is ignored.
  */
-export function mcpCommandMatches(output: string, nodePath: string, cliPath: string, ignoreCase: boolean): boolean {
+export function mcpCommandMatches(output: string, [command, ...args]: string[], ignoreCase: boolean): boolean {
   const got = registeredMcpCommand(output);
   if (!got) return false;
-  const same = (a: string, b: string) => (ignoreCase ? a.toLowerCase() === b.toLowerCase() : a === b);
-  return same(got.command, nodePath) && same(got.args, [cliPath, "mcp"].join(" "));
+  const same = (a: string, b: string | undefined) => (ignoreCase ? a.toLowerCase() === b?.toLowerCase() : a === b);
+  return same(got.command, command) && same(got.args, args.join(" "));
+}
+
+/**
+ * Does `claude plugin list --json` show the Markspot plugin, active in every project? false if the
+ * output cannot be read: a Claude Code without plugins. Pure.
+ */
+export function hasActivePlugin(output: string): boolean {
+  try {
+    const plugins = JSON.parse(output) as { id?: unknown; enabled?: unknown; scope?: unknown }[];
+    return plugins.some((p) => String(p.id).startsWith("markspot@") && p.enabled === true && p.scope === "user");
+  } catch {
+    return false;
+  }
 }
 
 function claudeSteps(ctx: Context): InstallStep[] {
   const skillLink = join(ctx.claudeConfigDir ?? join(HOME, ".claude"), "skills", "markspot");
+  // The plugin brings the skill and an MCP server. Read once, when a step first needs it.
+  let reading: Promise<boolean> | undefined;
+  const plugin = () => (reading ??= claude(ctx, ["plugin", "list", "--json"]).then(({ out }) => hasActivePlugin(out)));
+  // With the same command as the plugin, Claude Code starts only one server. Ours stays: the
+  // automatic wake-up needs a server named markspot.
+  const mcpCommand = async () => ((await plugin()) ? ["markspot", "mcp"] : [ctx.nodePath, ctx.cliPath, "mcp"]);
+  const isLink = async () => (await lstat(skillLink).catch(() => null))?.isSymbolicLink() ?? false;
   return [
     {
       name: "MCP server in Claude Code (claude mcp add --scope user markspot)",
       // Registered, but with another path (a deleted clone, another installation): to redo.
       satisfied: async () => {
         const registered = await claude(ctx, ["mcp", "get", "markspot"]);
-        return registered.ok && mcpCommandMatches(registered.out, ctx.nodePath, ctx.cliPath, PLATFORM === "win32");
+        return registered.ok && mcpCommandMatches(registered.out, await mcpCommand(), PLATFORM === "win32");
       },
       apply: async () => {
         if ((await claude(ctx, ["mcp", "get", "markspot"])).ok) await claude(ctx, ["mcp", "remove", "--scope", "user", "markspot"]);
-        const result = await claude(ctx, ["mcp", "add", "--scope", "user", "markspot", "--", ctx.nodePath, ctx.cliPath, "mcp"]);
+        const result = await claude(ctx, ["mcp", "add", "--scope", "user", "markspot", "--", ...(await mcpCommand())]);
         if (result.missing) throw new Error("Claude Code CLI not found in PATH; install Claude Code, then run markspot install again");
         if (!result.ok) throw new Error("claude mcp add failed");
       },
@@ -418,6 +442,7 @@ function claudeSteps(ctx: Context): InstallStep[] {
     {
       name: `skill (${skillLink})`,
       satisfied: async () => {
+        if (await plugin()) return !(await isLink());
         try {
           return (await readlink(skillLink)).replace(/[\\/]+$/, "") === ctx.skillDir;
         } catch {
@@ -425,21 +450,14 @@ function claudeSteps(ctx: Context): InstallStep[] {
         }
       },
       apply: async () => {
+        if (await isLink()) await unlink(skillLink);
+        if (await plugin()) return;
+        if (await exists(skillLink)) throw new Error(`${skillLink} exists and is not a link; move it away first`);
         await mkdir(dirname(skillLink), { recursive: true });
-        try {
-          if ((await lstat(skillLink)).isSymbolicLink()) await unlink(skillLink);
-          else throw new Error(`${skillLink} exists and is not a link; move it away first`);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        }
         await symlink(ctx.skillDir, skillLink, "junction");
       },
       revert: async () => {
-        try {
-          if ((await lstat(skillLink)).isSymbolicLink()) await unlink(skillLink);
-        } catch {
-          // already absent
-        }
+        if (await isLink()) await unlink(skillLink);
       },
     },
   ];
@@ -447,10 +465,16 @@ function claudeSteps(ctx: Context): InstallStep[] {
 
 type Log = (line: string) => void;
 
-export async function install(ctx: Context, log: Log): Promise<void> {
+/** open: show the store page for the step that needs a click, once everything else is in place. */
+export async function install(ctx: Context, log: Log, open: boolean): Promise<void> {
+  let click: InstallStep | undefined;
   for (const step of installSteps(ctx)) {
     if (await step.satisfied()) {
       log(`ok       ${step.name}`);
+      continue;
+    }
+    if (step.manual && open) {
+      click = step;
       continue;
     }
     if (step.manual) {
@@ -460,6 +484,25 @@ export async function install(ctx: Context, log: Log): Promise<void> {
     await step.apply();
     log(`applied  ${step.name}`);
   }
+  if (!click) return;
+  // The extension opens its setup page when it is added, and connects from there.
+  if ((await click.satisfied()) || (await openStorePage(ctx, log, click))) log("ok       Extension connected");
+  else log(`to do    ${click.name}: ${click.manual}`);
+}
+
+/** Opens the store page, then waits. Returns true once the step is done. */
+async function openStorePage(ctx: Context, log: Log, step: InstallStep): Promise<boolean> {
+  const url = storePage(ctx.extensionId);
+  if (!(await openPage(PLATFORM, url))) return false;
+  log(`opened   the Markspot page of the Chrome Web Store: click "Add to Chrome"`);
+  log(`         if it opened in another browser, go to ${url} in Chrome or Brave`);
+  log("         waiting for the extension, one minute at most");
+  const end = Date.now() + waitTime(process.env.MARKSPOT_INSTALL_WAIT_MS); // the variable: for the tests
+  for (let left; (left = end - Date.now()) > 0; ) {
+    await sleep(Math.min(1000, left));
+    if (await step.satisfied()) return true;
+  }
+  return false;
 }
 
 export async function uninstall(ctx: Context, log: Log): Promise<void> {

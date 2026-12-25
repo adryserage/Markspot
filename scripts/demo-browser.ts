@@ -103,7 +103,7 @@ export async function openDemo(options: {
   const env: NodeJS.ProcessEnv = { ...inherited, ...throwaway, ...(process.platform === "win32" ? {} : { PATH: "/usr/bin:/bin" }) };
   const install = () => {
     if (!notesHome || process.platform === "win32") return;
-    spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--chrome-profile", profile, "--no-shell"], {
+    spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--chrome-profile", profile, "--no-shell", "--no-open"], {
       env: { ...env, PATH: `${join(notesHome, ".local", "bin")}:${env.PATH}` },
       stdio: "ignore",
     });

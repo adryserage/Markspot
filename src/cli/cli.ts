@@ -7,12 +7,14 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { EXTENSION_ID, EXTENSION_ORIGIN, VERSION } from "../core/build.ts";
 import type { AnnotationId } from "../core/model.ts";
+import { currentPlatform } from "../core/paths.ts";
 import type { WaitListener } from "../mcp/wait-listener.ts";
 import { runHost } from "../host/host.ts";
 import { loadConfig, openAgentStore, openHostStore } from "../store/store.ts";
 import { BROWSER_IDS, isBrowserId } from "./browsers.ts";
 import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, doctor, install, readSettings, uninstall, type Context } from "./install.ts";
 import { stableNodePath } from "./launcher.ts";
+import { canOpen } from "./open-page.ts";
 import { installStatus } from "./status.ts";
 
 /** Records the extension's last connection, for doctor. */
@@ -30,6 +32,7 @@ const USAGE = `markspot ${VERSION}
   markspot install [--browser chrome,brave|all] [--chrome-profile <dir>] [--cdp <url>] [--data-dir <dir>]
   markspot install --key-file <file>   use the dispatch key of your other machine
   markspot install --no-shell  do not add the claude function to the shell startup files (--shell: add it again)
+  markspot install --no-open   do not open the store page of the extension (always so in CI or without a screen)
   markspot launch [args…]      what that claude function runs: asks whether the session listens
                                to Markspot, then starts claude with the same args
   markspot key                 print this machine's dispatch key (keep it secret)
@@ -306,6 +309,7 @@ async function main(argv: string[]): Promise<number> {
           "key-file": { type: "string" },
           "no-shell": { type: "boolean" },
           shell: { type: "boolean" },
+          "no-open": { type: "boolean" },
         },
       });
       const ctx = await context(values, command === "install");
@@ -315,7 +319,7 @@ async function main(argv: string[]): Promise<number> {
         // npx keeps the package in a cache that it empties: the launchers would point to a missing file.
         throw new Error("npx keeps this package in a temporary folder. Run: npm install -g markspot, then: markspot install");
       }
-      if (command === "install") await install(ctx, log);
+      if (command === "install") await install(ctx, log, !values["no-open"] && canOpen(currentPlatform(), process.env));
       if (command === "uninstall") await uninstall(ctx, log);
       if (command === "doctor") return (await doctor(ctx, log)) ? 0 : 1;
       return 0;
