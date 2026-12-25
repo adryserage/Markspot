@@ -27,7 +27,9 @@ Les pages du navigateur (`chrome://`, la boutique d'extensions) ne s'annotent pa
 - Un clic marque un élément. Au survol, l'élément est encadré avec son nom.
 - Un glisser trace une zone, de la taille que tu veux.
 
-Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est pas gardé dans la note, mais les images montrent les champs ordinaires tels qu'ils sont à l'écran (un nom, un courriel). Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](privacy-and-security.fr.md)).
+Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés avec la déclaration CSS d'origine, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est pas gardé dans la note, mais les images montrent les champs ordinaires tels qu'ils sont à l'écran (un nom, un courriel). Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](privacy-and-security.fr.md)).
+
+Pour chaque style, la note donne aussi la déclaration telle qu'elle est écrite (`border-radius: var(--radius-md)`), sa chaîne de variables jusqu'à la valeur finale (`--radius-md → var(--radius-base) → 6px`), le sélecteur de la règle qui gagne, ou sa classe avec Tailwind, et le fichier quand la feuille de style le nomme. Claude peut alors changer le jeton au lieu d'écrire `10px` dans le code. Les feuilles d'une autre origine (un CDN) ne sont pas lisibles : les styles qu'elles donnent gardent leur valeur calculée seule. Sur une page qui en a une, une déclaration n'est donnée que si elle correspond à ce que la page affiche. Les styles posés sous `@container` ou `@scope` gardent aussi leur valeur calculée seule. C'est une piste que Claude vérifie, et elle ajoute 5 Ko au plus à une note.
 
 ### Écrire la note
 
@@ -121,7 +123,7 @@ Quand un même projet écoute sur deux postes (le même dossier sous Linux et so
 
 « Copier pour Claude » met des notes dans le presse-papiers, prêtes à coller dans Claude Code, Codex ou un autre outil. Il marche sans le programme local : c'est ce que l'extension offre dès qu'on l'ajoute. Le bouton est dans la boîte « Nouvelle note » (il enregistre aussi la note), dans la fiche d'une note et dans le menu des notes, où « Copier toutes les notes ouvertes » fait un seul bloc numéroté.
 
-- Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles, la zone marquée, la taille de l'écran, et le composant avec son fichier source quand la page les donne. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
+- Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles et l'endroit où ils sont écrits, la zone marquée, la taille de l'écran, et le composant avec son fichier source quand la page les donne. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
 - « JSON », dans le menu, copie les mêmes notes au format de l'export, sans les images.
 - « Copier la capture », dans la boîte et dans la fiche, copie le gros plan avec ton dessin. Le navigateur ne le permet que sur une page en `https` ou sur `localhost`.
 

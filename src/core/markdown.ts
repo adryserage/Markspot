@@ -6,6 +6,7 @@
 
 import { t } from "./i18n.ts";
 import type { Annotation } from "./model.ts";
+import { describeStyleOrigin } from "./style-origin.ts";
 
 /** The styles that say something: neither empty, nor left at their neutral value. */
 export function nonEmptyStyles(styles: Record<string, string>): Record<string, string> {
@@ -18,7 +19,7 @@ const flat = (text: string) => text.replaceAll("`", "'").replace(/\s+/g, " ").tr
 const code = (text: string) => `\`${flat(text)}\``;
 
 function renderNote({ seq, author, page, comment, mark, viewport }: Annotation): string {
-  const { selector, text, tag, attributes, styles, sourceHint } = mark.anchor;
+  const { selector, text, tag, attributes, styles, sourceHint, styleOrigins } = mark.anchor;
   const attributeList = Object.entries(attributes).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(" ");
   const styleList = Object.entries(nonEmptyStyles(styles)).map(([name, value]) => `${name}: ${value}`).join("; ");
   const lines = [`- ${t("copy.element")} ${code(selector)} (${code(`<${tag}>`)})${text ? `, ${t("copy.text")} ${code(text)}` : ""}`];
@@ -34,6 +35,7 @@ function renderNote({ seq, author, page, comment, mark, viewport }: Annotation):
     lines.push(`- ${t("copy.component")} ${[name, file ? (name ? `(${code(file)})` : code(file)) : ""].filter(Boolean).join(" ")}`);
   }
   if (styleList) lines.push(`- ${t("copy.styles")} ${code(styleList)}`);
+  if (styleOrigins) lines.push(`- ${t("copy.styleOrigins")}`, ...styleOrigins.map((origin) => `  - ${code(describeStyleOrigin(origin))}`));
   if (viewport) lines.push(`- ${t("copy.screen")} ${viewport.width}×${viewport.height}`);
   // An agent may have copied a text from the page: its note is a suggestion, not a request.
   // Its text fits on one line: it cannot imitate another note.

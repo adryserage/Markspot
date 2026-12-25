@@ -244,6 +244,25 @@ test("a source hint is kept through create and get; a malformed one becomes null
   assert.ok(!("sourceHint" in (await store.get(old.id))!.annotation.mark.anchor), "an old note reads back without it");
 });
 
+test("style origins add 5 KB at most to the file; a malformed field never refuses the note; an old note has none", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const withOrigins = (styleOrigins: unknown) => {
+    const note = newAnnotation();
+    return NewAnnotationSchema.parse({ ...note, mark: { ...note.mark, anchor: { ...note.mark.anchor, styleOrigins } } }) as unknown as NewAnnotation;
+  };
+  const one = { property: "border-radius", name: "border-radius", value: "var(--é)", selector: ".btn", file: null, chain: ["--é → 6px"] };
+  const [old, good, bad, full] = [newAnnotation(), withOrigins([one]), withOrigins({ evil: true }), withOrigins(Array(100).fill(one))];
+  for (const note of [old, good, bad, full]) await store.create(note, pngs);
+  const kept = async (note: NewAnnotation) => (await store.get(note.id))!.annotation.mark.anchor.styleOrigins;
+  assert.deepEqual(await kept(good), [one]);
+  assert.equal(await kept(bad), undefined);
+  assert.ok(!("styleOrigins" in (await store.get(old.id))!.annotation.mark.anchor), "an old note reads back without it");
+  const size = async (note: NewAnnotation) => (await readFile(join(cfg.dataDir, "local", note.id, "annotation.json"))).length;
+  const added = (await size(full)) - (await size(old));
+  assert.ok(added > 4800 && added <= 5120, `${added} bytes`);
+});
+
 test("wake-up: ask until chosen, then the choice is kept for the whole folder", async () => {
   const cfg = await config();
   const store = await openHostStore(cfg);
