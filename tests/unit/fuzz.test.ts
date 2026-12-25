@@ -100,7 +100,7 @@ test("any text is accepted by the masking and address functions", () => {
     const address = `https://a.test/${raw}`;
     if (!URL.canParse(address)) return;
     const once = redactUrl(address);
-    assert.equal(redactUrl(once), once, "masking an address twice changes nothing");
+    assert.equal(redactUrl(once), once, `masking ${address} twice changes nothing`);
     assert.equal(pageKeyOf(once), pageKeyOf(address), "a masked address stays on its page");
   });
 });
@@ -109,12 +109,17 @@ test("a secret in an address never goes through, whatever surrounds it", () => {
   const secret = "s3cr3tValue42";
   fuzz(5000, (r) => {
     const name = r.pick(["token", "api_key", "session", "%74oken"]);
-    const noise = () => r.pick(["", "%", "%zz", "%C3", "é", "x"]);
-    let address = `${r.pick(["/cb", "http://", "https://b.test/cb", "http://[", ""])}?${name}=${secret}${noise()}`;
-    if (r.int(2)) address = `https://a.test/?next=${r.int(2) ? encodeURIComponent(address) : address}${noise()}`;
+    const noise = () => r.pick(["", "%", "%zz", "%C3", "%E9", "é", "x"]);
+    let address = `${r.pick(["/cb", "http://", "https://b.test/cb", "http://[", ""])}?${name}=${r.pick(["", "%E9"])}${secret}${noise()}`;
+    if (r.int(2)) address = `https://a.test/?next=${r.int(2) ? encodeURIComponent(address).replaceAll("%25E9", "%E9") : address}${noise()}`;
     else address = `https://a.test/${noise()}${r.pick(["?", "#", "#/p?"])}${name}=${secret}${noise()}`;
     assert.ok(!redactUrl(address).includes(secret), `${address} -> ${redactUrl(address)}`);
   });
+  for (const levels of [1, 9, 10, 11, 1500, 50_000]) {
+    const nested = redactUrl(`https://a.test/cb?code=${secret}&x=${"?=".repeat(levels)}token=${secret}`);
+    assert.ok(!nested.includes(secret), `${levels} levels`);
+    assert.equal(redactUrl(nested), nested);
+  }
 });
 
 test("frames split anywhere give the same messages as in one piece", () => {

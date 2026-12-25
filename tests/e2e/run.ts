@@ -38,7 +38,7 @@ async function run(name: string): Promise<boolean> {
     out += (error as Error).stack;
   } finally {
     await chrome?.browser.close().catch(() => undefined);
-    if (chrome && chrome.chrome.exitCode === null) await new Promise((resolve) => (chrome!.chrome.once("exit", resolve), chrome!.chrome.kill()));
+    if (chrome && chrome.chrome.exitCode === null && chrome.chrome.signalCode === null) await new Promise((resolve) => (chrome!.chrome.once("exit", resolve), chrome!.chrome.kill()));
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   console.log(`${code === 0 ? "ok  " : "FAIL"} ${name} (${Math.round((Date.now() - began) / 1000)} s)${code === 0 ? "" : `\n${out}`}`);
