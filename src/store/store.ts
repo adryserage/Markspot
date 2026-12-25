@@ -39,7 +39,7 @@ import type {
 } from "../core/model.ts";
 import { CAPTURE_KINDS, LOCAL_SCOPE, isUsersOwn, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
-import type { WakeUp } from "../core/protocol.ts";
+import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
 import { optionSigned, resolutionSigned, sha256, signNote, signOption, signResolution, verifyNote } from "./integrity.ts";
@@ -104,9 +104,10 @@ interface NoteWriter {
    * "Send to Claude": drops a dispatch for the project `to`. Without `to`, the only project
    * listening to this address; if there are several, or none, nothing is dropped. Nothing is dropped
    * either if `to` matches two folders with the same name, or if the chosen folder is not
-   * listening while another one with the same name is.
+   * listening while another one with the same name is. Without `agent` (an older extension), Claude Code
+   * comes before Codex in the same folder.
    */
-  send(ids: AnnotationId[], url: string, to?: string, host?: string, dir?: string): Promise<SendOutcome>;
+  send(ids: AnnotationId[], url: string, to?: string, host?: string, dir?: string, agent?: Agent): Promise<SendOutcome>;
   /** The sessions listening to this address, for the choice in the page. */
   listeners(url: string): Promise<PublicListener[]>;
   /** The "Claude Desktop and Claude Code can send notes" option of this folder. */
@@ -141,7 +142,8 @@ export interface HostStore extends ThreadReader, NoteWriter {
 }
 
 type SendOutcome =
-  | { kind: "sent"; to: string; host?: string; dir?: string; listening: number }
+  /** agent: only for Codex, or when both agents listen in this folder. */
+  | { kind: "sent"; to: string; host?: string; dir?: string; agent?: Agent; listening: number }
   | { kind: "choose"; listeners: PublicListener[] }
   | { kind: "nobody" }
   /** No key on this computer: markspot install creates it. */
@@ -488,7 +490,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
   return {
     create: (input, pngs) => createNote(paths, read, config.dispatchKey, input, pngs),
 
-    async send(ids, rawUrl, to, host, dir) {
+    async send(ids, rawUrl, to, host, dir, agent) {
       // The address comes from the tab as is: its secrets do not go in the folder, which can be shared.
       const url = redactUrl(rawUrl);
       const { cleanName, commentHash, publicListeners, purgeDispatch, writeDispatch } = await import("./dispatch.ts");
@@ -499,10 +501,15 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       const name = to ? cleanName(to) : "";
       const onHost = host ? cleanName(host) : "";
       const named = live.filter((l) => (!name || l.name === name) && (!onHost || l.host === onHost));
-      const targets = dir ? named.filter((l) => l.dir === dir) : named;
+      const here = dir ? named.filter((l) => l.dir === dir) : named;
+      const folderOf = (l: PublicListener) => `${l.name}\n${l.host}\n${l.dir ?? ""}`;
+      const withClaude = new Set(here.filter((l) => agentOf(l) === "claude-code").map(folderOf));
+      const targets = here.filter((l) => (agent ? agentOf(l) === agent : agentOf(l) === "claude-code" || !withClaude.has(folderOf(l))));
       if (!name && targets.length === 0) return { kind: "nobody" };
       // One listener = one folder on one computer. Several, or a namesake of the chosen folder: the person chooses.
-      if (new Set(targets.map((l) => `${l.name}\n${l.host}\n${l.dir ?? ""}`)).size > 1 || (targets.length === 0 && named.length > 0)) {
+      // Only the other agent listens in the chosen folder: the dispatch waits for the one that was chosen.
+      const waits = dir !== undefined && here.length > 0;
+      if (new Set(targets.map(folderOf)).size > 1 || (targets.length === 0 && named.length > 0 && !waits)) {
         return { kind: "choose", listeners: live };
       }
       if (targets.some((l) => l.bypass)) {
@@ -513,10 +520,14 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       }
       // The dispatch names the computer and the folder: neither a copy nor a project with the same name can take it.
       const target = targets[0];
+      const chosen = target ? agentOf(target) : (agent ?? "claude-code");
+      const folder = target ?? here[0];
+      const isShared = folder !== undefined && live.some((l) => agentOf(l) === "codex" && folderOf(l) === folderOf(folder));
       const aimed = {
         to: target?.name ?? name,
         ...(target?.host || onHost ? { host: target?.host || onHost } : {}),
         ...(target?.dir || dir ? { dir: (target?.dir || dir)! } : {}),
+        ...(chosen === "codex" || isShared ? { agent: chosen } : {}),
       };
       // Each note's comment is signed with the dispatch: if it is changed later on the share, the note does not go out.
       const hashes: string[] = [];
@@ -527,6 +538,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
         to: aimed.to,
         ...(aimed.host ? { toHost: aimed.host } : {}),
         ...(aimed.dir ? { toDir: aimed.dir } : {}),
+        ...(aimed.agent ? { toAgent: aimed.agent } : {}),
         hashes,
       });
       return { kind: "sent", ...aimed, listening: targets.length };

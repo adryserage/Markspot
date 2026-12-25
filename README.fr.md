@@ -2,7 +2,7 @@
 
 [![Version npm](https://img.shields.io/npm/v/markspot)](https://www.npmjs.com/package/markspot) [![Licence : Apache 2.0](https://img.shields.io/npm/l/markspot)](https://github.com/adryserage/Markspot/blob/main/LICENSE)
 
-Clique sur ce qui ne va pas dans une page web et écris une note. Claude Code trouve le fichier source, le corrige et répond dans la page.
+Clique sur ce qui ne va pas dans une page web et écris une note. Claude Code, ou Codex, trouve le fichier source, le corrige et répond dans la page.
 
 [![Marquer un bouton, écrire une note, puis Claude répond sur la page](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/demo.fr.gif)](https://www.youtube.com/watch?v=bbS5UQcl3ec)
 
@@ -25,7 +25,7 @@ Décrire un problème visuel dans un terminal prend plus de temps que de le mont
 
 ## Installer
 
-Il faut Node 20 ou plus récent, Claude Code, et Chrome ou Brave.
+Il faut Node 20 ou plus récent, Claude Code ou Codex, et Chrome ou Brave.
 
 Colle ceci dans Claude Code. Il installe tout, et il te reste un clic : « Ajouter à Chrome ».
 
@@ -49,6 +49,8 @@ npm install -g markspot
 markspot install
 ```
 
+Avec Codex CLI, nomme les agents que tu utilises : `markspot install --agent codex`, ou `--agent claude,codex` pour les deux. Voir [Avec Codex](docs/installation.fr.md#avec-codex).
+
 Ensuite :
 
 1. `install` ouvre le [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie) : clique sur « Ajouter à Chrome ». Brave prend la même page.
@@ -67,7 +69,7 @@ Pour mettre à jour, relance les deux commandes du terminal. Ne lance pas `marks
 1. Appuie sur Alt+C, ou clique sur l'icône Markspot.
 2. Clique sur un élément, ou trace une zone.
 3. Écris ce qui ne va pas, dessine sur la capture si ça aide, et appuie sur Entrée.
-4. Dans Claude Code, dis « règle mes annotations ».
+4. Dans Claude Code ou Codex, dis « règle mes annotations ».
 
 Claude lit chaque note, corrige le code source, vérifie le résultat dans le navigateur (avec le serveur MCP `chrome-devtools`) et répond dans la pastille.
 
@@ -88,7 +90,7 @@ Le menu en haut à droite montre les notes de la page et celles de tout le site.
 - dis « écoute mes annotations » à une session. Elle n'use aucun jeton pendant l'attente ;
 - ou réponds `o` quand `claude` démarre et demande « Markspot écoute cette session ? ». La session se réveille alors toute seule. Cette fonction utilise les canaux de Claude Code, un aperçu de recherche.
 
-Voir [Envoyer les notes à Claude](docs/sending-notes.fr.md).
+Dans Codex, dis « écoute mes annotations Markspot ». « Envoyer à » nomme alors l'agent de chaque session, par exemple « site (Codex) ». Voir [Envoyer les notes à Claude](docs/sending-notes.fr.md).
 
 ### Copier pour Claude, sans rien installer
 
@@ -145,11 +147,11 @@ Les options sont dans le [guide des fonctions](docs/features.fr.md#les-commandes
 
 - Une extension Chrome (Manifest V3) marque la page et prend les captures.
 - Un programme local, `markspot host`, lancé par le navigateur par native messaging, écrit les notes en fichiers JSON et PNG sur ton ordinateur. Il n'ouvre aucun port réseau.
-- Un serveur MCP, `markspot mcp`, lancé par Claude Code, lit les notes et les règle.
+- Un serveur MCP, `markspot mcp`, lancé par Claude Code ou Codex, lit les notes et les règle.
 
 ## Confidentialité et sécurité
 
-Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit, ou Claude Desktop si tu l'as relié, ou quand tu les colles toi-même quelque part. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs.
+Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu l'as relié, ou quand tu les colles toi-même quelque part. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs.
 
 Le masquage des captures ne reconnaît pas tout : un secret sans forme connue reste visible. Regarde l'aperçu avant d'enregistrer.
 
@@ -172,4 +174,4 @@ Signale les bogues dans les [issues](https://github.com/adryserage/Markspot/issu
 
 Apache 2.0. Voir les fichiers LICENSE et NOTICE (les polices Atkinson Hyperlegible sont sous licence SIL OFL 1.1).
 
-Markspot est un outil indépendant. Il n'est ni affilié à Anthropic, ni approuvé ni parrainé par Anthropic. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC.
+Markspot est un outil indépendant. Il n'est ni affilié à Anthropic ou à OpenAI, ni approuvé ni parrainé par Anthropic ou OpenAI. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC. « Codex » est un produit d'OpenAI.

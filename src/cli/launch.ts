@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { constants, hostname } from "node:os";
 import { basename } from "node:path";
-import type { WakeUp } from "../core/protocol.ts";
+import { agentOf, type WakeUp } from "../core/protocol.ts";
 import { cleanName, liveListeners, projectOf } from "../store/dispatch.ts";
 import { loadConfig, readWakeUp } from "../store/store.ts";
 import { bypassesPermissions, claudeCommand, realProbe } from "./claude-command.ts";
@@ -46,7 +46,7 @@ export function startFor(wakeUp: WakeUp, alreadyListening: boolean, bypass = fal
   return bypass && wakeUp === "on" ? "ask" : START_FOR[wakeUp];
 }
 
-/** The wake-up chosen for the notes folder, and whether a session already listens to this project (folder name) on this computer. */
+/** The wake-up chosen for the notes folder, and whether a Claude Code session already listens to this project (folder name) on this computer. */
 async function readStart(bypass: boolean): Promise<Start> {
   try {
     const { dataDir, dispatchKey } = await loadConfig();
@@ -54,7 +54,7 @@ async function readStart(bypass: boolean): Promise<Start> {
     const host = hostname().slice(0, 80);
     const { dir } = projectOf(name, process.cwd());
     const [wakeUp, listeners] = await Promise.all([readWakeUp(dataDir, dispatchKey), liveListeners(dataDir)]);
-    return startFor(wakeUp, listeners.some((l) => l.name === name && l.host === host && (l.dir === undefined || l.dir === dir)), bypass);
+    return startFor(wakeUp, listeners.some((l) => agentOf(l) === "claude-code" && l.name === name && l.host === host && (l.dir === undefined || l.dir === dir)), bypass);
   } catch {
     return "ask";
   }

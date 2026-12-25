@@ -1,8 +1,8 @@
 // The steps of the "Setup" page: what each check means, and what to do.
 // Pure, tested in tests/unit/setup.test.ts.
 
-import { t } from "./i18n.ts";
-import type { InstallStatus } from "./protocol.ts";
+import { currentLang, t } from "./i18n.ts";
+import { AGENT_NAMES, type InstallStatus } from "./protocol.ts";
 
 /** What the service worker has checked. host is null if the local program does not answer. */
 export interface SetupState {
@@ -86,24 +86,27 @@ export function setupSteps(state: SetupState, steps: InstallStatus["steps"], win
   else if (status.notesWritable) result.push({ id: "notes", state: "ok", title: t("setup.notes"), detail: t("setup.notesOk") });
   else result.push({ id: "notes", state: "missing", title: t("setup.notesMissing"), detail: t("setup.notesCause"), command: "markspot doctor" });
 
+  const agents = (status?.agents ?? ["claude-code" as const]).map((agent) => AGENT_NAMES[agent]);
+  const oneOf = { agents: new Intl.ListFormat(currentLang(), { type: "disjunction" }).format(agents) };
+  const connected = status?.agents ? t("setup.agents", { agents: agents.join(", ") }) : t("setup.claude");
   // Another computer often has no browser: the extension that asks is connected through its link.
   const missing = steps?.filter((s) => !s.ok && !(remote && s.name === BROWSER_STEP)).map((s) => s.name) ?? [];
-  if (!status) result.push(wait("claude", t("setup.claude")));
-  else if (!steps) result.push({ id: "claude", state: "unknown", title: t("setup.claude"), detail: t("setup.checking") });
-  else if (missing.length === 0) result.push({ id: "claude", state: "ok", title: t("setup.claude"), detail: t("setup.claudeOk") });
+  if (!status) result.push(wait("claude", connected));
+  else if (!steps) result.push({ id: "claude", state: "unknown", title: connected, detail: t("setup.checking") });
+  else if (missing.length === 0) result.push({ id: "claude", state: "ok", title: connected, detail: t("setup.claudeOk") });
   else {
     result.push({
       id: "claude",
       state: "missing",
       title: t("setup.claudeMissing", { count: missing.length }),
-      detail: t("setup.claudeCause", { steps: missing.join(" ; ") }),
+      detail: t("setup.claudeCause", { steps: missing.join(" ; "), ...oneOf }),
       command: "markspot install",
     });
   }
 
-  if (!status) result.push(wait("session", t("setup.session")));
-  else if (status.sessions > 0) result.push({ id: "session", state: "ok", title: t("setup.session"), detail: t("menu.listening", { count: status.sessions }) });
-  else result.push({ id: "session", state: "missing", title: t("setup.sessionMissing"), detail: t("setup.sessionCause"), command: t("setup.sessionPhrase") });
+  if (!status) result.push(wait("session", t("setup.session", oneOf)));
+  else if (status.sessions > 0) result.push({ id: "session", state: "ok", title: t("setup.session", oneOf), detail: t("menu.listening", { count: status.sessions }) });
+  else result.push({ id: "session", state: "missing", title: t("setup.sessionMissing", oneOf), detail: t("setup.sessionCause", oneOf), command: t("setup.sessionPhrase") });
 
   if (!shortcut) {
     result.push({ id: "shortcut", state: "missing", title: t("setup.shortcutMissing"), detail: t("setup.shortcutCause"), openShortcuts: true });

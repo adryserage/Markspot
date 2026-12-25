@@ -9,7 +9,7 @@ import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
 import { MAX_STROKES, sanitizeStrokes } from "./drawing.ts";
 import { COMMENT_MAX, STYLE_PROPS } from "./model.ts";
-import { WAKE_UPS } from "./protocol.ts";
+import { AGENTS, WAKE_UPS } from "./protocol.ts";
 import { MASK_REASONS } from "./secrets.ts";
 
 const MAX_ATTRIBUTES = 40;
@@ -176,6 +176,8 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     host: z.string().min(1).max(80).optional(),
     /** Target folder: two projects with the same name on one computer stay two choices. */
     dir: z.string().regex(PROJECT_DIR).optional(),
+    /** Target agent: Claude Code and Codex in the same folder stay two choices. */
+    agent: z.enum(AGENTS).optional(),
   }),
   z.object({ type: z.literal("listeners"), requestId: z.number().int(), url: z.string().max(2000) }),
   z.object({ type: z.literal("getWakeUp"), requestId: z.number().int() }),

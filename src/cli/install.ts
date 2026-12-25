@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { binDirOf, consumedDirOf, currentPlatform, pathsFor, type Paths } from "../core/paths.ts";
-import { HOST_NAME } from "../core/protocol.ts";
+import { HOST_NAME, type Agent } from "../core/protocol.ts";
 import { BROWSER_STEP } from "../core/setup.ts";
 import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browsers.ts";
 import { connectCdp, evaluateInExtension } from "./cdp.ts";
@@ -19,9 +19,16 @@ import { openPage, waitTime } from "./open-page.ts";
 import { hasBlock, psBlock, rcTargets, removeBlock, shBlock, upsertBlock } from "./shell.ts";
 import { newDispatchKey, readDispatchKey } from "../store/dispatch.ts";
 
+/** The agents of --agent, in the order of their steps. */
+export const INSTALL_AGENTS = ["claude", "codex"] as const;
+export type InstallAgent = (typeof INSTALL_AGENTS)[number];
+export const isInstallAgent = (value: unknown): value is InstallAgent => INSTALL_AGENTS.includes(value as InstallAgent);
+
 export interface Settings {
   /** Browsers where the native host is registered (see browsers.ts). */
   browsers: BrowserId[];
+  /** The agents that get the notes (--agent). Not written in config.json for Claude Code only. */
+  agents: InstallAgent[];
   /** Profile started with --user-data-dir (a Chrome set aside for tests, for example). */
   chromeProfile?: string;
   /** Debugging port of a Chrome, to load the extension there and check it without a click. */
@@ -38,6 +45,8 @@ export interface Settings {
    * server and the skill. Kept, because the program started by the browser does not have this variable.
    */
   claudeConfigDir?: string;
+  /** The same for Codex: CODEX_HOME. */
+  codexHome?: string;
 }
 
 export interface Context extends Settings {
@@ -49,6 +58,8 @@ export interface Context extends Settings {
   skillDir: string;
   /** Dispatch key copied from the other computer (--key-file), in base64. */
   importKey?: string;
+  /** Agents of the previous install that this one leaves out: their steps are undone. */
+  removedAgents?: InstallAgent[];
 }
 
 interface InstallStep {
@@ -72,22 +83,31 @@ export const CLI_LAUNCHER = join(BIN_DIR, launcherFor(PLATFORM, "", "", "cli").f
 
 const storePage = (extensionId: string) => `https://chromewebstore.google.com/detail/${extensionId}`;
 
-export const DEFAULT_SETTINGS: Settings = { browsers: [...BROWSER_IDS] };
+export const DEFAULT_SETTINGS: Settings = { browsers: [...BROWSER_IDS], agents: ["claude"] };
 
 export async function readSettings(): Promise<Settings | null> {
   try {
     const saved = JSON.parse(await readFile(CONFIG_FILE, "utf8")) as Partial<Settings>;
+    const agents = saved.agents?.filter(isInstallAgent) ?? [];
     return {
       browsers: (saved.browsers ?? DEFAULT_SETTINGS.browsers).filter(isBrowserId),
+      agents: agents.length > 0 ? agents : DEFAULT_SETTINGS.agents,
       ...(saved.chromeProfile ? { chromeProfile: saved.chromeProfile } : {}),
       ...(saved.cdpUrl ? { cdpUrl: saved.cdpUrl } : {}),
       ...(saved.dataDir ? { dataDir: saved.dataDir } : {}),
       ...(saved.shell === false ? { shell: false as const } : {}),
       ...(saved.claudeConfigDir ? { claudeConfigDir: saved.claudeConfigDir } : {}),
+      ...(saved.codexHome ? { codexHome: saved.codexHome } : {}),
     };
   } catch {
     return null;
   }
+}
+
+/** The installed agents, as the page knows them; undefined for Claude Code only. */
+export async function installedAgents(): Promise<Agent[] | undefined> {
+  const agents = (await readSettings())?.agents ?? [];
+  return agents.includes("codex") ? agents.map((a) => (a === "claude" ? "claude-code" : a)) : undefined;
 }
 
 async function readOr(path: string): Promise<string | null> {
@@ -146,8 +166,13 @@ async function reg(args: string[]): Promise<{ ok: boolean; out: string }> {
 
 export function installSteps(ctx: Context): InstallStep[] {
   // Cleanup last: everything already points to the new launchers when the old ones go away.
-  return [...browserSteps(ctx), ...shellSteps(ctx), ...claudeSteps(ctx), oldLaunchersStep(PATHS.dataDir)];
+  return [...browserSteps(ctx), ...ctx.agents.flatMap((agent) => AGENT_STEPS[agent](ctx)), oldLaunchersStep(PATHS.dataDir)];
 }
+
+const AGENT_STEPS: Record<InstallAgent, (ctx: Context) => InstallStep[]> = {
+  claude: (ctx) => [...shellSteps(ctx), ...claudeSteps(ctx)],
+  codex: codexSteps,
+};
 
 /**
  * Up to 0.5.0, the launchers were in the notes folder. Shared on the network, this folder
@@ -236,7 +261,8 @@ function browserSteps(ctx: Context): InstallStep[] {
         ...(ctx.cdpUrl ? { cdpUrl: ctx.cdpUrl } : {}),
         ...(ctx.dataDir ? { dataDir: ctx.dataDir } : {}),
         ...(ctx.shell === false ? { shell: false } : {}),
-        ...(ctx.claudeConfigDir ? { claudeConfigDir: ctx.claudeConfigDir } : {}),
+        ...(ctx.claudeConfigDir && ctx.agents.includes("claude") ? { claudeConfigDir: ctx.claudeConfigDir } : {}),
+        ...(ctx.agents.includes("codex") ? { agents: ctx.agents, ...(ctx.codexHome ? { codexHome: ctx.codexHome } : {}) } : {}),
       },
       null,
       2,
@@ -364,23 +390,25 @@ function browserSteps(ctx: Context): InstallStep[] {
   return steps;
 }
 
-/** Runs the Claude Code CLI. ok=false if it fails or is not installed; out is its output. */
-async function claude(ctx: Context, args: string[]): Promise<{ ok: boolean; missing: boolean; out: string }> {
+/** Runs the CLI of an agent. env: a variable set to undefined is not passed. ok=false if it fails or is not installed; out is its output. */
+async function runAgent(name: InstallAgent, env: NodeJS.ProcessEnv, args: string[]): Promise<{ ok: boolean; missing: boolean; out: string }> {
   try {
-    // Inside the try: cmdQuote refuses a path that contains " % or ! (claude.cmd install).
-    const command = claudeCommand(args, realProbe());
+    // Inside the try: cmdQuote refuses a path that contains " % or ! (.cmd install).
+    const command = claudeCommand(args, realProbe(), name);
     if (!command) return { ok: false, missing: true, out: "" };
     const { stdout } = await run(command.file, command.args, {
       timeout: 60_000,
       windowsHide: true,
       windowsVerbatimArguments: command.verbatim,
-      env: { ...process.env, ...(ctx.claudeConfigDir ? { CLAUDE_CONFIG_DIR: ctx.claudeConfigDir } : {}) },
+      env: { ...process.env, ...env },
     });
     return { ok: true, missing: false, out: stdout };
   } catch (error) {
     return { ok: false, missing: (error as NodeJS.ErrnoException).code === "ENOENT", out: "" };
   }
 }
+
+const claude = (ctx: Context, args: string[]) => runAgent("claude", { CLAUDE_CONFIG_DIR: ctx.claudeConfigDir }, args);
 
 /** The command and arguments that `claude mcp get markspot` shows, or null if the output does not have this shape. */
 export function registeredMcpCommand(output: string): { command: string; args: string } | null {
@@ -463,12 +491,85 @@ function claudeSteps(ctx: Context): InstallStep[] {
   ];
 }
 
+/** Codex stops a tool after 60 s; markspot_wait_for_annotations waits up to 600 s. */
+const CODEX_TOOL_TIMEOUT_SEC = 660;
+
+/** Does `codex mcp get markspot --json` show this command, with a long enough timeout? Pure. */
+export function codexServerMatches(output: string, [command, ...args]: string[], ignoreCase: boolean): boolean {
+  try {
+    const { transport, tool_timeout_sec: timeout, enabled } = JSON.parse(output) as {
+      transport: { command?: string; args?: string[] };
+      tool_timeout_sec: number | null;
+      enabled?: boolean;
+    };
+    const key = (parts: unknown) => (ignoreCase ? JSON.stringify(parts).toLowerCase() : JSON.stringify(parts));
+    return enabled !== false && (timeout ?? 0) >= CODEX_TOOL_TIMEOUT_SEC && key([transport.command, transport.args]) === key([command, args]);
+  } catch {
+    return false;
+  }
+}
+
+/** The timeout, which `codex mcp add` cannot set, under the header of the table it has just written; null without this header. Pure. */
+export function withToolTimeout(toml: string): string | null {
+  const header = /^\[mcp_servers\.markspot\][ \t]*$/m;
+  return header.test(toml) ? toml.replace(header, `$&\ntool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}`) : null;
+}
+
+function codexSteps(ctx: Context): InstallStep[] {
+  const configFile = join(ctx.codexHome ?? join(HOME, ".codex"), "config.toml");
+  const skillLink = join(HOME, ".agents", "skills", "markspot");
+  const codex = (args: string[]) => runAgent("codex", { CODEX_HOME: ctx.codexHome }, args);
+  const mcpCommand = [ctx.nodePath, ctx.cliPath, "mcp", "--agent", "codex"];
+  // Codex gives few variables to its MCP servers: without these, ours would look in other folders.
+  const env = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME, LOCALAPPDATA: process.env.LOCALAPPDATA, CODEX_HOME: ctx.codexHome };
+  const passed = Object.entries(env).flatMap(([name, value]) => (value ? ["--env", `${name}=${value}`] : []));
+  const linked = async () => (await readlink(skillLink).catch(() => null))?.replace(/[\\/]+$/, "") ?? null;
+  /** A link to this package, or to another install of it. Any other one belongs to the person. */
+  const isOurs = (target: string | null) => target !== null && (target === ctx.skillDir || /[\\/]markspot[\\/]skill$/i.test(target));
+  return [
+    {
+      name: "MCP server in Codex (codex mcp add markspot)",
+      satisfied: async () => codexServerMatches((await codex(["mcp", "get", "markspot", "--json"])).out, mcpCommand, PLATFORM === "win32"),
+      apply: async () => {
+        // Replaces the table of an earlier install, and keeps the rest of the file.
+        const result = await codex(["mcp", "add", "markspot", ...passed, "--", ...mcpCommand]);
+        if (result.missing) throw new Error("Codex CLI not found in PATH; install Codex, then run markspot install again");
+        const timed = result.ok ? withToolTimeout((await readOr(configFile)) ?? "") : null;
+        if (timed === null) throw new Error("codex mcp add failed");
+        await writeFile(configFile, timed); // keeps a linked file (dotfiles)
+      },
+      revert: async () => {
+        const result = await codex(["mcp", "remove", "markspot"]);
+        if (!result.ok) throw new Error(`${result.missing ? "Codex CLI not found in PATH" : "codex mcp remove failed"}; remove [mcp_servers.markspot] from ${configFile} by hand`);
+      },
+    },
+    {
+      name: `skill (${skillLink})`,
+      satisfied: async () => (await linked()) === ctx.skillDir,
+      apply: async () => {
+        if (isOurs(await linked())) await unlink(skillLink);
+        else if (await lstat(skillLink).catch(() => null)) throw new Error(`${skillLink} exists and is not the skill of Markspot; move it away first`);
+        await mkdir(dirname(skillLink), { recursive: true });
+        await symlink(ctx.skillDir, skillLink, "junction");
+      },
+      revert: async () => {
+        if (isOurs(await linked())) await unlink(skillLink);
+      },
+    },
+  ];
+}
+
 type Log = (line: string) => void;
 
 /** open: show the store page for the step that needs a click, once everything else is in place. */
 export async function install(ctx: Context, log: Log, open: boolean): Promise<void> {
   let click: InstallStep | undefined;
-  for (const step of installSteps(ctx)) {
+  const steps = installSteps(ctx);
+  const removed = ctx.removedAgents ?? [];
+  // The settings last: if a step fails, the agent left out is still known, and the next install removes it.
+  if (removed.length > 0) steps.push(steps.shift()!);
+  await revertAll(removed.flatMap((agent) => AGENT_STEPS[agent](ctx)), log);
+  for (const step of steps) {
     if (await step.satisfied()) {
       log(`ok       ${step.name}`);
       continue;
@@ -505,8 +606,8 @@ async function openStorePage(ctx: Context, log: Log, step: InstallStep): Promise
   return false;
 }
 
-export async function uninstall(ctx: Context, log: Log): Promise<void> {
-  for (const step of installSteps(ctx).reverse()) {
+async function revertAll(steps: InstallStep[], log: Log): Promise<void> {
+  for (const step of steps.reverse()) {
     try {
       await step.revert();
       log(`removed  ${step.name}`);
@@ -514,6 +615,10 @@ export async function uninstall(ctx: Context, log: Log): Promise<void> {
       log(`skipped  ${step.name}: ${(error as Error).message}`);
     }
   }
+}
+
+export async function uninstall(ctx: Context, log: Log): Promise<void> {
+  await revertAll(installSteps(ctx), log);
   await removeLeftovers(PATHS, ctx.dataDir, log);
 }
 

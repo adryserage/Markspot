@@ -37,12 +37,15 @@ npm test            # unit tests (node --test)
 npm run smoke       # the built MCP server, markspot listen, the review flow and the install
 npm run e2e         # end-to-end tests, each in its own Chrome and notes folder
 npm run e2e:real    # a real Claude Code session end to end (costs a few turns)
+npm run e2e:real:codex   # the same with a real Codex session, on Linux or Windows (costs a few turns)
 npm run e2e:store   # the extension the Chrome Web Store serves now, with this local program
 ```
 
 `npm run e2e` does not build, so run `npm run build` first. It needs `google-chrome` (or `MARKSPOT_CHROME`). Add names to run only some tests: `npm run e2e copy masks`. `npm test` includes random data with a fixed seed (`tests/unit/fuzz.test.ts`); `MARKSPOT_FUZZ_SEED=<number>` tries another one.
 
 npm serves a new version before Google has reviewed its extension, so the local program must keep working with the extension the store serves. `npm run e2e:store` checks it in its own Chrome and notes folder, and `npm publish` stops when it fails. It needs `google-chrome` (or `MARKSPOT_CHROME`), `unzip` and a network connection.
+
+`npm run e2e:real` and `npm run e2e:real:codex` use your account, your installed Markspot and the Chrome at `MARKSPOT_CDP` (by default `http://127.0.0.1:9223`). For Codex, run `codex login` and `node dist/cli.js install --agent claude,codex` first.
 
 Before you open a pull request, run `npm run typecheck`, `npm test` and `npm run smoke`. Run `npm run e2e` too when you change the extension or the page overlay.
 

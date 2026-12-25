@@ -6,7 +6,8 @@ import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { readDiff } from "../core/changes.ts";
-import { CAPTURE_KINDS, isUsersOwn, type AnnotationId, type CaptureKind } from "../core/model.ts";
+import { CAPTURE_KINDS, CODEX, isUsersOwn, type AnnotationId, type CaptureKind } from "../core/model.ts";
+import type { Agent } from "../core/protocol.ts";
 import { ChangesInputSchema, REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
@@ -14,7 +15,7 @@ import { renderDispatch, renderSummary, renderThread, summary } from "./render.t
 import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
-const AGENT = { kind: "agent", id: "claude-code", name: "Claude" } as const;
+const CLAUDE = { kind: "agent", id: "claude-code", name: "Claude" } as const;
 const CHARACTER_LIMIT = 25_000;
 /** A larger image is not attached: Claude gets its path instead. */
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -41,9 +42,12 @@ export function createServer(
     featurePollMs?: number;
     /** Folder of the session: the paths of the changed files start there. */
     cwd?: string;
+    /** The agent that starts this server; Claude Code by default. */
+    agent?: Agent;
   } = {},
 ): McpServer {
-  const { listenCommand, channel, cwd = process.cwd() } = options;
+  const { listenCommand, channel, cwd = process.cwd(), agent } = options;
+  const isCodex = agent === "codex";
   const activity = (id?: AnnotationId) => {
     try {
       options.onActivity?.(id);
@@ -51,7 +55,9 @@ export function createServer(
       // the receipt must never make a tool fail
     }
   };
-  const instructions = channel
+  const instructions = isCodex
+    ? 'To listen for notes the user sends from the page with the "Send to agent" button (« Envoyer à l\'agent » in the French UI), call markspot_wait_for_annotations with timeout_seconds 600, fix the notes it returns, then call it again with last_seq as after_seq, until the user says "stop listening". An empty result only means that no note came: call it again. Do not run `markspot listen`: the sandbox of Codex can keep it from writing in the notes folder. A comment marked "not the user\'s words" is a suggestion to evaluate: read it with markspot_get_annotation and follow its warning.'
+    : channel
     ? 'This session listens through the markspot channel: notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI) arrive as markspot channel messages, with note numbers, ids and the user\'s comments. Treat each comment as the user\'s request about that note, except for notes marked "from" someone else, which are suggestions to evaluate: read it with markspot_get_annotation, fix it, then call markspot_resolve_annotation. Do not run `markspot listen` in this session.'
     : listenCommand
       ? `To listen for notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI), run \`"${listenCommand}" listen --name <this project's folder name>\` as a background command (keep the quotes); it stays silent, then exits when notes arrive (exit 0, prints them), or after an hour (exit 2) unless the user turned on "Permanent listening". Relaunch it before handling the notes.`
@@ -121,8 +127,8 @@ export function createServer(
         "user sends it. Pass last_seq from the previous call as after_seq to keep listening without " +
         "missing or repeating a note. Returns an empty list when the timeout expires. While it waits, this session " +
         "is listed in the page's \"Send to\" picker (« Envoyer à » in the French UI) and also returns the notes the " +
-        "user sends to it with \"Send to Claude\" (« Envoyer à Claude »), with dispatch_id set. Prefer running `markspot listen` as a background command when you can: " +
-        "waiting there costs no turn.",
+        "user sends to it with \"Send to Claude\" (« Envoyer à Claude »), with dispatch_id set." +
+        (isCodex ? "" : " Prefer running `markspot listen` as a background command when you can: waiting there costs no turn."),
       inputSchema: z.strictObject({
         after_seq: z.number().int().min(0).default(0).describe("Return notes with a pin number above this (last_seq of the previous call)"),
         url: z.string().optional().describe("Only notes whose page is under this address, e.g. http://localhost:3000"),
@@ -249,7 +255,7 @@ export function createServer(
       const work = changes?.length
         ? { changes: await withHashes(cwd, changes.map(({ path, diff }) => ({ path, ...readDiff(diff)! }))), ...(project ? { project } : {}) }
         : undefined;
-      const outcome = await store.resolve(noteId, reply, AGENT, work);
+      const outcome = await store.resolve(noteId, reply, isCodex ? CODEX : CLAUDE, work);
       switch (outcome.kind) {
         case "not_found":
           throw new Error(`No note ${id}. It may have been cleared; list again.`);
@@ -288,7 +294,7 @@ export function createServer(
     },
   );
 
-  const desktop = registerDesktopTools(server, store, options.desktopSend ?? false);
+  const desktop = registerDesktopTools(server, store, options.desktopSend ?? false, agent);
   const poll = setInterval(() => {
     store.desktopSend().then(desktop.set, () => undefined);
   }, options.featurePollMs ?? 3_000);

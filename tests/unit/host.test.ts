@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { LOCAL_SCOPE, type Thread } from "../../src/core/model.ts";
-import type { WakeUp } from "../../src/core/protocol.ts";
+import type { Agent, WakeUp } from "../../src/core/protocol.ts";
 import { FrameDecoder, encodeFrame, runHost } from "../../src/host/host.ts";
 import { openAgentStore, openHostStore, type HostStore, type ThreadChange } from "../../src/store/store.ts";
 import { PNG, sampleNote } from "../fixtures/note.ts";
@@ -309,5 +309,36 @@ test("undo: one open request per fix, none once it is undone, none for a note th
     assert.equal((await ask(forged.id)).reason, "cannot undo");
   } finally {
     await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("the agent travels both ways, and the installed agents show only when Codex is one of them", async () => {
+  for (const agents of [undefined, ["claude-code", "codex"] as Agent[]]) {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const received = collect(output);
+    const asked: unknown[] = [];
+    const store: HostStore = {
+      ...fakeStore(),
+      send: async (_notes, _url, to, _host, _dir, agent) => {
+        asked.push(agent);
+        return { kind: "sent", to: to!, listening: 1, ...(agent ? { agent } : {}) };
+      },
+    };
+    const done = runHost({ ...options(input, output), openStore: async () => store, agents: async () => agents });
+    const send = { type: "send", ids: ["01JD8000000000000000000001"], url: "http://localhost:3000/prix", to: "site" };
+    input.write(frame({ type: "listeners", requestId: 1, url: send.url }));
+    input.write(frame({ ...send, requestId: 2, agent: "codex" }));
+    input.write(frame({ ...send, requestId: 3 }));
+    input.write(frame({ ...send, requestId: 4, agent: "gemini" }));
+    input.end();
+    await done;
+    assert.deepEqual(received(), [
+      { type: "listeners", requestId: 1, listeners: [], ...(agents ? { agents } : {}) },
+      { type: "sent", requestId: 2, to: "site", agent: "codex", listening: 1 },
+      { type: "sent", requestId: 3, to: "site", listening: 1 },
+      { type: "rejected", requestId: 4, reason: "invalid message" },
+    ]);
+    assert.deepEqual(asked, ["codex", undefined]);
   }
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasActivePlugin, mcpCommandMatches, registeredMcpCommand } from "../../src/cli/install.ts";
+import { codexServerMatches, hasActivePlugin, mcpCommandMatches, registeredMcpCommand, withToolTimeout } from "../../src/cli/install.ts";
 
 // Output of `claude mcp get markspot` (Claude Code 2.1), Windows line endings included.
 const output = (command: string, args: string) =>
@@ -57,4 +57,24 @@ test("only a Markspot plugin that is on in every project counts", () => {
   assert.equal(list({ ...plugin, id: "markspot-extras@market" }), false);
   assert.equal(list({}), false);
   for (const garbled of ["", "No plugins installed.", "{}", "null", "[null]"]) assert.equal(hasActivePlugin(garbled), false, garbled);
+});
+
+test("Codex: the server matches with its command, its arguments and a timeout longer than a wait", () => {
+  const command = ["/usr/bin/node", "/a b/cli.js", "mcp", "--agent", "codex"];
+  // Output of `codex mcp get markspot --json` (codex-cli 0.180.0).
+  const shown = (changes: object = {}, transport: object = {}) =>
+    JSON.stringify({ name: "markspot", enabled: true, disabled_reason: null, transport: { type: "stdio", command: command[0], args: command.slice(1), env: null, env_vars: [], cwd: null, ...transport }, startup_timeout_sec: null, tool_timeout_sec: 660.0, ...changes });
+  assert.equal(codexServerMatches(shown(), command, false), true);
+  assert.equal(codexServerMatches(shown({ tool_timeout_sec: 900 }), command, false), true, "a longer one is the person's choice");
+  for (const wrong of [shown({ tool_timeout_sec: null }), shown({ tool_timeout_sec: 60 }), shown({ enabled: false }), shown({}, { args: ["/a", "b/cli.js", "mcp", "--agent", "codex"] }), shown({}, { command: "/USR/bin/node" }), "", "{}", "null"]) {
+    assert.equal(codexServerMatches(wrong, command, false), false, wrong);
+  }
+  assert.equal(codexServerMatches(shown({}, { command: "/USR/bin/node" }), command, true), true, "Windows ignores case");
+});
+
+test("Codex: the timeout goes in the table of Markspot only", () => {
+  const toml = '[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.markspot]\ncommand = "node"\n\n[mcp_servers.markspot.env]\nA = "b"\n';
+  assert.equal(withToolTimeout(toml), toml.replace("[mcp_servers.markspot]\n", "[mcp_servers.markspot]\ntool_timeout_sec = 660\n"));
+  assert.match(withToolTimeout("[mcp_servers.markspot]\r\ncommand = 1\r\n")!, /^\[mcp_servers\.markspot\]\r?\ntool_timeout_sec = 660\r\ncommand/);
+  assert.equal(withToolTimeout("[mcp_servers.other]\n"), null);
 });

@@ -2,6 +2,9 @@
 // The seed is fixed: a failure comes back at each run. MARKSPOT_FUZZ_SEED tries another one.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
@@ -11,6 +14,7 @@ import { AnnotationSchema, ExtensionToHostSchema } from "../../src/core/schema.t
 import { findSecrets, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 import { cleanSourceHint } from "../../src/core/source-hint.ts";
 import { FrameDecoder, runHost } from "../../src/host/host.ts";
+import { claimNext, writeDispatch, type Listener } from "../../src/store/dispatch.ts";
 import type { HostStore } from "../../src/store/store.ts";
 import { sampleNote } from "../fixtures/note.ts";
 
@@ -153,6 +157,7 @@ test("the host answers every damaged message and keeps running", async () => {
     { type: "edit", requestId: 1, id, comment: "x" },
     { type: "clear", requestId: 1, ids: [id], includeOpen: true },
     { type: "send", requestId: 1, ids: [id], url: "https://a.test/" },
+    { type: "send", requestId: 1, ids: [id], url: "https://a.test/", to: "app", host: "h", dir: "aaaaaaaaaaaa", agent: "codex" },
     { type: "resolve", requestId: 1, id, reply: "x" },
   ];
   for (const message of valid) assert.ok(ExtensionToHostSchema.safeParse(message).success, message.type);
@@ -179,6 +184,30 @@ test("the host answers every damaged message and keeps running", async () => {
   assert.equal(await done, 0);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(replies, runs + 1);
+});
+
+test("a dispatch altered in the shared folder is never taken, and never stops the listener", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "markspot-fuzz-"));
+  try {
+    const key = Buffer.alloc(32, 7);
+    const auth = { key, consumedDir: join(dataDir, "consumed") };
+    const listener = (id: string, agent?: "codex"): Listener => ({ id, name: "app", urlPrefix: "", startedAt: "2026-11-12T08:00:00.000Z", pid: 1, host: "h", dir: "aaaaaaaaaaaa", ...(agent ? { agent } : {}) });
+    const sessions = [listener("01JD8000000000000000000171"), listener("01JD8000000000000000000172", "codex")];
+    const sent = await writeDispatch(dataDir, key, { ids: [note.id], url: "https://a.test/", to: "app", toHost: "h", toDir: "aaaaaaaaaaaa", toAgent: "codex", hashes: ["h"] });
+    const file = join(dataDir, ".dispatch", `${sent.id}.json`);
+    const intact = JSON.stringify(sent);
+    for (let i = 0; i < 300; i++) {
+      const altered = JSON.stringify(damaged(randomFrom(SEED + i), sent));
+      if (altered === intact) continue;
+      await writeFile(file, altered);
+      for (const me of sessions) assert.equal(await claimNext(dataDir, me, auth), null, `seed ${SEED + i}: ${altered}`);
+    }
+    await writeFile(file, intact);
+    assert.equal(await claimNext(dataDir, sessions[0]!, auth), null, "meant for Codex");
+    assert.equal((await claimNext(dataDir, sessions[1]!, auth))?.id, sent.id);
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
 });
 
 test("crafted text and large frames stay fast", () => {

@@ -156,3 +156,149 @@ test("with the Claude Code plugin, install leaves no second server or skill, and
     assert.match(await mcp(), /cli\.js mcp/);
     assert.ok((await lstat(skill)).isSymbolicLink());
   }));
+
+/** Like codex-cli 0.180.0: `mcp add` rewrites the table of the server, and both commands keep the rest of config.toml. */
+const FAKE_CODEX = `#!${process.execPath}
+const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const home = process.env.CODEX_HOME || process.env.HOME + "/.codex";
+const args = process.argv.slice(2);
+appendFileSync(process.env.HOME + "/codex.log", args.join(" ") + "\\n");
+mkdirSync(home, { recursive: true });
+let toml = "";
+try { toml = readFileSync(home + "/config.toml", "utf8"); } catch {}
+const table = /\\n?\\[mcp_servers\\.markspot\\]\\n(?:(?!\\[).*\\n?)*(?:\\[mcp_servers\\.markspot\\.env\\]\\n(?:(?!\\[).*\\n?)*)?/;
+if (args[1] === "get") {
+  const found = table.exec(toml)?.[0];
+  if (!found) process.exit(1);
+  const value = (name) => JSON.parse(new RegExp("^" + name + " = (.*)$", "m").exec(found)?.[1] ?? "null");
+  console.log(JSON.stringify({ name: "markspot", enabled: true, transport: { type: "stdio", command: value("command"), args: value("args") }, tool_timeout_sec: value("tool_timeout_sec") }));
+} else if (args[1] === "add") {
+  const cut = args.indexOf("--");
+  const env = args.slice(3, cut).filter((a) => a !== "--env").map((a) => a.replace("=", ' = "') + '"\\n').join("");
+  writeFileSync(home + "/config.toml", toml.replace(table, "") + "\\n[mcp_servers.markspot]\\ncommand = " + JSON.stringify(args[cut + 1]) + "\\nargs = " + JSON.stringify(args.slice(cut + 2)) + "\\n" + (env && "\\n[mcp_servers.markspot.env]\\n" + env));
+} else if (args[1] === "remove") writeFileSync(home + "/config.toml", toml.replace(table, ""));
+`;
+const CODEX_TOML = '# mine\nmodel = "x"\n\n[mcp_servers.other]\ncommand = "foo" # keep\n';
+
+/** A computer with both agents. run gives all the output of a markspot command. */
+const withCodex = (use: (home: string, run: (command: string, ...args: string[]) => string) => Promise<void>) =>
+  computer(async (home) => {
+    await program(home, "codex", FAKE_CODEX);
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await writeFile(join(home, ".codex", "config.toml"), CODEX_TOML);
+    const env = { HOME: home, SHELL: "/bin/bash", XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share"), PATH: join(home, "bin") };
+    await use(home, (command, ...args) => {
+      const { stdout, stderr } = spawnSync(process.execPath, [resolve("dist/cli.js"), command, ...(command === "install" ? ["--browser", "chrome", "--no-open"] : []), ...args], { env, encoding: "utf8" });
+      return stdout + stderr;
+    });
+  });
+const read = (...path: string[]) => readFile(join(...path), "utf8").catch(() => null);
+const settings = (home: string) => read(home, ".config", "markspot", "config.json");
+const codexToml = (home: string) => read(home, ".codex", "config.toml");
+const isLink = async (...path: string[]) => (await lstat(join(...path)).catch(() => null))?.isSymbolicLink() ?? false;
+const SKILL = [".agents", "skills", "markspot"];
+
+test("without --agent, nothing changes: same config.json, Codex never run, no ~/.agents", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    const out = run("install") + run("doctor");
+    assert.equal(await settings(home), '{\n  "browsers": [\n    "chrome"\n  ]\n}\n');
+    run("uninstall");
+    assert.doesNotMatch(out, /codex/i);
+    assert.equal(await read(home, "codex.log"), null);
+    assert.equal(await codexToml(home), CODEX_TOML);
+    await assert.rejects(lstat(join(home, ".agents")));
+  }));
+
+test("--agent claude,codex installs both, a second install changes nothing, uninstall gives Codex its files back", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    await mkdir(join(home, ".agents", "skills", "mine"), { recursive: true });
+    assert.match(run("install", "--agent", "claude,codex"), /applied {2}MCP server in Claude Code[^]*applied {2}MCP server in Codex[^]*applied {2}skill \(.*\.agents/);
+    const toml = (await codexToml(home))!;
+    assert.ok(toml.startsWith(CODEX_TOML));
+    assert.match(toml, /\[mcp_servers\.markspot\]\ntool_timeout_sec = 660\ncommand = .*\nargs = \[.*cli\.js","mcp","--agent","codex"\]/);
+    assert.match(toml, /XDG_CONFIG_HOME = .*\nXDG_DATA_HOME = /, "Codex does not pass them on");
+    assert.match((await read(home, ...SKILL, "SKILL.md"))!, /### In Codex/, "the same skill as Claude Code");
+    assert.deepEqual(JSON.parse((await settings(home))!).agents, ["claude", "codex"]);
+    assert.match(run("doctor"), /ok {7}MCP server in Claude Code[^]*ok {7}MCP server in Codex[^]*ok {7}skill \(.*\.agents/);
+
+    assert.doesNotMatch(run("install"), /applied|removed/, "the agents are kept");
+    assert.equal(await codexToml(home), toml);
+    await writeFile(join(home, ".codex", "config.toml"), toml.replace("tool_timeout_sec = 660\n", ""));
+    assert.match(run("doctor"), /missing {2}MCP server in Codex/);
+    assert.match(run("install"), /applied {2}MCP server in Codex/);
+    assert.equal(await codexToml(home), toml, "the timeout is back");
+
+    assert.match(run("uninstall"), /removed {2}skill[^]*removed {2}MCP server in Codex/);
+    assert.equal(await codexToml(home), CODEX_TOML);
+    assert.equal(await isLink(home, ...SKILL), false);
+    assert.ok((await lstat(join(home, ".agents", "skills", "mine"))).isDirectory(), "the person's skills stay");
+  }));
+
+test("an agent left out of --agent is removed, and an agent that was never installed is not touched", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    // Another program's server and skill under the same name, before any install.
+    await mkdir(join(home, ".claude", "skills", "markspot"), { recursive: true });
+    await writeFile(join(home, ".claude", "mcp"), "mine");
+    assert.doesNotMatch(run("install", "--agent", "codex"), /Claude|claude/);
+    assert.equal(await read(home, ".claude", "mcp"), "mine");
+    assert.ok((await lstat(join(home, ".claude", "skills", "markspot"))).isDirectory());
+    assert.equal(await read(home, ".bashrc"), null, "no claude function in the shell");
+    await rm(join(home, ".claude"), { recursive: true });
+
+    run("install", "--agent", "claude,codex");
+    assert.match((await read(home, ".bashrc")) ?? "", /markspot/);
+    assert.match(run("install", "--agent", "claude"), /removed {2}skill \(.*\.agents[^]*removed {2}MCP server in Codex/);
+    assert.equal(await codexToml(home), CODEX_TOML);
+    assert.equal(await isLink(home, ...SKILL), false);
+    assert.equal(await settings(home), '{\n  "browsers": [\n    "chrome"\n  ]\n}\n');
+
+    assert.match(run("install", "--agent", "codex"), /removed {2}MCP server in Claude Code[^]*removed {2}shell[^]*applied {2}MCP server in Codex/);
+    assert.equal(await read(home, ".claude", "mcp"), null);
+    assert.doesNotMatch((await read(home, ".bashrc")) ?? "", /markspot/);
+  }));
+
+test("a failed change of agent forgets nothing: the next install finishes it", linuxOnly, () =>
+  withCodex(async (home, run) => {
+    run("install");
+    await rm(join(home, "bin", "codex"));
+    assert.match(run("install", "--agent", "codex"), /Codex CLI not found in PATH; install Codex/);
+    assert.equal(JSON.parse((await settings(home))!).agents, undefined, "still Claude Code");
+    await program(home, "codex", FAKE_CODEX);
+    assert.match(run("install", "--agent", "codex"), /applied {2}MCP server in Codex/);
+    await rm(join(home, "bin", "codex"));
+    assert.match(run("install", "--agent", "claude"), /skipped {2}MCP server in Codex[^\n]*by hand[^]*applied {2}MCP server in Claude Code/, "Codex was uninstalled first");
+    assert.equal(JSON.parse((await settings(home))!).agents, undefined);
+  }));
+
+test("CODEX_HOME is remembered, a skill of the person stops install and stays, a wrong agent is refused", linuxOnly, async () => {
+  await withCodex(async (home, run) => {
+    for (const wrong of ["gemini", "claude,", ""]) assert.match(run("install", "--agent", wrong), /unknown agent .*known: claude, codex/);
+    assert.match(run("doctor", "--agent", "codex"), /--agent goes with markspot install/);
+    assert.equal(await settings(home), null);
+
+    for (const theirs of ["folder", "link"]) {
+      if (theirs === "folder") await mkdir(join(home, ...SKILL), { recursive: true });
+      else await symlink(join(home, "elsewhere"), join(home, ...SKILL));
+      assert.match(run("install", "--agent", "codex"), /exists and is not the skill of Markspot/, theirs);
+      run("uninstall");
+      assert.ok(await lstat(join(home, ...SKILL)), `${theirs}: uninstall leaves it`);
+      await rm(join(home, ...SKILL), { recursive: true });
+    }
+  });
+  const elsewhere = await mkdtemp(join(tmpdir(), "markspot-codex-home-"));
+  try {
+    await computer(async (home) => {
+      await program(home, "codex", FAKE_CODEX);
+      const env = { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share"), PATH: join(home, "bin") };
+      const run = (args: string[], extra: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, [resolve("dist/cli.js"), ...args], { env: { ...env, ...extra }, encoding: "utf8" }).stdout;
+      run(["install", "--agent", "codex", "--browser", "chrome", "--no-open"], { CODEX_HOME: elsewhere });
+      assert.match((await read(elsewhere, "config.toml"))!, /CODEX_HOME = /);
+      assert.equal(await codexToml(home), null);
+      assert.match(run(["doctor"]), /ok {7}MCP server in Codex/, "without the variable, like the program started by the browser");
+      run(["uninstall"]);
+      assert.equal(await read(elsewhere, "config.toml"), "");
+    });
+  } finally {
+    await rm(elsewhere, { recursive: true, force: true });
+  }
+});

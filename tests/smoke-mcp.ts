@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { currentPlatform, pathsFor } from "../src/core/paths.ts";
+import { binDirOf, currentPlatform, pathsFor } from "../src/core/paths.ts";
 import { LOCAL_SCOPE } from "../src/core/model.ts";
 import { openHostStore } from "../src/store/store.ts";
 import { PNG, sampleNote } from "./fixtures/note.ts";
@@ -111,7 +111,32 @@ try {
   const cleared = await client.callTool({ name: "markspot_clear_annotations", arguments: { state: "resolved" } });
   assert.match(JSON.stringify(cleared.content), /Deleted 1 note/); // the resolved note; the second one stays open
 
+  const instructions = client.getInstructions() ?? "";
+  // Without --agent, these are the instructions of the versions before Codex, to the letter.
+  const listenCommand = join(binDirOf(paths.keyFile), currentPlatform() === "win32" ? "markspot.bat" : "markspot");
+  assert.equal(instructions, `To listen for notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI), run \`"${listenCommand}" listen --name <this project's folder name>\` as a background command (keep the quotes); it stays silent, then exits when notes arrive (exit 0, prints them), or after an hour (exit 2) unless the user turned on "Permanent listening". Relaunch it before handling the notes.`);
+  assert.deepEqual((await store.listeners("http://localhost:3000/prix")).map((l) => l.agent), [undefined]);
   await client.close();
+
+  // Codex: its own instructions, no channel even if asked, its name on the page and on its reply.
+  const codex = new Client({ name: "codex-mcp-client", version: "1.0.0" });
+  await codex.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/cli.js", "mcp", "--agent", "codex"], env: { ...env, MARKSPOT_CHANNEL: "1" } }));
+  assert.match(codex.getInstructions() ?? "", /markspot_wait_for_annotations with timeout_seconds 600[^]*Do not run `markspot listen`/);
+  assert.equal(codex.getServerCapabilities()?.experimental, undefined);
+  const third = { ...note, id: "01JD8000000000000000000003" } as typeof note;
+  await store.create(third, { zone: PNG, context: PNG });
+  const codexWait = codex.callTool({ name: "markspot_wait_for_annotations", arguments: { after_seq: 999, timeout_seconds: 20 } });
+  let codexListener = (await store.listeners("http://localhost:3000/prix")).find((l) => l.agent === "codex");
+  for (let i = 0; i < 50 && !codexListener; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    codexListener = (await store.listeners("http://localhost:3000/prix")).find((l) => l.agent === "codex");
+  }
+  assert.equal(codexListener?.name, waitProject);
+  assert.deepEqual(await store.send([third.id], "http://localhost:3000/prix", waitProject, codexListener!.host, codexListener!.dir, "codex"), { kind: "sent", to: waitProject, host: codexListener!.host, dir: codexListener!.dir, agent: "codex", listening: 1 });
+  assert.deepEqual(((await codexWait).structuredContent as { annotations: Array<{ id: string }> }).annotations.map((a) => a.id), [third.id]);
+  await codex.callTool({ name: "markspot_resolve_annotation", arguments: { id: third.id, reply: "Corrigé." } });
+  assert.deepEqual((await store.get(third.id))?.resolution?.author, { kind: "agent", id: "codex", name: "Codex" });
+  await codex.close();
 
   // Channel: started as by `markspot claude`, the server announces itself, takes the dispatch aimed at it and
   // pushes it into the session, without data from the page; on closing, its heartbeat disappears.

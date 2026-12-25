@@ -1,13 +1,15 @@
-// How to start the Claude Code CLI without a shell, on each system.
+// How to start the Claude Code CLI, or the one of Codex, without a shell, on each system.
 // On Windows, `shell: true` joins the arguments without escaping (DEP0190): a path with
 // a space is cut in two. So we look ourselves for claude.exe (native install) or
 // claude.cmd (npm install) on the PATH, never in the current folder.
-// Everything is pure except realProbe and parentCommand; tested in tests/unit/claude-command.test.ts.
+// Everything is pure except realProbe, parentCommand and actsWithoutAsking; tested in tests/unit/claude-command.test.ts.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
-import { win32 } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, win32 } from "node:path";
 import { currentPlatform, type Platform } from "../core/paths.ts";
+import type { Agent } from "../core/protocol.ts";
 
 export interface Probe {
   platform: Platform;
@@ -22,20 +24,22 @@ export interface Command {
   verbatim: boolean;
 }
 
+type Program = "claude" | "codex";
+
 const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
 
-/** The first claude.<ext> on the PATH, then the location of the native install; null if there is none. */
-export function findClaude(probe: Probe): string | null {
+/** The first <name>.<ext> on the PATH, then the location of the native install of claude; null if there is none. */
+export function findClaude(probe: Probe, name: Program = "claude"): string | null {
   const exts = (probe.env.PATHEXT || DEFAULT_PATHEXT).split(";").map((e) => e.trim()).filter(Boolean);
   for (const raw of (probe.env.PATH ?? "").split(";")) {
     const dir = raw.trim().replace(/^"(.*)"$/, "$1");
     if (!dir || !win32.isAbsolute(dir)) continue; // never the current folder or a relative path
     for (const ext of exts) {
-      const file = win32.join(dir, `claude${ext.toLowerCase()}`);
+      const file = win32.join(dir, `${name}${ext.toLowerCase()}`);
       if (probe.isFile(file)) return file;
     }
   }
-  if (probe.env.USERPROFILE) {
+  if (name === "claude" && probe.env.USERPROFILE) {
     const native = win32.join(probe.env.USERPROFILE, ".local", "bin", "claude.exe");
     if (probe.isFile(native)) return native;
   }
@@ -48,16 +52,16 @@ export function findClaude(probe: Probe): string | null {
  */
 export function cmdQuote(arg: string): string {
   if (/["%!\r\n]/.test(arg)) {
-    throw new Error(`argument not supported by a claude.cmd install (contains " % ! or a line break): ${arg}`);
+    throw new Error(`argument not supported by a .cmd install of claude or codex (contains " % ! or a line break): ${arg}`);
   }
   // A trailing backslash would escape the closing quote: double it.
   return `"${arg.replace(/(\\+)$/, "$1$1")}"`;
 }
 
-/** The command to run, or null if Claude Code is not installed. */
-export function claudeCommand(args: string[], probe: Probe): Command | null {
-  if (probe.platform !== "win32") return { file: "claude", args, verbatim: false };
-  const file = findClaude(probe);
+/** The command to run, or null if the program is not installed. */
+export function claudeCommand(args: string[], probe: Probe, name: Program = "claude"): Command | null {
+  if (probe.platform !== "win32") return { file: name, args, verbatim: false };
+  const file = findClaude(probe, name);
   if (!file) return null;
   if (/\.(cmd|bat)$/i.test(file)) {
     const line = [file, ...args].map(cmdQuote).join(" ");
@@ -107,15 +111,59 @@ const CLAUDE = /(^|[\\/])claude(\.exe)?(\s|$)|[\\/]claude-code[\\/]/i;
  * Does the session that started this program act without asking? markspot launch and markspot claude
  * say so with MARKSPOT_BYPASS. Otherwise, read the command line of the parent processes: markspot listen
  * is started by a shell, itself started by Claude Code. On Windows, only the variable counts.
+ * Codex does not pass the variable on: if its command line cannot be read, it counts as acting without asking.
  */
-export function actsWithoutAsking(env: NodeJS.ProcessEnv = process.env, pid: number = process.ppid): boolean {
+export function actsWithoutAsking(env: NodeJS.ProcessEnv = process.env, pid: number = process.ppid, agent: Agent = "claude-code"): boolean {
   if (env.MARKSPOT_BYPASS) return env.MARKSPOT_BYPASS === "1"; // "0": for the tests, started by such a session
+  const codex: string[] = [];
   for (let depth = 0; depth < 32 && pid > 1; depth++) {
     const command = parentCommand(undefined, pid);
     if (command && CLAUDE.test(command) && bypassesPermissions(command.split(" "))) return true;
+    if (command && CODEX.test(command)) codex.push(command);
     pid = parentOf(pid);
   }
-  return false;
+  return agent === "codex" && (codex.length === 0 || codex.some((command) => codexActsFreely(command, codexSettings(env, process.cwd(), command))));
+}
+
+/** A Codex command line, started directly or by Node (npm install). A shell line that only names codex is not one. */
+const CODEX = /^(\S*[\\/])?(node\s+(\S*[\\/])?)?codex(\.exe|\.js)?(\s|$)/i;
+/** Options that remove the questions. exec never asks; a shared server does not say what its sessions may do. */
+const CODEX_FREE_OPTION =
+  /\s(--dangerously-bypass-approvals-and-sandbox|--yolo|--approve-for-me|(-s|--sandbox)[ =]?danger-full-access|(-a|--ask-for-approval)[ =]?never|e|exec|[\w-]*-server|remote-control)(\s|$)/;
+const FREE_VALUE = `["']?\\s*=\\s*["']?(:?danger-full-access|never|auto|guardian)`;
+const CODEX_KEY = "(sandbox_mode|default_permissions|approval_policy|approvals_reviewer)";
+const CODEX_FREE_OVERRIDE = new RegExp(`\\b${CODEX_KEY}${FREE_VALUE}`);
+const CODEX_FREE_SETTING = new RegExp(`^\\s*["']?${CODEX_KEY}${FREE_VALUE}`, "m");
+
+/** Do these options, or one of these config.toml files, let Codex act without asking? In doubt, yes. Pure. */
+export function codexActsFreely(command: string, settings: string[]): boolean {
+  return (
+    CODEX_FREE_OPTION.test(command) ||
+    CODEX_FREE_OVERRIDE.test(command) ||
+    settings.some((toml) => {
+      // Only the keys before the first table: a multi-line text can hold a line that looks like one.
+      const flat = toml.replace(/"""[^]*?"""|'''[^]*?'''/g, '""');
+      return CODEX_FREE_SETTING.test(flat.split(/^\s*\[{1,2}[^\[\]]+\]{1,2}\s*(?:#.*)?$/m)[0]!);
+    })
+  );
+}
+
+/** The config.toml files that this Codex can read: the computer's, the person's, the one of --profile, the project's. */
+function codexSettings(env: NodeJS.ProcessEnv, cwd: string, command: string): string[] {
+  const home = env.CODEX_HOME || join(homedir(), ".codex");
+  const profile = /\s(?:-p|--profile)[ =]?([\w-]+)/.exec(command)?.[1];
+  const files = ["/etc/codex/config.toml", join(home, "config.toml"), ...(profile ? [join(home, `${profile}.config.toml`)] : [])];
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    files.push(join(dir, ".codex", "config.toml"));
+    if (dirname(dir) === dir) break;
+  }
+  return files.flatMap((file) => {
+    try {
+      return [readFileSync(file, "utf8")];
+    } catch {
+      return []; // most often absent
+    }
+  });
 }
 
 /**

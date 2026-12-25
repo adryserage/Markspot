@@ -6,7 +6,8 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
 import * as z from "zod/v4";
-import { CAPTURE_KINDS, CLAUDE_CODE, CLAUDE_DESKTOP, COMMENT_MAX, pageKeyOf, redactUrl, type AnnotationId, type Author, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
+import { CAPTURE_KINDS, CLAUDE_CODE, CLAUDE_DESKTOP, CODEX, COMMENT_MAX, pageKeyOf, redactUrl, type AnnotationId, type Author, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
+import { AGENTS, AGENT_NAMES, type Agent } from "../core/protocol.ts";
 import { maskSecrets } from "../core/secrets.ts";
 import { NewAnnotationSchema, PROJECT_DIR, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore, CapturePngs } from "../store/store.ts";
@@ -115,8 +116,8 @@ async function sendable(store: AgentStore, rawIds: string[]): Promise<{ ids: Ann
   return { ids: threads.map((t) => t.annotation.id), url: threads[0]!.annotation.page.url };
 }
 
-/** Registers the three tools. set(on) shows or hides them; the SDK notifies the client (tools/list_changed). */
-export function registerDesktopTools(server: McpServer, store: AgentStore, initiallyOn: boolean): { set(on: boolean): void } {
+/** Registers the three tools. agent: the one that starts the server, if known. set(on) shows or hides them; the SDK notifies the client (tools/list_changed). */
+export function registerDesktopTools(server: McpServer, store: AgentStore, initiallyOn: boolean, agent?: Agent): { set(on: boolean): void } {
   const guarded =
     <A,>(run: (args: A) => Promise<ToolResult>) =>
     async (args: A): Promise<ToolResult> =>
@@ -128,7 +129,7 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
       {
         title: "List listening Claude Code sessions",
         description:
-          "Markspot, to review a page from Claude Desktop or Claude Code: list the Claude Code " +
+          "Markspot, to review a page from Claude Desktop or Claude Code: list the Claude Code or Codex " +
           "sessions listening for notes on this page (project name and computer), the same list as the page's " +
           "\"Send to\" picker. Call it before markspot_send, show the list to the user and ask which session should receive the notes. Never pick one yourself. From Claude " +
           "Code, suggest another session than the one that reviews. An empty " +
@@ -146,11 +147,12 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
           parent_folder: l.parent ?? null,
           dir: l.dir ?? null,
           acts_without_asking: l.bypass ?? false,
+          ...(l.agent ? { agent: l.agent } : {}),
         }));
         const text =
           sessions.length === 0
             ? "No Claude Code session is listening for this page."
-            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"}${s.parent_folder ? ` (in ${s.parent_folder})` : ""} on ${s.host || "unknown computer"}${s.acts_without_asking ? ", acts without asking: it refuses notes from Claude Desktop or Claude Code" : ""}`).join("\n");
+            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"}${s.parent_folder ? ` (in ${s.parent_folder})` : ""} on ${s.host || "unknown computer"}${s.agent ? `, ${AGENT_NAMES[s.agent]}` : ""}${s.acts_without_asking ? ", acts without asking: it refuses notes from Claude Desktop or Claude Code" : ""}`).join("\n");
         return { content: [{ type: "text", text: `${text}\n\n${JSON.stringify({ sessions })}` }], structuredContent: { sessions } };
       }),
     ),
@@ -173,7 +175,7 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
       },
       guarded(async (input: CreateInput) => {
         // The name the client gives itself: not proven, but both authors get the same distrust.
-        const author = server.server.getClientVersion()?.name === "claude-code" ? CLAUDE_CODE : CLAUDE_DESKTOP;
+        const author = agent === "codex" ? CODEX : server.server.getClientVersion()?.name === "claude-code" ? CLAUDE_CODE : CLAUDE_DESKTOP;
         const { annotation, pngs } = desktopNote(input, author, ulid() as AnnotationId, new Date());
         const thread = await store.create(annotation, pngs);
         const result = { id: thread.annotation.id, seq: thread.annotation.seq, screenshots: Object.keys(pngs) };
@@ -199,22 +201,23 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
           to: z.string().min(1).max(80).describe("Project name of the session the user chose, from markspot_list_sessions"),
           host: z.string().min(1).max(80).optional().describe("Computer of that session, from markspot_list_sessions"),
           dir: z.string().regex(PROJECT_DIR).optional().describe("dir of that session, from markspot_list_sessions: tells apart two projects with the same name"),
+          agent: z.enum(AGENTS).optional().describe("agent of that session, when markspot_list_sessions gives one"),
         }),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       },
-      guarded(async ({ ids, to, host, dir }: { ids: string[]; to: string; host?: string | undefined; dir?: string | undefined }) => {
+      guarded(async ({ ids, to, host, dir, agent: target }: { ids: string[]; to: string; host?: string | undefined; dir?: string | undefined; agent?: Agent | undefined }) => {
         const chosen = await sendable(store, ids);
         if ("error" in chosen) return refuse(chosen.error);
-        const outcome = await store.send(chosen.ids, chosen.url, to, host, dir);
+        const outcome = await store.send(chosen.ids, chosen.url, to, host, dir, target);
         switch (outcome.kind) {
           case "nokey":
             return refuse("No dispatch key on this computer. The user runs `markspot install`, then you send again.");
           case "unsafe":
-            return refuse(`${to} was started with --dangerously-skip-permissions: it acts without asking, so it does not take notes from Claude Desktop or Claude Code. Ask the user for another session.`);
+            return refuse(`${to} acts without asking (--dangerously-skip-permissions, or its equivalent in Codex), so it does not take notes from Claude Desktop or Claude Code. Ask the user for another session.`);
           case "nobody":
             return refuse("No Claude Code session is listening for this page.");
           case "choose": {
-            const list = outcome.listeners.map((l) => `${l.name}${l.parent ? ` in ${l.parent}` : ""} on ${l.host}`).join(", ");
+            const list = outcome.listeners.map((l) => `${l.name}${l.parent ? ` in ${l.parent}` : ""} on ${l.host}${l.agent ? `, ${AGENT_NAMES[l.agent]}` : ""}`).join(", ");
             return refuse(`${to} does not name one listening session (${list}). Ask the user which one, then pass its host and dir from markspot_list_sessions.`);
           }
           case "sent": {

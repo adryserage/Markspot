@@ -4,7 +4,7 @@ Français : [PRIVACY.fr.md](PRIVACY.fr.md)
 
 Effective date: December 25, 2026.
 
-Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
+Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code or Codex session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
 
 ## What Markspot handles
 
@@ -30,7 +30,7 @@ Before it keeps a screenshot, Markspot covers what looks sensitive with solid re
 
 - The extension keeps a note in the browser's local extension storage until the local program receives it.
 - The local program, started by the browser through native messaging, writes notes as JSON and PNG files in a folder on your computer: `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS, `%LOCALAPPDATA%\markspot` on Windows, or the folder you chose with `--data-dir`.
-- Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot. If you connect Claude Desktop, it can read the notes too, under the same terms.
+- Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot. If you connect Claude Desktop, it can read the notes too, under the same terms. If you installed Markspot for Codex, your Codex session reads them the same way, and what Codex sends to OpenAI is governed by your Codex account and OpenAI's terms.
 
 - If you paste a link from `markspot link` in the Setup page, the extension sends your notes and screenshots to that other computer of yours instead, at the address in the link. It accepts only HTTPS addresses and addresses of this computer, such as the entry of an SSH tunnel. You can undo it on the same page.
 
@@ -38,7 +38,7 @@ Markspot sends nothing to the developer or to any other server. It has no teleme
 
 ## Sharing and sale
 
-The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code session, and to Claude Desktop if you connect it.
+The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code or Codex session, and to Claude Desktop if you connect it.
 
 ## Keeping and deleting data
 

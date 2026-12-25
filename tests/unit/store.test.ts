@@ -5,8 +5,9 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type IsoTime, type NewAnnotation } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
-import { beat, commentHash, notesToDeliver, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
+import { beat, commentHash, notesToDeliver, removeBeat, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
 import { signOption } from "../../src/store/integrity.ts";
+import { PNG, sampleNote } from "../fixtures/note.ts";
 import { openAgentStore, openHostStore, readAlwaysListen, readDesktopSend, readWakeUp, type StoreConfig } from "../../src/store/store.ts";
 
 const dirs: string[] = [];
@@ -366,6 +367,48 @@ test("send: two folders of the same name must be chosen, and a silent one never 
   assert.deepEqual(await send("app", B), { kind: "sent", to: "app", host: "poste", dir: B, listening: 1 });
   assert.equal((await send("app", C)).kind, "choose", "the chosen folder is silent and a namesake listens");
   assert.deepEqual(await send("site", C), { kind: "sent", to: "site", host: "poste", dir: C, listening: 0 }, "nobody of that name: the send waits for that folder");
+});
+
+test("send: Claude Code and Codex in the same folder", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const note = sampleNote("01JD8000000000000000000151");
+  await store.create(note, { zone: PNG, context: PNG });
+  const A = "aaaaaaaaaaaa";
+  const claude: Listener = { id: "01JD8000000000000000000152", name: "app", urlPrefix: "", startedAt: "2026-11-12T08:00:00.000Z", pid: 1, host: "poste", dir: A };
+  const codex: Listener = { ...claude, id: "01JD8000000000000000000153", agent: "codex" };
+  const send = (agent?: "claude-code" | "codex", to: string | undefined = "app", dir: string | undefined = A) => store.send([note.id], note.page.url, to, to && "poste", dir, agent);
+  const sent = (agent?: string, listening = 1) => ({ kind: "sent", to: "app", host: "poste", dir: A, ...(agent ? { agent } : {}), listening });
+
+  await beat(cfg.dataDir, claude);
+  assert.deepEqual(await send(), sent(), "Claude Code alone: as before");
+  assert.deepEqual(await send("claude-code"), sent());
+  assert.deepEqual(await send("codex"), sent("codex", 0), "Codex was chosen: the notes wait for it");
+  await beat(cfg.dataDir, codex);
+  assert.deepEqual((await store.listeners(note.page.url)).map((l) => l.agent).sort(), ["codex", undefined]);
+  assert.deepEqual(await send("codex"), sent("codex"));
+  assert.deepEqual(await send("claude-code"), sent("claude-code"));
+  assert.deepEqual(await send(), sent("claude-code"), "an older extension names no agent: never an endless choice");
+  assert.deepEqual(await store.send([note.id], note.page.url), sent("claude-code"));
+  await beat(cfg.dataDir, { ...codex, id: "01JD8000000000000000000154", dir: "bbbbbbbbbbbb" });
+  assert.equal((await store.send([note.id], note.page.url)).kind, "choose", "Codex in another folder is still a choice");
+
+  await removeBeat(cfg.dataDir, claude.id);
+  assert.deepEqual(await send("claude-code"), sent("claude-code", 0), "between two listens, Codex does not take the place of Claude Code");
+  assert.deepEqual(await send(), sent("codex"), "the only session of that folder");
+});
+
+test("a Codex session that acts without asking refuses the notes of an agent, and does not close Claude Code", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const note = { ...sampleNote("01JD8000000000000000000161"), author: { kind: "agent", id: "codex", name: "Codex" } as const };
+  await store.create(note, { zone: PNG, context: PNG });
+  const claude: Listener = { id: "01JD8000000000000000000162", name: "app", urlPrefix: "", startedAt: "2026-11-12T08:00:00.000Z", pid: 1, host: "poste", dir: "aaaaaaaaaaaa" };
+  await beat(cfg.dataDir, claude);
+  await beat(cfg.dataDir, { ...claude, id: "01JD8000000000000000000163", agent: "codex", bypass: true });
+  const send = (agent: "claude-code" | "codex") => store.send([note.id], note.page.url, "app", "poste", "aaaaaaaaaaaa", agent);
+  assert.equal((await send("codex")).kind, "unsafe");
+  assert.equal((await send("claude-code")).kind, "sent");
 });
 
 test("a note is signed as a whole: any change made in the folder is seen, a change made from the page is not one", async () => {
