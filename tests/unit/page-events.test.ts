@@ -75,7 +75,7 @@ test("a secret parameter is masked behind any separator or encoding, and so are 
 });
 
 test("an encoded name, a \";\" and a value with spaces do not let a secret parameter out, even cleaned twice", () => {
-  const names = ["%63ode", "%2563ode", "user%5Btoken%5D", "user%255Btoken%255D", "pin", "PIN", "user_pin", "userPin", "pin_number", "credential", "webauthn_credentials"];
+  const names = ["%63ode", "%2563ode", "user%5Btoken%5D", "user%255Btoken%255D", "pin", "PIN", "user_pin", "userPin", "userPIN", "USER_PIN", "pin_number", "credential", "webauthn_credentials"];
   for (const name of names) {
     for (const query of [`?${name}=demo`, `?a=1;${name}=demo`, `?x=1&y=2;${name}=demo;z=3`, `?next=${encodeURIComponent(`/cb?a=1;${name}=demo`)}`, `?next=${encodeURIComponent(encodeURIComponent(`/cb?a=1;${name}=demo`))}`]) {
       const once = (clean(request(`https://e.test/cb${query}`)) as { url: string }).url;
@@ -98,10 +98,32 @@ test("an encoded name, a \";\" and a value with spaces do not let a secret param
   }
 });
 
+test("an encoded \"&\" inside the value of a secret parameter is part of it, at each level of encoding", () => {
+  for (const name of ["password", "code", "userPIN"]) {
+    for (const value of ["ab%26demo", "%26demo", "ab%2526demo", "ab%26x%3Ddemo"]) {
+      const inner = `/cb?a=1;${name}=${value}`;
+      for (const query of [`?${name}=${value}`, `?a=1;${name}=${value}`, `?a=1;${name}=${value}&keep=1`, `?next=${encodeURIComponent(inner)}&keep=1`, `?next=${encodeURIComponent(encodeURIComponent(inner))}&keep=1`, `#a=1;${name}=${value}`]) {
+        const address = `https://e.test/cb${query}`;
+        for (const mask of [redactUrl, (raw: string) => (clean(request(raw)) as { url: string }).url, (raw: string) => textOf(`GET ${raw} failed`), (raw: string) => textOf(`Error: x\n    at save (${raw}:48:21)`)]) {
+          const once = mask(address);
+          assert.ok(!once.includes("demo"), `${address} -> ${once}`);
+          assert.equal(once.includes("keep=1"), query.includes("keep=1"), `${address} -> ${once}`);
+          const twice = mask(once.replace(/^GET | failed$|^Error: x\n    at save \(|:48:21\)$/g, ""));
+          assert.ok(!twice.includes("demo"), `${address} -> ${once} -> ${twice}`);
+          assert.equal(twice, once);
+        }
+      }
+    }
+  }
+  // Encoded once, the pairs of an inner query end at a "&" encoded once: the next one stays readable.
+  assert.match(redactUrl("https://e.test/?d=x%3D1%26code%3Ddemo%26keep%3D1"), /keep%3D1$/);
+  assert.match(textOf("GET /p?d=x%3D1%26code%3Ddemo%26keep%3D1 failed"), /^(?!.*demo).*keep%3D1 failed$/);
+});
+
 test("pin is a secret only as a word of its own", () => {
   // The page address of every note follows the same rule.
   for (const query of ["?pin=demo", "?a=1;credential=demo", "?a=1;%63ode=demo", "#x=1;userPin=demo"]) assert.ok(!redactUrl(`https://e.test/cb${query}`).includes("demo"), query);
-  for (const name of ["shipping", "spinner", "pinned", "opinion", "mapping", "Pinterest"]) {
+  for (const name of ["shipping", "SHIPPING", "spinner", "pinned", "opinion", "OPINION", "mapping", "Pinterest"]) {
     const address = `https://e.test/cb?${name}=demo`;
     assert.equal((clean(request(address)) as { url: string }).url, address);
     assert.equal(textOf(`GET /cb?a=1;${name}=demo failed`), `GET /cb?a=1;${name}=demo failed`);

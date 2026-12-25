@@ -24,7 +24,9 @@ const HTML = `<!doctype html><title>Events</title><body><main style="padding:30p
 // Its fetch was replaced before Alt+C, as a monitoring tool does, by one whose promise can be cancelled.
 const CUSTOM = HTML.replace("<script>", `<script>
   const real = fetch;
-  window.fetch = (...args) => (window.last = Object.assign(real(...args), { cancel: () => "cancelled" }));
+  // An address with "defer" starts later, as when the tool does something first.
+  const start = (...args) => (typeof args[0] === "string" && args[0].includes("defer") ? new Promise((r) => setTimeout(r, 5)).then(() => real(...args)) : real(...args));
+  window.fetch = (...args) => (window.last = Object.assign(start(...args), { cancel: () => "cancelled" }));
 `);
 /** Requests that the test answers when it chooses. */
 const held: ServerResponse[] = [];
@@ -33,8 +35,8 @@ const server = createServer((request, response) => {
   if (path === "/cut") return void request.socket.destroy();
   if (path === "/slow") return; // until the page gives up
   if (path === "/held") return void held.push(response);
-  // The same address answers a POST at once and a GET later.
-  const [status, wait] = path === "/both" ? (request.method === "POST" ? [500, 0] : [200, 400]) : [{ "/early": 500, "/api/profile": 500, "/missing": 404, "/page": 200, "/custom": 200, "/ok": 200 }[path] ?? 404, 0];
+  // The same address answers a POST at once and a GET later: /both fails the POST, /late fails the GET.
+  const [status, wait] = path === "/both" || path === "/late" ? (request.method === "POST" ? [path === "/both" ? 500 : 200, 0] : [path === "/both" ? 200 : 500, 400]) : [{ "/early": 500, "/api/profile": 500, "/missing": 404, "/page": 200, "/custom": 200, "/ok": 200 }[path] ?? 404, 0];
   setTimeout(() => {
     // Another site may read the reply only when the address says "cors".
     response.writeHead(status, { "content-type": path === "/page" || path === "/custom" ? "text/html" : "text/plain", "x-reply": "reply-header-secret", ...(search.includes("cors") ? { "access-control-allow-origin": "*" } : {}) });
@@ -218,6 +220,9 @@ try {
     const address = { toString: () => (reads.push("address"), "/missing?object") };
     await fetch(address as unknown as string);
     await fetch({ toString: () => "/cut?object" } as unknown as string).catch(() => undefined);
+    // A function converts as an object does.
+    const callable = (name: string, path: string) => Object.assign(() => 0, { toString: () => (reads.push(name), path) }) as unknown as string;
+    await fetch(callable("function", "/missing?function"));
     // A signal behind a getter is read once, by fetch: a failure is still one, a cancellation still is not.
     const viaGetter = async (path: string, ...abort: unknown[][]) => {
       const controller = new AbortController();
@@ -264,22 +269,22 @@ try {
     };
     const xhrs = [await send("/cut?sync", false), await send("/cut?async", true), await send("/missing?sync", false)];
     const object = (path: string) => ({ toString: () => (reads.push("xhr"), path) }) as unknown as string;
-    xhrs.push(await send(object("/missing?xhr-object"), true), await send(object("/cut?xhr-object"), true), await send(object("/cut?xhr-sync"), false));
+    xhrs.push(await send(object("/missing?xhr-object"), true), await send(object("/cut?xhr-object"), true), await send(object("/cut?xhr-sync"), false), await send(callable("xhr", "/missing?xhr-function"), true));
     await new Promise((r) => setTimeout(r, 500));
     let state = "";
     try { new XMLHttpRequest().send(); } catch (error) { state = (error as Error).name; }
     return { status, reads, getter, opaque, sameReads, same, late, xhrs, state };
   });
   assert.deepEqual(careful, {
-    status: 404, reads: ["method", "address", "xhr", "xhr", "xhr"], getter: [["TypeError", 1], ["AbortError", 1], ["TypeError", 1]], opaque: "opaque",
-    sameReads: true, same: [true, true], late: "TimeoutError", xhrs: ["NetworkError", "event", "event", "event", "event", "NetworkError"], state: "InvalidStateError",
+    status: 404, reads: ["method", "address", "function", "xhr", "xhr", "xhr", "xhr"], getter: [["TypeError", 1], ["AbortError", 1], ["TypeError", 1]], opaque: "opaque",
+    sameReads: true, same: [true, true], late: "TimeoutError", xhrs: ["NetworkError", "event", "event", "event", "event", "NetworkError", "event"], state: "InvalidStateError",
   });
   const raw = await own.page.evaluate((key) => (window as unknown as Record<symbol, { events: Record<string, unknown>[] }>)[Symbol.for(key)]!.events.splice(0), HOOK);
   assert.match(String(raw.find((e) => e.kind === "console")?.text), /^Error(\n    at .*)* \[object Object\]$/);
   // An address that only the browser converted comes with its timing, a little later: no order here.
   assert.deepEqual(raw.filter((e) => e.kind === "request").map((e) => `${e.method} ${new URL(String(e.url)).host === `localhost:${port}` ? "" : "other:"}${String(e.url).split("/").at(-1)} ${e.status}`).sort(), [
     "GET cut?async null", "GET cut?getter null", "GET cut?object null", "GET cut?sync null", "GET cut?xhr-object null", "GET cut?xhr-sync null",
-    "GET missing?object 404", "GET missing?sync 404", "GET missing?xhr-object 404", "GET other:cut?cross null", "GET slow?late null", "UNKNOWN missing?getter 404",
+    "GET missing?function 404", "GET missing?object 404", "GET missing?sync 404", "GET missing?xhr-function 404", "GET missing?xhr-object 404", "GET other:cut?cross null", "GET slow?late null", "UNKNOWN missing?getter 404",
   ]);
   console.log("ok: no getter of the page runs twice, cancellations are left out, failures are not, whatever the address was given as");
 
@@ -306,7 +311,8 @@ try {
     const slow = fetch("/both?apart");
     await new Promise((r) => setTimeout(r, 20));
     await fetch("/both?apart", { method: "POST" });
-    const together = [fetch("/both?together"), fetch("/both?together", { method: "POST" })];
+    // Started in the same instant, whichever reply comes first: the failure, or the success of the other one.
+    const together = ["/both?together", "/late?together", "/both?defer", "/late?defer"].flatMap((path) => [fetch(path), fetch(path, { method: "POST" })]);
     await Promise.all([slow, ...together]);
     // Another site: a failure is one, a reply that the page may not read is not.
     const other = `http://127.0.0.1:${location.port}`;
@@ -317,23 +323,34 @@ try {
     const opaque = [(await fetch(`${other}/ok?opaque`, { mode: "no-cors" })).type, (await fetch(new Request(`${other}/missing?opaque`, { mode: "no-cors" }))).type];
     await fetch(`${other}/cut?no-cors`, { mode: "no-cors" }).catch(() => undefined);
     await fetch({ toString: () => "/missing?object" } as unknown as string);
-    const active = new AbortController();
-    await fetch("/cut?getter", { get signal() { return active.signal; } }).catch(() => undefined);
+    // A signal behind a getter, read once by the page's fetch: a failure is listed, a cancellation is not.
+    const viaGetter = async (path: string, abort: boolean) => {
+      const active = new AbortController();
+      let count = 0;
+      const ended = fetch(path, { get signal() { count++; return active.signal; } }).then(() => "reply", (error: Error) => error.name);
+      await new Promise((r) => setTimeout(r, 50));
+      if (abort) active.abort();
+      return [await ended, count];
+    };
+    const getter = [await viaGetter("/cut?getter", false), await viaGetter("/slow?getter-abort", true)];
+    await fetch(Object.assign(() => 0, { toString: () => "/missing?function" }) as unknown as string);
     void fetch("/cut?alone");
     await new Promise((r) => setTimeout(r, 800));
-    return { same, cancel, opaque, handled: w.handled };
+    return { same, cancel, opaque, getter, handled: w.handled };
   });
-  assert.deepEqual(kept2, { same: true, cancel: "cancelled", opaque: ["opaque", "opaque"], handled: ["TypeError: Failed to fetch"] });
+  assert.deepEqual(kept2, { same: true, cancel: "cancelled", opaque: ["opaque", "opaque"], getter: [["TypeError", 1], ["AbortError", 1]], handled: ["TypeError: Failed to fetch"] });
   await openBox(custom.page, custom.dom);
   const there = `http://127.0.0.1:${port}`;
   const lines = (await rows(custom.dom)).map((text) => text.replace(/ \(\d+ ms\)$|\n[^]*/, ""));
   // Sent in the same instant, the two calls may not be told apart: the method is then unknown, never the wrong one.
-  const together = lines.filter((line) => line.includes("/both?together"));
-  assert.ok(together.length === 1 && /^(POST|UNKNOWN) \/both\?together → 500$/.test(together[0]!), JSON.stringify(together));
+  const together = lines.filter((line) => line.includes("?together"));
+  assert.ok(together.length === 2 && together.some((line) => /^(POST|UNKNOWN) \/both\?together → 500$/.test(line)) && together.some((line) => /^(GET|UNKNOWN) \/late\?together → 500$/.test(line)), JSON.stringify(together));
+  // A no-cors failure on another site is not there: the browser's timing is the same as for a reply that the page may not read.
   assert.deepEqual(lines.filter((line) => !together.includes(line)).sort(), [
-    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /missing?object → 404",
-    `GET ${there}/cut?cross → failed`, `GET ${there}/missing?cors → 404`, `GET ${there}/ok?blocked → failed`, "POST /both?apart → 500", "Unhandled rejection: TypeError: Failed to fetch",
-  ]);
+    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /missing?function → 404", "GET /missing?object → 404",
+    `GET ${there}/cut?cross → failed`, `GET ${there}/missing?cors → 404`, `GET ${there}/ok?blocked → failed`, "POST /both?apart → 500",
+    "UNKNOWN /both?defer → 500", "UNKNOWN /late?defer → 500", "Unhandled rejection: TypeError: Failed to fetch",
+  ].sort());
   console.log("ok: a fetch replaced by the page keeps its promise and its rejections, on this site and on another");
 
   // Another site, served by the test in the browser itself: the box is not checked.

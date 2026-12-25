@@ -29,7 +29,7 @@ After the update, run `markspot install`.
 - The texts for Claude, the help of `markspot listen` and the block added to the shell startup files no longer mix French into English. Run `markspot install` after the update: `markspot doctor` reports the `claude` function as missing until then. ([#106](https://github.com/adryserage/Markspot/issues/106))
 - One damaged note no longer hides all the others or stops the local program. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - A token or a password in an address inside another address is masked even when that address is badly written. ([#115](https://github.com/adryserage/Markspot/issues/115))
-- The value of an address parameter named `pin` or `credential`, or placed after a `;`, is masked in the page address too, even when its name is encoded (`%63ode`). ([#68](https://github.com/adryserage/Markspot/issues/68))
+- The value of an address parameter named `pin` or `credential`, or placed after a `;`, is masked in the page address too, even when its name is encoded (`%63ode`) or when it holds an encoded `&`. ([#68](https://github.com/adryserage/Markspot/issues/68))
 - A page with unusual text can no longer freeze Markspot for several seconds while it looks for secrets, and a note with large screenshots reaches the local program faster. ([#115](https://github.com/adryserage/Markspot/issues/115))
 
 ## 0.6.0 (2026-12-24)

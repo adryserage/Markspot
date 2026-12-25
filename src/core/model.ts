@@ -178,8 +178,8 @@ export function underUrl(prefix: string, url: string): boolean {
 }
 
 const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp|credential/i;
-/** pin as a word of its own (pin, user_pin, userPin, PIN): neither shipping, spinner nor pinned. */
-const PIN_PARAM = /(?<![A-Za-z])(?:pin(?![a-z])|PIN(?![A-Z]))|(?<![A-Z])Pin(?![a-z])/;
+/** pin as a word of its own (pin, user_pin, userPin, userPIN, PIN): neither shipping, SHIPPING, spinner nor pinned. */
+const PIN_PARAM = /(?<![A-Za-z])pin(?![a-z])|(?<![A-Z])PIN(?![A-Z])|(?<![A-Z])Pin(?![a-z])/;
 /** Does the name of a parameter announce a secret? Read as the server reads it: %63ode is code, even encoded twice. */
 function isSensitiveParam(raw: string): boolean {
   let name = raw;
@@ -225,28 +225,36 @@ function maskPairs(pairs: string, depth: number): string {
       const cut = pair.indexOf("=");
       if (cut < 0) return pair;
       if (isSensitiveParam(pair.slice(0, cut))) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
-      // An address passed in a parameter with a neutral name: ?next=%2Fcb%3Ftoken%3D…, or a pair behind a ";".
-      const value = decodeLoosely(pair.slice(cut + 1));
-      const masked = maskNamedValues(maskHiddenPairs(maskAddress(value, depth + 1), MASK));
-      return masked === value ? pair : `${pair.slice(0, cut)}=${encodeURIComponent(masked)}`;
+      // A pair behind a ";", found before the decoding: a "&" that was encoded belongs to its value.
+      const raw = maskHiddenPairs(pair.slice(cut + 1));
+      // An address passed in a parameter with a neutral name: ?next=%2Fcb%3Ftoken%3D…
+      const value = decodeLoosely(raw);
+      const masked = maskNamedValues(maskAddress(value, depth + 1));
+      return `${pair.slice(0, cut)}=${masked === value ? raw : encodeURIComponent(masked)}`;
     })
     .join("&");
 }
 
 /** A separator of parameters that maskPairs does not split on: ";", or encoded, even twice, or as in JSON (\u0026). */
 const ENCODED_MARK = "%(?:25)*(?:3f|26|23|3b|3d)";
-const PAIR_START = new RegExp(`(?:[?&;#]|%(?:25)*(?:3f|26|23|3b)|\\\\u0026)((?:(?!${ENCODED_MARK})[\\w.[\\]%-]){1,200})(?:=|%(?:25)*3d)`, "gi");
-/** A value between quotes can hold spaces; any other one ends at a space or at the next "&". */
-const PAIR_VALUE = /(["'`])[^\n]{0,1000}?\1(?!\w)|(?:(?!%(?:25)*26)[^\s&])+/iy;
-export function maskHiddenPairs(address: string, mask = encodeURIComponent(MASK)): string {
+const PAIR_START = new RegExp(`(?:[?&;#]|%(?:25)*(?:3f|26|23|3b)|\\\\u0026)((?:(?!${ENCODED_MARK})[\\w.[\\]%-]){1,200})(?:=|%((?:25)*)3d)`, "gi");
+/**
+ * The value of a pair, by the number of times its "=" was encoded. It ends at a space or at a "&"
+ * encoded as often or less: one encoded more is part of the value (password=ab%26cd). Between
+ * quotes, it can hold spaces.
+ */
+const PAIR_VALUES = Array.from({ length: MAX_NESTING + 1 }, (_, level) =>
+  new RegExp(`(["'\`])[^\\n]{0,1000}?\\1(?!\\w)|(?:${level === 0 ? "" : `(?!%(?:25){0,${level - 1}}26)`}[^\\s&])+`, "iy"));
+export function maskHiddenPairs(address: string): string {
   let [masked, done] = ["", 0];
   for (const start of address.matchAll(PAIR_START)) {
     const from = start.index + start[0].length;
     if (from < done || !isSensitiveParam(start[1]!)) continue;
-    PAIR_VALUE.lastIndex = from;
-    if (!PAIR_VALUE.test(address)) continue;
-    masked += address.slice(done, from) + mask;
-    done = PAIR_VALUE.lastIndex;
+    const value = PAIR_VALUES[start[2] === undefined ? 0 : Math.min(start[2].length / 2 + 1, MAX_NESTING)]!;
+    value.lastIndex = from;
+    if (!value.test(address)) continue;
+    masked += address.slice(done, from) + encodeURIComponent(MASK);
+    done = value.lastIndex;
   }
   return masked + address.slice(done);
 }

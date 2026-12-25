@@ -2,7 +2,8 @@
 // errors, uncaught exceptions, rejected promises and failed requests, for the note to come.
 // The page must not see a difference: same arguments, same results, same exceptions, and none of its
 // own getters or conversions run once more. Never reads a header or a body: only the method, the
-// address, the mode, the status and the cancellation of a request.
+// address, the mode, the status and the cancellation of a request. On a page that replaced fetch, it
+// also notes when abort() is called.
 
 import { EVENTS_MAX, RAW_MAX, cutText } from "../../src/core/page-events.ts";
 import { HOOK_KEY } from "./page-events.ts";
@@ -93,7 +94,7 @@ function describeAll(args: unknown[]): string {
 }
 
 /** url: null when only the browser knows it, the page gave an object that fetch or open() converts itself. */
-interface Sent { type: "fetch" | "xmlhttprequest"; method: string; url: string | null; start: number; end: number; signal: unknown; mode: unknown; seen?: PerformanceResourceTiming; failed?: boolean }
+interface Sent { type: "fetch" | "xmlhttprequest"; method: string; url: string | null; start: number; end: number; signal: unknown; mode: unknown; seen?: PerformanceResourceTiming; failed?: boolean; peers?: Sent[] }
 
 /** An address as the note keeps it, or null: not the web (data:, blob:). */
 function web(address: string): string | null {
@@ -103,8 +104,8 @@ function web(address: string): string | null {
 }
 
 function sent(type: Sent["type"], method: unknown, input: unknown, signal?: unknown, mode?: unknown): Sent | null {
-  // Any other object is converted by the browser: doing it here would run the page's code twice.
-  const address = input === null || typeof input !== "object" ? String(input) : urlHref(input) ?? requestUrl(input);
+  // Any other object, a function too, is converted by the browser: doing it here would run the page's code twice.
+  const address = input === null || (typeof input !== "object" && typeof input !== "function") ? String(input) : urlHref(input) ?? requestUrl(input);
   const url = typeof address === "string" ? web(address) : null;
   if (typeof address === "string" && url === null) return null;
   return { type, method: typeof method === "string" ? method.toUpperCase() : "UNKNOWN", url, start: performance.now(), end: Infinity, signal, mode };
@@ -113,15 +114,16 @@ function keepRequest({ method, url, start }: Sent, status: number | null, ms = p
   if (url !== null) keep({ kind: "request", method, url, status, ms: Math.round(ms) });
 }
 
-/** Cancelled by the page through its signal, whatever the reason it gave. A timeout is a failure, and a signal that could not be read proves nothing. */
-const cancelled = ({ signal }: Sent): boolean =>
-  signal !== UNREAD && aborted(signal) === true && peek(abortReason(signal), "name") !== "TimeoutError";
+/** Cancelled by the page through its signal, whatever the reason it gave. A timeout is a failure. undefined: the signal could not be read, nobody knows. */
+const cancelled = ({ signal }: Sent): boolean | undefined =>
+  signal === UNREAD ? undefined : aborted(signal) === true && peek(abortReason(signal), "name") !== "TimeoutError";
 
 /** A rejection of the browser's fetch that is a failed request. With an unread signal, only the browser's own network error is one: abort() rejects with what the page chose. */
 function failure(error: unknown, request: Sent): boolean {
   const name = peek(error, "name");
   if (name !== "TypeError" && name !== "TimeoutError") return false;
-  return request.signal === UNREAD ? name === "TimeoutError" || peek(error, "message") === "Failed to fetch" : !cancelled(request);
+  const stopped = cancelled(request);
+  return stopped === undefined ? name === "TimeoutError" || peek(error, "message") === "Failed to fetch" : !stopped;
 }
 
 /** A request without a response: kept now, or when the browser's timing brings the address that is missing, before or after. */
@@ -164,12 +166,23 @@ function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
  * fetch may share its promise or add methods to it, and listening to it would hide a rejection: the
  * page keeps it untouched, and the timing gives the status.
  * A timing has no method: it belongs to the call that was running when it started. When several
- * could be, the method is UNKNOWN. A timing without a status is a failure, a cancellation or a reply
- * that the page may not read (no-cors, on another site): only the last one cannot be told apart, and
- * is left out.
+ * could be, they stay a group for good: the method is UNKNOWN unless they all share it.
+ * A timing without a status is a failure, a cancellation or a reply that the page may not read
+ * (no-cors, on another site). The signal tells a cancellation; when it could not be read, a call of
+ * abort() while the request was running does. Nothing tells the unreadable reply from a failure:
+ * a no-cors request to another site is left out.
  */
 function watchTimings(native: boolean): (request: Sent) => void {
   const calls: Sent[] = [];
+  /** When the page called abort(), on a site that replaced fetch. */
+  const aborts: number[] = [];
+  if (!native) {
+    wrap(AbortController.prototype as unknown as Record<"abort", Function>, "abort", (call) => {
+      aborts.push(performance.now());
+      if (aborts.length > EVENTS_MAX) aborts.shift();
+      return call();
+    });
+  }
   const installed = performance.now();
   const bare = (url: string) => url.split("#", 1)[0];
   const claim = (entry: PerformanceResourceTiming): Sent | null => {
@@ -182,11 +195,13 @@ function watchTimings(native: boolean): (request: Sent) => void {
       for (const known of [true, false]) {
         const found = calls.filter((call) => call.type === entry.initiatorType && (known ? call.url !== null && bare(call.url) === bare(entry.name) : call.url === null) && level(call, known));
         if (found.length === 0) continue;
-        const first = found[0]!;
-        calls.splice(calls.indexOf(first), 1);
-        if (found.length === 1 || own) return first;
-        const agree = (name: "method" | "mode") => found.every((call) => call[name] === first[name]);
-        return { ...first, method: agree("method") ? first.method : "UNKNOWN", mode: agree("mode") ? first.mode : UNREAD, signal: (found.find(cancelled) ?? first).signal };
+        if (found.length > 1 && !own) {
+          // The timings to come of the others are no surer than this one.
+          const peers = [...new Set(found.flatMap((call) => call.peers ?? [call]))];
+          for (const call of peers) call.peers = peers;
+        }
+        calls.splice(calls.indexOf(found[0]!), 1);
+        return found[0]!;
       }
     }
     return null;
@@ -205,11 +220,15 @@ function watchTimings(native: boolean): (request: Sent) => void {
         else call.seen = entry;
         continue;
       }
-      const request: Sent = { ...(call ?? { type: "fetch", method: "UNKNOWN", start: 0, end: 0, signal: null, mode: UNREAD }), url: web(entry.name) };
+      const group = call?.peers ?? (call ? [call] : []);
+      const agreed = <K extends "method" | "mode">(name: K, otherwise: Sent[K]): Sent[K] => (group.length > 0 && group.every((peer) => peer[name] === group[0]![name]) ? group[0]![name] : otherwise);
+      const request: Sent = { type: "fetch", method: agreed("method", "UNKNOWN"), url: web(entry.name), start: 0, end: 0, signal: null, mode: agreed("mode", UNREAD) };
       if (status >= 400) keepRequest(request, status, entry.duration);
-      else if (status === 0 && call && !cancelled(call) && request.url !== null && (new URL(request.url).origin === location.origin || (typeof call.mode === "string" && call.mode !== "no-cors"))) {
-        keepRequest(request, null, entry.duration);
-      }
+      if (status !== 0 || !call || request.url === null) continue;
+      const states = group.map(cancelled);
+      const stopped = states.includes(true) || (states.includes(undefined) && aborts.some((time) => entry.startTime <= time && time <= entry.startTime + entry.duration + 1));
+      const readable = new URL(request.url).origin === location.origin || (typeof request.mode === "string" && request.mode !== "no-cors");
+      if (!stopped && readable) keepRequest(request, null, entry.duration);
     }
   })).observe({ type: "resource" });
   return (request) => {
