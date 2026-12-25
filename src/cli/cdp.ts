@@ -29,12 +29,18 @@ export async function connectCdp(httpUrl: string): Promise<Cdp> {
       error?: { message: string };
       method?: string;
       params?: { sessionId?: string };
+      sessionId?: string;
     };
     if (message.id === undefined) {
       // Stopped target (service worker restarted): Chrome will no longer answer the calls of its session.
-      if (message.method === "Target.detachedFromTarget") {
+      // It says so on the browser's session, or on the target's own when the worker stops during a call.
+      const gone =
+        message.method === "Target.detachedFromTarget" ? message.params?.sessionId
+        : message.method === "Inspector.targetCrashed" ? message.sessionId
+        : undefined;
+      if (gone !== undefined) {
         for (const [id, waiter] of pending) {
-          if (waiter.sessionId === undefined || waiter.sessionId !== message.params?.sessionId) continue;
+          if (waiter.sessionId !== gone) continue;
           pending.delete(id);
           waiter.reject(new Error("the DevTools target went away"));
         }
