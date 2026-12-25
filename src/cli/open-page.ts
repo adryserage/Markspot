@@ -15,8 +15,19 @@ export function openCommand(platform: Platform, url: string): { file: string; ar
  * A missing terminal does not count: Claude Code runs install without one.
  */
 export function canOpen(platform: Platform, env: Record<string, string | undefined>): boolean {
-  if (env.CI) return false;
+  if (env.CI !== undefined) return false; // even empty
   return platform !== "linux" || Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
+}
+
+const MAX_WAIT_MS = 60_000;
+
+/**
+ * How long install waits for the extension, in ms: one minute, because Claude Code stops a command
+ * after 2. The tests can shorten it, never extend it. Pure.
+ */
+export function waitTime(asked: string | undefined): number {
+  const ms = asked ? Number(asked) : MAX_WAIT_MS;
+  return ms >= 0 && ms < MAX_WAIT_MS ? ms : MAX_WAIT_MS;
 }
 
 /** false if the program is missing or fails within 3 s (on Windows: only if missing). It can also run for as long as the browser: do not wait for it. */

@@ -14,6 +14,8 @@ test("the plugin and its marketplace name the same plugin, at the version of the
   assert.equal(plugin.name, pkg.name);
   assert.equal(plugins[0].name, pkg.name);
   assert.equal(plugin.version, pkg.version);
+  const lock = json("package-lock.json");
+  assert.deepEqual([lock.version, lock.packages[""].version], [pkg.version, pkg.version], "package-lock.json");
   assert.equal(plugins[0].version ?? pkg.version, pkg.version);
   assert.equal(plugin.license, pkg.license);
   assert.ok(existsSync(`${plugins[0].source}/.claude-plugin/plugin.json`));

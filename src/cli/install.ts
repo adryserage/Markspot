@@ -15,7 +15,7 @@ import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browser
 import { connectCdp, evaluateInExtension } from "./cdp.ts";
 import { claudeCommand, realProbe } from "./claude-command.ts";
 import { launcherFor } from "./launcher.ts";
-import { openPage } from "./open-page.ts";
+import { openPage, waitTime } from "./open-page.ts";
 import { hasBlock, psBlock, rcTargets, removeBlock, shBlock, upsertBlock } from "./shell.ts";
 import { newDispatchKey, readDispatchKey } from "../store/dispatch.ts";
 
@@ -69,9 +69,6 @@ export const HOST_STATUS_FILE = join(PATHS.dataDir, "host-status.json");
 const BIN_DIR = binDirOf(PATHS.keyFile);
 /** The markspot command for Claude Code sessions (markspot listen), always local to this computer. */
 export const CLI_LAUNCHER = join(BIN_DIR, launcherFor(PLATFORM, "", "", "cli").fileName);
-
-/** How long install waits for the extension. Claude Code stops a command after 2 minutes. */
-const EXTENSION_WAIT_MS = Number(process.env.MARKSPOT_INSTALL_WAIT_MS ?? 60_000); // the variable: for the tests
 
 const storePage = (extensionId: string) => `https://chromewebstore.google.com/detail/${extensionId}`;
 
@@ -500,9 +497,9 @@ async function openStorePage(ctx: Context, log: Log, step: InstallStep): Promise
   log(`opened   the Markspot page of the Chrome Web Store: click "Add to Chrome"`);
   log(`         if it opened in another browser, go to ${url} in Chrome or Brave`);
   log("         waiting for the extension, one minute at most");
-  const end = Date.now() + EXTENSION_WAIT_MS;
-  while (Date.now() < end) {
-    await sleep(Math.min(1000, EXTENSION_WAIT_MS));
+  const end = Date.now() + waitTime(process.env.MARKSPOT_INSTALL_WAIT_MS); // the variable: for the tests
+  for (let left; (left = end - Date.now()) > 0; ) {
+    await sleep(Math.min(1000, left));
     if (await step.satisfied()) return true;
   }
   return false;

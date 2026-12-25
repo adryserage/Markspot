@@ -54,7 +54,7 @@ Chromium-based browsers (Edge, Vivaldi, Arc…) are declared in `src/cli/browser
 
 ## Changing the version
 
-The version is in `package.json`, `package-lock.json`, `extension/manifest.json` and `.claude-plugin/plugin.json`. Change them together: the build and `npm test` stop when they differ.
+The version is in `package.json`, `package-lock.json`, `extension/manifest.json` and `.claude-plugin/plugin.json`. Change them together: `npm run build` stops when the extension manifest differs from `package.json`, and `npm test` fails when the plugin or `package-lock.json` does.
 
 ## Language and documentation
 

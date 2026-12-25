@@ -54,7 +54,7 @@ Les navigateurs basés sur Chromium (Edge, Vivaldi, Arc…) sont déclarés dans
 
 ## Changer la version
 
-La version est dans `package.json`, `package-lock.json`, `extension/manifest.json` et `.claude-plugin/plugin.json`. Change-les ensemble : la construction et `npm test` s'arrêtent quand ils diffèrent.
+La version est dans `package.json`, `package-lock.json`, `extension/manifest.json` et `.claude-plugin/plugin.json`. Change-les ensemble : `npm run build` s'arrête quand le manifeste de l'extension diffère de `package.json`, et `npm test` échoue quand le plugin ou `package-lock.json` en diffère.
 
 ## Langue et documentation
 

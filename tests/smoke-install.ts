@@ -104,7 +104,7 @@ test("install opens the store page once everything else is in place, then sees t
   }, CONNECTS));
 
 test("--no-open, CI and a computer without a screen open nothing, wait for nothing and keep the to do line in its place", linuxOnly, async () => {
-  for (const [args, extra] of [[["--no-open"], {}], [[], { CI: "true" }], [[], { DISPLAY: "" }]] as const) {
+  for (const [args, extra] of [[["--no-open"], {}], [[], { CI: "true" }], [[], { CI: "" }], [[], { DISPLAY: "" }]] as const) {
     // The full wait: install must not reach it.
     await computer(async (home, install) => {
       const { code, out, ms } = install(...args);
