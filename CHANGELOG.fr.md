@@ -32,6 +32,9 @@ Après la mise à jour, lance `markspot install`.
 - Une seule note abîmée ne cache plus toutes les autres et n'arrête plus le programme local. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - Un jeton ou un mot de passe dans une adresse contenue dans une autre est masqué même quand cette adresse est mal écrite. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - Une page au texte inhabituel ne peut plus figer Markspot plusieurs secondes pendant la recherche des secrets, et une note avec de grandes captures arrive plus vite au programme local. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- `markspot install` déclare le programme local à un navigateur lancé pour la première fois pendant qu'il attend l'extension. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- Relancé après le retrait de l'extension, `markspot install` affiche l'adresse de la boutique. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- `markspot doctor` ne s'arrête plus sur un `host-status.json` abîmé. ([#119](https://github.com/adryserage/Markspot/issues/119))
 
 ## 0.6.0 (2026-12-24)
 

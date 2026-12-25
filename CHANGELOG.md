@@ -32,6 +32,9 @@ After the update, run `markspot install`.
 - One damaged note no longer hides all the others or stops the local program. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - A token or a password in an address inside another address is masked even when that address is badly written. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - A page with unusual text can no longer freeze Markspot for several seconds while it looks for secrets, and a note with large screenshots reaches the local program faster. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- `markspot install` registers the local program with a browser started for the first time while it waits for the extension. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- Run again after the extension was removed, `markspot install` shows the store address. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- `markspot doctor` no longer stops on a damaged `host-status.json`. ([#119](https://github.com/adryserage/Markspot/issues/119))
 
 ## 0.6.0 (2026-12-24)
 
