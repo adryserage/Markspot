@@ -287,8 +287,9 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     return probe.getPropertyValue(item);
   }
 
-  function color(value: string, on: Element): string | null {
-    if (/^currentcolor$/i.test(value)) value = computed(on, "color");
+  /** on: the element whose color currentColor stands for, the parent for the color property itself. */
+  function color(value: string, on: Element | null): string | null {
+    if (/^currentcolor$/i.test(value)) value = on ? computed(on, "color") : "";
     if (!brush || /currentcolor|light-dark/i.test(value)) return null;
     // An unknown color leaves the one before.
     const [one, other] = ["#000000", "#ffffff"].map((before) => ((brush.fillStyle = before), (brush.fillStyle = value), brush.fillStyle));
@@ -313,7 +314,25 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
   }
 
   /** Keywords that the browser changes by itself: a flex item is a block, an axis next to a scrolled one is scrolled. */
-  const ADJUSTED: Record<string, string> = { inline: "block", "inline-block": "block", "inline-flex": "flex", "inline-grid": "grid", "inline-table": "table", visible: "auto", clip: "hidden" };
+  const ADJUSTED: Record<string, Record<string, string>> = {
+    display: { inline: "block", "inline-block": "block", "inline-flex": "flex", "inline-grid": "grid", "inline-table": "table" },
+    overflow: { visible: "auto", clip: "hidden" },
+  };
+
+  /** Whether the place of the element is what turns the written keyword into the one shown, not an unread rule. */
+  function adjusted(on: Element, longhand: string, written: string, shown: string): boolean {
+    if (longhand === "display") {
+      if (ADJUSTED.display![written] !== shown) return false;
+      const parent = on.parentElement;
+      return !parent || /flex|grid/.test(computed(parent, "display")) || computed(on, "float") !== "none" || /^(?:absolute|fixed)$/.test(computed(on, "position"));
+    }
+    const other = longhand === "overflow-x" ? "overflow-y" : longhand === "overflow-y" ? "overflow-x" : null;
+    if (!other || ADJUSTED.overflow![written] !== shown) return false;
+    // The other axis scrolls because a readable rule says so: read from the longhand, empty next to a var().
+    const cause = originOf(other);
+    const set = cause?.on === on ? cause.style.getPropertyValue(other).trim() : "";
+    return set !== "" && set === computed(on, other) && !(set in ADJUSTED.overflow!);
+  }
 
   function confirmed(found: Winner & { on: Element }, longhand: string, name: string, text: string | null): boolean {
     const { on } = found;
@@ -322,12 +341,18 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     if (text === null) return INHERITED.has(longhand) ? on.parentElement !== null && computed(on.parentElement, longhand) === shown : longhand === "background-color" && shown === "rgba(0, 0, 0, 0)";
     const written = absolute(found, longhand, name, text);
     if (written === "") return false;
-    if (written === shown || (/^(?:display|overflow)/.test(longhand) && ADJUSTED[written] === shown)) return true;
-    if (longhand.endsWith("color")) return color(written, on) !== null && color(written, on) === color(shown, on);
+    if (written === shown || adjusted(on, longhand, written, shown)) return true;
+    // A size that only the layout gives (margin: auto, shown in pixels) has nothing to be compared with: the origin stays, as a lead.
+    if (/^(?:width|height|margin-)/.test(longhand) && /^(?:auto|(?:min|max|fit)-content|stretch)$/.test(written)) return shown.endsWith("px");
+    if (longhand.endsWith("color")) {
+      const paint = color(written, longhand === "color" ? on.parentElement : on);
+      return paint !== null && paint === color(shown, on);
+    }
     if (longhand === "box-shadow") return shadows(written, on) === shadows(shown, on);
     const [a, b] = [size(written, longhand, on), size(shown, longhand, on)];
-    // The width of a border is rounded to the pixels of the screen.
-    return a !== null && b !== null && Math.abs(a - b) <= (/^border-.*-width$/.test(longhand) ? 0.99 : 0.02);
+    // The width of a border is rounded to the pixels of the screen, a length to those of the layout. A plain number is exact.
+    const slack = /^border-.*-width$/.test(longhand) ? 0.99 : /^(?:opacity|font-weight|z-index)$/.test(longhand) ? 1e-6 : 0.02;
+    return a !== null && b !== null && Math.abs(a - b) <= slack;
   }
 
   const origins: StyleOrigin[] = [];

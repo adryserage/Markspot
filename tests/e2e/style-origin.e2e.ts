@@ -22,7 +22,7 @@ const html = await readFile(join(import.meta.dirname, "../fixtures/style-origin.
 const server = createServer((request, response) => {
   const path = (request.url ?? "").split("?")[0];
   const css = path === "/cdn.css"
-    ? ".cdn { color: rgb(1, 2, 3); border-radius: 11px } #cdn { background: rgb(4, 5, 6); padding: 3px; opacity: 0.7; font-size: 21px } #card { margin: 12px; display: grid; text-align: center; width: 200px; color: rgb(1, 1, 1) }"
+    ? ".cdn { color: rgb(1, 2, 3); border-radius: 11px } #cdn { background: rgb(4, 5, 6); padding: 3px; opacity: 0.7; font-size: 21px } #card { margin: 12px; display: grid; text-align: center; width: 200px; color: rgb(1, 1, 1) } #flow { display: block; overflow-x: auto; opacity: 0.51 } #current { color: blue }"
     : path === "/theme.css"
       ? ".target { font-weight: 600 }"
       : path === "/big.css"
@@ -72,7 +72,7 @@ try {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const anchors = new Map<string, ElementAnchor>();
-  for (const id of ["example", "cdn", "v4", "v3", "nested", "inline", "boxed", "circle", "scoped", "scopeless", "undone", "emptied", "card", "kept", "first", "forced"]) anchors.set(id, await anchorOf(page, id));
+  for (const id of ["example", "cdn", "v4", "v3", "nested", "inline", "boxed", "circle", "scoped", "scopeless", "undone", "emptied", "card", "kept", "flow", "current", "centered", "first", "forced"]) anchors.set(id, await anchorOf(page, id));
   const styles = (id: string) => anchors.get(id)!.styles;
   const origins = (id: string, property: string) => (anchors.get(id)!.styleOrigins ?? []).filter((o) => o.property === property).map(({ property: _, ...rest }) => rest);
   const button = "src/styles/button.css";
@@ -100,6 +100,16 @@ try {
   assert.equal(origins("cdn", "height")[0]?.selector, ".target", "the other sheets are still read");
   for (const property of ["margin", "display", "text-align", "width", "color"]) assert.deepEqual(origins("card", property), [], `#card ${property}`);
   for (const property of ["margin", "display", "color", "box-shadow", "line-height", "width"]) assert.equal(origins("kept", property)[0]?.selector, ".kept", `#kept ${property}`);
+  // Nothing in the place of the element explains the difference: the other sheet won.
+  assert.equal(styles("flow").display, "block");
+  assert.equal(styles("flow").opacity, "0.51");
+  for (const property of ["display", "overflow", "opacity"]) assert.deepEqual(origins("flow", property), [], `#flow ${property}`);
+  assert.equal(styles("current").color, "rgb(0, 0, 255)");
+  assert.deepEqual(origins("current", "color"), [], "currentColor of the color property is the parent's color");
+  // What the layout or a readable rule explains stays, next to the other sheet.
+  assert.deepEqual(origins("centered", "margin"), [{ name: "margin", value: "var(--center)", selector: ".centered", file: null, chain: ["--center → auto"] }]);
+  assert.deepEqual(origins("centered", "overflow").map((o) => [o.name, o.value]), [["overflow-x", "hidden"], ["overflow-y", "visible"]]);
+  assert.deepEqual(origins("centered", "color").map((o) => o.selector), [".centered"]);
   console.log("ok: a sheet from another origin leaves the computed value alone, without an error");
 
   assert.deepEqual(origins("v4", "border-radius"), [{ name: "border-radius", value: "var(--radius-lg)", selector: ".rounded-lg", file: vite, chain: ["--radius-lg → 0.5rem"] }]);

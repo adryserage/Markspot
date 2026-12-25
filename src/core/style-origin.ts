@@ -4,7 +4,7 @@
 // extension/src/overlay/style-origin.ts. Pure, tested in tests/unit/style-origin.test.ts.
 
 import { STYLE_PROPS, redactAttribute, redactUrl } from "./model.ts";
-import { MASK, maskPath, maskSecrets } from "./secrets.ts";
+import { MASK, maskNamedValues, maskPath, maskSecrets } from "./secrets.ts";
 
 export interface StyleOrigin {
   property: (typeof STYLE_PROPS)[number];
@@ -415,14 +415,19 @@ function withoutSecrets(selector: string): string {
       to = closing(selector, i) + 1;
       part = maskAttribute(selector.slice(i, to));
     } else if (ident) {
-      const name = unescape(ident); // .data-\[token\=…\]
-      if (redactAttribute("class", name) !== name) part = MASK;
+      const name = unescape(ident); // .data-\[token\=…\], .bg-\[url\(/img\?signature\=…\)\]
+      const open = withoutUrls(name).replace(/(\?|:\/\/)[^\s)\]]+/g, "$1…");
+      if (redactAttribute("class", name) !== name || [...name.matchAll(/([\w-]+)\s*[~|^$*]?=/g)].some(([, inner]) => announcesSecret(inner!))) part = MASK;
+      else if (open !== name) part = open.replace(/^\d/, "\\3$& ").replace(/[^\w\u0080-\uffff -]/g, "\\$&").replace(/(?<!\\3\d) /g, "\\ ");
     }
     out += part;
     i = to;
   }
   return out;
 }
+
+/** The names of redactAttribute, and those that maskNamedValues knows in a text (api_key, private-key). */
+const announcesSecret = (name: string) => redactAttribute(name, "") === MASK || maskNamedValues(`${name}=secret`) !== `${name}=secret`;
 
 function maskAttribute(written: string): string {
   let at = blank(written, 1);
@@ -441,7 +446,7 @@ function maskAttribute(written: string): string {
   const quoted = /["']/.test(written[from] ?? "");
   const to = quoted ? next(written, from) : from + identAt(written, from).length;
   const value = unescape(quoted ? written.slice(from + 1, written[to - 1] === written[from] && to - 1 > from ? to - 1 : to) : written.slice(from, to));
-  const kept = redactAttribute(name, value);
+  const kept = announcesSecret(name) ? MASK : redactAttribute(name, value);
   const flag = /^\s*([is])\s*\]?$/i.exec(written.slice(to))?.[1];
   if (kept === value && (flag || /^\s*\]?$/.test(written.slice(to)))) return written;
   return `${written.slice(0, at)}${operator}${JSON.stringify(kept === value ? MASK : kept)}${flag ? ` ${flag}` : ""}]`;

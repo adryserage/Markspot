@@ -206,6 +206,20 @@ test("the value of a private attribute is masked, whatever the operator, the quo
       assert.equal(of(masked), masked);
     }
   }
+  for (const name of ["data-api_key", "data-apikey", "data-private-key", "data-private_key", "privateKey", "data-pwd"]) {
+    for (const operator of ["=", "~=", "|=", "^=", "$=", "*="]) {
+      for (const value of ['"sample"', "ab", "'a b'"]) assert.equal(of(`[${name}${operator}${value}]`), `[${name}${operator}"[masqué]"]`, name);
+    }
+    assert.equal(of(`.data-\\[${name}\\=ab\\]`), ".[masqué]", name);
+  }
+  // An address in the name of a class (Tailwind's arbitrary values), on the element or on an ancestor.
+  assert.equal(of(".bg-\\[url\\(\\/img\\?signature\\=example\\)\\]"), ".[masqué]", "the name of the parameter announces a secret");
+  assert.equal(of(".bg-\\[url\\(\\/img\\?v\\=example\\)\\]"), ".bg-\\[url\\(…\\)\\]");
+  assert.equal(of(".bg-\\[url\\(\\'\\/img\\?v\\=example\\'\\)\\] > .btn"), ".bg-\\[url\\(…\\)\\] > .btn");
+  assert.equal(of(".bg-\\[\\/img\\?v\\=example\\]:hover"), ".bg-\\[\\/img\\?…\\]:hover");
+  assert.ok(!of(".\\[--img\\:https\\:\\/\\/a\\.test\\/private\\/x\\.png\\]").includes("private"));
+  for (const selector of [".bg-\\[url\\(\\/img\\?signature\\=example\\)\\]", ".bg-\\[url\\(\\/img\\?v\\=example\\)\\] .btn"]) assert.ok(!describeStyleOrigin(cleanStyleOrigins([origin({ selector })])![0]!).includes("example"), selector);
+  for (const kept of [".md\\:p-4", ".\\32 xl\\:p-6", ".w-1\\/2", ".text-\\[17px\\]", ".m-1\\!"]) assert.equal(of(kept), kept);
   assert.equal(of('a:not([ data-api-key = "x" i ]) b'), 'a:not([ data-api-key ="[masqué]" i]) b');
   assert.equal(of('[*|data-token="x"]'), '[*|data-token="[masqué]"]');
   assert.equal(of('[data-to\\6b en="x"]'), '[data-to\\6b en="[masqué]"]');
