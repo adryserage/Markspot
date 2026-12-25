@@ -265,6 +265,14 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     return null;
   }
 
+  /** The declaration as written: the shorthand when there is one, since the longhand is empty next to a var(). */
+  function declared({ style, item, on }: Winner & { on: Element }) {
+    const name = [...shorthandsOf(item), item].find((one) => style.getPropertyValue(one) !== "");
+    if (!name) return null;
+    const value = style.getPropertyValue(name);
+    return { name, value, ...resolveVars(value, lookupFrom(on)) };
+  }
+
   // When a sheet cannot be read, it may win over a readable declaration: only one that gives what the page shows is kept.
   const probe = document.createElement("i").style;
   const brush = document.createElement("canvas").getContext("2d");
@@ -328,9 +336,10 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     }
     const other = longhand === "overflow-x" ? "overflow-y" : longhand === "overflow-y" ? "overflow-x" : null;
     if (!other || ADJUSTED.overflow![written] !== shown) return false;
-    // The other axis scrolls because a readable rule says so: read from the longhand, empty next to a var().
+    // The other axis scrolls because a readable rule says so, its shorthand and its variables followed.
     const cause = originOf(other);
-    const set = cause?.on === on ? cause.style.getPropertyValue(other).trim() : "";
+    const read = cause?.on === on ? declared(cause) : null;
+    const set = cause && read && read.text !== null ? absolute(cause, other, read.name, read.text) : "";
     return set !== "" && set === computed(on, other) && !(set in ADJUSTED.overflow!);
   }
 
@@ -361,13 +370,11 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     for (const longhand of longhandsOf(property)) {
       const found = originOf(longhand);
       if (!found) continue;
-      const { style, item, selector, rule, on } = found;
-      // The declaration as written: the shorthand when there is one. Next to a var(), the longhand is empty.
-      const name = [...shorthandsOf(item), item].find((one) => style.getPropertyValue(one) !== "");
+      const { style, selector, rule } = found;
+      const read = declared(found);
       const names = seen.get(style) ?? new Set();
-      if (!name || names.has(name)) continue;
-      const value = style.getPropertyValue(name);
-      const { text, chain } = resolveVars(value, lookupFrom(on));
+      if (!read || names.has(read.name)) continue;
+      const { name, value, text, chain } = read;
       if (hidden && !confirmed(found, longhand, name, text)) continue;
       seen.set(style, names.add(name));
       origins.push({ property, name, value, selector, file: rule && fileOf(rule.sheet), chain });

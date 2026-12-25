@@ -51,9 +51,10 @@
       .emptied { --emptied: initial; padding: var(--emptied, 4px) }
       .loose { margin: 4px; display: flex; text-align: left; width: 50px; color: green }
       .kept { margin: 0.5em; display: inline-flex; color: teal; box-shadow: 0 1px 2px var(--ink); line-height: 1.5; width: 50%; border: thin solid currentColor }
-      .flow { display: inline; overflow-x: visible; opacity: 0.50 }
+      .flow { display: inline; overflow-x: clip; opacity: 0.50 }
       .current { color: currentColor }
-      .centered { --center: auto; margin: var(--center); width: 50%; color: currentColor; overflow-x: hidden }
+      .centered { --center: auto; margin: var(--center); width: 50%; color: currentColor; --x: hidden; overflow-x: var(--x) }
+      .clipped { --x: hidden; overflow: var(--x) }
       .tall { overflow-y: visible }
       #first { display: flex }
       .late { display: grid }
@@ -78,6 +79,7 @@
     <div><span id="flow" class="flow">Span in the normal flow</span></div>
     <div style="color: red"><div id="current" class="current" style="height: 30px">currentColor</div></div>
     <div id="centered" class="centered tall" style="height: 30px">Centered by the layout</div>
+    <div id="clipped" class="clipped tall" style="height: 30px">Clipped on one axis</div>
     <div id="first" class="target late">Id</div>
     <div class="target late forced" id="forced">Important</div>
   </body>
