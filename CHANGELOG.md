@@ -16,7 +16,7 @@ After the update, run `markspot install`.
 - One prompt pasted in Claude Code installs Markspot, and one click in the browser is left. The README has it. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - A Claude Code plugin brings the MCP server, the skill and the `/markspot:install` command. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` opens the Chrome Web Store page of the extension and says when the extension connects. `--no-open` keeps the "to do" line. ([#65](https://github.com/adryserage/Markspot/issues/65))
-- A note says where each style is written: the CSS declaration, its `var()` chain down to the final value, the selector or the Tailwind class, and the file when the page gives it. Claude changes the token instead of writing a fixed value. Style sheets from another origin cannot be read: the note then keeps the computed value alone. ([#69](https://github.com/adryserage/Markspot/issues/69))
+- A note says where each style is written: the CSS declaration, its `var()` chain down to the final value, the selector or the Tailwind class, and the file when the page gives it. Claude changes the token instead of writing a fixed value. Style sheets from another origin cannot be read: the note then keeps the computed value alone. ([#69](https://github.com/adryserage/Markspot/issues/69), [#127](https://github.com/adryserage/Markspot/issues/127))
 
 ### Changed
 

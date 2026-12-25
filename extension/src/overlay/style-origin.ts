@@ -364,6 +364,14 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     return a !== null && b !== null && Math.abs(a - b) <= slack;
   }
 
+  // Reading a sheet's file may decode its whole source map: once per note, since hot reload can change the sheet.
+  const files = new Map<CSSStyleSheet, string | null>();
+  function fileFor(sheet: CSSStyleSheet): string | null {
+    let file = files.get(sheet);
+    if (file === undefined) files.set(sheet, (file = fileOf(sheet)));
+    return file;
+  }
+
   const origins: StyleOrigin[] = [];
   for (const property of Object.keys(nonEmptyStyles(styles)) as (keyof ComputedStyles)[]) {
     const seen = new Map<CSSStyleDeclaration, Set<string>>();
@@ -377,7 +385,7 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
       const { name, value, text, chain } = read;
       if (hidden && !confirmed(found, longhand, name, text)) continue;
       seen.set(style, names.add(name));
-      origins.push({ property, name, value, selector, file: rule && fileOf(rule.sheet), chain });
+      origins.push({ property, name, value, selector, file: rule && fileFor(rule.sheet), chain });
     }
   }
   return origins;
