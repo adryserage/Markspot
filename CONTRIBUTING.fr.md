@@ -34,7 +34,7 @@ Ensuite, dans `chrome://extensions`, active le mode développeur, clique sur « 
 npm run build       # dist/cli.js et extension/dist/
 npm run typecheck   # tsc --noEmit
 npm test            # essais unitaires (node --test)
-npm run smoke       # le serveur MCP construit, markspot listen, le parcours Claude Desktop et l'installation
+npm run smoke       # le serveur MCP construit, markspot listen, le parcours d'audit et l'installation
 npm run e2e         # essais de bout en bout, chacun dans son Chrome et son dossier de notes
 npm run e2e:real    # une vraie session Claude Code de bout en bout (coûte quelques tours)
 npm run e2e:store   # l'extension servie en ce moment par le Chrome Web Store, avec ce programme local

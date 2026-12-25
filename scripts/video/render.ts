@@ -1,7 +1,7 @@
 // Edits the video for one language: each scene is rendered frame by frame in scenes.html
 // (animated cards, or a filmed take with cursor and text), encoded, then the scenes are
 // joined with crossfades.
-//   node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom]
+//   node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom | --review]
 // If the "resolved" take is missing (no local program), its scene becomes a placeholder card.
 
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { findChromium, type Lang } from "../demo-browser.ts";
 import type { Take } from "./film.ts";
-import { FADE, FPS, SCRIPTS, type Scene } from "./storyboard.ts";
+import { FADE, FPS, REVIEW_SCRIPTS, SCRIPTS, type Scene, type Storyboard } from "./storyboard.ts";
 
 const SCREEN_WIDTH = 1440;
 /** The click circle fades out in 10 frames. */
@@ -72,8 +72,7 @@ function expand(take: Take): FootageFrame[] {
   return frames;
 }
 
-export async function render(lang: Lang, work: string, out: string, zoom = false): Promise<void> {
-  const text = SCRIPTS[lang];
+export async function render(lang: Lang, work: string, out: string, zoom = false, text: Storyboard = SCRIPTS[lang]): Promise<void> {
   const browser = await chromium.launch({ executablePath: findChromium(), headless: true });
   const segments: { file: string; frames: number }[] = [];
   try {
@@ -164,6 +163,6 @@ function sceneSpec(scene: Scene): { kind: string; card?: string; caption?: strin
 
 if (import.meta.main) {
   const [lang, work, out] = process.argv.slice(2);
-  assert.ok((lang === "en" || lang === "fr") && work && out, "usage: node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom]");
-  await render(lang, work, out, process.argv.includes("--zoom"));
+  assert.ok((lang === "en" || lang === "fr") && work && out, "usage: node scripts/video/render.ts <en|fr> <work dir> <out.mp4> [--zoom | --review]");
+  await render(lang, work, out, process.argv.includes("--zoom"), process.argv.includes("--review") ? REVIEW_SCRIPTS[lang] : undefined);
 }

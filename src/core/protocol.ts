@@ -73,7 +73,7 @@ export type ExtensionToHost =
   /** The automatic wake-up kept in the notes folder; "wakeUp" answers both. */
   | { type: "getWakeUp"; requestId: number }
   | { type: "setWakeUp"; requestId: number; wakeUp: WakeUp }
-  /** The "Claude Desktop can send notes" option, kept in the notes folder; "desktopSend" answers both. */
+  /** The "Claude Desktop and Claude Code can send notes" option, kept in the notes folder; "desktopSend" answers both. */
   | { type: "getDesktopSend"; requestId: number }
   | { type: "setDesktopSend"; requestId: number; on: boolean }
   /** The "Permanent listening" option, kept in the notes folder; "alwaysListen" answers both. */

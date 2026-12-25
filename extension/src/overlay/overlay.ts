@@ -887,7 +887,7 @@ class Overlay {
     const stateTag = el("span", `state ${state}`, stateLabel(state));
     head.append(el("strong", "", t("overlay.note", { seq: annotation.seq })), stateTag);
     const comment = el("p", "card-comment", annotation.comment);
-    // A note prepared by Claude Desktop: the person can tell it from their own.
+    // A note prepared by Claude Desktop or Claude Code: the person can tell it from their own.
     const author = annotation.author.kind === "agent" ? el("p", "card-author", t("overlay.author", { name: annotation.author.name })) : null;
     const answer = resolution ? el("div", "card-reply") : null;
     if (answer && resolution) {

@@ -13,10 +13,15 @@ Clique sur ce qui ne va pas dans une page web et écris une note. Claude Code tr
 Décrire un problème visuel dans un terminal prend plus de temps que de le montrer. Avec Markspot, tu montres :
 
 - **Claude voit ce que tu vois.** Chaque note porte l'élément (sélecteur, texte, styles), un gros plan et l'écran entier. Sur un site Vue, Svelte ou React en développement, elle porte aussi le composant, et son fichier source quand la page le donne.
-- **Tu peux dessiner sur la capture.** Une flèche, un rectangle ou un trait libre montre ce que les mots disent mal.
 - **La réponse revient dans la page.** La pastille passe à « Réglée » et montre ce que Claude a changé.
-- **Claude Desktop peut revoir un site pour toi.** Il prépare les notes, tu choisis celles à envoyer, et une session Claude Code les règle.
-- **Aucun serveur Markspot.** Les notes sont des fichiers sur ton ordinateur. Ni compte, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures.
+- **Tes notes restent chez toi.** Ce sont des fichiers sur ton ordinateur. Ni compte, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures.
+
+| Ce qui le distingue | Comment ça marche |
+| --- | --- |
+| Audit par une IA | Claude Desktop, ou Claude Code muni d'un outil de navigateur, prépare les notes et une session Claude Code règle celles que tu confirmes. Lis chaque note avant de l'envoyer, surtout sur un site qui n'est pas le tien. |
+| Deux ordinateurs, un seul dossier de notes | Les notes et les envois sont signés avec une clé que seuls tes ordinateurs ont. |
+| Dessin sur la capture | Une flèche, un rectangle ou un trait libre montre ce que les mots disent mal. |
+| Aucun port réseau ouvert | Dans l'installation normale, rien n'écoute sur le réseau. Seul `markspot link`, que tu lances toi-même, ouvre un port, sur `127.0.0.1`. |
 
 ## Installer
 
@@ -103,15 +108,19 @@ Elle s'ouvre à l'ajout de l'extension, donne la commande qui manque et se met �
 
 ![La page d'installation passe au vert quand le programme local est installé et qu'une session écoute](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/setup.fr.gif)
 
-### Laisser Claude Desktop revoir un site
+### Audit : laisser Claude auditer un site
 
-Coche « Claude Desktop peut envoyer des notes » (clic droit sur l'icône Markspot, puis « Options » ; décoché par défaut) et [ajoute le serveur MCP de Markspot à Claude Desktop](docs/sending-notes.fr.md#utiliser-markspot-depuis-claude-desktop). Puis demande :
+![Des notes préparées par Claude Desktop sur une page, les numéros à envoyer confirmés, puis les pastilles réglées](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/review.fr.gif)
+
+Coche « Claude Desktop et Claude Code peuvent envoyer des notes » (clic droit sur l'icône Markspot, puis « Options » ; décoché par défaut). Puis demande à [Claude Desktop](docs/sending-notes.fr.md#depuis-claude-desktop), ou à une [session Claude Code munie d'un outil de navigateur](docs/sending-notes.fr.md#depuis-claude-code) :
 
 ```text
 Analyse ce site et envoie-le à une de mes sessions.
 ```
 
-Claude Desktop montre ses notes en liste numérotée et n'envoie que les numéros que tu confirmes. Lis d'abord chaque note, surtout sur un site qui n'est pas le tien : une page peut cacher du texte écrit pour influencer une IA.
+Claude montre ses notes en liste numérotée et n'envoie que les numéros que tu confirmes. Lis chaque note avant de l'envoyer, surtout sur un site qui n'est pas le tien : une page peut cacher du texte écrit pour influencer une IA.
+
+[Trois consignes à copier](docs/features.fr.md#consignes-à-copier) : accessibilité, mobile et textes.
 
 ### Claude Code sur un autre ordinateur
 
@@ -150,7 +159,7 @@ Lis [ce qui est gardé et ce qui n'est pas protégé](docs/privacy-and-security.
 
 - [Installation, mises à jour et dépannage](docs/installation.fr.md)
 - [Guide des fonctions](docs/features.fr.md)
-- [Envoi des notes, réveil automatique et Claude Desktop](docs/sending-notes.fr.md)
+- [Envoi des notes, réveil automatique et audit](docs/sending-notes.fr.md)
 - [Utiliser Markspot avec un autre ordinateur](docs/other-computers.fr.md)
 - [Confidentialité et sécurité](docs/privacy-and-security.fr.md)
 - [Journal des versions](CHANGELOG.fr.md)

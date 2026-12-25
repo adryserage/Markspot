@@ -9,7 +9,7 @@ This document keeps the phase 1 design and the reasons for it. The code has move
 | Topic | Phase 1 design | Today |
 |---|---|---|
 | Transitions | open to resolved | the person can also resolve, reopen, edit and delete a note from the page |
-| MCP tools | 4 | 5 (`markspot_wait_for_annotations` added), and 3 more for Claude Desktop when the option is checked (`src/mcp/desktop.ts`) |
+| MCP tools | 4 | 5 (`markspot_wait_for_annotations` added), and 3 more for Claude Desktop and Claude Code when the option is checked (`src/mcp/desktop.ts`) |
 | Sending to a session | none, the person asks Claude | "Send to Claude": signed dispatches (`src/store/dispatch.ts`), received by `markspot listen` or by a Claude Code channel (`src/mcp/channel.ts`) |
 | Trust | `source.trust` | each note and each option is signed with a key kept outside the notes folder (`src/store/integrity.ts`); an unsigned note has an unknown author |
 | Transport | native messaging only | also `markspot link`: the same protocol over HTTP on `127.0.0.1`, for another computer (`src/host/link-server.ts`) |

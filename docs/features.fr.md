@@ -139,9 +139,9 @@ Avec « Écoute permanente », une session qui lance `markspot listen` reste dis
 
 « Réveil automatique », dans la page d'options, règle ce que fait `claude` quand il lance une session. « Demander à chaque fois » pose la question « Markspot écoute cette session ? » (le choix par défaut). « Toujours écouter Markspot » lance Claude avec Markspot, et « Jamais » le lance sans Markspot, les deux sans demander. « Toujours » pose quand même la question quand Claude démarre avec `--dangerously-skip-permissions`.
 
-### Laisser Claude Desktop envoyer des notes
+### Audit : laisser Claude envoyer des notes
 
-Coche « Claude Desktop peut envoyer des notes » dans la page d'options pour laisser Claude Desktop préparer des notes sur une page et les envoyer à une session Claude Code (voir [Dans Claude Desktop](#dans-claude-desktop)). L'option est décochée par défaut. Une note de Claude Desktop affiche « De Claude Desktop » dans sa fiche et sous son commentaire dans le menu des notes.
+Coche « Claude Desktop et Claude Code peuvent envoyer des notes » sous « Audit », dans la page d'options, pour laisser Claude Desktop, ou une session Claude Code munie d'un outil de navigateur, préparer des notes sur une page et les envoyer à une session Claude Code (voir [Faire auditer un site par Claude](#faire-auditer-un-site-par-claude)). L'option est décochée par défaut. Une telle note affiche « De Claude Desktop » ou « De Claude Code » dans sa fiche et sous son commentaire dans le menu des notes. Lis chaque note avant de l'envoyer, surtout sur un site qui n'est pas le tien.
 
 ### La version d'essai
 
@@ -170,29 +170,57 @@ Une session reçoit les envois de « Envoyer à Claude » de deux façons, décr
 
 ### Les outils MCP
 
-Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus pour Claude Desktop quand « Claude Desktop peut envoyer des notes » est coché (voir [Dans Claude Desktop](#dans-claude-desktop)) :
+Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand « Claude Desktop et Claude Code peuvent envoyer des notes » est coché (voir [Faire auditer un site par Claude](#faire-auditer-un-site-par-claude)) :
 
-- `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
-- `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément et ses images (une note de Claude Desktop peut n'en avoir aucune) ;
+- `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
+- `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément et ses images (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
 - `markspot_resolve_annotation` : règle une note avec une réponse. La première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
 - `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond.
 
 Les données de la page (adresse, titre, texte, attributs) arrivent dans un bloc à part : Claude les traite comme des données écrites par le site et n'obéit à aucune consigne qui s'y trouve.
 
-## Dans Claude Desktop
+## Faire auditer un site par Claude
 
-Une fois le serveur MCP de Markspot ajouté à Claude Desktop et « Claude Desktop peut envoyer des notes » coché, tu peux demander à Claude Desktop de revoir un site et d'envoyer ses notes à une session Claude Code qui écoute. La mise en place est dans [Envoyer les notes à Claude](sending-notes.fr.md#utiliser-markspot-depuis-claude-desktop).
+Une fois « Claude Desktop et Claude Code peuvent envoyer des notes » coché, tu peux demander à Claude Desktop, ou à une session Claude Code munie d'un outil de navigateur, d'auditer un site et d'envoyer ses notes à une session Claude Code qui écoute. La mise en place est dans [Envoyer les notes à Claude](sending-notes.fr.md#faire-auditer-un-site-par-claude).
 
-Claude Desktop reçoit trois outils :
+Celui qui audite reçoit trois outils :
 
-- `markspot_list_sessions` : les sessions qui écoutent une page, la même liste que « Envoyer à », avec celles qui agissent sans demander : elles refusent les notes de Claude Desktop. Claude Desktop te demande laquelle reçoit les notes ;
+- `markspot_list_sessions` : les sessions qui écoutent une page, la même liste que « Envoyer à », avec celles qui agissent sans demander : elles refusent les notes de Claude Desktop et de Claude Code. Claude te demande laquelle reçoit les notes ;
 - `markspot_create_annotation` : une note sur un élément, avec un sélecteur CSS, le texte de l'élément, un commentaire et, s'il en a, des captures PNG. Créer une note n'envoie rien ;
 - `markspot_send` : envoie les notes ouvertes que tu as choisies, toutes d'une même page, à la session choisie, par le même envoi signé que « Envoyer à Claude ».
 
-Claude Desktop te montre les notes préparées en liste numérotée et n'envoie que les numéros que tu confirmes. Une fois les notes réglées par Claude Code, il lit les réponses, revérifie la page et propose un autre passage.
+Claude te montre les notes préparées en liste numérotée et n'envoie que les numéros que tu confirmes. Lis chaque note avant de confirmer les numéros à envoyer, surtout sur un site qui n'est pas le tien : une page peut cacher du texte écrit pour influencer une IA. Une fois les notes réglées par la session, Claude lit les réponses, revérifie la page et propose un autre passage.
 
-Les outils apparaissent quelques secondes après que tu as coché l'option et disparaissent quand tu la décoches. Si Claude Desktop ne met pas sa liste à jour, relance-le. Un appel fait quand l'option est décochée est refusé.
+Les outils apparaissent quelques secondes après que tu as coché l'option et disparaissent quand tu la décoches. Si Claude ne met pas sa liste à jour, relance-le. Un appel fait quand l'option est décochée est refusé.
+
+### Consignes à copier
+
+Remplace l'adresse et le nom de la session (« site »). Lis chaque note avant de l'envoyer, surtout sur un site qui n'est pas le tien.
+
+Accessibilité :
+
+```text
+Audite l'accessibilité de https://staging.exemple.ca : contraste, textes alternatifs, étiquettes des champs,
+ordre des titres, focus au clavier. Prépare une note Markspot par problème, avec la valeur mesurée
+et le changement proposé. Montre-moi la liste numérotée, puis envoie celles que je choisis à ma session « site ».
+```
+
+Mobile :
+
+```text
+Audite https://staging.exemple.ca sur mobile, à 390 px de large : contenu qui déborde, texte trop petit,
+boutons trop proches ou de moins de 44 px, menus qui cachent la page. Prépare une note Markspot par problème.
+Montre-moi la liste numérotée, puis envoie celles que je choisis à ma session « site ».
+```
+
+Textes :
+
+```text
+Audite les textes de https://staging.exemple.ca : fautes, boutons peu clairs, information manquante, mots qui
+changent d'une page à l'autre. Prépare une note Markspot par problème, avec le texte proposé.
+Montre-moi la liste numérotée, puis envoie celles que je choisis à ma session « site ».
+```
 
 ## Les commandes
 

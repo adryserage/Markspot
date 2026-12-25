@@ -13,10 +13,15 @@ Click what is wrong on a web page and write a note. Claude Code finds the source
 Describing a visual problem in a terminal takes longer than pointing at it. With Markspot, you point:
 
 - **Claude sees what you see.** Each note carries the element (selector, text, styles), a close-up and the whole screen. On a Vue, Svelte or React site in development, it also carries the component, and its source file when the page gives it.
-- **You can draw on the screenshot.** An arrow, a rectangle or a free line shows what words do not.
 - **The answer comes back on the page.** The pin turns to "Resolved" and shows what Claude changed.
-- **Claude Desktop can review a site for you.** It prepares the notes, you pick the ones to send, and a Claude Code session fixes them.
-- **No Markspot server.** Notes are files on your computer. No account, no telemetry. Passwords, card fields and known tokens are covered in the screenshots.
+- **Your notes stay with you.** They are files on your computer. No account, no telemetry. Passwords, card fields and known tokens are covered in the screenshots.
+
+| What sets it apart | How it works |
+| --- | --- |
+| Review by an AI | Claude Desktop, or Claude Code with a browser tool, prepares the notes and a Claude Code session fixes those you confirm. Read each note before you send it, above all on a site that is not yours. |
+| Two computers, one notes folder | Notes and dispatches are signed with a key that only your computers have. |
+| Drawing on the screenshot | An arrow, a rectangle or a free line shows what words do not. |
+| No open network port | In the normal install, nothing listens on the network. Only `markspot link`, which you start yourself, opens a port, on `127.0.0.1`. |
 
 ## Install
 
@@ -103,15 +108,19 @@ It opens when you add the extension, gives the command that is missing and updat
 
 ![The setup page turns green as the local program is installed and a session starts to listen](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/setup.gif)
 
-### Let Claude Desktop review a site
+### Review: let Claude review a site
 
-Turn on "Claude Desktop can send notes" (right-click the Markspot icon, then "Options"; off by default) and [add the Markspot MCP server to Claude Desktop](docs/sending-notes.md#using-markspot-from-claude-desktop). Then ask:
+![Notes prepared by Claude Desktop on a page, the numbers to send confirmed, then the pins resolved](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/review.gif)
+
+Turn on "Claude Desktop and Claude Code can send notes" (right-click the Markspot icon, then "Options"; off by default). Then ask [Claude Desktop](docs/sending-notes.md#from-claude-desktop), or a [Claude Code session with a browser tool](docs/sending-notes.md#from-claude-code):
 
 ```text
 Analyze this website and send it to one of my sessions.
 ```
 
-Claude Desktop shows its notes as a numbered list and sends only the numbers you confirm. Read each note first, above all on a site that is not yours: a page can hide text written to steer an AI.
+Claude shows its notes as a numbered list and sends only the numbers you confirm. Read each note before you send it, above all on a site that is not yours: a page can hide text written to steer an AI.
+
+[Three prompts to copy](docs/features.md#prompts-to-copy): accessibility, mobile and texts.
 
 ### Claude Code on another computer
 
@@ -150,7 +159,7 @@ Read [what is kept and what is not protected](docs/privacy-and-security.md), the
 
 - [Installation, updates and troubleshooting](docs/installation.md)
 - [Feature guide](docs/features.md)
-- [Sending notes to Claude, automatic wake-up and Claude Desktop](docs/sending-notes.md)
+- [Sending notes to Claude, automatic wake-up and review](docs/sending-notes.md)
 - [Using Markspot with another computer](docs/other-computers.md)
 - [Privacy and security](docs/privacy-and-security.md)
 - [Changelog](CHANGELOG.md)

@@ -42,7 +42,7 @@ export function verifyNote(key: Buffer | null | undefined, raw: unknown, id: str
   return same(sig, noteSignature(key, note, hashes)) ? hashes : null;
 }
 
-/** An option of the folder (automatic wake-up, sending by Claude Desktop): it wakes sessions, so it is signed. */
+/** An option of the folder (automatic wake-up, sending by Claude Desktop or Claude Code): it wakes sessions, so it is signed. */
 export const signOption = (key: Buffer, name: string, value: unknown) => hmac(key, ["markspot-option-v1", name, value]);
 
 export const optionSigned = (key: Buffer | null | undefined, name: string, value: unknown, sig: unknown): boolean =>
