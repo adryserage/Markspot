@@ -4,13 +4,13 @@
 //                         /zone.png, context.png
 //                         /resolution.json   created once (exclusive link)
 //   <dataDir>/<scope>/.seq/<n>               reserved pin number (exclusive creation)
-//   <dataDir>/.staging/<pid>-<id>/           note being written, invisible to readers
+//   <dataDir>/.staging/<pid>-<id>-<r>/           note being written, invisible to readers
 //   <dataDir>/.trash/                        notes being deleted
 //   <dataDir>/settings.json                  settings of the folder (automatic wake-up), replaced by rename
-//   <dataDir>/features.json                  "Claude Desktop can send notes" option, replaced by rename
+//   <dataDir>/features.json                  "Claude Desktop and Claude Code can send notes" option, replaced by rename
 //   <dataDir>/listening.json                 "Permanent listening" option, replaced by rename
 //
-// A note is created by a host (the extension) or by an MCP server (Claude Desktop tool, only
+// A note is created by a host (the extension) or by an MCP server (review tools, only
 // if features.json allows it): same write in .staging, then rename.
 //
 // resolution.json has two possible writers, an MCP server (Claude) or the host (the person
@@ -42,7 +42,7 @@ import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import type { WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
-import { optionSigned, sha256, signNote, signOption, verifyNote } from "./integrity.ts";
+import { optionSigned, resolutionSigned, sha256, signNote, signOption, signResolution, verifyNote } from "./integrity.ts";
 
 export interface StoreConfig {
   dataDir: string;
@@ -89,12 +89,14 @@ export type ThreadChange = { kind: "upserted"; thread: Thread } | { kind: "remov
 type EditOutcome =
   | { kind: "edited"; thread: Thread }
   | { kind: "already_resolved"; thread: Thread }
+  /** A request to undo a fix: with another text, Claude would still be told to undo it. */
+  | { kind: "locked"; thread: Thread }
   | { kind: "not_found" };
 
 /** One image per capture described in annotation.captures, no more and no less. */
 export type CapturePngs = Partial<Record<CaptureKind, Uint8Array>>;
 
-/** What the host (the page) and the MCP server (Claude Desktop) write the same way. */
+/** What the host (the page) and the MCP server (Claude Desktop, Claude Code) write the same way. */
 interface NoteWriter {
   /** Idempotent on annotation.id. The note appears whole or not at all. */
   create(annotation: NewAnnotation, pngs: CapturePngs): Promise<Thread>;
@@ -107,7 +109,7 @@ interface NoteWriter {
   send(ids: AnnotationId[], url: string, to?: string, host?: string, dir?: string): Promise<SendOutcome>;
   /** The sessions listening to this address, for the choice in the page. */
   listeners(url: string): Promise<PublicListener[]>;
-  /** The "Claude Desktop can send notes" option of this folder. */
+  /** The "Claude Desktop and Claude Code can send notes" option of this folder. */
   desktopSend(): Promise<boolean>;
   /** The "Permanent listening" option of this folder. */
   alwaysListen(): Promise<boolean>;
@@ -158,8 +160,11 @@ type ResolveOutcome =
   | { kind: "already_resolved"; thread: Thread }
   | { kind: "not_found" };
 
+type Work = Pick<Resolution, "changes" | "project">;
+
 export interface AgentStore extends ThreadReader, NoteWriter {
-  resolve(id: AnnotationId, reply: string, by: Author): Promise<ResolveOutcome>;
+  /** work: the files changed and the session's project, for the card and for a request to undo. */
+  resolve(id: AnnotationId, reply: string, by: Author, work?: Work): Promise<ResolveOutcome>;
   /** Returns the removed ids. Run again, it removes nothing more. */
   clear(filter: { state: ThreadState | "all"; urlPrefix?: string }): Promise<AnnotationId[]>;
 }
@@ -207,9 +212,14 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
   const resolution = rawResolution === undefined ? null : ResolutionSchema.safeParse(rawResolution);
   return {
     annotation: annotation.data as unknown as Annotation,
-    resolution: resolution?.success ? (resolution.data as unknown as Resolution) : null,
+    resolution: resolution?.success ? resolutionOf(resolution.data as unknown as Resolution, resolutionSigned(key, id, rawResolution)) : null,
     verified: verifyNote(key, rawAnnotation, id) !== null,
   };
+}
+
+/** Unsigned, the changes are not shown and cannot be undone: only the reply stays. */
+function resolutionOf({ changes, project, ...reply }: Resolution, signed: boolean): Resolution {
+  return { ...reply, ...(signed && changes ? { changes } : {}), ...(signed && project ? { project } : {}) };
 }
 
 function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
@@ -319,6 +329,8 @@ async function writeResolution(
   reply: string,
   by: Author,
   linkFile: (existing: string, target: string) => Promise<void>,
+  key?: Buffer | null,
+  work: Work = {},
 ): Promise<ResolveOutcome> {
   const target = join(paths.note(id), "resolution.json");
   await dropStaleResolution(target);
@@ -334,8 +346,9 @@ async function writeResolution(
     resolvedAt: new Date().toISOString() as IsoTime,
     author: by,
     reply,
+    ...(key && work.changes ? work : {}),
   };
-  const body = JSON.stringify(resolution, null, 2);
+  const body = JSON.stringify(key && resolution.changes ? { ...resolution, sig: signResolution(key, id, resolution) } : resolution, null, 2);
   const lost = async (): Promise<ResolveOutcome> => {
     // The other writer may be in the middle of writing (wx fallback): read again a little later.
     let now = await read.get(id);
@@ -421,7 +434,7 @@ async function replaceFile(paths: Layout, file: string, body: string): Promise<v
   }
 }
 
-/** The "Claude Desktop can send notes" option. Absent, unreadable, of another shape or not signed: unchecked. */
+/** The "Claude Desktop and Claude Code can send notes" option. Absent, unreadable, of another shape or not signed: unchecked. */
 export async function readDesktopSend(dataDir: string, key: Buffer | null | undefined): Promise<boolean> {
   const raw = await readJson(featuresFile(dataDir)).catch(() => undefined);
   const features = FeaturesSchema.safeParse(raw);
@@ -447,8 +460,8 @@ async function createNote(paths: Layout, read: ThreadReader, key: Buffer | null 
   await mkdir(paths.staging, { recursive: true, mode: DIR_MODE });
   const seq = await reserveSeq(paths, input.id);
   const annotation: Annotation = { ...input, schemaVersion: 1, seq };
-  const staging = join(paths.staging, `${process.pid}-${input.id}`);
-  await rm(staging, { recursive: true, force: true });
+  // Random: two computers that create the same note on a share can have the same pid.
+  const staging = join(paths.staging, `${process.pid}-${input.id}-${randomBytes(4).toString("hex")}`);
   await mkdir(staging, { mode: DIR_MODE });
   const hashes = Object.fromEntries(CAPTURE_KINDS.flatMap((kind) => (pngs[kind] ? [[kind, sha256(pngs[kind])]] : [])));
   const written = key ? signNote(key, annotation, hashes) : annotation;
@@ -583,6 +596,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       const thread = await read.get(id);
       if (!thread) return { kind: "not_found" };
       if (thread.resolution) return { kind: "already_resolved", thread };
+      if (thread.annotation.undoes) return { kind: "locked", thread };
       if (thread.annotation.comment === comment) return { kind: "edited", thread };
       const file = join(paths.note(id), "annotation.json");
       // The hashes already signed are reused: a capture or a note changed in the meantime is not signed here.
@@ -679,7 +693,7 @@ export async function openAgentStore(config: StoreConfig): Promise<AgentStore> {
   return {
     ...read,
     ...noteWriter(config, paths, read),
-    resolve: (id, reply, by) => writeResolution(paths, read, id, reply, by, linkFile),
+    resolve: (id, reply, by, work) => writeResolution(paths, read, id, reply, by, linkFile, config.dispatchKey, work),
 
     async clear(filter) {
       const threads = await read.list({

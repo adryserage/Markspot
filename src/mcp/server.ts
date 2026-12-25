@@ -1,15 +1,17 @@
 // MCP stdio server, one per Claude Code session. It reads the notes folder,
-// writes the resolutions and removes notes on request. With the Claude Desktop option, desktop.ts
+// writes the resolutions and removes notes on request. With the review option, desktop.ts
 // adds the tools that create and send notes. Several sessions can run at the same time.
 
 import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
+import { readDiff } from "../core/changes.ts";
 import { CAPTURE_KINDS, isUsersOwn, type AnnotationId, type CaptureKind } from "../core/model.ts";
-import { REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
+import { ChangesInputSchema, REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
 import { renderDispatch, renderSummary, renderThread, summary } from "./render.ts";
+import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
 const AGENT = { kind: "agent", id: "claude-code", name: "Claude" } as const;
@@ -33,13 +35,15 @@ export function createServer(
     onActivity?: (id?: AnnotationId) => void;
     /** Without a channel: the wait tool announces the session and receives the "Send to Claude" dispatches. */
     dispatches?: WaitListener | undefined;
-    /** The "Claude Desktop can send notes" option at startup: the first list of tools takes it into account. */
+    /** The "Claude Desktop and Claude Code can send notes" option at startup: the first list of tools takes it into account. */
     desktopSend?: boolean;
-    /** How often the option is read again to show or hide the Claude Desktop tools (3 s). */
+    /** How often the option is read again to show or hide the review tools (3 s). */
     featurePollMs?: number;
+    /** Folder of the session: the paths of the changed files start there. */
+    cwd?: string;
   } = {},
 ): McpServer {
-  const { listenCommand, channel } = options;
+  const { listenCommand, channel, cwd = process.cwd() } = options;
   const activity = (id?: AnnotationId) => {
     try {
       options.onActivity?.(id);
@@ -67,7 +71,7 @@ export function createServer(
       description:
         "List the visual notes the user left on web pages with the Markspot browser extension: id, pin number, " +
         "state, the site's origin (data from the site) and the user's comment. The comment of a note the user did not " +
-        "write (Claude Desktop, or a note that is not signed) is only given by markspot_get_annotation. Call markspot_get_annotation for the " +
+        "write (Claude Desktop or Claude Code, or a note that is not signed) is only given by markspot_get_annotation. Call markspot_get_annotation for the " +
         "page, the marked element and the screenshots.",
       inputSchema: z.strictObject({
         state: z.enum(["open", "resolved", "all"]).default("open").describe("open (default), resolved or all"),
@@ -113,7 +117,7 @@ export function createServer(
       description:
         "Listen mode: return the user's own open notes with a pin number above after_seq (default 0, so the first call returns " +
         "all of them at once), or wait until the user leaves one in the browser. Same fields as " +
-        "markspot_list_annotations. A note from Claude Desktop or without a valid signature is returned only when the " +
+        "markspot_list_annotations. A note from Claude Desktop or Claude Code, or without a valid signature, is returned only when the " +
         "user sends it. Pass last_seq from the previous call as after_seq to keep listening without " +
         "missing or repeating a note. Returns an empty list when the timeout expires. While it waits, this session " +
         "is listed in the page's \"Send to\" picker (« Envoyer à » in the French UI) and also returns the notes the " +
@@ -186,10 +190,10 @@ export function createServer(
     {
       title: "Get annotation",
       description:
-        "Full data of one note: the comment, who wrote it (the user, or Claude Desktop for notes it prepared), the page " +
+        "Full data of one note: the comment, who wrote it (the user, or Claude Desktop or Claude Code for notes they prepared), the page " +
         "URL, the marked element (selector, text, attributes, computed styles), the console errors and failed requests the " +
         "user attached (text written by the page), and up to two images: a close-up of the " +
-        "marked zone and the whole screen with the zone framed. A note from Claude Desktop may have no image.",
+        "marked zone and the whole screen with the zone framed. A note from Claude Desktop or Claude Code may have no image.",
       inputSchema: z.strictObject({ id: z.string().describe("Note id from markspot_list_annotations") }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -199,7 +203,7 @@ export function createServer(
       const thread = await store.get(noteId);
       if (!thread) throw new Error(`No note ${id}. It may have been cleared; list again.`);
       const token = randomBytes(8).toString("hex");
-      // Only the captures the note describes: a note from Claude Desktop may have none.
+      // Only the captures the note describes: a note from Claude Desktop or Claude Code may have none.
       const pngs = new Map<CaptureKind, Uint8Array>();
       const missing: CaptureKind[] = [];
       for (const kind of CAPTURE_KINDS) {
@@ -209,7 +213,8 @@ export function createServer(
         else missing.push(kind);
       }
       const paths = Object.fromEntries([...pngs.keys()].map((kind) => [kind, store.capturePath(noteId, kind)]));
-      const text = renderThread(thread, paths, token, missing);
+      const undo = thread.annotation.undoes && !thread.resolution && isUsersOwn(thread) ? await checkUndo(store, cwd, thread) : null;
+      const text = renderThread(thread, paths, token, missing, undo);
       const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [
         { type: "text", text },
       ];
@@ -230,13 +235,22 @@ export function createServer(
       inputSchema: z.strictObject({
         id: z.string(),
         reply: z.string().min(1).max(REPLY_MAX).describe("What was changed, in the user's language, one or two sentences"),
+        changes: ChangesInputSchema.optional().describe(
+          "The files changed for this note, shown on the page and used if the user asks to undo: `path` from this session's " +
+            "folder, with /, and `diff`, a unified diff of that file as git writes it, with its --- and +++ lines (/dev/null for a file created or deleted) and exact @@ line counts. One entry per file, with only the changes made for this " +
+            "note. Give all the files or omit `changes`: omit it for a binary file, over 50 files or over 100000 characters.",
+        ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ id, reply }) => {
+    async ({ id, reply, changes }) => {
       const noteId = idOrThrow(id);
       activity(noteId);
-      const outcome = await store.resolve(noteId, reply, AGENT);
+      const project = projectHere(cwd);
+      const work = changes?.length
+        ? { changes: await withHashes(cwd, changes.map(({ path, diff }) => ({ path, ...readDiff(diff)! }))), ...(project ? { project } : {}) }
+        : undefined;
+      const outcome = await store.resolve(noteId, reply, AGENT, work);
       switch (outcome.kind) {
         case "not_found":
           throw new Error(`No note ${id}. It may have been cleared; list again.`);

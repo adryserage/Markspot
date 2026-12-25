@@ -6,7 +6,7 @@
 // Versions before 0.6.0 ignore this field, and lose it if they change the note.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import type { CaptureKind } from "../core/model.ts";
+import type { CaptureKind, Resolution } from "../core/model.ts";
 
 type PngHashes = Partial<Record<CaptureKind, string>>;
 type Integrity = PngHashes & { sig: string };
@@ -42,7 +42,14 @@ export function verifyNote(key: Buffer | null | undefined, raw: unknown, id: str
   return same(sig, noteSignature(key, note, hashes)) ? hashes : null;
 }
 
-/** An option of the folder (automatic wake-up, sending by Claude Desktop): it wakes sessions, so it is signed. */
+/** The changes of a resolution: Claude applies their reverse when the person asks, so nobody else may write them. */
+export const signResolution = (key: Buffer, id: string, r: Pick<Resolution, "resolvedAt" | "changes" | "project">) =>
+  hmac(key, ["markspot-resolution-v1", id, r.resolvedAt, r.changes ?? null, r.project ?? null]);
+
+export const resolutionSigned = (key: Buffer | null | undefined, id: string, raw: unknown): boolean =>
+  Boolean(key) && same((raw as { sig?: unknown } | null)?.sig, signResolution(key!, id, raw as Resolution));
+
+/** An option of the folder (automatic wake-up, sending by Claude Desktop or Claude Code): it wakes sessions, so it is signed. */
 export const signOption = (key: Buffer, name: string, value: unknown) => hmac(key, ["markspot-option-v1", name, value]);
 
 export const optionSigned = (key: Buffer | null | undefined, name: string, value: unknown, sig: unknown): boolean =>

@@ -338,6 +338,124 @@ button:focus-visible,
   overflow-wrap: anywhere;
 }
 
+.card-undo {
+  margin: 0 0 10px;
+}
+
+.card-undo:empty {
+  display: none;
+}
+
+.card-undo strong,
+.changes > strong {
+  display: block;
+  font-size: 13px;
+}
+
+.card-undo p {
+  margin: 2px 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Before and after the fix: the image after, on top, is cut at the slider. */
+.compare {
+  display: grid;
+  justify-items: center;
+  margin: 0 0 10px;
+}
+
+.compare-names {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.compare-stage {
+  position: relative;
+  box-sizing: content-box;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.compare-stage canvas {
+  display: block;
+}
+
+.compare-after {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+}
+
+.compare-slider {
+  width: 100%;
+  margin: 6px 0 0;
+  accent-color: var(--ink);
+}
+
+/* The files Claude changed: only this list scrolls. */
+.changes {
+  max-height: 240px;
+  margin: 0 0 10px;
+  overflow: auto;
+}
+
+.change summary {
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.change summary code {
+  overflow-wrap: anywhere;
+  font: 12px/1.4 var(--mono);
+}
+
+.change-count {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.diff {
+  margin: 0;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow-x: auto;
+  font: 12px/1.5 var(--mono);
+  white-space: pre;
+}
+
+.diff span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0 8px;
+}
+
+.diff .added {
+  background: #dff3e7;
+}
+
+.diff .removed {
+  background: #fbe3e1;
+}
+
+.compare-slider:focus-visible,
+.change summary:focus-visible,
+.diff:focus-visible {
+  outline: 3px solid var(--marker);
+  outline-offset: -1px;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
 .card-rate {
   display: inline-block;
   margin: 0 0 10px;

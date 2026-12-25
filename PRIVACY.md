@@ -18,9 +18,14 @@ When you annotate a page, Markspot records:
 - on a site in development, the component name and source file path that the build tool exposes;
 - if you leave "Attach to the note" checked, the page's console errors and failed requests listed in the comment box.
 
+When Claude resolves a note, Markspot also keeps:
+
+- the diffs of the files Claude changed, with their path in the project, a fingerprint of each file, and the name of the project and of the computer, in the notes folder. Secrets of a known shape are masked in the diffs;
+- one more screenshot of the marked element, taken when you open Markspot on the page once it is reloaded. It is covered like the others and stays in the browser's extension storage until the note is deleted or reopened.
+
 Markspot does not record text typed in form fields in the note itself, but a screenshot shows the ordinary fields as they are on screen (a name, an email). It does not read pages you have not annotated, and it does not track your browsing.
 
-Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop adds to the notes it writes are not covered.
+Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop or Claude Code adds to the notes it writes are not covered.
 
 ### Console errors and failed requests
 

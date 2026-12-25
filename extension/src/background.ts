@@ -23,8 +23,9 @@ import { maskSecrets } from "../../src/core/secrets.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type LangChoice } from "../../src/core/i18n.ts";
 import type { SendTarget } from "../../src/core/protocol.ts";
+import { canUndo } from "../../src/core/changes.ts";
 import type { SetupState } from "../../src/core/setup.ts";
-import { burnStrokes, captureTab } from "./capture.ts";
+import { burnStrokes, captureTab, captureZones } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { sourceHintFor } from "./source-hint.ts";
 import { FROM_LOAD_KEY, HOOK_FILE, followFromLoad, readPageEvents } from "./page-events.ts";
@@ -32,20 +33,25 @@ import { createHostLink, nativePort } from "./link.ts";
 import { forgetRemote, redeemLink, remotePort, savedRemote } from "./remote.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
 import {
+  afterPng,
   allAnnotations,
   capturePng,
   createFromDraft,
   discardDraft,
+  dropAfter,
   copiedNotes,
   editQueued,
   exportAll,
+  keepAfter,
   queuedResolutions,
+  setAfter,
   setCopied,
   setQueuedResolution,
   outboxPngs,
   purgeOldDrafts,
   putDraft,
   removeFromOutbox,
+  withoutAfter,
 } from "./local-store.ts";
 import { OVERLAY_PORT, type HostOption, type HostOptions, type NoteView, type OverlayPush, type OverlayReply, type OverlayRequest, type ShortcutPush } from "./messages.ts";
 import { createSyncGate } from "./sync-gate.ts";
@@ -102,11 +108,11 @@ function hostView(thread: Thread): NoteView {
     thread.verified === false
       ? { ...thread.annotation, author: { kind: "agent", id: "unsigned", name: t("overlay.unsigned") } }
       : thread.annotation;
-  return { annotation, resolution: thread.resolution, pending: false, copied: copied.has(thread.annotation.id) };
+  return { annotation, resolution: thread.resolution, pending: false, copied: copied.has(thread.annotation.id), undoable: canUndo(thread) };
 }
 
 function outboxView(annotation: Annotation, resolution: Resolution | null): NoteView {
-  return { annotation, resolution, pending: true, copied: copied.has(annotation.id) };
+  return { annotation, resolution, pending: true, copied: copied.has(annotation.id), undoable: false };
 }
 
 async function markCopied(ids: AnnotationId[], on: boolean): Promise<void> {
@@ -123,6 +129,7 @@ host.onPush((push) => {
   } else {
     const known = threads.get(push.id);
     threads.delete(push.id);
+    void dropAfter([push.id]);
     if (known) broadcast({ type: "removed", id: push.id }, known.annotation.page.url);
   }
 });
@@ -183,12 +190,16 @@ function flushOutbox(): Promise<void> {
 host.onConnected(async () => {
   threadsSync.expect();
   threads.clear();
-  await host.request({ type: "sync" }).catch(() => null);
+  const reply = await host.request({ type: "sync" }).catch(() => null);
   threadsSync.done();
+  // The notes removed or reopened while this browser was closed.
+  if (reply?.type === "synced") await keepAfter(resolutionsByClaude());
   await flushOutbox();
 });
 // Without a local program, the first Alt+C does not wait for a sync that never comes.
 host.onUnreachable(() => threadsSync.done());
+
+const resolutionsByClaude = () => [...threads.values()].flatMap(({ resolution }) => (resolution?.author.kind === "agent" ? [resolution] : []));
 
 /** Switches computer: the old one's notes leave the pages, the new one's sync brings its own. */
 async function changeHost(url: string | null): Promise<void> {
@@ -246,6 +257,7 @@ function clearOnSite(
       }
     }
     await markCopied(removed, false);
+    await dropAfter(removed);
     return { ids: removed };
   });
 }
@@ -297,6 +309,47 @@ async function saveTarget(url: string, target: SendTarget | null): Promise<void>
     };
     await chrome.storage.local.set({ [targetKey(url)]: value });
   } else await chrome.storage.local.remove(targetKey(url));
+}
+
+/** Sends these notes, already with the local program. The reply is "sent", "choose" or an error. */
+async function sendNotes(ids: AnnotationId[], url: string, to: SendTarget | null) {
+  const reply = await host.request({
+    type: "send",
+    ids,
+    url,
+    ...(to ? { to: to.name, ...(to.host ? { host: to.host } : {}), ...(to.dir ? { dir: to.dir } : {}) } : {}),
+  });
+  if (reply.type === "choose" || reply.type === "sent") return reply;
+  const reason = reply.type === "rejected" ? reply.reason : "";
+  const error =
+    reason === "nobody listens" ? t("worker.nobodyListens")
+    : reason === "no dispatch key" ? t("worker.noDispatchKey")
+    : reason === "session acts without asking" ? t("worker.unsafeSession")
+    : t("worker.refusedUpdate");
+  return { type: "error" as const, error };
+}
+
+/** Writes the note that asks to undo a fix, then sends it to the session's project that made it, whatever the site's choice in "Send to". */
+async function askUndo(id: AnnotationId, resolvedAt: string, url: string): Promise<OverlayReply> {
+  const origin = threads.get(id);
+  const project = origin?.resolution?.project;
+  if (!origin || !project || origin.resolution?.resolvedAt !== resolvedAt) return { ok: false, error: t("worker.cannotUndo") };
+  const written = await host.request({ type: "undo", id, resolvedAt, comment: t("worker.undoComment", { seq: origin.annotation.seq }) });
+  if (written.type !== "created") return { ok: false, error: t("worker.cannotUndo") };
+  const { thread } = written;
+  threads.set(thread.annotation.id, thread);
+  broadcast({ type: "note", note: hostView(thread) }, thread.annotation.page.url);
+  const { seq } = thread.annotation;
+  try {
+    // A session can listen under another name than its folder's.
+    const live = await host.request({ type: "listeners", url });
+    const same = live.type === "listeners" ? live.listeners.find((l) => l.host === project.host && l.dir === project.dir) : undefined;
+    const sent = await sendNotes([thread.annotation.id], url, { ...project, name: same?.name || project.name });
+    if (sent.type === "sent") return { ok: true, type: "undo", seq, to: sent.to, listening: sent.listening };
+    return { ok: true, type: "undo", seq, to: project.name, listening: 0, error: sent.type === "error" ? sent.error : t("worker.nobodyListens") };
+  } catch (error) {
+    return { ok: true, type: "undo", seq, to: project.name, listening: 0, error: (error as Error).message };
+  }
 }
 
 // ------------------------------------------------------------------ overlay
@@ -386,15 +439,13 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     }
     return { ok: true, type: "setup", state: await setupState(request.full) };
   }
-  if (request.type !== "capture") await threadsSync.ready();
+  if (request.type !== "capture" && request.type !== "captureZones") await threadsSync.ready();
   if ("url" in request && !fromSite(sender, request.url)) return { ok: false, error: t("worker.unknownPage") };
   if ("id" in request && !fromSite(sender, await pageOf(request.id))) return { ok: false, error: t("worker.noteNotFound") };
   switch (request.type) {
     case "capture": {
-      const windowId = sender.tab?.windowId;
-      // The capture takes the visible tab: a tab that moved to the background would get the image of another site.
-      if (windowId === undefined || !sender.tab?.active) return { ok: false, error: t("worker.noTab") };
-      const capture = await captureTab(windowId, request.zone, request.pageZone, request.viewport, request.masks);
+      if (sender.tab?.id === undefined) return { ok: false, error: t("worker.noTab") };
+      const capture = await captureTab({ id: sender.tab.id, windowId: sender.tab.windowId }, request.zone, request.pageZone, request.viewport, request.masks);
       const draftId = ulid();
       await putDraft(draftId, capture);
       return { ok: true, type: "captured", draftId, png: capture.png.zone, masked: capture.meta.zone.redactions?.length ?? 0 };
@@ -471,6 +522,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "state", note: hostView(answer.thread) };
     }
     case "reopen": {
+      await dropAfter([request.id]); // it shows the fix that is taken back
       await markCopied([request.id], false); // reopened: the fix has to be done again, so copied again
       if (await afterFlush(() => setQueuedResolution(request.id, null))) {
         return { ok: true, type: "state", note: await queuedView(request.id) };
@@ -495,23 +547,9 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       }).slice(0, 500); // beyond that, asDispatch refuses the whole dispatch
       if (ids.length === 0) return { ok: false, error: t("worker.noOpenNote") };
       const to = await chosenTarget(sender.url);
-      const reply = await host.request({
-        type: "send",
-        ids,
-        url: sender.url,
-        ...(to ? { to: to.name, ...(to.host ? { host: to.host } : {}), ...(to.dir ? { dir: to.dir } : {}) } : {}),
-      });
+      const reply = await sendNotes(ids, sender.url, to);
       if (reply.type === "choose") return { ok: true, type: "choose", listeners: reply.listeners };
-      if (reply.type === "rejected" && reply.reason === "nobody listens") {
-        return { ok: false, error: t("worker.nobodyListens") };
-      }
-      if (reply.type === "rejected" && reply.reason === "no dispatch key") {
-        return { ok: false, error: t("worker.noDispatchKey") };
-      }
-      if (reply.type === "rejected" && reply.reason === "session acts without asking") {
-        return { ok: false, error: t("worker.unsafeSession") };
-      }
-      if (reply.type !== "sent") return { ok: false, error: t("worker.refusedUpdate") };
+      if (reply.type === "error") return { ok: false, error: reply.error };
       await saveTarget(sender.url, {
         name: reply.to,
         ...(reply.host ? { host: reply.host } : {}),
@@ -519,6 +557,9 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       });
       return { ok: true, type: "sent", count: ids.length, to: reply.to, ...(reply.host ? { host: reply.host } : {}), listening: reply.listening };
     }
+    case "undo":
+      if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
+      return askUndo(request.id, request.resolvedAt, sender.url);
     case "targets": {
       if (!__MARKSPOT_NATIVE__ || !sender.url) return { ok: true, type: "targets", listeners: [], chosen: null };
       const reply = await host.request({ type: "listeners", url: sender.url }).catch(() => null);
@@ -551,10 +592,29 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "notes", notes: await notesForSite(sender.url) };
     case "thumbnail": {
       const queued = await capturePng(request.id, "zone");
-      if (queued) return { ok: true, type: "thumbnail", png: queued };
+      if (queued) return { ok: true, type: "thumbnail", png: queued, after: null };
       const reply = await host.request({ type: "capture", id: request.id }).catch(() => null);
-      return { ok: true, type: "thumbnail", png: reply?.type === "capture" ? reply.png : null };
+      const resolvedAt = threads.get(request.id)?.resolution?.resolvedAt;
+      return {
+        ok: true,
+        type: "thumbnail",
+        png: reply?.type === "capture" ? reply.png : null,
+        after: resolvedAt ? await afterPng(request.id, resolvedAt) : null,
+      };
     }
+    case "needAfter": {
+      const wanted = new Set(request.ids);
+      const missing = await withoutAfter(resolutionsByClaude().filter((r) => wanted.has(r.annotationId)));
+      return { ok: true, type: "needAfter", ids: missing.map((r) => r.annotationId) };
+    }
+    case "captureZones": {
+      if (sender.tab?.id === undefined) return { ok: false, error: t("worker.noTab") };
+      return { ok: true, type: "zones", pngs: await captureZones({ id: sender.tab.id, windowId: sender.tab.windowId }, request.zones, request.viewport, request.masks) };
+    }
+    case "saveAfter":
+      // Reopened or removed during the capture: it no longer shows the current fix.
+      if (threads.get(request.id)?.resolution?.resolvedAt === request.resolvedAt) await setAfter(request.id, request.resolvedAt, request.png);
+      return { ok: true, type: "done" };
     case "rate": {
       const byClaude = [...threads.values()].filter((thread) => thread.resolution?.author.kind === "agent");
       if (rateShown || byClaude.length < RATE_AFTER) return { ok: true, type: "rate", show: false };

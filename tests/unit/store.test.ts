@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "no
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type NewAnnotation } from "../../src/core/model.ts";
+import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type IsoTime, type NewAnnotation } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
 import { beat, commentHash, notesToDeliver, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
 import { signOption } from "../../src/store/integrity.ts";
@@ -468,4 +468,52 @@ test("a session that acts without asking only gets the user's own signed notes",
   const dispatch = { ids: [mine.id, theirs.id], hashes: [mine, theirs].map((n) => commentHash(n.comment)) } as Dispatch;
   assert.deepEqual((await notesToDeliver(store, dispatch, me)).map((t) => t.annotation.id), [mine.id], "and refused again on arrival");
   assert.equal((await notesToDeliver(store, dispatch, { ...me, bypass: false })).length, 2);
+});
+
+test("the changes of a resolution are kept only with a valid signature; the reply always is", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const work = {
+    changes: [{ path: "src/a.css", op: "modified" as const, diff: "@@ -1 +1 @@\n-a\n+b", after: "0".repeat(64) }, { path: "b.css", op: "deleted" as const, diff: "@@ -1 +0,0 @@\n-a", after: null }],
+    project: { name: "site", host: "poste", dir: "0123456789ab" },
+  };
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  await (await openAgentStore(cfg)).resolve(note.id, "Corrigé", agent, work);
+  const signed = (await host.get(note.id))!.resolution!;
+  assert.deepEqual([signed.changes, signed.project], [work.changes, work.project]);
+  assert.ok(!("sig" in signed));
+
+  const file = join(dirname(host.capturePath(note.id, "zone")), "resolution.json");
+  const raw = JSON.parse(await readFile(file, "utf8"));
+  const { sig: _sig, ...unsigned } = raw;
+  const { changes: _changes, project: _project, ...old } = unsigned;
+  const forged = [
+    { ...raw, changes: [{ ...raw.changes[0], diff: "@@ -1 +1 @@\n-rm\n+b" }] },
+    { ...raw, changes: [{ ...raw.changes[0], op: "created" }, raw.changes[1]] },
+    { ...raw, project: { ...raw.project, dir: "ba9876543210" } },
+    { ...raw, resolvedAt: "2026-01-01T00:00:00.000Z" },
+    { ...raw, changes: "x" },
+    unsigned,
+    old,
+  ];
+  for (const body of forged) {
+    await writeFile(file, JSON.stringify(body));
+    const read = (await host.get(note.id))!.resolution!;
+    assert.equal(read.reply, "Corrigé");
+    assert.ok(!("changes" in read), JSON.stringify(body));
+  }
+  // Copied to another note: the signature names the first one.
+  const other = newAnnotation();
+  await host.create(other, pngs);
+  await writeFile(join(dirname(host.capturePath(other.id, "zone")), "resolution.json"), JSON.stringify({ ...raw, annotationId: other.id }));
+  assert.ok(!("changes" in (await host.get(other.id))!.resolution!));
+});
+
+test("a request to undo cannot be edited: its text would no longer say what Claude is told", async () => {
+  const store = await openHostStore(await config());
+  const note = { ...newAnnotation(), captures: {}, undoes: { id: "01JD8000000000000000000009" as AnnotationId, resolvedAt: "2026-02-01T00:00:00.000Z" as IsoTime } };
+  await store.create(note, {});
+  assert.equal((await store.editComment(note.id, "N'annule plus")).kind, "locked");
+  assert.equal((await store.get(note.id))!.annotation.comment, note.comment);
 });

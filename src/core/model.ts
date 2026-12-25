@@ -1,6 +1,7 @@
 // Format of an annotation. Pure: no Node, no Chrome, no file.
 
 import type { PageEvent } from "./page-events.ts";
+import type { FileChange } from "./changes.ts";
 import type { SourceHint } from "./source-hint.ts";
 import type { Stroke } from "./drawing.ts";
 import { MASK, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
@@ -41,10 +42,12 @@ export type Author =
 export const LOCAL_USER: Author = { kind: "user", id: "local", name: "local" };
 /** Author of the notes created by the markspot_create_annotation tool. */
 export const CLAUDE_DESKTOP: Author = { kind: "agent", id: "claude-desktop", name: "Claude Desktop" };
+/** The same, when the MCP client is a Claude Code session. */
+export const CLAUDE_CODE: Author = { kind: "agent", id: "claude-code", name: "Claude Code" };
 
 /**
- * Where the note comes from: the extension, or an MCP client on this computer (Claude Desktop) when
- * the "Claude Desktop can send notes" option is checked.
+ * Where the note comes from: the extension, or an MCP client on this computer (Claude Desktop, Claude Code) when
+ * the "Claude Desktop and Claude Code can send notes" option is checked.
  * Hosted version: { kind: "hub-widget"; trust: "untrusted" }.
  */
 type Source = { kind: "extension"; trust: "owner" } | { kind: "mcp"; trust: "owner" };
@@ -99,13 +102,15 @@ export interface NewAnnotation {
   source: Source;
   page: { url: PageUrl; title: string };
   mark: Mark;
-  /** Absent for a note from Claude Desktop: its browser's window is not known. */
+  /** Absent for a note from Claude Desktop or Claude Code: its browser's window is not known. */
   viewport?: Viewport;
   comment: string;
-  /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop, none, one or two. */
+  /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop and Claude Code, none, one or two. */
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
   /** Console errors and failed requests that the person attached. Page data. */
   events?: PageEvent[];
+  /** The person asks to undo this fix: a note, and the resolution whose diff was on screen. Such a request cannot be edited. */
+  undoes?: { id: AnnotationId; resolvedAt: IsoTime };
 }
 
 export interface Annotation extends NewAnnotation {
@@ -117,12 +122,18 @@ export interface Annotation extends NewAnnotation {
   updatedAt?: IsoTime;
 }
 
+/** The session that fixed a note, as "Send to" knows it. dir: fingerprint of its folder. */
+export interface ProjectRef { name: string; host: string; dir: string }
+
 export interface Resolution {
   schemaVersion: 1;
   annotationId: AnnotationId;
   resolvedAt: IsoTime;
   author: Author;
   reply: string;
+  /** The files Claude changed, and its project. Kept only with a valid signature (signResolution). */
+  changes?: FileChange[];
+  project?: ProjectRef;
 }
 
 export interface Thread {
@@ -134,7 +145,7 @@ export interface Thread {
    */
   verified?: boolean;
 }
-/** Is the comment the person's own? No for an agent (Claude Desktop) and for an unsigned note. */
+/** Is the comment the person's own? No for an agent (Claude Desktop, Claude Code) and for an unsigned note. */
 export const isUsersOwn = (thread: Thread): boolean => thread.verified === true && thread.annotation.author.kind === "user";
 export type ThreadState = "open" | "resolved";
 export const stateOf = (thread: Thread): ThreadState => (thread.resolution ? "resolved" : "open");

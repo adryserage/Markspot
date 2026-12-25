@@ -11,8 +11,8 @@ Dernière mise à jour : 2026-12-25. Version publiée sur le Chrome Web Store : 
 1. `npm run build`, puis `npm run store` : écrit `store/markspot-<version>.zip`, dont le manifeste n'a pas de champ `key` (la boutique le refuse).
 2. `npm run icons` refait les PNG de `extension/icons/` à partir des SVG de `extension/icons/src/`.
 3. Captures, avec le programme local installé : `node build.mjs --out <dossier local>` puis `node scripts/store-screenshot.ts <dossier local>` (ajoute `en` ou `fr` pour une seule langue). Brave ne charge pas l'extension depuis un lecteur réseau : le dossier doit être sur un disque local.
-4. Vidéos de démo : `node scripts/video/make.ts en`, puis `fr`, avec le programme local installé (environ 2 minutes chacune). Elles sortent dans `store/video/`. Avec `--zoom`, l'image se rapproche de l'action, pour un petit lecteur : `markspot-demo-<langue>-zoom.mp4`. Avec `--trial`, la scène de la réponse de Claude devient une carte provisoire.
-5. Animations des README : `node build.mjs --out <dossier local>` puis `node scripts/video/features.ts <dossier local> en`, puis `fr`. Elles sortent dans `docs/clips/`.
+4. Vidéos de démo : `node scripts/video/make.ts en`, puis `fr`, avec le programme local installé (environ 2 minutes chacune). Elles sortent dans `store/video/`. Avec `--zoom`, l'image se rapproche de l'action, pour un petit lecteur : `markspot-demo-<langue>-zoom.mp4`. Avec `--trial`, la scène de la réponse de Claude devient une carte provisoire. Avec `--review`, la deuxième vidéo, sur l'audit par une IA : `markspot-review-<langue>.mp4`, 39 s ; `ffprobe -v error -show_entries format=duration -of csv=p=0 store/video/markspot-review-en.mp4` doit répondre `39.000000`. La commande mesure le fichier et échoue hors de 30 à 45 s, et `npm test` mesure les fichiers présents.
+5. Animations des README : `node build.mjs --out <dossier local>` puis `node scripts/video/features.ts <dossier local> en`, puis `fr`. Elles sortent dans `docs/clips/`. Celle de l'audit vient de sa vidéo : `ffmpeg -ss 11 -t 23 -i store/video/markspot-review-en.mp4 -vf "fps=5,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/clips/review.gif` (`review.fr.gif` depuis la vidéo française).
 
 ## Publier une nouvelle version
 
@@ -65,11 +65,17 @@ HOW IT WORKS
 
 The "Send to Claude" button sends your open notes to a Claude Code session that is listening. The menu lists the notes of the page and of the whole site.
 
+LET CLAUDE REVIEW THE SITE FOR YOU
+Ask Claude Desktop, or a Claude Code session with a browser tool, to review a page. It prepares one note per problem, marked "From Claude Desktop" or "From Claude Code", and shows you a numbered list. You say which numbers to send, and the Claude Code session you chose fixes them.
+Read each note before you send it, above all on a site that is not yours: a page can hide text written to steer an AI.
+To turn it on, open Markspot's options and check "Claude Desktop and Claude Code can send notes" under "Review". It is off by default and needs the local program.
+
 WHAT CLAUDE RECEIVES
 - Your comment and your drawing.
 - The page address and the element: selector, visible text, useful attributes and computed styles.
 - The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
-- Two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
+- With a note made in the extension, two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
+- With a note from a review, the screenshots Claude took, if any. Screenshots that Claude Desktop or Claude Code adds to its own notes are not covered.
 - If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
 
 PRIVATE BY DESIGN
@@ -101,11 +107,17 @@ COMMENT ÇA MARCHE
 
 Le bouton « Envoyer à Claude » envoie tes notes ouvertes à une session Claude Code qui écoute. Le menu montre les notes de la page et celles de tout le site.
 
+LAISSE CLAUDE AUDITER LE SITE POUR TOI
+Demande à Claude Desktop, ou à une session Claude Code munie d'un outil de navigateur, d'auditer une page. Il prépare une note par problème, marquée « De Claude Desktop » ou « De Claude Code », et te montre une liste numérotée. Tu dis quels numéros envoyer, et la session Claude Code que tu as choisie les règle.
+Lis chaque note avant de l'envoyer, surtout sur un site qui n'est pas le tien : une page peut cacher du texte écrit pour influencer une IA.
+Pour l'activer, ouvre les options de Markspot et coche « Claude Desktop et Claude Code peuvent envoyer des notes » sous « Audit ». L'option est décochée par défaut et demande le programme local.
+
 CE QUE CLAUDE REÇOIT
 - Ton commentaire et ton dessin.
 - L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles et styles calculés.
 - Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
-- Deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
+- Avec une note faite dans l'extension, deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
+- Avec une note d'audit, les captures que Claude a prises, s'il y en a. Les captures que Claude Desktop ou Claude Code joint à ses propres notes ne sont pas couvertes.
 - Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
 
 PRIVÉ PAR CONCEPTION
@@ -137,9 +149,10 @@ Markspot lets the user mark an element on a web page and leave a note with scree
 | Image | Taille | Fichier | État |
 | --- | --- | --- | --- |
 | Icône de la boutique | 128×128 | `extension/icons/icon-128.png` | prête |
-| Captures 1 à 5, en anglais : boîte de commentaire avec une flèche, surbrillance au survol, note réglée avec la réponse de Claude, menu des notes, page d'export | 1280×800 | `store-assets/screenshot-1.png` à `screenshot-5.png` | prêtes |
+| Captures 1 à 5, en anglais : boîte de commentaire avec une flèche, surbrillance au survol, note réglée avec la réponse de Claude, menu des notes, audit par Claude Desktop avec la liste des notes à confirmer | 1280×800 | `store-assets/screenshot-1.png` à `screenshot-5.png` | prêtes |
 | Captures 1 à 5, en français (fiche en français) | 1280×800 | `store-assets/fr/screenshot-1.png` à `screenshot-5.png` | prêtes |
 | Vidéo de démo, en anglais (vidéo internationale) et en français (vidéo localisée) | 1920×1080, 44,5 s | `store/video/markspot-demo-en.mp4` et `markspot-demo-fr.mp4`, en ligne : anglaise https://www.youtube.com/watch?v=Qc0xEFUuMCg, française https://www.youtube.com/watch?v=bbS5UQcl3ec | en ligne |
+| Vidéo de l'audit, en anglais et en français | 1920×1080, 39 s | `store/video/markspot-review-en.mp4` et `markspot-review-fr.mp4` | à mettre en ligne |
 | Petite vignette promotionnelle, la même dans les deux langues | 440×280 | `store-assets/promo-tile.png`, refaite par `npm run icons` | prête |
 
 ## Justification des permissions

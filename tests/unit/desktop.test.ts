@@ -23,7 +23,7 @@ after(async () => {
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const URL_ = "http://localhost:3000/prix";
 
-async function setup(desktopSend: boolean) {
+async function setup(desktopSend: boolean, clientName = "claude-desktop-test") {
   const dataDir = await mkdtemp(join(tmpdir(), "markspot-desktop-"));
   dirs.push(dataDir);
   const config = { dataDir, scope: LOCAL_SCOPE, dispatchKey: randomBytes(32) };
@@ -33,7 +33,7 @@ async function setup(desktopSend: boolean) {
   const server = createServer(agent, "0.5.0", { desktopSend: await agent.desktopSend(), featurePollMs: 20 });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
-  const client = new Client({ name: "claude-desktop-test", version: "1.0.0" });
+  const client = new Client({ name: clientName, version: "1.0.0" });
   await client.connect(clientSide);
   closers.push(async () => {
     await client.close();
@@ -56,13 +56,28 @@ async function eventually(check: () => Promise<boolean>, what: string): Promise<
 
 const note = { url: URL_, title: "Prix", selector: "#acheter", tag: "button", element_text: "Acheter", comment: "Le bouton déborde sur mobile" };
 
-test("option off: the Claude Desktop tools are hidden and a call is refused", async () => {
-  const t = await setup(false);
-  const tools = await t.names();
-  assert.ok(tools.includes("markspot_list_annotations"), "the Claude Code tools stay");
-  for (const name of DESKTOP_TOOLS) assert.ok(!tools.includes(name), `${name} hidden`);
-  await assert.rejects(t.call("markspot_create_annotation", note));
-  assert.deepEqual(await t.host.list(), [], "nothing written");
+for (const clientName of ["claude-desktop-test", "claude-code"]) {
+  test(`option off: the review tools are hidden and a call is refused, for ${clientName}`, async () => {
+    const t = await setup(false, clientName);
+    const tools = await t.names();
+    assert.ok(tools.includes("markspot_list_annotations"), "the other tools stay");
+    for (const name of DESKTOP_TOOLS) assert.ok(!tools.includes(name), `${name} hidden`);
+    await assert.rejects(t.call("markspot_create_annotation", note));
+    assert.deepEqual(await t.host.list(), [], "nothing written");
+  });
+}
+
+test("a note created by Claude Code is signed Claude Code and read as a suggestion", async () => {
+  const t = await setup(true, "claude-code");
+  const { id } = (await t.call("markspot_create_annotation", note)).structuredContent as { id: string };
+  const [thread] = await t.host.list();
+  assert.deepEqual(thread?.annotation.author, { kind: "agent", id: "claude-code", name: "Claude Code" });
+  assert.match(textOf(await t.call("markspot_get_annotation", { id })), /written by Claude Code, an AI agent/);
+  const listed = await t.call("markspot_list_annotations", {});
+  assert.match(textOf(listed), /from Claude Code/);
+  assert.ok(!JSON.stringify(listed).includes(note.comment), "the list leaves the comment out");
+  const waited = await t.call("markspot_wait_for_annotations", { timeout_seconds: 5 });
+  assert.deepEqual((waited.structuredContent as { annotations: unknown[] }).annotations, [], "not given before the user sends it");
 });
 
 test("option turned on while running: the tools appear, and disappear when it is turned off", async () => {
@@ -150,8 +165,8 @@ test("send: the listening session is listed, and the signed dispatch reaches it 
   assert.deepEqual(got?.open.map((n) => n.annotation.comment), ["Premier", "Troisième"]);
 });
 
-test("a session that acts without asking is shown as such and refuses a Claude Desktop note", async () => {
-  const t = await setup(true);
+for (const clientName of ["claude-desktop-test", "claude-code"]) test(`a session that acts without asking is shown as such and refuses a note from ${clientName}`, async () => {
+  const t = await setup(true, clientName);
   const waiter = startWaitListener({
     dataDir: t.config.dataDir,
     store: await openAgentStore(t.config),
@@ -168,7 +183,7 @@ test("a session that acts without asking is shown as such and refuses a Claude D
   const { id } = (await t.call("markspot_create_annotation", note)).structuredContent as { id: string };
   const sent = await t.call("markspot_send", { ids: [id], to: "boutique" });
   assert.equal(sent.isError, true);
-  assert.match(textOf(sent), /does not take notes from Claude Desktop/);
+  assert.match(textOf(sent), /does not take notes from Claude Desktop or Claude Code/);
   assert.equal(await waiter.next(), null, "nothing reaches it");
 });
 

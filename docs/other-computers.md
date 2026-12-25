@@ -33,7 +33,7 @@ The launchers and the host manifest stay on each computer, outside the notes fol
 
 Both computers sign their "Send to Claude" dispatches with the same key. A session only accepts dispatches that are signed, less than 25 hours old and never seen before, so a file dropped or copied on the share cannot wake it up.
 
-The key also signs each note, with its screenshots, and the options "Automatic wake-up" and "Claude Desktop can send notes". When a note is not signed, or was changed in the folder, Claude is told that its author is unknown and that it must ask you before acting. That is also the case of the notes written before version 0.6.0, and of the notes of a computer that has another key. An option that is not signed is ignored.
+The key also signs each note, with its screenshots, and the options "Automatic wake-up" and "Claude Desktop and Claude Code can send notes". When a note is not signed, or was changed in the folder, Claude is told that its author is unknown and that it must ask you before acting. That is also the case of the notes written before version 0.6.0, and of the notes of a computer that has another key. An option that is not signed is ignored.
 
 `install` creates the key on the first computer. Copy it once to the second:
 

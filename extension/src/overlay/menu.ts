@@ -86,7 +86,7 @@ export const stateLabel = (state: NoteState): string => t(STATE_KEY[state]);
 export const stateOf = (note: NoteView): NoteState =>
   note.resolution ? "resolved" : note.copied ? "copied" : note.pending ? "pending" : "open";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -648,7 +648,7 @@ export class NotesMenu {
       this.#message.classList.toggle("error", Boolean(error));
     });
     side.append(toggle);
-    if (state !== "resolved") {
+    if (state !== "resolved" && !note.annotation.undoes) {
       const edit = el("button", "ghost small", t("common.edit"));
       edit.type = "button";
       edit.addEventListener("click", () => this.#startEdit(item, note));

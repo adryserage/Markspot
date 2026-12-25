@@ -14,12 +14,14 @@ export interface MaskBox { rect: Rect; reason: MaskReason }
 /**
  * What the page shows of a note. pending: not written by the host yet.
  * copied: the person copied it to paste it elsewhere (kept in this browser).
+ * undoable: the person can ask Claude to undo its fix (canUndo).
  */
 export interface NoteView {
   annotation: Annotation;
   resolution: Resolution | null;
   pending: boolean;
   copied: boolean;
+  undoable: boolean;
 }
 
 /** The options kept in the notes folder. null: no local program, or one too old to know this option. */
@@ -76,6 +78,13 @@ export type OverlayRequest =
   /** All the notes of the site of the page that asks. */
   | { type: "list" }
   | { type: "thumbnail"; id: AnnotationId }
+  /** Among these resolved notes, the ones whose element has no capture after the fix. */
+  | { type: "needAfter"; ids: AnnotationId[] }
+  /** One capture of the tab, masks covered, cropped to each zone. Nothing is kept: saveAfter does it once the masks are checked. */
+  | { type: "captureZones"; zones: ViewportRect[]; viewport: Viewport; masks: MaskBox[] }
+  | { type: "saveAfter"; id: AnnotationId; resolvedAt: string; png: string }
+  /** The person asks Claude, in the session that fixed the note, to undo the fix shown in the card (resolvedAt). */
+  | { type: "undo"; id: AnnotationId; resolvedAt: string }
   | { type: "status" };
 
 export type OverlayReply =
@@ -92,7 +101,12 @@ export type OverlayReply =
   | { ok: true; type: "choose"; listeners: PublicListener[] }
   | { ok: true; type: "targets"; listeners: PublicListener[]; chosen: SendTarget | null }
   | { ok: true; type: "notes"; notes: NoteView[] }
-  | { ok: true; type: "thumbnail"; png: string | null }
+  /** after: the same element once the note was resolved and the page reloaded. */
+  | { ok: true; type: "thumbnail"; png: string | null; after: string | null }
+  | { ok: true; type: "needAfter"; ids: AnnotationId[] }
+  | { ok: true; type: "zones"; pngs: string[] }
+  /** The request is note seq. error: it is written, but the session did not get it. */
+  | { ok: true; type: "undo"; seq: number; to: string; listening: number; error?: string }
   | { ok: true; type: "rate"; show: boolean }
   /**
    * missing: the browser does not find the local program (not installed on this computer).
