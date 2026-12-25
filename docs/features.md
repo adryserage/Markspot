@@ -41,7 +41,7 @@ Once annotation mode has been on in a page, Markspot keeps the last 50 console e
 
 The "New note" box shows the count, for example "2 errors, 1 failed request". Click it to unfold the list, and "Remove" to take a line out. "Attach to the note" is checked by default on `localhost` and unchecked elsewhere. What happened before you turned Markspot on is not in the list, and the box says so.
 
-A request keeps its method, address, status and duration, never its headers or body. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
+A request keeps its method, address, status and duration, never its headers or body. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. When the site had replaced `fetch` before you turned Markspot on (a monitoring tool, a mock), its requests to another site that get no response are not listed either. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
 
 ### Drawing on the screenshot
 

@@ -90,6 +90,8 @@ test("a damaged note is refused or repaired, never an exception", () => {
     cleanSourceHint(value(r));
     const events = cleanPageEvents([value(r), ...(damaged(r, note.events!) as unknown[])]);
     assert.deepEqual(cleanPageEvents(events), events, "clean events do not change");
+    const console = { kind: "console", text: Array.from({ length: 8 }, () => r.pick(["/a", "?", "&", "x=", "code=", "\ud800", "\udc00", "'", '"', " ", "%3D", "http://a.test/"])).join("") };
+    assert.equal(cleanPageEvents([console, note.events![1]]).at(-1)?.kind, "request", "an event never takes the others away");
     cleanSourceHint(damaged(r, note.mark.anchor.sourceHint!));
   });
 });
@@ -122,7 +124,8 @@ test("a secret in an address never goes through, whatever surrounds it", () => {
     if (r.int(2)) address = `https://a.test/?next=${r.int(2) ? encodeURIComponent(address).replaceAll("%25E9", "%E9") : address}${noise()}`;
     else address = `https://a.test/${noise()}${r.pick(["?", "#", "#/p?"])}${name}=${secret}${noise()}`;
     assert.ok(!redactUrl(address).includes(secret), `${address} -> ${redactUrl(address)}`);
-    const message = `failed (${address}) at ${address}:3:4`;
+    const quote = r.pick(["", "'", '"']);
+    const message = `failed (${address}) at ${address}:3:4 /cb?${name}=${quote}${secret}${quote}`;
     assert.ok(!redactText(message).includes(secret), `${message} -> ${redactText(message)}`);
   });
   for (const levels of [1, 9, 10, 11, 1500, 50_000]) {
@@ -200,7 +203,7 @@ test("crafted text and large frames stay fast", () => {
     const ms = (used.user + used.system) / 1000;
     assert.ok(ms < 2000, `${what}: ${Math.round(ms)} ms`);
   };
-  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- ", "Bearer ", "://", "?a=", "a&", "=&"]) {
+  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- ", "Bearer ", "://", "?a=", "a&", "=&", "?a='", "?code='x ", ";a=", "%3Fcode%3D", ")", ":1", "//", "?a?"]) {
     const long = piece.repeat(100_000 / piece.length);
     quick(piece, () => void (findSecrets(long), maskNamedValues(long), redactText(long)));
   }

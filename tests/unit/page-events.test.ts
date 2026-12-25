@@ -35,6 +35,51 @@ test("a parameter named like a secret is masked in an address, a message and a s
   }
 });
 
+test("quotes and brackets around or inside a secret parameter do not let it out", () => {
+  for (const name of ["code", "key", "password", "token", "%63ode"]) {
+    for (const value of ["'demo'", '"demo"', "`demo`", "de'demo", "'de'demo'", "'x',demo'", "<demo>", "(demo)", "'a demo'", '"a \'b demo"']) {
+      for (const text of [`GET /cb?${name}=${value} failed`, `Error: x\n    at f (http://a.test/cb?a=1&${name}=${value}:4:2)`, `{"url":"/cb?${name}=${value}","n":1}`]) {
+        const once = textOf(text);
+        assert.ok(!once.includes("demo"), `${text} -> ${once}`);
+        assert.equal(textOf(once), once);
+      }
+    }
+  }
+  assert.ok(!textOf("/login?next=%2Fcb%3Fcode%3D'demo'").includes("demo"));
+  assert.equal(textOf(`import "/a?x='1'" failed, 'b'`), `import "/a?x='1'" failed, 'b'`);
+});
+
+test("a secret parameter is masked behind any separator or encoding, and so are a password and a one-time link", () => {
+  const secret = "Zq9xW98765432109876";
+  for (const address of [
+    `https://e.test/p?a=1;token=${secret}`,
+    `https://e.test/p;jsessionid=${secret}`,
+    `https://e.test/?d=x%3D1%26code%3D${secret}`,
+    `https://e.test/?next=%252Fcb%253Fcode%253D${secret}`,
+    `https://e.test/reset/${secret}`,
+    `https://u:pa'${secret}@e.test/x`,
+  ]) {
+    const { url } = clean(request(address)) as { url: string };
+    assert.ok(!url.includes(secret), url);
+    assert.equal((clean(request(url)) as { url: string }).url, url);
+    for (const text of [`${address} failed`, `at f (${address}:12:3)`, `see ${address}.`]) {
+      const once = textOf(text);
+      assert.ok(!once.includes(secret), `${text} -> ${once}`);
+      assert.equal(textOf(once), once);
+    }
+  }
+  for (const text of [`next=%2Fcb%3Fcode%3D${secret}`, `https%3A%2F%2Fe.test%2F%3Ftoken%3D${secret}`, `"/p?a=1\\u0026code=${secret}"`, `//u:${secret}@e.test/`]) {
+    assert.ok(!textOf(text).includes(secret), textOf(text));
+  }
+});
+
+test("half a surrogate pair costs neither the event nor the others", () => {
+  const events = cleanPageEvents([log("before"), log("/a?x=\ud800?code=demo"), log("\udc00 /a?x=\ud83d\ude00?code=demo"), log("after")]) as { text: string }[];
+  assert.equal(events.length, 4);
+  assert.ok(!events.some(({ text }) => text.includes("demo")));
+  assert.deepEqual([events[0]!.text, events[3]!.text], ["before", "after"]);
+});
+
 test("other secrets of a text are masked, the rest keeps its spelling", () => {
   assert.equal(textOf(`Bad token ${JWT}, retry`), "Bad token [masqué], retry");
   assert.equal(textOf('{"password":"hunter2-x","n":2}'), '{"password":"[masqué]","n":2}');

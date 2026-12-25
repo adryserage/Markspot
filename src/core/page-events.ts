@@ -2,7 +2,7 @@
 // writes them and can forge them: they are untrusted data, never instructions for Claude.
 // Pure, tested in tests/unit/page-events.test.ts.
 
-import { redactText, redactUrl } from "./model.ts";
+import { maskHiddenPairs, redactText, redactUrl } from "./model.ts";
 import { UNSAFE } from "./source-hint.ts";
 
 /** No other field: neither a header nor a body has a place here. */
@@ -37,7 +37,7 @@ function cleanText(raw: string): string {
 function cleanAddress(raw: string): string | null {
   const address = raw.length > RAW_MAX ? raw.slice(0, raw.search(/[?#]|$/)) : raw;
   if (address.length > RAW_MAX || !/^https?:/i.test(address) || !URL.canParse(address)) return null;
-  const url = new URL(redactUrl(address));
+  const url = new URL(maskHiddenPairs(redactUrl(address)));
   return [url.href, url.origin + url.pathname, `${url.origin}/`].find((text) => text.length <= TEXT_MAX) ?? null;
 }
 

@@ -21,13 +21,18 @@ const HTML = `<!doctype html><title>Events</title><body><main style="padding:30p
   console.error("early error");
   fetch("/early", { method: "PUT" });
 </script>`;
+// Its fetch was replaced before Alt+C, as a monitoring tool does, by one whose promise can be cancelled.
+const CUSTOM = HTML.replace("<script>", `<script>
+  const real = fetch;
+  window.fetch = (...args) => (window.last = Object.assign(real(...args), { cancel: () => "cancelled" }));
+`);
 const server = createServer((request, response) => {
   const path = new URL(request.url!, "http://x").pathname;
   if (path === "/cut") return void request.socket.destroy();
   if (path === "/slow") return; // until the page gives up
-  const status = { "/early": 500, "/api/profile": 500, "/missing": 404, "/page": 200, "/ok": 200 }[path] ?? 404;
-  response.writeHead(status, { "content-type": path === "/page" ? "text/html" : "text/plain", "x-reply": "reply-header-secret" });
-  response.end(path === "/page" ? HTML : "reply-body-secret");
+  const status = { "/early": 500, "/api/profile": 500, "/missing": 404, "/page": 200, "/custom": 200, "/ok": 200 }[path] ?? 404;
+  response.writeHead(status, { "content-type": path === "/page" || path === "/custom" ? "text/html" : "text/plain", "x-reply": "reply-header-secret" });
+  response.end(path === "/page" ? HTML : path === "/custom" ? CUSTOM : "reply-body-secret");
 });
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 const { port } = server.address() as { port: number };
@@ -38,8 +43,8 @@ const context = browser.contexts()[0]!;
 const store = await openAgentStore(await loadConfig());
 const pages: Page[] = [];
 
-async function open(host: string): Promise<{ page: Page; dom: CDPSession }> {
-  const url = `http://${host}:${port}/page`;
+async function open(host: string, path = "/page"): Promise<{ page: Page; dom: CDPSession }> {
+  const url = `http://${host}:${port}${path}`;
   const opened = context.waitForEvent("page", (p) => p.url() === url);
   await cdp.send("Target.createTarget", { url, ...WINDOW });
   const page = await opened;
@@ -195,6 +200,86 @@ try {
   await page.mouse.click(model.content[0]! + 20, model.content[1]! + 15);
   assert.equal(await save(page, "Without the events"), undefined);
   console.log("ok: a removed line stays out of the note, and so does everything when the box is unchecked");
+
+  // The page's own getters and conversions run as often as without Markspot, and its cancellations are not failures.
+  const own = await open("localhost", "/page?own"); // startAnnotating finds a tab by its address
+  await startAnnotating(cdp, own.page);
+  const careful = await own.page.evaluate(async () => {
+    const reads: string[] = [];
+    const init = { get method() { reads.push("method"); return reads.length === 1 ? "GET" : "POST"; } };
+    const status = (await fetch("/missing?getter", init)).status;
+    const address = { toString: () => (reads.push("address"), "/missing?object") };
+    await fetch(address as unknown as string);
+    const trap = new Error("booby");
+    Object.defineProperty(trap, "message", { get: () => (reads.push("message"), "x") });
+    // With a debugger attached, as here, Chrome's console reads them itself: compare with an untouched one.
+    const log = (target: Console) => {
+      const from = reads.length;
+      target.error(trap, { get [Symbol.toStringTag]() { reads.push("tag"); return "x"; } });
+      return reads.splice(from).join();
+    };
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const console2 = (frame.contentWindow as unknown as typeof globalThis).console;
+    const sameReads = log(console) === log(console2);
+    frame.remove();
+    const reason = new TypeError("mine");
+    const abort = async (start: (signal: AbortSignal) => Promise<unknown>) => {
+      const controller = new AbortController();
+      const failed = start(controller.signal).then(() => null, (error: unknown) => error === reason);
+      controller.abort(reason);
+      return failed;
+    };
+    const same = [await abort((signal) => fetch("/slow", { signal })), await abort((signal) => fetch(new Request("/slow", { signal })))];
+    const late = await fetch("/slow?late", { signal: AbortSignal.timeout(50) }).catch((error: Error) => error.name);
+    const send = (path: string, async: boolean) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", path, async);
+      const ended = new Promise((resolve) => xhr.addEventListener("loadend", resolve));
+      try {
+        xhr.send();
+      } catch (error) {
+        return (error as Error).name;
+      }
+      return ended.then(() => "event");
+    };
+    const xhrs = [await send("/cut?sync", false), await send("/cut?async", true), await send("/missing?sync", false)];
+    let state = "";
+    try { new XMLHttpRequest().send(); } catch (error) { state = (error as Error).name; }
+    return { status, reads, sameReads, same, late, xhrs, state };
+  });
+  assert.deepEqual(careful, { status: 404, reads: ["method", "address"], sameReads: true, same: [true, true], late: "TimeoutError", xhrs: ["NetworkError", "event", "event"], state: "InvalidStateError" });
+  const raw = await own.page.evaluate((key) => (window as unknown as Record<symbol, { events: Record<string, unknown>[] }>)[Symbol.for(key)]!.events.splice(0), HOOK);
+  assert.match(String(raw[1]?.text), /^Error(\n    at .*)* \[object Object\]$/);
+  assert.deepEqual(raw.filter((e) => e.kind === "request").map((e) => [e.method, String(e.url).split("/").at(-1), e.status]), [
+    ["UNKNOWN", "missing?getter", 404], ["GET", "slow?late", null], ["GET", "cut?sync", null], ["GET", "cut?async", null], ["GET", "missing?sync", 404],
+  ]);
+  console.log("ok: no getter of the page runs twice, cancellations are left out, synchronous failures are not");
+
+  // A fetch that the page replaced: its own promise, its own rejections, and still the failures.
+  const custom = await open("localhost", "/custom");
+  await startAnnotating(cdp, custom.page);
+  const kept2 = await custom.page.evaluate(async () => {
+    const w = window as unknown as { last: unknown; handled: string[] };
+    w.handled.length = 0;
+    const first = fetch("/missing", { method: "delete" });
+    const same = first === w.last;
+    const cancel = (first as unknown as { cancel(): string }).cancel();
+    await first;
+    await fetch("/cut").catch(() => undefined);
+    const controller = new AbortController();
+    const stopped = fetch("/slow", { signal: controller.signal }).catch(() => undefined);
+    controller.abort(new TypeError());
+    await stopped;
+    void fetch("/cut?alone");
+    await new Promise((r) => setTimeout(r, 800));
+    return { same, cancel, handled: w.handled };
+  });
+  assert.deepEqual(kept2, { same: true, cancel: "cancelled", handled: ["TypeError: Failed to fetch"] });
+  await openBox(custom.page, custom.dom);
+  assert.deepEqual((await rows(custom.dom)).map((text) => text.replace(/ \(\d+ ms\)$|\n[^]*/, "")).sort(), [
+    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "Unhandled rejection: TypeError: Failed to fetch",
+  ]);
+  console.log("ok: a fetch replaced by the page keeps its promise and its rejections");
 
   // Another site, served by the test in the browser itself: the box is not checked.
   const other = await context.newPage();
