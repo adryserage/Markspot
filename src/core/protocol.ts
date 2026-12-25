@@ -58,14 +58,14 @@ export type ExtensionToHost =
   /** Idempotent on annotation.id. The PNGs are in base64. */
   | { type: "create"; requestId: number; annotation: NewAnnotation; pngs: Record<CaptureKind, string> }
   | { type: "capture"; requestId: number; id: AnnotationId }
-  /** New comment; refused if the note is already resolved. */
+  /** New comment; refused if the note is already resolved, or asks to undo a fix. */
   | { type: "edit"; requestId: number; id: AnnotationId; comment: string }
   /** Removes these notes: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; requestId: number; ids: AnnotationId[]; includeOpen?: boolean }
   /** The person resolves the note by hand. */
   | { type: "resolve"; requestId: number; id: AnnotationId; reply: string }
-  /** The person asks to undo the fix of this note: writes the open note that asks for it, or returns the one already open ("created"). */
-  | { type: "undo"; requestId: number; id: AnnotationId; comment: string }
+  /** The person asks to undo the fix of this note, as shown to them (resolvedAt): writes the open note that asks for it, or returns the one already open ("created"). */
+  | { type: "undo"; requestId: number; id: AnnotationId; resolvedAt: string; comment: string }
   /** Reopens the note if its resolution is still the one from resolvedAt. */
   | { type: "reopen"; requestId: number; id: AnnotationId; resolvedAt: string }
   /** "Send to Claude": these notes, from this page, to the project `to` (or to the only one that listens). */

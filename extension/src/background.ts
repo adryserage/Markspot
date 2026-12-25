@@ -328,11 +328,11 @@ async function sendNotes(ids: AnnotationId[], url: string, to: SendTarget | null
 }
 
 /** Writes the note that asks to undo a fix, then sends it to the session's project that made it, whatever the site's choice in "Send to". */
-async function askUndo(id: AnnotationId, url: string): Promise<OverlayReply> {
+async function askUndo(id: AnnotationId, resolvedAt: string, url: string): Promise<OverlayReply> {
   const origin = threads.get(id);
   const project = origin?.resolution?.project;
-  if (!origin || !project) return { ok: false, error: t("worker.cannotUndo") };
-  const written = await host.request({ type: "undo", id, comment: t("worker.undoComment", { seq: origin.annotation.seq }) });
+  if (!origin || !project || origin.resolution?.resolvedAt !== resolvedAt) return { ok: false, error: t("worker.cannotUndo") };
+  const written = await host.request({ type: "undo", id, resolvedAt, comment: t("worker.undoComment", { seq: origin.annotation.seq }) });
   if (written.type !== "created") return { ok: false, error: t("worker.cannotUndo") };
   const { thread } = written;
   threads.set(thread.annotation.id, thread);
@@ -440,10 +440,8 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
   if ("id" in request && !fromSite(sender, await pageOf(request.id))) return { ok: false, error: t("worker.noteNotFound") };
   switch (request.type) {
     case "capture": {
-      const windowId = sender.tab?.windowId;
-      // The capture takes the visible tab: a tab that moved to the background would get the image of another site.
-      if (windowId === undefined || !sender.tab?.active) return { ok: false, error: t("worker.noTab") };
-      const capture = await captureTab(windowId, request.zone, request.pageZone, request.viewport, request.masks);
+      if (sender.tab?.id === undefined) return { ok: false, error: t("worker.noTab") };
+      const capture = await captureTab({ id: sender.tab.id, windowId: sender.tab.windowId }, request.zone, request.pageZone, request.viewport, request.masks);
       const draftId = ulid();
       await putDraft(draftId, capture);
       return { ok: true, type: "captured", draftId, png: capture.png.zone, masked: capture.meta.zone.redactions?.length ?? 0 };
@@ -551,7 +549,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     }
     case "undo":
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
-      return askUndo(request.id, sender.url);
+      return askUndo(request.id, request.resolvedAt, sender.url);
     case "targets": {
       if (!__MARKSPOT_NATIVE__ || !sender.url) return { ok: true, type: "targets", listeners: [], chosen: null };
       const reply = await host.request({ type: "listeners", url: sender.url }).catch(() => null);
@@ -600,9 +598,8 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "needAfter", ids: missing.map((r) => r.annotationId) };
     }
     case "captureZones": {
-      const windowId = sender.tab?.windowId;
-      if (windowId === undefined || !sender.tab?.active) return { ok: false, error: t("worker.noTab") }; // as for "capture"
-      return { ok: true, type: "zones", pngs: await captureZones(windowId, request.zones, request.viewport, request.masks) };
+      if (sender.tab?.id === undefined) return { ok: false, error: t("worker.noTab") };
+      return { ok: true, type: "zones", pngs: await captureZones({ id: sender.tab.id, windowId: sender.tab.windowId }, request.zones, request.viewport, request.masks) };
     }
     case "saveAfter":
       // Reopened or removed during the capture: it no longer shows the current fix.

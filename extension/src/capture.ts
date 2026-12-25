@@ -3,6 +3,7 @@
 
 import { fromBase64, toBase64 } from "../../src/core/base64.ts";
 import { drawStrokes, type Stroke } from "../../src/core/drawing.ts";
+import { t } from "../../src/core/i18n.ts";
 import { contextSize, cropBox, visiblePart } from "../../src/core/geometry.ts";
 import type { CaptureKind, CaptureMeta, PageRect, Rect, Redaction, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskBox } from "./messages.ts";
@@ -37,21 +38,33 @@ export async function burnStrokes(png: string, strokes: Stroke[]): Promise<strin
   return encode(canvas);
 }
 
-/** Chrome allows two captures per second: the one of the page after a fix must not make the next note fail. */
-async function visibleTab(windowId: number): Promise<string> {
-  const shoot = () => chrome.tabs.captureVisibleTab(windowId, { format: "png" });
-  try {
-    return await shoot();
-  } catch (error) {
-    if (!/MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND/.test((error as Error).message)) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    return shoot();
+interface TabRef { id: number; windowId: number }
+
+/**
+ * Chrome captures the active tab of a window, whichever it is. If it is no longer the one that asks, the masks are
+ * not made for it: no image is kept. Chrome also allows two captures per second: a refused one is tried again.
+ */
+export async function visibleTab({ id, windowId }: TabRef): Promise<string> {
+  const check = async () => {
+    const [active] = await chrome.tabs.query({ active: true, windowId });
+    if (active?.id !== id) throw new Error(t("worker.noTab"));
+  };
+  for (let left = 1; ; left--) {
+    await check();
+    try {
+      const image = await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
+      await check();
+      return image;
+    } catch (error) {
+      if (left === 0 || !/MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND/.test((error as Error).message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
   }
 }
 
 /** The visible tab with the masks painted on it. */
-async function maskedTab(windowId: number, viewport: Viewport, masks: MaskBox[]) {
-  const dataUrl = await visibleTab(windowId);
+async function maskedTab(tab: TabRef, viewport: Viewport, masks: MaskBox[]) {
+  const dataUrl = await visibleTab(tab);
   const shot = await createImageBitmap(new Blob([fromBase64(dataUrl.slice(dataUrl.indexOf(",") + 1))]));
   const image = { width: shot.width, height: shot.height };
 
@@ -73,19 +86,19 @@ function crop(source: OffscreenCanvas, box: Rect): Promise<string> {
 }
 
 /** Several parts of the window, from a single capture. */
-export async function captureZones(windowId: number, zones: ViewportRect[], viewport: Viewport, masks: MaskBox[]): Promise<string[]> {
-  const { source, image } = await maskedTab(windowId, viewport, masks);
+export async function captureZones(tab: TabRef, zones: ViewportRect[], viewport: Viewport, masks: MaskBox[]): Promise<string[]> {
+  const { source, image } = await maskedTab(tab, viewport, masks);
   return Promise.all(zones.map((zone) => crop(source, cropBox(zone, viewport, image))));
 }
 
 export async function captureTab(
-  windowId: number,
+  tab: TabRef,
   zone: ViewportRect,
   pageZone: PageRect,
   viewport: Viewport,
   masks: MaskBox[],
 ): Promise<CaptureResult> {
-  const { source, image, painted } = await maskedTab(windowId, viewport, masks);
+  const { source, image, painted } = await maskedTab(tab, viewport, masks);
   const box = cropBox(zone, viewport, image);
 
   const size = contextSize(image);

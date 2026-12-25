@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
-import { canUndo, cleanDiff, diffStats, isProjectPath, lastUndo, MAX_DIFF_CHARS, shownDiff } from "../../src/core/changes.ts";
+import { canUndo, diffStats, isProjectPath, lastUndo, MAX_DIFF_CHARS, readDiff, shownDiff } from "../../src/core/changes.ts";
 import { LOCAL_SCOPE, LOCAL_USER, type AnnotationId, type IsoTime } from "../../src/core/model.ts";
 import { MASK } from "../../src/core/secrets.ts";
 import { createServer } from "../../src/mcp/server.ts";
@@ -25,25 +26,48 @@ test("a path outside the project, or that carries a user name, is refused", () =
 });
 
 test("the headers of a diff go, with their absolute paths", () => {
-  const raw = "diff --git a/home/ada/a.ts b/home/ada/a.ts\n--- /home/ada/a.ts\t2026\n+++ /home/ada/a.ts\n@@ -1,2 +1,2 @@ f()\n-a\n+b\n\n c\n\\ No newline at end of file\n";
-  assert.equal(cleanDiff(raw), "@@ -1,2 +1,2 @@ f()\n-a\n+b\n\n c\n\\ No newline at end of file");
+  const raw = "diff --git a/home/ada/a.ts b/home/ada/a.ts\n--- /home/ada/a.ts\t2026\n+++ /home/ada/a.ts\n@@ -1,3 +1,3 @@ f()\n-a\n+b\n\n c\n\\ No newline at end of file\n";
+  const diff = "@@ -1,3 +1,3 @@ f()\n-a\n+b\n\n c\n\\ No newline at end of file";
+  assert.deepEqual(readDiff(raw), { op: "modified", diff });
+  assert.deepEqual(readDiff(raw.replaceAll("\n", "\r\n")), { op: "modified", diff: `${diff.replaceAll("\n", "\r\n")}\r` });
 });
 
-test("what is not the diff of one file is refused", () => {
-  const second = "@@ -1 +1 @@\n-a\n+b\n--- /home/ada/b.ts\n+++ /home/ada/b.ts\n@@ -1 +1 @@\n-a\n+b";
-  for (const raw of ["", "-a\n+b", "@@ -1 +1 @@\n-a\noops", second, "@@@ -1 -1 +1 @@@\n a", "@@ -1 +1 @@\n-a\ndiff --git a/b b/b"]) {
-    assert.equal(cleanDiff(raw), null, JSON.stringify(raw));
+test("what is not the diff of one file is refused, with either line ending", () => {
+  const one = "--- /home/ada/b.ts\n+++ /home/ada/b.ts\n@@ -1 +1 @@\n-a\n+b";
+  const hunk = "@@ -1 +1 @@\n-a\n+b";
+  const refused = [
+    "", "-a\n+b", "@@", "@@ -1 +1 @@\n-a", "@@ -1 +1 @@\n-a\noops", "@@@ -1 -1 +1 @@@\n a",
+    `${one}\n${one}`, `${hunk}\n${one}`, `${hunk}\n--- /home/ada/b.ts\n+++ /home/ada/b.ts`, `${hunk}\ndiff --git a/b b/b`, `${hunk}\n+c`,
+    `diff --git a/x b/y\nrename from x\ndiff --git a/b b/b\n${one}`, `--- /home/ada/x\n${one}`,
+  ];
+  for (const raw of refused) {
+    assert.equal(readDiff(raw), null, JSON.stringify(raw));
+    assert.equal(readDiff(raw.replaceAll("\n", "\r\n")), null, `CRLF ${JSON.stringify(raw)}`);
+  }
+});
+
+test("a file created, filled, deleted or emptied is told by its headers, and refused without them", () => {
+  const plus = "@@ -0,0 +1 @@\n+a";
+  const minus = "@@ -1 +0,0 @@\n-a";
+  for (const end of ["\n", "\r\n"]) {
+    const op = (raw: string) => readDiff(raw.replaceAll("\n", end))?.op;
+    assert.equal(op(`--- /dev/null\n+++ b/a\n${plus}`), "created");
+    assert.equal(op(`--- a/a\n+++ b/a\n${plus}`), "modified");
+    assert.equal(op(`--- a/a\n+++ /dev/null\n${minus}`), "deleted");
+    assert.equal(op(`--- a/a\n+++ b/a\n${minus}`), "modified");
+    for (const raw of [plus, minus, `--- /dev/null\n+++ b/a\n${minus}`, `--- a/a\n+++ /dev/null\n${plus}`, `--- /dev/null\n+++ /dev/null\n${plus}`, `--- /dev/null\n+++ b/a\n@@ -1 +1 @@\n-a\n+b`]) {
+      assert.equal(op(raw), undefined, JSON.stringify(raw));
+    }
   }
 });
 
 test("removed and added lines that look like headers are counted", () => {
-  const diff = cleanDiff("--- a.sql\n+++ a.sql\n@@ -1,2 +1,2 @@\n--- old comment\n+++ counter\n x")!;
-  assert.deepEqual(diffStats(diff), { added: 1, removed: 1 });
+  const { diff } = readDiff("--- a.sql\n+++ a.sql\n@@ -1,2 +1,2 @@\n--- old comment\n+++ counter\n x\n@@ -9 +9 @@\n-a\n+b")!;
+  assert.deepEqual(diffStats(diff), { added: 2, removed: 2 });
 });
 
 test("a secret in a diff is masked", () => {
-  const diff = cleanDiff(`@@ -1 +1 @@\n-a\n+key = "ghp_${"a1".repeat(20)}"`)!;
-  assert.equal(diff, `@@ -1 +1 @@\n-a\n+key = "${MASK}"`);
+  assert.equal(readDiff(`@@ -1 +1 @@\n-a\n+key = "ghp_${"a1".repeat(20)}"`)!.diff, `@@ -1 +1 @@\n-a\n+key = "${MASK}"`);
 });
 
 test("a diff shows 200 lines, then says how many are hidden", () => {
@@ -88,15 +112,17 @@ async function session(changes: Array<{ path: string; diff: string }> | undefine
   const call = await connect(cwd);
   await host.create(sampleNote(ORIGIN), { zone: PNG, context: PNG });
   const resolved = await call("markspot_resolve_annotation", { id: ORIGIN, reply: "Corrigé.", ...(changes ? { changes } : {}) });
-  const askUndo = async (createdAt = new Date(Date.now() + 1000).toISOString()) => {
-    await host.create({ ...sampleNote(UNDO), createdAt: createdAt as IsoTime, author: LOCAL_USER, captures: {}, comment: "Annule", undoes: ORIGIN }, {});
-    return (await call("markspot_get_annotation", { id: UNDO })).text;
+  const askUndo = async (resolvedAt?: string) => {
+    const seen = (resolvedAt ?? (await host.get(ORIGIN))!.resolution!.resolvedAt) as IsoTime;
+    await host.create({ ...sampleNote(UNDO), author: LOCAL_USER, captures: {}, comment: "Annule", undoes: { id: ORIGIN, resolvedAt: seen } }, {});
+    return read();
   };
+  const read = async () => (await call("markspot_get_annotation", { id: UNDO })).text;
   const snapshot = async () => {
     const names = (await readdir(cwd, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).sort();
     return Promise.all(names.map(async (name) => [name, await readFile(name, "utf8")]));
   };
-  return { root, cwd, host, call, connect, resolved, askUndo, snapshot };
+  return { root, cwd, host, call, connect, resolved, askUndo, read, snapshot };
 }
 
 const refused = (text: string) => /Refused by Markspot/.test(text) && /Do not change any file/.test(text) && !/BEGIN-DIFFS/.test(text);
@@ -110,7 +136,7 @@ test("files unchanged since the fix: the undo gives the diffs, and the server wr
   const text = await s.askUndo();
   assert.equal(refused(text), false);
   assert.match(text, /none has changed since/);
-  assert.ok(text.includes(`file: ${FILE}\n${DIFF}`));
+  assert.ok(text.includes(`file modified by the fix: ${FILE}\n${DIFF}`));
   assert.deepEqual(await s.snapshot(), before);
 });
 
@@ -126,7 +152,7 @@ test("a file modified or deleted since the fix: the undo is refused, and names i
 });
 
 test("a file the fix deleted: undone if still missing, refused if it is back", async () => {
-  const s = await session([{ path: "vieux.css", diff: "@@ -1 +0,0 @@\n-a {}" }]);
+  const s = await session([{ path: "vieux.css", diff: "--- a/vieux.css\n+++ /dev/null\n@@ -1 +0,0 @@\n-a {}" }]);
   assert.equal((await s.host.get(ORIGIN))!.resolution!.changes![0]!.after, null);
   assert.equal(refused(await s.askUndo()), false);
   await writeFile(join(s.cwd, "vieux.css"), "a {}");
@@ -137,13 +163,13 @@ test("a file not found keeps the reply and the diff, without undo", async () => 
   const s = await session([{ path: "ailleurs/x.css", diff: DIFF }]);
   assert.equal(s.resolved.error, false);
   const origin = (await s.host.get(ORIGIN))!;
-  assert.deepEqual(origin.resolution!.changes, [{ path: "ailleurs/x.css", diff: DIFF }]);
+  assert.deepEqual(origin.resolution!.changes, [{ path: "ailleurs/x.css", op: "modified", diff: DIFF }]);
   assert.equal(canUndo(origin), false);
   assert.ok(refused(await s.askUndo()));
 });
 
 test("the undo is refused from another folder, for a masked secret, a fix done again or a deleted note", async () => {
-  const masked = await session([{ path: FILE, diff: `${DIFF}\n+/* ghp_${"a1".repeat(20)} */` }]);
+  const masked = await session([{ path: FILE, diff: `${DIFF.replace("+1 @@", "+1,2 @@")}\n+/* ghp_${"a1".repeat(20)} */` }]);
   assert.match(await masked.askUndo(), /masked secret/);
 
   const s = await session([{ path: FILE, diff: DIFF }]);
@@ -165,20 +191,68 @@ test("a wrong path, a wrong diff or too much text is refused; no changes is fine
   assert.equal(s.resolved.error, false);
   assert.equal((await s.host.get(ORIGIN))!.resolution!.changes, undefined);
   await s.host.reopen(ORIGIN, (await s.host.get(ORIGIN))!.resolution!.resolvedAt);
-  const big = `@@ -1 +1 @@\n+${"x".repeat(MAX_DIFF_CHARS)}`;
-  for (const change of [{ path: join(s.cwd, FILE), diff: DIFF }, { path: "../x", diff: DIFF }, { path: FILE, diff: "+a" }, { path: FILE, diff: big }]) {
+  const big = `@@ -0,0 +1 @@\n+${"x".repeat(MAX_DIFF_CHARS)}`;
+  for (const change of [{ path: join(s.cwd, FILE), diff: DIFF }, { path: "../x", diff: DIFF }, { path: FILE, diff: "+a" }, { path: FILE, diff: `--- a/x\n+++ b/x\n${big}` }]) {
     assert.ok((await s.call("markspot_resolve_annotation", { id: ORIGIN, reply: "x", changes: [change] })).error, change.path);
   }
   assert.equal((await s.host.get(ORIGIN))!.resolution, null, "nothing is written");
   assert.equal((await s.call("markspot_resolve_annotation", { id: ORIGIN, reply: "x", changes: [] })).error, false);
 });
 
-test("an undo counts for the current fix only, and only if the person asked", () => {
-  const note = (seq: number, createdAt: string, over: object = {}) => ({ annotation: { id: `n${seq}`, seq, createdAt, author: LOCAL_USER, ...over }, resolution: null }) as never;
-  const origin = { annotation: { id: "n1" }, resolution: { resolvedAt: "2026-02-01T00:00:00.000Z" } } as never;
-  const old = note(2, "2026-01-01T00:00:00.000Z", { undoes: "n1" });
-  const good = note(3, "2026-02-02T00:00:00.000Z", { undoes: "n1" });
-  const forged = note(4, "2026-02-02T00:00:00.000Z", { undoes: "n1", author: { kind: "agent", id: "unsigned", name: "?" } });
-  assert.equal(lastUndo([old, forged, note(5, "2026-02-02T00:00:00.000Z")], origin), undefined);
-  assert.equal(lastUndo([old, good, forged], origin), good);
+test("a file the fix created is to delete, an empty one it filled is to edit", async () => {
+  const s = await session([
+    { path: "neuf.css", diff: "--- /dev/null\n+++ b/neuf.css\n@@ -0,0 +1 @@\n+a {}" },
+    { path: "vide.css", diff: "--- a/vide.css\n+++ b/vide.css\n@@ -0,0 +1 @@\n+a {}" },
+  ], { "neuf.css": "a {}\n", "vide.css": "a {}\n" });
+  const text = await s.askUndo();
+  assert.match(text, /file created by the fix: neuf\.css/);
+  assert.match(text, /file modified by the fix: vide\.css/);
+});
+
+test("a folder replaced by a file is not a file still deleted", async () => {
+  const s = await session([{ path: "dossier/a", diff: "--- a/dossier/a\n+++ /dev/null\n@@ -1 +0,0 @@\n-a" }]);
+  assert.equal(refused(await s.askUndo()), false, "folder gone with its file");
+  await writeFile(join(s.cwd, "dossier"), "autre chose");
+  assert.ok(refused(await s.read()));
+});
+
+test("a link is never followed, at the fix or at the undo, on the file or a folder above it", { skip: process.platform === "win32" }, async () => {
+  const s = await session([{ path: FILE, diff: DIFF }]);
+  assert.equal(refused(await s.askUndo()), false);
+  const outside = join(s.root, "dehors");
+  await rename(join(s.cwd, "src"), outside);
+  await symlink(outside, join(s.cwd, "src"));
+  assert.ok(refused(await s.read()), "same content, through a linked folder");
+  await rm(join(s.cwd, "src"));
+  await mkdir(join(s.cwd, "src"));
+  await symlink(join(s.root, "dehors/carte.css"), join(s.cwd, FILE));
+  assert.ok(refused(await s.read()), "same content, through a linked file");
+  await rm(join(s.cwd, FILE));
+  execFileSync("mkfifo", [join(s.cwd, FILE)]);
+  assert.ok(refused(await s.read()), "a special file, without waiting for it");
+
+  // At the fix: no state is kept, so there is no button.
+  const linked = await session(undefined);
+  await linked.host.reopen(ORIGIN, (await linked.host.get(ORIGIN))!.resolution!.resolvedAt);
+  await mkdir(join(linked.root, "ext"));
+  await writeFile(join(linked.root, "ext/a"), FIXED);
+  await symlink(join(linked.root, "ext"), join(linked.cwd, "lien"));
+  await linked.call("markspot_resolve_annotation", { id: ORIGIN, reply: "x", changes: [{ path: "lien/a", diff: DIFF }, { path: "lien/b", diff: "--- a/b\n+++ /dev/null\n@@ -1 +0,0 @@\n-a" }] });
+  const origin = (await linked.host.get(ORIGIN))!;
+  assert.deepEqual(origin.resolution!.changes!.map((c) => "after" in c), [false, false]);
+  assert.equal(canUndo(origin), false);
+});
+
+test("an undo counts for the fix it names only, and only if the person asked", () => {
+  const [AT, BEFORE] = ["2026-02-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"];
+  const note = (seq: number, resolvedAt: string, over: object = {}, resolution: object | null = null) =>
+    ({ annotation: { id: `n${seq}`, seq, author: LOCAL_USER, undoes: { id: "n1", resolvedAt }, ...over }, resolution }) as never;
+  const origin = { annotation: { id: "n1" }, resolution: { resolvedAt: AT } } as never;
+  const old = note(2, BEFORE);
+  const good = note(3, AT);
+  const forged = note(4, AT, { author: { kind: "agent", id: "unsigned", name: "?" } });
+  const refusal = note(5, AT, {}, { reply: "non" });
+  assert.equal(lastUndo([old, forged, note(6, AT, { undoes: undefined })], origin), undefined);
+  assert.equal(lastUndo([old, good, forged, refusal], origin), good, "an open request counts before a later refusal");
+  assert.equal(lastUndo([refusal], origin), refusal);
 });

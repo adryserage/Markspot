@@ -1,10 +1,11 @@
 // The files of a fix, compared with the disk: right after the fix, then when the person asks to undo it.
 // Only reads: Claude is the one that changes the files.
 
-import { readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
-import { diffStats, type FileChange } from "../core/changes.ts";
+import type { FileChange } from "../core/changes.ts";
 import type { ProjectRef, Thread } from "../core/model.ts";
 import { MASK } from "../core/secrets.ts";
 import { cleanName, projectOf } from "../store/dispatch.ts";
@@ -19,24 +20,42 @@ export interface UndoCheck {
   blocked: string[];
 }
 
-/** The hash of a file, null if it does not exist, undefined if it cannot be read. */
+/**
+ * The hash of a file, null if it does not exist, undefined if that is not certain. No link is followed, folders
+ * included: it could lead out of the project. A folder replaced by a file, or a special file, is not certain either.
+ */
 async function hashOf(cwd: string, path: string): Promise<string | null | undefined> {
+  const segments = path.split("/").filter((segment) => segment !== "" && segment !== ".");
   try {
-    return sha256(await readFile(join(cwd, path)));
+    let at = cwd;
+    for (const [i, segment] of segments.entries()) {
+      at = join(at, segment);
+      const found = await lstat(at);
+      if (i < segments.length - 1) {
+        if (!found.isDirectory()) return undefined;
+        continue;
+      }
+      if (!found.isFile()) return undefined;
+      const file = await open(at, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      try {
+        const opened = await file.stat();
+        return opened.isFile() && opened.ino === found.ino && opened.dev === found.dev ? sha256(await file.readFile()) : undefined;
+      } finally {
+        await file.close();
+      }
+    }
+    return undefined;
   } catch (error) {
-    return ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "") ? null : undefined;
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : undefined;
   }
 }
 
-/** Only removed lines, in one hunk that leaves nothing. */
-const deletesFile = (diff: string): boolean => /^@@ -\S+ \+0,0 @@/.test(diff) && diffStats(diff).added === 0;
-
-/** Adds the state of each file. A missing file that the diff does not delete was named from another folder: no state. */
+/** Adds the state of each file. No state if it does not match what the fix did, as when the path was named from another folder. */
 export function withHashes(cwd: string, changes: FileChange[]): Promise<FileChange[]> {
   return Promise.all(
-    changes.map(async ({ path, diff }) => {
-      const after = await hashOf(cwd, path);
-      return after === undefined || (after === null && !deletesFile(diff)) ? { path, diff } : { path, diff, after };
+    changes.map(async (change) => {
+      const after = await hashOf(cwd, change.path);
+      return after === undefined || (after === null) !== (change.op === "deleted") ? change : { ...change, after };
     }),
   );
 }
@@ -48,12 +67,13 @@ export function projectHere(cwd: string): ProjectRef | undefined {
 }
 
 export async function checkUndo(store: ThreadReader, cwd: string, undo: Thread): Promise<UndoCheck> {
-  const origin = undo.annotation.undoes ? await store.get(undo.annotation.undoes) : null;
+  const { undoes } = undo.annotation;
+  const origin = undoes ? await store.get(undoes.id) : null;
   if (!origin) return { seq: null, changes: [], blocked: ["the note to undo was deleted"] };
   const { seq } = origin.annotation;
   const { resolution } = origin;
   if (!origin.verified || !resolution?.changes || !resolution.project) return { seq, changes: [], blocked: ["the changes of that note are no longer known"] };
-  if (Date.parse(undo.annotation.createdAt) < Date.parse(resolution.resolvedAt)) return { seq, changes: [], blocked: ["that note was reopened and fixed again since"] };
+  if (undoes!.resolvedAt !== resolution.resolvedAt) return { seq, changes: [], blocked: ["that note was reopened and fixed again since"] };
   const here = projectHere(cwd);
   if (here?.dir !== resolution.project.dir || here.host !== resolution.project.host) return { seq, changes: [], blocked: ["the change was made in another folder or on another computer"] };
   const blocked: string[] = [];
@@ -63,7 +83,7 @@ export async function checkUndo(store: ThreadReader, cwd: string, undo: Thread):
     else if (diff.includes(MASK)) blocked.push(`the diff of ${name} has a masked secret`);
     else {
       const now = await hashOf(cwd, path);
-      if (now === undefined) blocked.push(`${name} cannot be read`);
+      if (now === undefined) blocked.push(`${name} cannot be checked: a folder, a link or a special file is in its place or on its path`);
       else if (now !== after) blocked.push(`${name} ${now === null ? "was deleted" : "was modified"} since the fix`);
     }
   }

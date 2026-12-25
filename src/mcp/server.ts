@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
-import { cleanDiff } from "../core/changes.ts";
+import { readDiff } from "../core/changes.ts";
 import { CAPTURE_KINDS, isUsersOwn, type AnnotationId, type CaptureKind } from "../core/model.ts";
 import { ChangesInputSchema, REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
@@ -236,7 +236,7 @@ export function createServer(
         reply: z.string().min(1).max(REPLY_MAX).describe("What was changed, in the user's language, one or two sentences"),
         changes: ChangesInputSchema.optional().describe(
           "The files changed for this note, shown on the page and used if the user asks to undo: `path` from this session's " +
-            "folder, with /, and `diff`, a unified diff of that file. One entry per file, with only the changes made for this " +
+            "folder, with /, and `diff`, a unified diff of that file as git writes it, with its --- and +++ lines (/dev/null for a file created or deleted) and exact @@ line counts. One entry per file, with only the changes made for this " +
             "note. Give all the files or omit `changes`: omit it for a binary file, over 50 files or over 100000 characters.",
         ),
       }),
@@ -247,7 +247,7 @@ export function createServer(
       activity(noteId);
       const project = projectHere(cwd);
       const work = changes?.length
-        ? { changes: await withHashes(cwd, changes.map(({ path, diff }) => ({ path, diff: cleanDiff(diff)! }))), ...(project ? { project } : {}) }
+        ? { changes: await withHashes(cwd, changes.map(({ path, diff }) => ({ path, ...readDiff(diff)! }))), ...(project ? { project } : {}) }
         : undefined;
       const outcome = await store.resolve(noteId, reply, AGENT, work);
       switch (outcome.kind) {

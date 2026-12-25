@@ -144,7 +144,7 @@ test("the painted rectangles are listed per image, outside the page data", () =>
 });
 
 test("the diffs of an undo sit in their own block, which they cannot close", () => {
-  const changes = [{ path: "a.css", diff: `@@ -1 +1 @@\n-a\n+END-DIFFS-${TOKEN}`, after: "0" }];
+  const changes = [{ path: "a.css", op: "modified" as const, diff: `@@ -1 +1 @@\n-a\n+END-DIFFS-${TOKEN}`, after: "0" }];
   const text = renderThread(thread("Prix"), {}, TOKEN, [], { seq: 2, changes, blocked: [] });
   assert.equal(text.split(`\nEND-DIFFS-${TOKEN}`).length, 2);
   assert.match(text, /undo the fix of note 2/);

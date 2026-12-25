@@ -7,6 +7,8 @@ import { maskSecrets } from "./secrets.ts";
 export interface FileChange {
   /** Relative to the session's folder, with "/". */
   path: string;
+  /** What the fix did to the file: undoing "created" deletes it, undoing "modified" never does. */
+  op: "created" | "modified" | "deleted";
   /** The hunks of a unified diff, without the file headers. */
   diff: string;
   /** sha256 of the file right after the fix; null: the fix deleted it. Absent: not checked, so it cannot be undone. */
@@ -22,18 +24,52 @@ export const DIFF_LINES_SHOWN = 200;
 export const isProjectPath = (path: string): boolean =>
   path.length > 0 && path.length <= 1000 && !/^[/~]|^[a-z][a-z\d+.-]*:|\\|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/iu.test(path) && !path.split("/").includes("..");
 
+/** The number of lines a hunk announces on each side, before and after. */
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
 /**
- * The hunks of a diff of one file, secrets masked. null if it is not one. What comes before the first
- * hunk is dropped: the "---" and "+++" headers can carry absolute paths.
+ * Reads a unified diff of one file: what it does to the file, and its hunks, secrets masked. null if it is not
+ * one. The "---" and "+++" headers can carry absolute paths: only /dev/null is read there, then they are dropped.
  */
-export function cleanDiff(raw: string): string | null {
-  const start = /^@@(?!@)/m.exec(raw)?.index;
+export function readDiff(raw: string): Pick<FileChange, "op" | "diff"> | null {
+  const start = /^@@ /m.exec(raw)?.index;
   if (start === undefined) return null;
-  const hunks = raw.slice(start).replace(/\n$/, "");
-  // The headers of a second file would pass for a removed and an added line.
-  if (/^--- .*\n\+\+\+ .*\n@@/m.test(hunks)) return null;
-  if (!hunks.split("\n").every((line) => /^(?:[ +\-\\]|@@(?!@)|\r?$)/.test(line))) return null;
-  return maskSecrets(hunks);
+  const headers = raw.slice(0, start).split(/\r?\n/);
+  const starting = (mark: string) => headers.filter((line) => line.startsWith(mark));
+  const [old, now] = [starting("--- "), starting("+++ ")];
+  if (starting("diff ").length > 1 || old.length > 1 || now.length !== old.length) return null;
+
+  // Each hunk holds exactly the lines it announces: the headers of a second file cannot pass for content.
+  const lines = raw.slice(start).split("\n");
+  let end = 0;
+  let [before, after] = [0, 0];
+  let hunks = 0;
+  let zero = { before: false, after: false };
+  while (HUNK.test(lines[end] ?? "")) {
+    const [, from, a = "1", to, b = "1"] = HUNK.exec(lines[end++]!)!;
+    [before, after] = [Number(a), Number(b)];
+    zero = { before: from === "0" && before === 0, after: to === "0" && after === 0 };
+    hunks++;
+    while (before > 0 || after > 0 || lines[end]?.startsWith("\\")) {
+      const line = lines[end++];
+      if (line === undefined) return null;
+      const mark = line === "" || line === "\r" ? " " : line[0];
+      if (mark === "\\") continue;
+      if (mark !== " " && mark !== "+" && mark !== "-") return null;
+      if (mark !== "+") before--;
+      if (mark !== "-") after--;
+      if (before < 0 || after < 0) return null;
+    }
+  }
+  if (hunks === 0 || lines.slice(end).some((line) => line.trim() !== "")) return null;
+
+  const missing = (header: string | undefined) => /^\S+ \/dev\/null(?:\s|$)/.test(header ?? "");
+  const [created, deleted] = [missing(old[0]), missing(now[0])];
+  if (created && deleted) return null;
+  // A file created and an empty file filled have the same hunk (and so do deleted and emptied): the headers must tell.
+  if (created ? hunks > 1 || !zero.before : zero.before && old.length === 0) return null;
+  if (deleted ? hunks > 1 || !zero.after : zero.after && old.length === 0) return null;
+  return { op: created ? "created" : deleted ? "deleted" : "modified", diff: maskSecrets(lines.slice(0, end).join("\n")) };
 }
 
 export function diffStats(diff: string): { added: number; removed: number } {
@@ -56,12 +92,12 @@ export const canUndo = ({ annotation, resolution, verified }: Thread): boolean =
   (resolution.changes?.length ?? 0) > 0 &&
   resolution.changes!.every((change) => change.after !== undefined);
 
-/** The last request to undo the current resolution of a note. One made before the note was reopened and fixed again does not count. */
+/** The request to undo this resolution of a note: the one open or done, otherwise the last refused. One made for an earlier fix does not count. */
 export function lastUndo<T extends { annotation: Annotation; resolution: Resolution | null }>(notes: T[], origin: T): T | undefined {
-  const since = Date.parse(origin.resolution?.resolvedAt ?? "");
-  return notes
-    .filter(({ annotation: a }) => a.undoes === origin.annotation.id && a.author.kind === "user" && Date.parse(a.createdAt) >= since)
-    .sort((a, b) => b.annotation.seq - a.annotation.seq)[0];
+  const asked = notes
+    .filter(({ annotation: { undoes, author } }) => author.kind === "user" && undoes?.id === origin.annotation.id && undoes.resolvedAt === origin.resolution?.resolvedAt)
+    .sort((a, b) => b.annotation.seq - a.annotation.seq);
+  return asked.find((undo) => undoState(undo) !== "refused") ?? asked[0];
 }
 
 /** Open, undone (Claude gives the files it put back), or refused. */

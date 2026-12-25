@@ -104,8 +104,8 @@ export interface NewAnnotation {
   comment: string;
   /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop, none, one or two. */
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
-  /** The person asks to undo the fix of this note. */
-  undoes?: AnnotationId;
+  /** The person asks to undo this fix: a note, and the resolution whose diff was on screen. Such a request cannot be edited. */
+  undoes?: { id: AnnotationId; resolvedAt: IsoTime };
 }
 
 export interface Annotation extends NewAnnotation {

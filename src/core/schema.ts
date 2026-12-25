@@ -3,7 +3,7 @@
 // an old note (trial version, without bounds) still gets through.
 // Not imported by the extension: zod stays out of its bundle.
 
-import { MAX_CHANGES, MAX_DIFF_CHARS, cleanDiff, isProjectPath } from "./changes.ts";
+import { MAX_CHANGES, MAX_DIFF_CHARS, isProjectPath, readDiff } from "./changes.ts";
 import { cleanSourceHint } from "./source-hint.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
@@ -96,7 +96,7 @@ export const NewAnnotationSchema = z.object({
   viewport: z.object({ width: finite, height: finite, devicePixelRatio: finite, scrollX: finite, scrollY: finite }).optional(),
   comment: z.string().min(1).max(COMMENT_MAX),
   captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }),
-  undoes: AnnotationIdSchema.optional(),
+  undoes: z.object({ id: AnnotationIdSchema, resolvedAt: z.iso.datetime() }).optional(),
 });
 
 export const AnnotationSchema = NewAnnotationSchema.extend({
@@ -106,15 +106,15 @@ export const AnnotationSchema = NewAnnotationSchema.extend({
   updatedAt: z.iso.datetime().optional(),
 });
 
-const FileChangeSchema = z.object({
-  path: z.string().refine(isProjectPath, "path must be relative to the session's folder, with / and without .."),
-  diff: z.string().refine((diff) => cleanDiff(diff) !== null, "diff must be the unified diff of one file, with its @@ lines"),
-});
+const PathSchema = z.string().refine(isProjectPath, "path must be relative to the session's folder, with / and without ..");
+const DiffSchema = z
+  .string()
+  .refine((diff) => readDiff(diff) !== null, "diff must be the unified diff of one file, with exact line counts in its @@ lines, and its --- and +++ lines (/dev/null for a file created or deleted)");
 const underLimit = (changes: { diff: string }[]) => changes.reduce((sum, { diff }) => sum + diff.length, 0) <= MAX_DIFF_CHARS;
 const TOO_LONG = `the diffs are over ${MAX_DIFF_CHARS} characters in all: omit changes`;
 
 /** What Claude gives to markspot_resolve_annotation. */
-export const ChangesInputSchema = z.array(FileChangeSchema.strict()).max(MAX_CHANGES).refine(underLimit, TOO_LONG);
+export const ChangesInputSchema = z.array(z.strictObject({ path: PathSchema, diff: DiffSchema })).max(MAX_CHANGES).refine(underLimit, TOO_LONG);
 
 export const ResolutionSchema = z.object({
   schemaVersion: z.literal(1),
@@ -124,7 +124,7 @@ export const ResolutionSchema = z.object({
   reply: z.string().min(1).max(REPLY_MAX),
   // Malformed, they are dropped: the reply stays.
   changes: z
-    .array(FileChangeSchema.extend({ after: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional() }))
+    .array(z.object({ path: PathSchema, op: z.enum(["created", "modified", "deleted"]), diff: z.string(), after: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional() }))
     .min(1)
     .max(MAX_CHANGES)
     .refine(underLimit, TOO_LONG)
@@ -164,7 +164,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     id: AnnotationIdSchema,
     reply: z.string().min(1).max(REPLY_MAX),
   }),
-  z.object({ type: z.literal("undo"), requestId: z.number().int(), id: AnnotationIdSchema, comment: z.string().min(1).max(COMMENT_MAX) }),
+  z.object({ type: z.literal("undo"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime(), comment: z.string().min(1).max(COMMENT_MAX) }),
   z.object({ type: z.literal("reopen"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime() }),
   z.object({
     type: z.literal("send"),

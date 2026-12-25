@@ -4,7 +4,7 @@
 //                         /zone.png, context.png
 //                         /resolution.json   created once (exclusive link)
 //   <dataDir>/<scope>/.seq/<n>               reserved pin number (exclusive creation)
-//   <dataDir>/.staging/<pid>-<id>/           note being written, invisible to readers
+//   <dataDir>/.staging/<pid>-<id>-<r>/           note being written, invisible to readers
 //   <dataDir>/.trash/                        notes being deleted
 //   <dataDir>/settings.json                  settings of the folder (automatic wake-up), replaced by rename
 //   <dataDir>/features.json                  "Claude Desktop can send notes" option, replaced by rename
@@ -89,6 +89,8 @@ export type ThreadChange = { kind: "upserted"; thread: Thread } | { kind: "remov
 type EditOutcome =
   | { kind: "edited"; thread: Thread }
   | { kind: "already_resolved"; thread: Thread }
+  /** A request to undo a fix: with another text, Claude would still be told to undo it. */
+  | { kind: "locked"; thread: Thread }
   | { kind: "not_found" };
 
 /** One image per capture described in annotation.captures, no more and no less. */
@@ -458,8 +460,8 @@ async function createNote(paths: Layout, read: ThreadReader, key: Buffer | null 
   await mkdir(paths.staging, { recursive: true, mode: DIR_MODE });
   const seq = await reserveSeq(paths, input.id);
   const annotation: Annotation = { ...input, schemaVersion: 1, seq };
-  const staging = join(paths.staging, `${process.pid}-${input.id}`);
-  await rm(staging, { recursive: true, force: true });
+  // Random: two computers that create the same note on a share can have the same pid.
+  const staging = join(paths.staging, `${process.pid}-${input.id}-${randomBytes(4).toString("hex")}`);
   await mkdir(staging, { mode: DIR_MODE });
   const hashes = Object.fromEntries(CAPTURE_KINDS.flatMap((kind) => (pngs[kind] ? [[kind, sha256(pngs[kind])]] : [])));
   const written = key ? signNote(key, annotation, hashes) : annotation;
@@ -594,6 +596,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       const thread = await read.get(id);
       if (!thread) return { kind: "not_found" };
       if (thread.resolution) return { kind: "already_resolved", thread };
+      if (thread.annotation.undoes) return { kind: "locked", thread };
       if (thread.annotation.comment === comment) return { kind: "edited", thread };
       const file = join(paths.note(id), "annotation.json");
       // The hashes already signed are reused: a capture or a note changed in the meantime is not signed here.

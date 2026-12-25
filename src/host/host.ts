@@ -3,7 +3,7 @@
 // the extension the changes made by the MCP servers (note resolved, removed).
 
 import type { Readable, Writable } from "node:stream";
-import { ulid } from "ulid";
+import { encodeTime } from "ulid";
 import { fromBase64 } from "../core/base64.ts";
 import { canUndo, lastUndo, undoState } from "../core/changes.ts";
 import { LOCAL_SCOPE, LOCAL_USER, isUsersOwn, type AnnotationId, type IsoTime, type NewAnnotation } from "../core/model.ts";
@@ -16,6 +16,7 @@ import {
   type InstallStatus,
 } from "../core/protocol.ts";
 import { ExtensionToHostSchema } from "../core/schema.ts";
+import { sha256 } from "../store/integrity.ts";
 import type { HostStore } from "../store/store.ts";
 
 export function encodeFrame(message: HostToExtension): Buffer {
@@ -96,6 +97,16 @@ function requestIdOf(raw: unknown): number | null {
   return typeof id === "number" ? id : null;
 }
 
+const ULID_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/**
+ * The id of a request to undo is drawn from the fix and from the last refused request. Two hosts asked at the
+ * same time (two browsers, two computers) then create the same note: the first one wins, as for any note.
+ */
+function undoId(origin: AnnotationId, resolvedAt: string, refused = ""): AnnotationId {
+  const hash = Buffer.from(sha256(Buffer.from(JSON.stringify(["undo", origin, resolvedAt, refused]))), "hex");
+  return (encodeTime(Date.parse(resolvedAt)) + [...hash.subarray(0, 16)].map((byte) => ULID_CHARS[byte & 31]).join("")) as AnnotationId;
+}
+
 async function handle(
   message: Exclude<ExtensionToHost, { type: "status" }>,
   store: HostStore,
@@ -125,7 +136,7 @@ async function handle(
         send({
           type: "rejected",
           requestId: message.requestId,
-          reason: outcome.kind === "already_resolved" ? "note already resolved" : "note not found",
+          reason: outcome.kind === "already_resolved" ? "note already resolved" : outcome.kind === "locked" ? "request to undo" : "note not found",
         });
       return;
     }
@@ -145,7 +156,7 @@ async function handle(
     }
     case "undo": {
       const origin = await store.get(message.id);
-      if (!origin?.resolution || !canUndo(origin)) {
+      if (!origin?.resolution || !canUndo(origin) || origin.resolution.resolvedAt !== message.resolvedAt) {
         send({ type: "rejected", requestId: message.requestId, reason: "cannot undo" });
         return;
       }
@@ -156,10 +167,9 @@ async function handle(
       }
       const { page, mark, viewport } = origin.annotation;
       const thread = last && undoState(last) === "open" ? last : await store.create({
-        id: ulid() as AnnotationId,
+        id: undoId(origin.annotation.id, message.resolvedAt, last?.annotation.id),
         scope: LOCAL_SCOPE,
-        // Never before the fix, even if the clock of the computer that made it is ahead.
-        createdAt: new Date(Math.max(Date.now(), Date.parse(origin.resolution.resolvedAt))).toISOString() as IsoTime,
+        createdAt: new Date().toISOString() as IsoTime,
         author: LOCAL_USER,
         source: { kind: "extension", trust: "owner" },
         page,
@@ -167,8 +177,13 @@ async function handle(
         ...(viewport ? { viewport } : {}),
         comment: message.comment,
         captures: {},
-        undoes: origin.annotation.id,
+        undoes: { id: origin.annotation.id, resolvedAt: origin.resolution.resolvedAt },
       }, {});
+      // The id can be guessed: a note dropped in the folder under it is not the person's request.
+      if (!isUsersOwn(thread) || thread.resolution) {
+        send({ type: "rejected", requestId: message.requestId, reason: "cannot undo" });
+        return;
+      }
       send({ type: "created", requestId: message.requestId, thread });
       return;
     }

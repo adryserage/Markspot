@@ -259,13 +259,14 @@ test("undo: one open request per fix, none once it is undone, none for a note th
     const store = await openHostStore(cfg);
     const agent = await openAgentStore(cfg);
     const claude = { kind: "agent", id: "claude-code", name: "Claude" } as const;
-    const work = { changes: [{ path: "a.css", diff: "@@ -1 +1 @@\n-a\n+b", after: "0".repeat(64) }], project: { name: "site", host: "poste", dir: "0123456789ab" } };
-    const ask = async (id: string) => {
+    const work = { changes: [{ path: "a.css", op: "modified" as const, diff: "@@ -1 +1 @@\n-a\n+b", after: "0".repeat(64) }], project: { name: "site", host: "poste", dir: "0123456789ab" } };
+    const ask = async (id: string, resolvedAt?: string, from = store) => {
+      const seen = resolvedAt ?? (await store.get(id as never))?.resolution?.resolvedAt ?? "2026-01-01T00:00:00.000Z";
       const input = new PassThrough();
       const output = new PassThrough();
       const received = collect(output);
-      const done = runHost({ ...options(input, output), openStore: async () => store });
-      input.write(frame({ type: "undo", requestId: 1, id, comment: "Annule" }));
+      const done = runHost({ ...options(input, output), openStore: async () => from });
+      input.write(frame({ type: "undo", requestId: 1, id, resolvedAt: seen, comment: "Annule" }));
       input.end();
       await done;
       return received().find((m) => (m as { requestId?: number }).requestId === 1) as { type: string; reason?: string; thread: Thread };
@@ -275,8 +276,12 @@ test("undo: one open request per fix, none once it is undone, none for a note th
     assert.equal((await ask(note.id)).reason, "cannot undo", "still open");
     await agent.resolve(note.id, "Corrigé", claude, work);
 
-    const first = (await ask(note.id)).thread;
-    assert.equal(first.annotation.undoes, note.id);
+    assert.equal((await ask(note.id, "2026-01-01T00:00:00.000Z")).reason, "cannot undo", "the card shows an earlier fix");
+    const other = await openHostStore(cfg);
+    const both = await Promise.all([ask(note.id), ask(note.id, undefined, other), ask(note.id), ask(note.id, undefined, other)]);
+    assert.equal(new Set(both.map((m) => m.thread.annotation.id)).size, 1, "two hosts at once: one note");
+    const first = both[0]!.thread;
+    assert.deepEqual(first.annotation.undoes, { id: note.id, resolvedAt: (await store.get(note.id))!.resolution!.resolvedAt });
     assert.equal(first.annotation.author.kind, "user");
     assert.equal(first.verified, true);
     assert.deepEqual([first.annotation.comment, first.annotation.page, first.annotation.captures], ["Annule", note.page, {}]);

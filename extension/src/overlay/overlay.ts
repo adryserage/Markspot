@@ -795,7 +795,11 @@ class Overlay {
     this.#notes = site.filter((n) => pageKeyOf(n.annotation.page.url) === this.#page);
     this.#renderPins();
     this.#menu.update(this.#notes, this.#site);
-    this.#showUndo?.();
+    // Reopened or fixed again elsewhere: the card would show the diff of an earlier fix.
+    const card = this.#cardNote;
+    const fresh = card?.resolution ? this.#site.find((n) => n.annotation.id === card.annotation.id) : undefined;
+    if (fresh && !this.#cardCancel && fresh.resolution?.resolvedAt !== card!.resolution!.resolvedAt) void this.#openCard(fresh);
+    else this.#showUndo?.();
   }
 
   #anchorOf({ anchor }: Mark): Element | null {
@@ -923,7 +927,7 @@ class Overlay {
     // A request to undo would cover the pin of its note, whose card already shows it.
     const ids = new Set(this.#notes.map((n) => n.annotation.id));
     this.#pins.replaceChildren(
-      ...this.#notes.filter(({ annotation: { undoes } }) => !undoes || !ids.has(undoes)).map((note) => {
+      ...this.#notes.filter(({ annotation: { undoes } }) => !undoes || !ids.has(undoes.id)).map((note) => {
         const { annotation } = note;
         const pin = el("button", `pin ${stateClass(note)}`, String(annotation.seq));
         pin.type = "button";
@@ -980,7 +984,7 @@ class Overlay {
     close.type = "button";
     close.addEventListener("click", () => this.#closePanel());
     // "Edit": the comment becomes a field; once saved, the card reopens up to date.
-    const editButton = resolution ? null : el("button", "ghost", t("common.edit"));
+    const editButton = resolution || annotation.undoes ? null : el("button", "ghost", t("common.edit"));
     if (editButton) {
       editButton.type = "button";
       editButton.addEventListener("click", (e) => {
@@ -1078,7 +1082,7 @@ class Overlay {
     undoButton.addEventListener("click", async (e) => {
       if (!e.isTrusted) return;
       undoButton.disabled = true;
-      const reply = await ask({ type: "undo", id: annotation.id });
+      const reply = await ask({ type: "undo", id: annotation.id, resolvedAt: resolution!.resolvedAt });
       undoButton.disabled = false;
       if (!reply.ok) say(t("overlay.notSent", { error: reply.error }), "");
       else if (reply.type !== "undo") say(t("overlay.notSent", { error: t("common.unexpected") }), "");

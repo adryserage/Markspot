@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { chromium, type CDPSession, type Page } from "playwright-core";
-import { loadConfig, openAgentStore } from "../../src/store/store.ts";
+import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
@@ -96,7 +96,7 @@ try {
     reply: "Carte en vert.",
     changes: [
       { path: "src/Carte.html", diff: `--- /home/ada/Carte.html\n+++ /home/ada/Carte.html\n@@ -1 +1 @@\n-<b>avant</b>\n+${HOSTILE}` },
-      { path: "src/longue.css", diff: ["@@ -0,0 +1,230 @@", ...added].join("\n") },
+      { path: "src/longue.css", diff: ["--- /dev/null", "+++ b/src/longue.css", "@@ -0,0 +1,230 @@", ...added].join("\n") },
     ],
   });
   await call("markspot_resolve_annotation", { id: plain.id, reply: "Texte agrandi." });
@@ -172,12 +172,18 @@ try {
   const sent = (await waiting).structuredContent as { dispatch_id?: string; annotations: { id: string; comment: string }[] };
   assert.ok(sent.dispatch_id);
   const [undo] = await open();
-  assert.equal(undo!.annotation.undoes, card.id);
+  assert.equal(undo!.annotation.undoes?.id, card.id);
   assert.deepEqual(sent.annotations.map((a) => a.id), [undo!.annotation.id]);
   assert.equal(sent.annotations[0]!.comment, `Annule le changement fait pour la note ${card.seq}.`);
   assert.ok((await texts()).includes(`Annulation demandée dans la note ${undo!.annotation.seq} : en attente de Claude`));
   assert.ok(!(await texts()).includes("Annuler ce changement"), "one request at a time");
   assert.equal((await flat(dom)).filter(cls("pin")).length, 2, "the request has no pin of its own");
+
+  // A changed text would not change what Claude is told: the request cannot be edited.
+  await click(page, dom, cls("menu-toggle"), "menu toggle");
+  assert.ok(await shown("menu-item"));
+  assert.ok(!(await texts()).includes("Modifier"), "the request can be edited");
+  await click(page, dom, cls("menu-toggle"), "menu toggle");
 
   // The file changed since: Claude is told to refuse, and the card says why without being opened again.
   await writeFile(join(cwd, "src/Carte.html"), "modifié à la main");
@@ -190,6 +196,17 @@ try {
   assert.ok(end.includes(why) && end.includes("Changement non annulé"), end.join("|"));
   assert.ok(end.includes("Annuler ce changement"), "the person can ask again");
   console.log("ok: the request to undo reaches the session, and its refusal shows in the card");
+
+  // Reopened and fixed again from another window: the open card follows, it does not keep the first diff.
+  const host = await openHostStore(await loadConfig());
+  await host.reopen(card.id, (await host.get(card.id))!.resolution!.resolvedAt);
+  await call("markspot_resolve_annotation", { id: card.id, reply: "Refait.", changes: [{ path: "src/longue.css", diff: "@@ -1 +1 @@\n-x\n+second essai" }] });
+  await until(async () => (await texts()).includes("+second essai\n"));
+  const again = await texts();
+  assert.ok(again.includes("+second essai\n") && again.includes("Refait."), again.join("|"));
+  assert.ok(!again.includes(`+${HOSTILE}\n`) && !again.includes(why), "nothing of the first fix is left");
+  assert.equal((await flat(dom)).filter(cls("card")).length, 1);
+  console.log("ok: the card follows a note fixed again");
 
   // Deleted, a note leaves no capture behind.
   await store.clear({ state: "all", urlPrefix: url });

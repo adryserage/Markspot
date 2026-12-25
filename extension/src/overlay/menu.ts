@@ -648,7 +648,7 @@ export class NotesMenu {
       this.#message.classList.toggle("error", Boolean(error));
     });
     side.append(toggle);
-    if (state !== "resolved") {
+    if (state !== "resolved" && !note.annotation.undoes) {
       const edit = el("button", "ghost small", t("common.edit"));
       edit.type = "button";
       edit.addEventListener("click", () => this.#startEdit(item, note));

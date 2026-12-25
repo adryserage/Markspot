@@ -66,7 +66,7 @@ Quand Claude a réglé la note, sa fiche peut aussi montrer :
 
 - « Avant » et « Après » : la capture de la note et une capture du même élément après la correction, avec un curseur. Recharge la page, puis ouvre Markspot dessus : la capture est prise à ce moment, ou à l'ouverture de la fiche si l'élément était hors de la fenêtre. Elle reste dans ce navigateur ;
 - « Fichiers changés » : chaque fichier avec ses lignes ajoutées et retirées. Clique sur un fichier pour voir son diff, coupé après 200 lignes ;
-- « Annuler ce changement » : envoie une nouvelle note au projet de la session qui a fait la correction. Markspot compare d'abord les fichiers. Si aucun n'a changé depuis, Claude applique l'inverse des diffs ; sinon il ne change rien et la fiche dit pourquoi. Une autre correction dans le même fichier compte comme un changement.
+- « Annuler ce changement » : envoie une nouvelle note au projet de la session qui a fait la correction. Markspot compare d'abord les fichiers. Si aucun n'a changé depuis, Claude applique l'inverse des diffs ; sinon il ne change rien et la fiche dit pourquoi. Une autre correction dans le même fichier compte comme un changement, tout comme un lien ou un dossier à la place du fichier. Le texte de cette demande ne se modifie pas : supprime la note pour y renoncer.
 
 Une note plus ancienne, ou une session qui ne donne pas ses changements, ne montre que la réponse.
 

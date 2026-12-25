@@ -121,7 +121,7 @@ export type CaptureKind = keyof NewAnnotation["captures"]; // "zone" | "context"
 
 export interface Annotation extends NewAnnotation { schemaVersion: 1; seq: number } // seq = pin number, given by the host
 export interface Resolution { schemaVersion: 1; annotationId: AnnotationId; resolvedAt: IsoTime; author: Author; reply: string; changes?: FileChange[]; project?: ProjectRef } // changes and project: dropped when read without a valid signature
-export interface FileChange { path: string; diff: string; after?: string | null } // after: sha256 of the file right after the fix
+export interface FileChange { path: string; op: "created" | "modified" | "deleted"; diff: string; after?: string | null } // after: sha256 of the file right after the fix
 export interface Thread { annotation: Annotation; resolution: Resolution | null } // read model, never stored as is
 
 export type ThreadState = "open" | "resolved";

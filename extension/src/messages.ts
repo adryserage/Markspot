@@ -78,8 +78,8 @@ export type OverlayRequest =
   /** One capture of the tab, masks covered, cropped to each zone. Nothing is kept: saveAfter does it once the masks are checked. */
   | { type: "captureZones"; zones: ViewportRect[]; viewport: Viewport; masks: MaskBox[] }
   | { type: "saveAfter"; id: AnnotationId; resolvedAt: string; png: string }
-  /** The person asks Claude, in the session that fixed the note, to undo the fix. */
-  | { type: "undo"; id: AnnotationId }
+  /** The person asks Claude, in the session that fixed the note, to undo the fix shown in the card (resolvedAt). */
+  | { type: "undo"; id: AnnotationId; resolvedAt: string }
   | { type: "status" };
 
 export type OverlayReply =
