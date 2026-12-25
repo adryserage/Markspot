@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  ORIGINS_BUDGET,
+  cleanStyleOrigins,
+  compareCascade,
+  describeStyleOrigin,
+  logicalName,
+  nestSelector,
+  resolveChain,
+  shorthandsOf,
+  specificity,
+  splitList,
+  type Lookup,
+  type StyleOrigin,
+  type Weight,
+} from "../../src/core/style-origin.ts";
+
+/** Variables all declared on the same element. */
+function vars(all: Record<string, string>, computed: Record<string, string> = {}): Lookup {
+  const lookup: Lookup = (name) => (Object.hasOwn(all, name) ? { value: all[name]!, computed: computed[name] ?? "", next: lookup } : null);
+  return lookup;
+}
+
+test("a chain goes from the variable to its final value", () => {
+  assert.deepEqual(resolveChain("var(--radius-md)", vars({ "--radius-md": "var(--radius-base)", "--radius-base": "6px" })), ["--radius-md → var(--radius-base) → 6px"]);
+  assert.deepEqual(resolveChain("var(--brand-500)", vars({ "--brand-500": "#2563eb" })), ["--brand-500 → #2563eb"]);
+  assert.deepEqual(resolveChain("VAR( --a )", vars({ "--a": " var(--b) ", "--b": "var(--c)", "--c": "1px" })), ["--a → var(--b) → var(--c) → 1px"]);
+  assert.deepEqual(resolveChain("6px", vars({})), []);
+  assert.deepEqual(resolveChain('"var(--a)" /* var(--a) */ myvar(--a)', vars({ "--a": "1" })), [], "text, comments and other functions are not variables");
+});
+
+test("the fallback is used only when the variable has no value", () => {
+  assert.deepEqual(resolveChain("var(--a, 4px)", vars({})), ["--a → (no value) → 4px (fallback)"]);
+  assert.deepEqual(resolveChain("var(--a, 4px)", vars({ "--a": "8px" })), ["--a → 8px"]);
+  assert.deepEqual(resolveChain("var(--a, var(--b, 4px))", vars({ "--b": "2px" })), ["--a → (no value) → var(--b, 4px) (fallback) → 2px"]);
+  assert.deepEqual(resolveChain("var(--a, var(--b, 4px))", vars({})), ["--a → (no value) → var(--b, 4px) (fallback) → (no value) → 4px (fallback)"]);
+  assert.deepEqual(resolveChain("var(--a, 4px)", vars({ "--a": "var(--gone)" })), ["--a → var(--gone) → (no value) → 4px (fallback)"], "a variable set to one without a value has none");
+  assert.deepEqual(resolveChain("var(--a,)", vars({})), ["--a → (no value) → (empty) (fallback)"]);
+  assert.deepEqual(resolveChain("var(--a, 4px)", vars({ "--a": "" })), ["--a → (empty)"], "an empty value is a value");
+});
+
+test("a circular chain ends and says so", () => {
+  const circle = vars({ "--a": "var(--b)", "--b": "var(--a)", "--self": "var(--self)", "--out": "var(--a, 1px)", "--c": "var(--d, 1px)", "--d": "var(--c, 2px)" });
+  assert.deepEqual(resolveChain("var(--a)", circle), ["--a → var(--b) → var(--a) → (circular)"]);
+  assert.deepEqual(resolveChain("var(--self)", circle), ["--self → var(--self) → (circular)"]);
+  assert.deepEqual(resolveChain("var(--a, 4px)", circle), ["--a → var(--b) → var(--a) → (circular) → 4px (fallback)"], "a variable of a circle has no value");
+  assert.deepEqual(resolveChain("var(--out)", circle), ["--out → var(--a, 1px) → var(--b) → var(--a) → (circular) → 1px (fallback)"]);
+  assert.deepEqual(resolveChain("var(--c, 9px)", circle), ["--c → var(--d, 1px) → var(--c, 2px) → (circular) → 9px (fallback)"], "a fallback inside the circle changes nothing");
+  // The same name on a parent is another variable: --a here reads --b of :root, which reads --a of :root.
+  const root = vars({ "--a": "1px", "--b": "var(--a)" });
+  const child: Lookup = (name) => (name === "--a" ? { value: "var(--b)", next: child } : root(name));
+  assert.deepEqual(resolveChain("var(--a)", child), ["--a → var(--b) → var(--a) → 1px"]);
+});
+
+test("several variables, calc() and unclosed brackets", () => {
+  const all = vars({ "--s": "0.25rem", "--n": "calc(var(--s) * 2)", "--c": "red" });
+  assert.deepEqual(resolveChain("calc(var(--s) * 4) var(--c)", all), ["--s → 0.25rem", "--c → red"]);
+  assert.deepEqual(resolveChain("var(--n)", all), ["--n → calc(var(--s) * 2)", "--s → 0.25rem"]);
+  assert.deepEqual(resolveChain("calc(var(--s) + var(--s))", all), ["--s → 0.25rem"], "the same line once");
+  assert.deepEqual(resolveChain("var(--x, rgb(1, 2, 3))", all), ["--x → (no value) → rgb(1, 2, 3) (fallback)"]);
+  assert.deepEqual(resolveChain("var(--c", all), ["--c → red"], "CSS closes a bracket at the end of the text");
+  for (const broken of ["var(", "var()", "var(--)", "var(,)", "var(c)", ")var(--c))(", "var(var(--c))", "\\"]) resolveChain(broken, all);
+});
+
+test("the computed value wins over a declaration that a hidden sheet replaced", () => {
+  assert.deepEqual(resolveChain("var(--a)", vars({ "--a": "6px" }, { "--a": "9px" })), ["--a → 9px"]);
+  assert.deepEqual(resolveChain("var(--a)", vars({ "--a": "calc(var(--b) * 2)", "--b": "6px" }, { "--a": "calc(6px*2)", "--b": "6px" })), ["--a → calc(var(--b) * 2)", "--b → 6px"], "the same but for its spaces");
+});
+
+test("variables that multiply stay short", () => {
+  const bomb: Record<string, string> = { "--v60": "x" };
+  for (let i = 0; i < 60; i++) bomb[`--v${i}`] = `var(--v${i + 1}) var(--v${i + 1})`;
+  assert.ok(resolveChain("var(--v0)", vars(bomb)).length < 100);
+  const long = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`--l${i}`, `var(--l${i + 1}, 1px)`]));
+  assert.ok(resolveChain("var(--l0)", vars(long))[0]!.endsWith("…"));
+});
+
+test("specificity follows CSS", () => {
+  for (const [selector, expected] of [
+    ["*", [0, 0, 0]],
+    ["button", [0, 0, 1]],
+    [".btn", [0, 1, 0]],
+    ["#a .b > c::before", [1, 1, 2]],
+    ["a:before", [0, 0, 2]],
+    ['a[href="](.x"]:hover', [0, 2, 1]],
+    [":is(.a, #b) p", [1, 0, 1]],
+    [":not(.a, p)", [0, 1, 0]],
+    ["a:has(> .b .c)", [0, 2, 1]],
+    [":where(#a, .b) p", [0, 0, 1]],
+    ["li:nth-child(2n + 1 of .x, #y)", [1, 1, 1]],
+    ["li:nth-child(2n+1)", [0, 1, 1]],
+    [".md\\:p-4", [0, 1, 0]],
+    [".\\32 xl\\:p-4", [0, 1, 0]],
+    [".w-\\[calc\\(1px\\+2px\\)\\]", [0, 1, 0]],
+    ["svg|a", [0, 0, 1]],
+    ["p, .a, #b", [1, 0, 0]],
+  ] as const) assert.deepEqual(specificity(selector), expected, selector);
+});
+
+test("the cascade: importance, style attribute, layer, specificity, then order", () => {
+  const weight = (over: Partial<Weight>): Weight => ({ important: false, inline: false, layer: [Infinity], specificity: [0, 1, 0], order: [1, 0], ...over });
+  const wins = (a: Partial<Weight>, b: Partial<Weight>, why: string) => {
+    assert.ok(compareCascade(weight(a), weight(b)) > 0, why);
+    assert.ok(compareCascade(weight(b), weight(a)) < 0, `${why}, the other way`);
+  };
+  wins({ important: true }, { inline: true }, "!important over the style attribute");
+  wins({ inline: true }, { specificity: [1, 0, 0] }, "the style attribute over a rule");
+  wins({ inline: true, important: true }, { important: true, layer: [0, Infinity] }, "an important style attribute over an important layer");
+  wins({ specificity: [0, 0, 1] }, { layer: [1, Infinity], specificity: [1, 0, 0] }, "no layer over a layer");
+  wins({ layer: [1, Infinity] }, { layer: [0, Infinity], specificity: [1, 0, 0] }, "the last layer");
+  wins({ layer: [0, Infinity] }, { layer: [0, 3, Infinity] }, "a layer over its own layers");
+  wins({ important: true, layer: [0, Infinity] }, { important: true, layer: [1, Infinity] }, "!important: the first layer");
+  wins({ important: true, layer: [0, Infinity] }, { important: true }, "!important: a layer over no layer");
+  wins({ specificity: [0, 1, 0] }, { specificity: [0, 0, 9], order: [9, 0] }, "specificity over order");
+  wins({ order: [2, 0] }, { order: [1, 5] }, "the last rule");
+  wins({ order: [1, 5] }, { order: [1, 0] }, "the last declaration of a rule");
+});
+
+test("nested selectors and lists", () => {
+  assert.deepEqual(splitList(':is(a, b), [x=","], c'), [":is(a, b)", '[x=","]', "c"]);
+  assert.equal(nestSelector("&:hover, & .b, .c", ".a"), ".a:hover, .a .b, .a .c");
+  assert.equal(nestSelector("&:hover", ".md\\:p-4"), ".md\\:p-4:hover");
+  assert.equal(nestSelector("&:hover", ".a, .b"), ":is(.a, .b):hover");
+  assert.equal(nestSelector('[x="&"]', "div"), ':is(div) [x="&"]');
+  assert.equal(nestSelector("&div", ".a"), ":is(.a)div");
+});
+
+test("logical names follow the direction of the text", () => {
+  assert.equal(logicalName("padding-left", "horizontal-tb", "ltr"), "padding-inline-start");
+  assert.equal(logicalName("padding-left", "horizontal-tb", "rtl"), "padding-inline-end");
+  assert.equal(logicalName("margin-top", "horizontal-tb", "ltr"), "margin-block-start");
+  assert.equal(logicalName("margin-top", "vertical-rl", "ltr"), "margin-inline-start");
+  assert.equal(logicalName("border-right-width", "vertical-rl", "ltr"), "border-block-start-width");
+  assert.equal(logicalName("border-top-right-radius", "horizontal-tb", "ltr"), "border-start-end-radius");
+  assert.equal(logicalName("border-top-right-radius", "vertical-rl", "ltr"), "border-start-start-radius");
+  assert.equal(logicalName("width", "horizontal-tb", "ltr"), "inline-size");
+  assert.equal(logicalName("width", "vertical-lr", "ltr"), "block-size");
+  assert.equal(logicalName("color", "horizontal-tb", "ltr"), null);
+  assert.deepEqual(shorthandsOf("padding-inline-start"), ["padding-inline"]);
+  assert.deepEqual(shorthandsOf("border-top-color"), ["border", "border-color", "border-top"]);
+  assert.deepEqual(shorthandsOf("line-height"), ["font"]);
+  assert.deepEqual(shorthandsOf("color"), []);
+});
+
+const origin = (over: Partial<StyleOrigin> = {}): StyleOrigin => ({ property: "border-radius", name: "border-radius", value: "var(--radius-md)", selector: ".btn", file: "src/styles/button.css", chain: ["--radius-md → var(--radius-base) → 6px"], ...over });
+
+test("cleanStyleOrigins keeps what is well formed, and nothing private", () => {
+  assert.deepEqual(cleanStyleOrigins([origin()]), [origin()]);
+  for (const bad of [undefined, null, "x", {}, [], [null], [{}], [origin({ property: "cursor" as never })], [origin({ name: "x: y" })], [origin({ value: "" })], [origin({ selector: 3 as never })]]) {
+    assert.equal(cleanStyleOrigins(bad), undefined);
+  }
+  const token = `ghp_${"a1B2".repeat(10)}`;
+  const [kept] = cleanStyleOrigins([
+    origin({
+      value: `var(--a)\n\u202e${token}`,
+      selector: `.token:focus-visible[data-token="s3cretValue"]`,
+      file: `https://me:pass@cdn.test/a.css?key=1#x`,
+      chain: [`--a → ${token}`, 4 as never, "", `--b → url("https://cdn.test/x.png?sig=abc") red`],
+    }),
+  ])!;
+  assert.deepEqual(kept, origin({
+    value: "var(--a)  [masqué]",
+    selector: `.token:focus-visible[data-token="[masqué]"]`,
+    file: "https://cdn.test/a.css",
+    chain: ["--a → [masqué]", "--b → url(…) red"],
+  }));
+  assert.equal(cleanStyleOrigins([origin({ file: "/src/App.vue?vue&type=style" })])![0]!.file, "/src/App.vue");
+  assert.equal(cleanStyleOrigins([origin({ file: "data:text/css,x" })])![0]!.file, null);
+  const long = cleanStyleOrigins([origin({ value: "v".repeat(999), chain: [`--a → ${"var(--b) → ".repeat(50)}6px`] })])![0]!;
+  assert.equal(long.value.length, 200);
+  assert.ok(long.chain[0]!.length === 200 && long.chain[0]!.startsWith("--a →") && long.chain[0]!.endsWith("→ 6px"), "a long chain keeps its final value");
+});
+
+test("over the budget, whole origins go, first those without a variable", () => {
+  const properties = ["color", "width", "height", "margin", "padding", "gap", "opacity", "display"] as const;
+  const many = Array.from({ length: 80 }, (_, i) => origin({ property: properties[i % 8]!, value: `é${i}`.padEnd(60, "x"), chain: i % 5 === 0 ? [`--v${i} → 1px`] : [] }));
+  const kept = cleanStyleOrigins(many)!;
+  assert.ok(kept.length < many.length);
+  assert.equal(kept.filter((o) => o.chain.length > 0).length, 16, "every origin with a variable is kept");
+  assert.deepEqual(kept, many.filter((o) => kept.some((k) => k.value === o.value)), "in the order of the note, untouched");
+  const file = (styleOrigins?: StyleOrigin[]) => Buffer.byteLength(JSON.stringify({ mark: { anchor: { tag: "a", styleOrigins } } }, null, 2));
+  const added = file(kept) - file();
+  assert.ok(added <= ORIGINS_BUDGET && added > ORIGINS_BUDGET - 500, `${added} bytes`);
+  assert.equal(ORIGINS_BUDGET, 5120);
+});
+
+test("one line per origin; a utility class takes the place of its selector", () => {
+  assert.equal(
+    describeStyleOrigin(origin()),
+    'border-radius: written "border-radius: var(--radius-md)", class "btn", file "src/styles/button.css", chain "--radius-md → var(--radius-base) → 6px"',
+  );
+  const text = (selector: string) => describeStyleOrigin(origin({ selector, value: "1rem", file: null, chain: [] }));
+  assert.equal(text(".rounded-md"), 'border-radius: written "border-radius: 1rem", class "rounded-md"');
+  assert.match(text(".md\\:p-4"), /class "md:p-4"$/);
+  assert.match(text(".\\32 xl\\:w-\\[3px\\]:hover"), /class "2xl:w-\[3px\]"$/);
+  assert.match(text(".dark\\:p-1:where(.dark, .dark *)"), /class "dark:p-1"$/);
+  for (const selector of [".a .b", ".a.b", ".a:hover > p", "button", "element.style"]) assert.ok(text(selector).endsWith(`rule ${JSON.stringify(selector)}`), selector);
+  assert.ok(text('p[x="\n"]').includes('\\n'), "page text cannot start a new line");
+});

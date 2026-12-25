@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Style origins</title>
+    <!-- The address of the other origin is put in place by the test. -->
+    <link rel="stylesheet" href="{{CDN}}">
+    <link rel="stylesheet" href="/theme.css?v=3&token=s3cretValue">
+    <style>
+      :root { --radius-md: var(--radius-base); --radius-base: 6px; --brand-500: #2563eb; --ink: rgb(10, 20, 30); --loop-a: var(--loop-b); --loop-b: var(--loop-a) }
+      .target { display: block; width: 300px; height: 40px }
+      .btn { border-radius: var(--radius-md) }
+      .cta-primary { background: var(--brand-500); padding: var(--gone, 4px) }
+      /*# sourceURL=src/styles/button.css */
+    </style>
+    <style data-vite-dev-id="/app/src/tailwind.css?direct">
+      @layer theme, base, components, utilities;
+      @layer theme { :root { --spacing: 0.25rem; --radius-lg: 0.5rem } }
+      @layer base { *, ::before { margin: 0; padding: 0; border: 0 solid } button { font: inherit; color: inherit } }
+      @layer utilities {
+        .rounded-lg { border-radius: var(--radius-lg) }
+        .px-4 { padding-inline: calc(var(--spacing) * 4) }
+        .md\:py-2 { @media (width >= 10px) { padding-block: calc(var(--spacing) * 2) } }
+        .not-empty\:opacity-50 { &:not(:empty) { @supports (opacity: 1) { opacity: 50% } } }
+        .m-1\! { margin: 0.25rem !important }
+      }
+    </style>
+    <style>
+      .rounded-md { border-radius: 0.375rem }
+      .text-\[17px\] { font-size: 17px }
+      .p-4 { padding: 1rem }
+      @media (min-width: 10px) { .\32 xl\:p-6 { padding: 1.5rem } }
+      @media (min-width: 99999px) { .p-4 { padding: 9rem } }
+      @supports (display: nonsense) { .p-4 { padding: 8rem } }
+    </style>
+    <style>
+      .parent { color: var(--ink); text-align: center }
+      .card { & > .child { letter-spacing: 2px; @media (min-width: 10px) { line-height: 30px } opacity: 0.5 } }
+      .losing { background: var(--brand-500); padding: 0.5rem; opacity: 0.9; font-size: var(--radius-base); gap: 0.5rem }
+      .inline { gap: 1px }
+      .boxed { opacity: 0.9; z-index: 3; position: relative }
+      @container (min-width: 1px) { .boxed { opacity: 0.4 } }
+      .circle { color: var(--loop-a); --loop-a: var(--loop-b); --loop-b: var(--loop-a) }
+      .scoped-var { --radius-base: 9px; border-radius: var(--radius-md) }
+      @scope (.scoping) { :scope { color: rgb(9, 9, 9) } }
+      #first { display: flex }
+      .late { display: grid }
+      .forced { display: inline-block !important }
+    </style>
+  </head>
+  <body>
+    <button id="example" class="target btn cta-primary">Example</button>
+    <div id="cdn" class="target cdn losing">CDN</div>
+    <div id="v4" class="target rounded-lg px-4 md:py-2 not-empty:opacity-50 m-1!">Tailwind 4</div>
+    <div id="v3" class="target rounded-md text-[17px] p-4 2xl:p-6">Tailwind 3</div>
+    <div class="parent card"><div id="nested" class="target child">Nested</div></div>
+    <div id="inline" class="target inline" style="gap: var(--radius-base); background-color: red">Inline</div>
+    <div style="container-type: inline-size"><div id="boxed" class="target boxed">Container</div></div>
+    <div id="circle" class="target circle scoped-var">Circle</div>
+    <div id="scoped" class="target late scoping">Scope</div>
+    <div id="first" class="target late">Id</div>
+    <div class="target late forced" id="forced">Important</div>
+  </body>
+</html>
