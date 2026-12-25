@@ -13,7 +13,7 @@ import {
   claimNext,
   completeClaim,
   dispatchPaths,
-  hasWork,
+  pendingWork,
   liveListeners,
   projectOf,
   purgeDispatch,
@@ -158,16 +158,16 @@ test("an aimed dispatch waits while its project restarts, then the new listener 
   assert.equal((await claimNext(dir, restarted, AUTH))?.to, "Markspot");
 });
 
-test("hasWork sees a waiting dispatch and a claimed one, nothing else", async () => {
+test("pendingWork sees a waiting dispatch and a claimed one, nothing else", async () => {
   const dir = await dataDir();
-  assert.equal(await hasWork(dir), false);
+  assert.equal(await pendingWork(dir), "");
   const me = listener("01JD8000000000000000000052");
   await beat(dir, me);
-  assert.equal(await hasWork(dir), false, "a heartbeat is not work");
+  assert.equal(await pendingWork(dir), "", "a heartbeat is not work");
   await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
-  assert.equal(await hasWork(dir), true);
+  assert.notEqual(await pendingWork(dir), "");
   assert.ok(await claimNext(dir, me, AUTH));
-  assert.equal(await hasWork(dir), true, "a claim may come back if its listener dies");
+  assert.notEqual(await pendingWork(dir), "", "a claim may come back if its listener dies");
 });
 
 test("dead heartbeats are ignored and purged", async () => {

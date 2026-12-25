@@ -31,9 +31,9 @@ import {
 import type { AgentStore } from "../store/store.ts";
 import { renderDispatch } from "./render.ts";
 
-export type Push = (content: string, meta: Record<string, string>) => Promise<void>;
+type Push = (content: string, meta: Record<string, string>) => Promise<void>;
 
-export interface ChannelOptions {
+interface ChannelOptions {
   dataDir: string;
   store: AgentStore;
   name: string;

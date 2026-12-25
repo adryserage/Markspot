@@ -2,7 +2,7 @@
 // filled by the sync that follows the connection to the host. A reply that reads this list waits for
 // the sync, at most waitMs if the host does not answer (program absent, trial version).
 
-export interface SyncGate {
+interface SyncGate {
   /** A connection starts: reads wait for the next sync. */
   expect(): void;
   /** The sync is done: reads go through. */

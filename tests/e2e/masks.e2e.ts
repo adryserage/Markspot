@@ -5,11 +5,9 @@
 
 import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright-core";
-import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
-import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { button, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -21,14 +19,7 @@ const cdp = await browser.newBrowserCDPSession();
 const context = browser.contexts()[0]!;
 let page: Page | undefined;
 
-async function inWorker<T>(expression: string): Promise<T> {
-  const direct = await connectCdp(CDP_URL);
-  try {
-    return (await evaluateInExtension(direct, EXTENSION_ID, expression)) as T;
-  } finally {
-    direct.close();
-  }
-}
+const inWorker = <T = unknown>(expression: string) => inExtension<T>(CDP_URL, expression);
 
 /** The pixels of each color in the two images of the open draft. */
 const countPixels = `(async () => {

@@ -550,7 +550,7 @@ export function currentLang(): Lang {
   return lang;
 }
 
-export type Params = Record<string, string | number>;
+type Params = Record<string, string | number>;
 
 /** The text of key in the current language, variables replaced. A missing variable stays {name}. */
 export function t(key: Key, params: Params = {}): string {

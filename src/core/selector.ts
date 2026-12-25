@@ -16,7 +16,7 @@ const MAX_DEPTH = 6;
 const TEST_ATTRIBUTES = ["data-testid", "data-test", "data-cy", "name", "aria-label"];
 
 /** An id that looks generated (runs of digits, hash) does not survive a build. */
-export function looksGenerated(value: string): boolean {
+function looksGenerated(value: string): boolean {
   return /\d{3,}|[a-f0-9]{8,}|^:r|^radix-|^headlessui-|^mui-|^ember\d/i.test(value);
 }
 
@@ -25,7 +25,7 @@ function stableClasses(node: SelectorNode): string[] {
 }
 
 /** The node's own selectors, from the most readable to the most general, without its position. */
-export function ownSelectors(node: SelectorNode, escape: Escape): string[] {
+function ownSelectors(node: SelectorNode, escape: Escape): string[] {
   const tag = node.localName;
   const candidates: string[] = [];
   if (node.id && !looksGenerated(node.id)) candidates.push(`#${escape(node.id)}`);
@@ -39,7 +39,7 @@ export function ownSelectors(node: SelectorNode, escape: Escape): string[] {
   return candidates;
 }
 
-export function nthOfType(node: SelectorNode): string {
+function nthOfType(node: SelectorNode): string {
   let index = 1;
   for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
     if (sibling.localName === node.localName) index++;

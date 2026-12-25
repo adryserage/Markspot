@@ -26,11 +26,15 @@ export function encodeFrame(message: HostToExtension): Buffer {
   return Buffer.concat([header, body]);
 }
 
-export type Decoded = { ok: true; value: unknown } | { ok: false; error: string };
+type Decoded = { ok: true; value: unknown } | { ok: false; error: string };
 
 /** Joins the frames split over several chunks of stdin. Never throws. */
 export class FrameDecoder {
-  #buffer = Buffer.alloc(0);
+  /** The bytes not decoded yet. Joined only once a frame is complete: joining at each chunk copies a large frame over and over. */
+  #chunks: Buffer[] = [];
+  #size = 0;
+  /** Bytes to have before the next step: a header, then a whole frame. */
+  #needed = 4;
   #broken = false;
 
   get broken(): boolean {
@@ -39,25 +43,35 @@ export class FrameDecoder {
 
   push(chunk: Buffer): Decoded[] {
     if (this.#broken) return [];
-    this.#buffer = Buffer.concat([this.#buffer, chunk]);
+    this.#chunks.push(chunk);
+    this.#size += chunk.length;
+    if (this.#size < this.#needed) return [];
+    let buffer = Buffer.concat(this.#chunks);
     const out: Decoded[] = [];
-    while (this.#buffer.length >= 4) {
-      const length = this.#buffer.readUInt32LE(0);
+    this.#needed = 4;
+    while (buffer.length >= 4) {
+      const length = buffer.readUInt32LE(0);
       if (length > MAX_FRAME_TO_HOST) {
         // Stream out of sync: impossible to find the start of the next frame.
         this.#broken = true;
+        this.#chunks = [];
         out.push({ ok: false, error: `frame of ${length} bytes exceeds the 64 MB limit` });
         return out;
       }
-      if (this.#buffer.length < 4 + length) break;
-      const body = this.#buffer.subarray(4, 4 + length).toString("utf8");
-      this.#buffer = this.#buffer.subarray(4 + length);
+      if (buffer.length < 4 + length) {
+        this.#needed = 4 + length;
+        break;
+      }
+      const body = buffer.toString("utf8", 4, 4 + length);
+      buffer = buffer.subarray(4 + length);
       try {
         out.push({ ok: true, value: JSON.parse(body) });
       } catch {
         out.push({ ok: false, error: "invalid JSON frame" });
       }
     }
+    this.#chunks = [buffer];
+    this.#size = buffer.length;
     return out;
   }
 }

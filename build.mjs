@@ -62,13 +62,14 @@ if (!trial && !store) {
     platform: "node",
     format: "esm",
     target: "node20",
+    minify: true,
     banner: { js: "#!/usr/bin/env node" },
     define,
   });
 }
 
 const dist = join(extensionRoot, "dist");
-const browser = { bundle: true, platform: "browser", target: "chrome130", define, loader: { ".css": "text" } };
+const browser = { bundle: true, minify: true, platform: "browser", target: "chrome130", define, loader: { ".css": "text" } };
 await build({ ...browser, entryPoints: ["extension/src/background.ts"], outfile: join(dist, "background.js"), format: "esm" });
 await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], outfile: join(dist, "overlay.js"), format: "iife" });
 await build({ ...browser, entryPoints: ["extension/src/export.ts"], outfile: join(dist, "export.js"), format: "esm" });

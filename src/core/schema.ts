@@ -11,7 +11,7 @@ import { COMMENT_MAX, STYLE_PROPS } from "./model.ts";
 import { WAKE_UPS } from "./protocol.ts";
 import { MASK_REASONS } from "./secrets.ts";
 
-export const MAX_ATTRIBUTES = 40;
+const MAX_ATTRIBUTES = 40;
 export const REPLY_MAX = 4000;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -25,7 +25,7 @@ export function parseAnnotationId(raw: unknown): AnnotationId | null {
   return typeof raw === "string" && ULID.test(raw) ? (raw as AnnotationId) : null;
 }
 
-export const AnnotationIdSchema = z.string().regex(ULID).transform((s) => s as AnnotationId);
+const AnnotationIdSchema = z.string().regex(ULID).transform((s) => s as AnnotationId);
 
 /** A scope becomes a folder name: only letters, digits, hyphen and dot are kept. */
 export function scopeDir(scope: ScopeId): string {
@@ -57,7 +57,7 @@ const AttributesSchema = z
   );
 
 /** Rectangles kept per image; beyond that, the image is covered all the same. */
-export const MAX_REDACTIONS = 100;
+const MAX_REDACTIONS = 100;
 
 const CaptureMetaSchema = z.object({
   rect: RectSchema,

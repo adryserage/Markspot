@@ -9,7 +9,6 @@
 
 import {
   CAPTURE_KINDS,
-  pageKeyOf,
   type Annotation,
   type AnnotationId,
   type CaptureKind,
@@ -31,11 +30,6 @@ export async function allAnnotations(): Promise<Annotation[]> {
   if (keys.length === 0) return [];
   const items = await chrome.storage.local.get(keys);
   return Object.values(items as Record<string, Annotation>).sort((a, b) => a.seq - b.seq);
-}
-
-export async function listForPage(url: string): Promise<Annotation[]> {
-  const key = pageKeyOf(url);
-  return (await allAnnotations()).filter((a) => pageKeyOf(a.page.url) === key);
 }
 
 export async function putDraft(id: string, capture: CaptureResult): Promise<void> {

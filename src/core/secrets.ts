@@ -7,11 +7,14 @@ export const MASK = "[masqué]";
 export const MASK_REASONS = ["password", "code", "card", "secret", "frame"] as const;
 export type MaskReason = (typeof MASK_REASONS)[number];
 
-/** Known shapes: JWT token, PEM private key, and prefixes that providers reserve for their keys. */
+/**
+ * Known shapes: JWT token, PEM private key, and prefixes that providers reserve for their keys.
+ * What comes before the decisive character has a maximum length: a page cannot make the search quadratic.
+ */
 const SHAPE_LIST = [
-  "eyJ[\\w-]{10,}\\.[\\w-]{10,}(?:\\.[\\w-]*)*",
+  "eyJ[\\w-]{10,8000}\\.[\\w-]{10,}(?:\\.[\\w-]*)*",
   "-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\\s\\S]{0,8000}?-----END [A-Z ]*PRIVATE KEY-----|(?:\\s*[A-Za-z0-9+/=]{16,})*)",
-  "sk-(?=[\\w-]*[A-Z])(?=[\\w-]*\\d)[\\w-]{20,}", // uppercase letter and digit required: sk-… is also a CSS class
+  "sk-(?=[\\w-]{0,200}[A-Z])(?=[\\w-]{0,200}\\d)[\\w-]{20,}", // uppercase letter and digit required: sk-… is also a CSS class
   "(?:sk|rk)_(?:live|test)_\\w{16,}",
   "whsec_[\\w+/=]{16,}",
   "gh[pousr]_\\w{30,}",
@@ -56,7 +59,7 @@ export function findJoinedSecrets(text: string, starts: number[]): Array<{ start
 export const maskSecrets = (text: string, mask = MASK): string => text.replace(SHAPES, () => mask);
 
 /** `name: value` or `"name":"value"` in an attribute (data-config in JSON), when the name announces a secret. */
-const NAMED_VALUE = /((?:token|secret|passw(?:or)?d|pwd|jwt|csrf|api[-_]?key|private[-_]?key)[\w-]*["']?\s*[:=]\s*["']?)([^"'\s,;&{}[\]]{6,})/gi;
+const NAMED_VALUE = /((?:token|secret|passw(?:or)?d|pwd|jwt|csrf|api[-_]?key|private[-_]?key)[\w-]{0,100}["']?\s*[:=]\s*["']?)([^"'\s,;&{}[\]]{6,})/gi;
 export const maskNamedValues = (text: string): string => text.replace(NAMED_VALUE, (_all, name: string) => `${name}${MASK}`);
 
 const ONE_TIME_WORD = "(?:reset|verify|verification|confirm|confirmation|activate|activation|invites?|invitations?|magic|unsubscribe)";

@@ -2,8 +2,8 @@
 // React). The page writes it: it is untrusted data, a search lead for Claude.
 // Pure, tested in tests/unit/source-hint.test.ts.
 
-export const FRAMEWORKS = ["vue", "svelte", "react"] as const;
-export type Framework = (typeof FRAMEWORKS)[number];
+const FRAMEWORKS = ["vue", "svelte", "react"] as const;
+type Framework = (typeof FRAMEWORKS)[number];
 
 export interface SourceHint {
   framework: Framework;
@@ -15,8 +15,8 @@ export interface SourceHint {
   column: number | null;
 }
 
-export const COMPONENT_MAX = 100;
-export const FILE_MAX = 300;
+const COMPONENT_MAX = 100;
+const FILE_MAX = 300;
 
 /** Control characters, Unicode line separators and text direction controls. */
 const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");

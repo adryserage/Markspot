@@ -9,7 +9,7 @@ import { pageKeyOf } from "../../../src/core/model.ts";
 import type { NoteView } from "../messages.ts";
 import { CommentField } from "./comment-field.ts";
 
-export interface MenuActions {
+interface MenuActions {
   goTo(note: NoteView): void;
   /** Returns an error message, or null if it is saved. */
   edit(note: NoteView, comment: string): Promise<string | null>;
@@ -78,7 +78,7 @@ export function commentForm(
   return form;
 }
 
-export type NoteState = "pending" | "copied" | "open" | "resolved";
+type NoteState = "pending" | "copied" | "open" | "resolved";
 const STATE_KEY: Record<NoteState, Key> = { pending: "state.pending", copied: "state.copied", open: "state.open", resolved: "state.resolved" };
 /** Read on every render: the language can change while the page is open. */
 export const stateLabel = (state: NoteState): string => t(STATE_KEY[state]);

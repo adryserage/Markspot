@@ -69,7 +69,7 @@ export async function loadConfig(): Promise<StoreConfig> {
   return { dataDir, scope: LOCAL_SCOPE, dispatchKey: await readDispatchKey(paths.keyFile), consumedDir: consumedDirOf(paths.keyFile) };
 }
 
-export interface ThreadFilter {
+interface ThreadFilter {
   state?: ThreadState;
   /** Address prefix (underUrl): "http://localhost:3000" takes the whole app. */
   urlPrefix?: string;
@@ -86,7 +86,7 @@ export interface ThreadReader {
 
 export type ThreadChange = { kind: "upserted"; thread: Thread } | { kind: "removed"; id: AnnotationId };
 
-export type EditOutcome =
+type EditOutcome =
   | { kind: "edited"; thread: Thread }
   | { kind: "already_resolved"; thread: Thread }
   | { kind: "not_found" };
@@ -138,7 +138,7 @@ export interface HostStore extends ThreadReader, NoteWriter {
   setAlwaysListen(on: boolean): Promise<boolean>;
 }
 
-export type SendOutcome =
+type SendOutcome =
   | { kind: "sent"; to: string; host?: string; dir?: string; listening: number }
   | { kind: "choose"; listeners: PublicListener[] }
   | { kind: "nobody" }
@@ -147,12 +147,12 @@ export type SendOutcome =
   /** The session acts without asking, and one of the notes is not from the person. */
   | { kind: "unsafe" };
 
-export type ReopenOutcome =
+type ReopenOutcome =
   | { kind: "reopened"; thread: Thread }
   | { kind: "changed"; thread: Thread }
   | { kind: "not_found" };
 
-export type ResolveOutcome =
+type ResolveOutcome =
   | { kind: "resolved"; thread: Thread }
   | { kind: "unchanged"; thread: Thread }
   | { kind: "already_resolved"; thread: Thread }
@@ -168,6 +168,7 @@ export const FILE_MODE = 0o600;
 export const DIR_MODE = 0o700;
 const STALE_STAGING_MS = 60 * 60 * 1000;
 const RESCAN_MS = 5_000;
+const READS_AT_ONCE = 16;
 
 const code = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
@@ -221,15 +222,16 @@ function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
         if (code(error) === "ENOENT") return [];
         throw error;
       }
+      const ids = names.map(parseAnnotationId).filter((id) => id !== null);
       const threads: Thread[] = [];
-      for (const name of names) {
-        const id = parseAnnotationId(name);
-        if (!id) continue;
-        const thread = await readThread(paths, id, key);
-        if (!thread) continue;
-        if (filter.state && stateOf(thread) !== filter.state) continue;
-        if (filter.urlPrefix && !underUrl(filter.urlPrefix, thread.annotation.page.url)) continue;
-        threads.push(thread);
+      // Several at a time: on a network share, each read waits for the network.
+      for (let at = 0; at < ids.length; at += READS_AT_ONCE) {
+        for (const thread of await Promise.all(ids.slice(at, at + READS_AT_ONCE).map((id) => readThread(paths, id, key)))) {
+          if (!thread) continue;
+          if (filter.state && stateOf(thread) !== filter.state) continue;
+          if (filter.urlPrefix && !underUrl(filter.urlPrefix, thread.annotation.page.url)) continue;
+          threads.push(thread);
+        }
       }
       return threads.sort((a, b) => a.annotation.seq - b.annotation.seq);
     },
