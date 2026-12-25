@@ -3,8 +3,8 @@
 // The page writes all of it: it is untrusted data, a search lead. The rules are read in the page by
 // extension/src/overlay/style-origin.ts. Pure, tested in tests/unit/style-origin.test.ts.
 
-import { STYLE_PROPS, redactUrl } from "./model.ts";
-import { maskNamedValues, maskPath, maskSecrets } from "./secrets.ts";
+import { STYLE_PROPS, redactAttribute, redactUrl } from "./model.ts";
+import { MASK, maskPath, maskSecrets } from "./secrets.ts";
 
 export interface StyleOrigin {
   property: (typeof STYLE_PROPS)[number];
@@ -29,6 +29,13 @@ function identAt(text: string, at: number): string {
   return IDENT.exec(text)?.[0] ?? "";
 }
 
+/** A name or the inside of a string, without its escapes. */
+const unescape = (text: string) =>
+  text.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (_all, hex?: string, char?: string) => {
+    const code = hex ? parseInt(hex, 16) : 0;
+    return char ?? (code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd");
+  });
+
 /** The index after the escape, the string, the comment or the character at i. */
 function next(text: string, i: number): number {
   const c = text[i];
@@ -43,6 +50,12 @@ function next(text: string, i: number): number {
     else if (text[j] === c) return j + 1;
   }
   return text.length;
+}
+
+/** The index after the spaces and the comments at i. */
+function blank(text: string, i: number): number {
+  while (/\s/.test(text[i] ?? "") || text.startsWith("/*", i)) i = next(text, i);
+  return i;
 }
 
 /** The index of the bracket that closes the one at open. Unclosed, it ends with the text, as in CSS. */
@@ -84,9 +97,13 @@ function varsOf(value: string): VarUse[] {
     }
     const close = closing(value, open);
     const inside = value.slice(open + 1, close);
-    const [name = ""] = splitList(inside);
-    const comma = inside.indexOf(",", inside.indexOf(name) + name.length);
-    if (name.startsWith("--")) found.push({ start: i, end: close + 1, name, fallback: comma < 0 ? null : inside.slice(comma + 1).trim() });
+    const from = blank(inside, 0);
+    const written = identAt(inside, from);
+    const after = blank(inside, from + written.length);
+    const name = unescape(written);
+    if (name.startsWith("--") && (after >= inside.length || inside[after] === ",")) {
+      found.push({ start: i, end: close + 1, name, fallback: after >= inside.length ? null : inside.slice(after + 1).trim() });
+    }
     i = close + 1;
   }
   return found;
@@ -95,10 +112,11 @@ function varsOf(value: string): VarUse[] {
 /**
  * Finds the declaration of a variable, null when it has none. next looks from where that declaration
  * applies: a variable of :root reads the others in :root. The same place must give the same function.
+ * computed: what the browser gives for it, "" when it has no value or an empty one.
  */
 export type Lookup = (name: string) => { value: string; computed?: string; next: Lookup } | null;
 
-const MAX_LOOKUPS = 40;
+const MAX_LOOKUPS = 60;
 const MAX_TEXT = 5000;
 const squeeze = (text: string) => text.replace(/\/\*[^]*?\*\//g, "").replace(/\s+/g, "");
 
@@ -151,13 +169,18 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
       if (inner.loop >= depth) result.loop = Infinity;
       // The browser has the last word: a sheet that cannot be read may have changed the variable.
       const computed = found.computed?.trim();
+      // For a variable, "initial" is not a text: it takes its value away, unless @property gives it one.
+      const gone = result.text !== null && (/^initial$/i.test(squeeze(result.text)) || (computed === "" && squeeze(result.text) !== ""));
+      if (gone) result = { ...result, text: null, steps: [...result.steps, "(no value)"] };
       if (computed && left > 0 && (result.text === null || squeeze(result.text) !== squeeze(computed))) {
         result = { text: computed, loop: Infinity, steps: [computed], lines: [] };
       }
     }
-    // The fallback is for a variable without a value. Inside a circle, it changes nothing.
-    if (result.text !== null || fallback === null || result.loop < Infinity || left <= 0) return result;
+    if (fallback === null || left <= 0 || (result.text !== null && path.length === 0)) return result;
     const other = read(fallback, from);
+    // A fallback counts for a circle even when it is not used. Inside a circle, it changes nothing.
+    if (result.text !== null) return other.loop < Infinity ? { text: null, loop: other.loop, steps: ["(circular)"], lines: [] } : result;
+    if (result.loop < Infinity) return { ...result, loop: Math.min(result.loop, other.loop) };
     return { text: other.text, loop: other.loop, steps: [...result.steps, `${fallback || "(empty)"} (fallback)`, ...other.steps], lines: [...result.lines, ...other.lines] };
   }
 
@@ -246,6 +269,21 @@ export function compareCascade(a: Weight, b: Weight): number {
   // !important turns the order of the layers around.
   const layers = compareLists(a.layer, b.layer) * (a.important ? -1 : 1);
   return layers || compareLists(a.specificity, b.specificity) || compareLists(a.order, b.order);
+}
+
+/** Puts something else in place of the :scope and the & of a selector, but not of those in a string or a name. */
+export function replaceScope(selector: string, scope: string, ampersand = "&"): string {
+  let out = "";
+  for (let i = 0; i < selector.length; ) {
+    let to = next(selector, i);
+    if (selector[i] === "&") out += ampersand;
+    else if (selector[i] === ":" && identAt(selector, to).toLowerCase() === "scope") {
+      to += "scope".length;
+      out += scope;
+    } else out += selector.slice(i, to);
+    i = to;
+  }
+  return out;
 }
 
 /** The selector of a nested rule, its & replaced by the parent's selector. */
@@ -344,22 +382,87 @@ const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\
 
 /** Cut at the end, or in the middle for a chain: its final value matters most. */
 const shorten = (text: string, max: number, tail = 0) => (text.length > max ? `${text.slice(0, max - tail - 1)}…${text.slice(text.length - tail)}` : text);
-/** An address or an image in a value (url(…?token=…), url(data:…)) says nothing about the style, and may be private. */
-const withoutUrls = (text: string) => text.replace(/url\((?:"[^"]*"\s*\)|'[^']*'\s*\)|[^)]*(?:\)|$))/gi, "url(…)");
-function clean(raw: unknown, tail = 0): string {
+/** An address or an image (url(…?token=…), url(data:…), image-set("…")) says nothing about the style, and may be private. */
+function withoutUrls(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; ) {
+    const ident = identAt(text, i);
+    let to = ident ? i + ident.length : next(text, i);
+    let part = text.slice(i, to);
+    if (text[to] === "(" && /^(?:url|src)$/i.test(unescape(ident))) {
+      const quoted = /["']/.test(text[blank(text, to + 1)] ?? "");
+      // Without quotes, an address goes up to the first bracket that is not escaped, whatever it holds.
+      if (quoted) to = closing(text, to);
+      else while (to < text.length && text[to] !== ")") to += text[to] === "\\" ? 2 : 1;
+      to++;
+      part = `${ident}(…)`;
+    } else if (part.startsWith("/*")) part = "/**/";
+    else if (/^["']/.test(part) && /^["']\s*(?:\/\/|data:)|:\/\/|\?/i.test(unescape(part))) part = '"…"';
+    out += part;
+    i = to;
+  }
+  return out;
+}
+
+/** A selector without the private values of its attributes: [data-token^="…"], whatever the operator and the quotes. */
+function withoutSecrets(selector: string): string {
+  let out = "";
+  for (let i = 0; i < selector.length; ) {
+    const ident = identAt(selector, i);
+    let to = ident ? i + ident.length : next(selector, i);
+    let part = selector.slice(i, to);
+    if (part === "[") {
+      to = closing(selector, i) + 1;
+      part = maskAttribute(selector.slice(i, to));
+    } else if (ident) {
+      const name = unescape(ident); // .data-\[token\=…\]
+      if (redactAttribute("class", name) !== name) part = MASK;
+    }
+    out += part;
+    i = to;
+  }
+  return out;
+}
+
+function maskAttribute(written: string): string {
+  let at = blank(written, 1);
+  let name = "";
+  // The name may have a namespace: svg|href, *|href, |href.
+  for (;;) {
+    const ident = identAt(written, at);
+    if (ident) name = unescape(ident);
+    at = blank(written, at + ident.length);
+    if (!"*|".includes(written[at] ?? " ") || written[at + 1] === "=") break;
+    at++;
+  }
+  const operator = /^[~|^$*]?=/.exec(written.slice(at))?.[0];
+  if (!operator) return /^\]?$/.test(written.slice(at)) ? written : "[…]";
+  const from = blank(written, at + operator.length);
+  const quoted = /["']/.test(written[from] ?? "");
+  const to = quoted ? next(written, from) : from + identAt(written, from).length;
+  const value = unescape(quoted ? written.slice(from + 1, written[to - 1] === written[from] && to - 1 > from ? to - 1 : to) : written.slice(from, to));
+  const kept = redactAttribute(name, value);
+  const flag = /^\s*([is])\s*\]?$/i.exec(written.slice(to))?.[1];
+  if (kept === value && (flag || /^\s*\]?$/.test(written.slice(to)))) return written;
+  return `${written.slice(0, at)}${operator}${JSON.stringify(kept === value ? MASK : kept)}${flag ? ` ${flag}` : ""}]`;
+}
+
+function clean(raw: unknown, tail = 0, mask = (text: string) => text): string {
   if (typeof raw !== "string") return "";
   // A secret is masked before the cut: a cut token no longer has its shape.
-  return shorten(maskSecrets(withoutUrls(raw.slice(0, 10_000).replace(UNSAFE, " "))).trim(), TEXT_MAX, tail);
+  return shorten(maskSecrets(withoutUrls(mask(raw.slice(0, 10_000).replace(UNSAFE, " ")))).trim(), TEXT_MAX, tail);
 }
 
 /** The address of a sheet without its query, or a path as the build tool gives it. */
 function cleanFile(raw: unknown): string | null {
   if (typeof raw !== "string" || /^(?:data|blob):/i.test(raw)) return null;
   let file = raw.slice(0, 10_000).replace(UNSAFE, "").split(/[?#]/)[0]!.trim();
+  const relative = /^[\\/]{2}/.test(file); // //cdn.test/a.css: the scheme of the page
   try {
-    file = /^[a-z][a-z\d+.-]+:\/\//i.test(file) ? redactUrl(file) : maskPath(file);
+    // C:/src/a.css is a path.
+    file = relative ? redactUrl(`https:${file}`).slice("https:".length) : /^[a-z][a-z\d+.-]+:/i.test(file) ? redactUrl(file) : maskPath(file);
   } catch {
-    file = maskPath(file); // not a complete address
+    return null; // a malformed address: its user name and password cannot be told apart
   }
   return file && file.length <= FILE_MAX ? file : null;
 }
@@ -377,8 +480,7 @@ export function cleanStyleOrigins(raw: unknown): StyleOrigin[] | undefined {
     const property = STYLE_PROPS.find((p) => p === r.property);
     const name = typeof r.name === "string" && /^[a-z-]{1,60}$/.test(r.name) ? r.name : null;
     const value = clean(r.value);
-    // In an attribute only: ".token:focus-visible" is not a named secret.
-    const selector = clean(typeof r.selector === "string" ? r.selector.slice(0, 10_000).replace(/\[[^\]]*\]/g, maskNamedValues) : null);
+    const selector = clean(r.selector, 0, withoutSecrets);
     if (!property || !name || !value || !selector) return [];
     const chain = (Array.isArray(r.chain) ? r.chain.slice(0, MAX_LINES) : []).map((line) => clean(line, TEXT_MAX / 2)).filter(Boolean);
     return [{ property, name, value, selector, file: cleanFile(r.file), chain }];
@@ -400,10 +502,7 @@ function onlyClass(selector: string): string | null {
     else if (/[\s>+~,.#[]/.test(selector[i]!)) return null;
     else i = next(selector, i);
   }
-  return ident.replace(/\\(?:([0-9a-f]{1,6})\s?|([^]))/gi, (_all, hex?: string, char?: string) => {
-    const code = hex ? parseInt(hex, 16) : 0;
-    return char ?? (code <= 0x10ffff ? String.fromCodePoint(code) : "�");
-  }) || null;
+  return unescape(ident) || null;
 }
 
 /** One line for Claude, the page's texts in JSON quotes. A utility class (Tailwind) is given by its name, to change it in the markup. */

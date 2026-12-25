@@ -43,6 +43,14 @@
       .circle { color: var(--loop-a); --loop-a: var(--loop-b); --loop-b: var(--loop-a) }
       .scoped-var { --radius-base: 9px; border-radius: var(--radius-md) }
       @scope (.scoping) { :scope { color: rgb(9, 9, 9) } }
+      .wide { z-index: 4; position: relative }
+      :scope { z-index: 8 }
+      @layer low { .undone { color: var(--ink); --undone: var(--ink) } }
+      @layer high { .undone { color: revert-layer; --undone: revert-layer } }
+      .undone { background: var(--undone) }
+      .emptied { --emptied: initial; padding: var(--emptied, 4px) }
+      .loose { margin: 4px; display: flex; text-align: left; width: 50px; color: green }
+      .kept { margin: 0.5em; display: inline-flex; color: teal; box-shadow: 0 1px 2px var(--ink); line-height: 1.5; width: 50%; border: thin solid currentColor }
       #first { display: flex }
       .late { display: grid }
       .forced { display: inline-block !important }
@@ -58,6 +66,11 @@
     <div style="container-type: inline-size"><div id="boxed" class="target boxed">Container</div></div>
     <div id="circle" class="target circle scoped-var">Circle</div>
     <div id="scoped" class="target late scoping">Scope</div>
+    <div id="scopeless" class="wide" style="height: 30px">Scope of the document</div>
+    <div id="undone" class="target undone">revert-layer</div>
+    <div id="emptied" class="target emptied">initial</div>
+    <div id="card" class="loose" style="height: 30px">Card</div>
+    <div style="display: flex"><div id="kept" class="kept" style="height: 30px">Kept</div></div>
     <div id="first" class="target late">Id</div>
     <div class="target late forced" id="forced">Important</div>
   </body>

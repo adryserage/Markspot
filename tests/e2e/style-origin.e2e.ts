@@ -22,7 +22,7 @@ const html = await readFile(join(import.meta.dirname, "../fixtures/style-origin.
 const server = createServer((request, response) => {
   const path = (request.url ?? "").split("?")[0];
   const css = path === "/cdn.css"
-    ? ".cdn { color: rgb(1, 2, 3); border-radius: 11px } #cdn { background: rgb(4, 5, 6); padding: 3px; opacity: 0.7; font-size: 21px }"
+    ? ".cdn { color: rgb(1, 2, 3); border-radius: 11px } #cdn { background: rgb(4, 5, 6); padding: 3px; opacity: 0.7; font-size: 21px } #card { margin: 12px; display: grid; text-align: center; width: 200px; color: rgb(1, 1, 1) }"
     : path === "/theme.css"
       ? ".target { font-weight: 600 }"
       : path === "/big.css"
@@ -72,7 +72,7 @@ try {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const anchors = new Map<string, ElementAnchor>();
-  for (const id of ["example", "cdn", "v4", "v3", "nested", "inline", "boxed", "circle", "scoped", "first", "forced"]) anchors.set(id, await anchorOf(page, id));
+  for (const id of ["example", "cdn", "v4", "v3", "nested", "inline", "boxed", "circle", "scoped", "scopeless", "undone", "emptied", "card", "kept", "first", "forced"]) anchors.set(id, await anchorOf(page, id));
   const styles = (id: string) => anchors.get(id)!.styles;
   const origins = (id: string, property: string) => (anchors.get(id)!.styleOrigins ?? []).filter((o) => o.property === property).map(({ property: _, ...rest }) => rest);
   const button = "src/styles/button.css";
@@ -98,6 +98,8 @@ try {
   for (const property of ["background-color", "padding", "opacity", "font-size"]) assert.deepEqual(origins("cdn", property), [], property);
   assert.equal(origins("cdn", "gap")[0]?.selector, ".losing");
   assert.equal(origins("cdn", "height")[0]?.selector, ".target", "the other sheets are still read");
+  for (const property of ["margin", "display", "text-align", "width", "color"]) assert.deepEqual(origins("card", property), [], `#card ${property}`);
+  for (const property of ["margin", "display", "color", "box-shadow", "line-height", "width"]) assert.equal(origins("kept", property)[0]?.selector, ".kept", `#kept ${property}`);
   console.log("ok: a sheet from another origin leaves the computed value alone, without an error");
 
   assert.deepEqual(origins("v4", "border-radius"), [{ name: "border-radius", value: "var(--radius-lg)", selector: ".rounded-lg", file: vite, chain: ["--radius-lg → 0.5rem"] }]);
@@ -128,6 +130,11 @@ try {
   assert.deepEqual(origins("circle", "color")[0]?.chain, ["--loop-a → var(--loop-b) → var(--loop-a) → (circular)"]);
   assert.equal(styles("circle")["border-radius"], "6px");
   assert.deepEqual(origins("circle", "border-radius")[0]?.chain, ["--radius-md → var(--radius-base) → 6px"], "a variable of :root reads the others in :root");
+  assert.deepEqual(origins("scopeless", "z-index").map((o) => o.selector), [".wide"], ":scope is the root of the document");
+  assert.deepEqual(origins("undone", "color")[0]?.chain, ["--ink → rgb(10, 20, 30)"], "revert-layer gives the layer below");
+  assert.deepEqual(origins("undone", "background-color")[0]?.chain, ["--undone → var(--ink) → rgb(10, 20, 30)"], "for a variable too");
+  assert.equal(styles("emptied").padding, "4px");
+  assert.deepEqual(origins("emptied", "padding")[0]?.chain, ["--emptied → initial → (no value) → 4px (fallback)"]);
   assert.equal(origins("first", "display")[0]?.selector, "#first");
   assert.equal(origins("forced", "display")[0]?.selector, ".forced");
   for (const [id, anchor] of anchors) {

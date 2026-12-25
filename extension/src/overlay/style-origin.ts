@@ -11,6 +11,7 @@ import {
   logicalName,
   longhandsOf,
   nestSelector,
+  replaceScope,
   resolveVars,
   shorthandsOf,
   specificity,
@@ -93,7 +94,7 @@ function readRules(root: Document | ShadowRoot): { index: Map<string, { rule: Ru
       switch (rule.constructor.name) {
         case "CSSStyleRule": {
           const { selectorText, style, cssRules } = rule as CSSStyleRule;
-          const written = context.scope ? selectorText.replaceAll(":scope", context.scope) : selectorText;
+          const written = context.scope ? replaceScope(selectorText, `${context.scope}:nth-child(n)`) : selectorText;
           const selector = context.parent === null ? written : nestSelector(written, context.parent);
           if (selector.length > MAX_SELECTOR) throw new Error("selector too long");
           add(style, selector, context);
@@ -145,7 +146,9 @@ const matches = (media: MediaList): boolean => media.mediaText === "" || matchMe
 
 function takes(element: Element, selector: string): boolean {
   try {
-    return element.matches(selector);
+    // For matches(), :scope is the element itself; in a sheet, outside @scope, it is the root of the document.
+    const top = element.getRootNode() instanceof Document ? ":root" : ":not(*)";
+    return element.matches(/&|:scope/i.test(selector) ? replaceScope(selector, top, `:where(${top})`) : selector);
   } catch {
     return false; // a selector that only a style sheet accepts
   }
@@ -200,26 +203,33 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
 
   /** The declaration that wins on this element, among these names of one property. */
   function winner(of: Element, names: string[]): Winner | null {
-    let best: Winner | null = null;
-    const consider = (one: Winner) => {
-      if (!best || compareCascade(one.weight, best.weight) > 0) best = one;
-    };
+    let all = candidates(of, names);
+    for (;;) {
+      const best = all.reduce<Winner | null>((a, b) => (a && compareCascade(a.weight, b.weight) > 0 ? a : b), null);
+      if (!best || best.rule?.uncertain || !/^revert-layer$/i.test(best.style.getPropertyValue(best.item).trim())) return best;
+      // As if its layer said nothing. The style attribute is a layer of its own.
+      all = all.filter(({ weight }) => weight.inline !== best.weight.inline || compareLists(weight.layer, best.weight.layer) !== 0);
+    }
+  }
+
+  function candidates(of: Element, names: string[]): Winner[] {
+    const all: Winner[] = [];
     const inline = (of as HTMLElement).style as CSSStyleDeclaration | undefined;
     for (let at = 0; at < (inline?.length ?? 0); at++) {
       const item = inline![at]!;
       if (!names.includes(item)) continue;
       const important = inline!.getPropertyPriority(item) === "important";
-      consider({ weight: { important, inline: true, layer: [], specificity: [0, 0, 0], order: [0, at] }, style: inline!, item, selector: INLINE, rule: null });
+      all.push({ weight: { important, inline: true, layer: [], specificity: [0, 0, 0], order: [0, at] }, style: inline!, item, selector: INLINE, rule: null });
     }
     for (const item of names) {
       for (const { rule, at } of index.get(item) ?? []) {
         const part = matching(of, rule);
         if (!part) continue;
         const important = rule.style.getPropertyPriority(item) === "important";
-        consider({ weight: { important, inline: false, layer: rule.layer, specificity: part.specificity, order: [rule.order, at] }, style: rule.style, item, selector: part.selector, rule });
+        all.push({ weight: { important, inline: false, layer: rule.layer, specificity: part.specificity, order: [rule.order, at] }, style: rule.style, item, selector: part.selector, rule });
       }
     }
-    return best;
+    return all;
   }
 
   // One function per element: resolveVars compares them to recognize a circle.
@@ -232,7 +242,7 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
         const value = computed(at, name);
         const found = winner(at, [name]);
         const written = found?.style.getPropertyValue(name).trim() ?? "";
-        if (found && !found.rule?.uncertain && !/^(?:inherit|unset)$/i.test(written)) return { value: written, computed: value, next: lookupFrom(at) };
+        if (found && !found.rule?.uncertain && !/^(?:inherit|unset|revert)$/i.test(written)) return { value: written, computed: value, next: lookupFrom(at) };
         // Not declared here: inherited, unless an unread rule or a registered variable gives another value.
         if (found?.rule?.uncertain || !at.parentElement || computed(at.parentElement, name) !== value) return value === "" ? null : { value, computed: value, next: lookupFrom(at) };
       }
@@ -247,7 +257,7 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
       const found = winner(on, [longhand, ...(logical ? [logical] : []), "all"]);
       if (found?.rule?.uncertain) return null;
       const value = found?.style.getPropertyValue(found.item).trim().toLowerCase();
-      const inherits = found ? value === "inherit" || (value === "unset" && INHERITED.has(longhand)) : INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName);
+      const inherits = found ? value === "inherit" || (value === "unset" && INHERITED.has(longhand)) || (value === "revert" && INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName)) : INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName);
       if (!inherits) return found && { ...found, on };
       // Another value on the parent: the style comes from the browser, or from a sheet that cannot be read.
       if (!on.parentElement || computed(on.parentElement, longhand) !== computed(on, longhand)) return null;
@@ -255,20 +265,69 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     return null;
   }
 
-  /** A length in px, a color or a number, to compare a declaration with what the browser shows. */
-  function measure(value: string): { kind: string; size: number[] } | null {
-    const length = /^(-?[\d.]+)(px|rem|)$/.exec(value);
-    if (length) return { kind: length[2] ? "length" : "number", size: [Number(length[1]) * (length[2] === "rem" ? parseFloat(computed(document.documentElement, "font-size")) : 1)] };
-    return /^rgba?\(/.test(value) ? { kind: "color", size: (value.match(/[\d.]+/g) ?? []).map(Number) } : null;
-  }
+  // When a sheet cannot be read, it may win over a readable declaration: only one that gives what the page shows is kept.
   const probe = document.createElement("i").style;
-  /** Does the page show another value than this declaration? Then a sheet that cannot be read wins over it. */
-  function contradicted({ item, on }: Winner & { on: Element }, longhand: string, name: string, text: string | null): boolean {
-    if (text === null || /^(?:width|height|margin)/.test(longhand)) return false; // the layout changes these
+  const brush = document.createElement("canvas").getContext("2d");
+  const pixels = (of: Element | null, name: string) => (of ? parseFloat(computed(of, name)) : NaN);
+
+  /** The value once its relative units are pixels, as the browser writes it for this longhand. */
+  function absolute({ item, on }: Winner & { on: Element }, longhand: string, name: string, text: string): string {
+    const parent = on.parentElement;
+    const root = pixels(document.documentElement, "font-size");
+    const em = pixels(longhand === "font-size" ? parent : on, "font-size");
+    const units: Record<string, number> = { rem: root, em, vw: innerWidth / 100, vh: innerHeight / 100 };
+    if (longhand === "font-size" || longhand === "line-height") units["%"] = em / 100;
+    else if (longhand === "height") units["%"] = ((parent?.clientHeight ?? NaN) - pixels(parent, "padding-top") - pixels(parent, "padding-bottom")) / 100;
+    else if (/^(?:width|margin|padding)/.test(longhand)) units["%"] = ((parent?.clientWidth ?? NaN) - pixels(parent, "padding-left") - pixels(parent, "padding-right")) / 100;
     probe.cssText = "";
-    probe.setProperty(name, text);
-    const [written, shown] = [measure(probe.getPropertyValue(item)), measure(computed(on, longhand))];
-    return written !== null && shown !== null && written.kind === shown.kind && written.size.some((n, i) => Math.abs(n - (shown.size[i] ?? n)) > 0.01);
+    probe.setProperty(name, text.replace(/(?<![\w#.-])([+-]?[\d.]+)(rem|em|vw|vh|%)(?![\w-])/gi, (all, n: string, unit: string) => {
+      const size = Number(n) * (units[unit.toLowerCase()] ?? NaN);
+      return Number.isFinite(size) ? `${size}px` : all;
+    }));
+    return probe.getPropertyValue(item);
+  }
+
+  function color(value: string, on: Element): string | null {
+    if (/^currentcolor$/i.test(value)) value = computed(on, "color");
+    if (!brush || /currentcolor|light-dark/i.test(value)) return null;
+    // An unknown color leaves the one before.
+    const [one, other] = ["#000000", "#ffffff"].map((before) => ((brush.fillStyle = before), (brush.fillStyle = value), brush.fillStyle));
+    return one === other ? String(one) : null;
+  }
+
+  function shadows(value: string, on: Element): string {
+    return splitList(value).map((shadow) => {
+      const parts: string[] = shadow.match(/[\w-]+\([^()]*\)|\S+/g) ?? [];
+      const sizes = parts.filter((part) => /^-?[\d.]+(?:px)?$/.test(part)).map(parseFloat);
+      const paint = parts.find((part) => !/^(?:-?[\d.]+(?:px)?|inset)$/.test(part)) ?? "currentcolor";
+      return [parts.includes("inset"), ...[0, 1, 2, 3].map((i) => sizes[i] ?? 0), color(paint, on) ?? paint].join(" ");
+    }).join();
+  }
+
+  function size(value: string, longhand: string, on: Element): number | null {
+    if (longhand === "font-weight") value = ({ normal: "400", bold: "700" } as Record<string, string>)[value] ?? value;
+    const [, n, unit] = /^(?:calc\()?(-?[\d.]+(?:e-?\d+)?)(px|%|)\)?$/.exec(value) ?? [];
+    if (n === undefined) return null;
+    if (unit === "%") return longhand === "opacity" ? Number(n) / 100 : null;
+    return Number(n) * (unit === "" && longhand === "line-height" ? pixels(on, "font-size") : 1);
+  }
+
+  /** Keywords that the browser changes by itself: a flex item is a block, an axis next to a scrolled one is scrolled. */
+  const ADJUSTED: Record<string, string> = { inline: "block", "inline-block": "block", "inline-flex": "flex", "inline-grid": "grid", "inline-table": "table", visible: "auto", clip: "hidden" };
+
+  function confirmed(found: Winner & { on: Element }, longhand: string, name: string, text: string | null): boolean {
+    const { on } = found;
+    const shown = computed(on, longhand);
+    // Without a value, the declaration counts as unset.
+    if (text === null) return INHERITED.has(longhand) ? on.parentElement !== null && computed(on.parentElement, longhand) === shown : longhand === "background-color" && shown === "rgba(0, 0, 0, 0)";
+    const written = absolute(found, longhand, name, text);
+    if (written === "") return false;
+    if (written === shown || (/^(?:display|overflow)/.test(longhand) && ADJUSTED[written] === shown)) return true;
+    if (longhand.endsWith("color")) return color(written, on) !== null && color(written, on) === color(shown, on);
+    if (longhand === "box-shadow") return shadows(written, on) === shadows(shown, on);
+    const [a, b] = [size(written, longhand, on), size(shown, longhand, on)];
+    // The width of a border is rounded to the pixels of the screen.
+    return a !== null && b !== null && Math.abs(a - b) <= (/^border-.*-width$/.test(longhand) ? 0.99 : 0.02);
   }
 
   const origins: StyleOrigin[] = [];
@@ -284,7 +343,7 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
       if (!name || names.has(name)) continue;
       const value = style.getPropertyValue(name);
       const { text, chain } = resolveVars(value, lookupFrom(on));
-      if (hidden && contradicted(found, longhand, name, text)) continue;
+      if (hidden && !confirmed(found, longhand, name, text)) continue;
       seen.set(style, names.add(name));
       origins.push({ property, name, value, selector, file: rule && fileOf(rule.sheet), chain });
     }

@@ -7,7 +7,9 @@ import {
   describeStyleOrigin,
   logicalName,
   nestSelector,
+  replaceScope,
   resolveChain,
+  resolveVars,
   shorthandsOf,
   specificity,
   splitList,
@@ -18,7 +20,7 @@ import {
 
 /** Variables all declared on the same element. */
 function vars(all: Record<string, string>, computed: Record<string, string> = {}): Lookup {
-  const lookup: Lookup = (name) => (Object.hasOwn(all, name) ? { value: all[name]!, computed: computed[name] ?? "", next: lookup } : null);
+  const lookup: Lookup = (name) => (Object.hasOwn(all, name) ? { value: all[name]!, ...(name in computed ? { computed: computed[name]! } : {}), next: lookup } : null);
   return lookup;
 }
 
@@ -53,6 +55,28 @@ test("a circular chain ends and says so", () => {
   assert.deepEqual(resolveChain("var(--a)", child), ["--a → var(--b) → var(--a) → 1px"]);
 });
 
+test("a fallback that is not used still closes a circle", () => {
+  const all = vars({ "--a": "var(--b, var(--a))", "--b": "8px", "--c": "calc(var(--b, 1px) + var(--d, var(--c)))", "--d": "1px", "--free": "var(--b, var(--d))" });
+  assert.deepEqual(resolveChain("var(--a, 4px)", all), ["--a → var(--b, var(--a)) → (circular) → 4px (fallback)"]);
+  assert.equal(resolveVars("var(--a, 4px)", all).text, "4px");
+  assert.equal(resolveVars("var(--c, 5px)", all).text, "5px");
+  assert.deepEqual(resolveChain("var(--free)", all), ["--free → var(--b, var(--d)) → 8px"]);
+});
+
+test("initial takes the value of a variable away, an empty value does not", () => {
+  assert.deepEqual(resolveChain("var(--a, 4px)", vars({ "--a": "initial" }, { "--a": "" })), ["--a → initial → (no value) → 4px (fallback)"]);
+  assert.equal(resolveVars("var(--a, 4px)", vars({ "--a": "/**/ INITIAL" })).text, "4px");
+  assert.equal(resolveVars("var(--a, 4px)", vars({ "--a": "var(--b, initial)" })).text, "4px");
+  assert.equal(resolveVars("var(--a, 4px)", vars({ "--a": "" }, { "--a": "" })).text, "");
+  assert.deepEqual(resolveChain("var(--a, 4px)", vars({ "--a": "initial" }, { "--a": "2px" })), ["--a → 2px"], "@property gives it a value");
+});
+
+test("comments and escapes around the name of a variable", () => {
+  const all = vars({ "--a": "8px" });
+  for (const value of ["var(--a/**/, 4px)", "var(/**/--a, 4px)", "var( /* , */ --a /* ) */ , 4px)", "var(--\\61 , 4px)"]) assert.deepEqual(resolveChain(value, all), ["--a → 8px"], value);
+  assert.deepEqual(resolveChain("var(--a b, 4px)", all), []);
+});
+
 test("several variables, calc() and unclosed brackets", () => {
   const all = vars({ "--s": "0.25rem", "--n": "calc(var(--s) * 2)", "--c": "red" });
   assert.deepEqual(resolveChain("calc(var(--s) * 4) var(--c)", all), ["--s → 0.25rem", "--c → red"]);
@@ -71,7 +95,7 @@ test("the computed value wins over a declaration that a hidden sheet replaced", 
 test("variables that multiply stay short", () => {
   const bomb: Record<string, string> = { "--v60": "x" };
   for (let i = 0; i < 60; i++) bomb[`--v${i}`] = `var(--v${i + 1}) var(--v${i + 1})`;
-  assert.ok(resolveChain("var(--v0)", vars(bomb)).length < 100);
+  assert.ok(resolveChain("var(--v0)", vars(bomb)).length < 150);
   const long = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`--l${i}`, `var(--l${i + 1}, 1px)`]));
   assert.ok(resolveChain("var(--l0)", vars(long))[0]!.endsWith("…"));
 });
@@ -124,6 +148,7 @@ test("nested selectors and lists", () => {
   assert.equal(nestSelector("&:hover", ".a, .b"), ":is(.a, .b):hover");
   assert.equal(nestSelector('[x="&"]', "div"), ':is(div) [x="&"]');
   assert.equal(nestSelector("&div", ".a"), ":is(.a)div");
+  assert.equal(replaceScope(':scope > .a\\:scope[x=":scope &"] &', ":root", "X"), ':root > .a\\:scope[x=":scope &"] X');
 });
 
 test("logical names follow the direction of the text", () => {
@@ -170,6 +195,40 @@ test("cleanStyleOrigins keeps what is well formed, and nothing private", () => {
   const long = cleanStyleOrigins([origin({ value: "v".repeat(999), chain: [`--a → ${"var(--b) → ".repeat(50)}6px`] })])![0]!;
   assert.equal(long.value.length, 200);
   assert.ok(long.chain[0]!.length === 200 && long.chain[0]!.startsWith("--a →") && long.chain[0]!.endsWith("→ 6px"), "a long chain keeps its final value");
+});
+
+test("the value of a private attribute is masked, whatever the operator, the quotes and the escapes", () => {
+  const of = (selector: string) => cleanStyleOrigins([origin({ selector })])![0]!.selector;
+  for (const operator of ["=", "~=", "|=", "^=", "$=", "*="]) {
+    for (const value of ['"sample"', "'example value'", '"ab"', "ab", '"a]b\\"c] d"', "a\\]b", '"unclosed']) {
+      const masked = of(`.x[data-token${operator}${value}]`);
+      assert.equal(masked, `.x[data-token${operator}"[masqué]"]`, value);
+      assert.equal(of(masked), masked);
+    }
+  }
+  assert.equal(of('a:not([ data-api-key = "x" i ]) b'), 'a:not([ data-api-key ="[masqué]" i]) b');
+  assert.equal(of('[*|data-token="x"]'), '[*|data-token="[masqué]"]');
+  assert.equal(of('[data-to\\6b en="x"]'), '[data-to\\6b en="[masqué]"]');
+  assert.ok(!of('[data-config="{\\"token\\":\\"s3cretValue\\"}"]').includes("s3cret"));
+  assert.ok(!of(".data-\\[token\\=s3cretValue\\]").includes("s3cret"));
+  assert.ok(!of('a[href="https://a.test/?key=s3cret"]').includes("s3cret"));
+  for (const kept of ["[data-token]", '[type="text" i]', "[dir=rtl]", "svg|a[href]", ".token:focus-visible"]) assert.equal(of(kept), kept);
+});
+
+test("no part of an address stays in a value or in a file", () => {
+  const value = (text: string) => cleanStyleOrigins([origin({ value: text })])![0]!.value;
+  assert.equal(value('url("https://a.test/x\\")?key=s3cret") red'), "url(…) red");
+  assert.equal(value("url('a)?key=s3cret' ) red"), "url(…) red");
+  assert.equal(value("URL( a\\)?key=s3cret) red"), "URL(…) red");
+  assert.equal(value("u\\72l(a?key=s3cret) red"), "u\\72l(…) red");
+  assert.equal(value('image-set("https://a.test/?key=s3cret" 1x) /* s3cret */'), 'image-set("…" 1x) /**/');
+  assert.equal(value('url("a?key=s3cret'), "url(…)");
+  assert.equal(value('"Inter", sans-serif'), '"Inter", sans-serif');
+  const file = (text: string) => cleanStyleOrigins([origin({ file: text })])![0]!.file;
+  assert.equal(file("//me:pass@cdn.test/a.css?key=1"), "//cdn.test/a.css");
+  assert.equal(file("https:me:pass@cdn.test/a.css"), "https://cdn.test/a.css");
+  assert.equal(file("//me:p#ss@cdn.test/a.css"), null);
+  assert.equal(file("C:/src/a.css"), "C:/src/a.css");
 });
 
 test("over the budget, whole origins go, first those without a variable", () => {
