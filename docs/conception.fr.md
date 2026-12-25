@@ -253,3 +253,15 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 - Fichier source : Vue (`__vueParentComponent.type.__file`) et Svelte (`__svelte_meta.loc`) donnent fichier et ligne en développement. React 19 a retiré `_debugSource` : il donne le nom du composant, rarement le fichier. En production, aucun framework ne donne rien, et la recherche par texte et attributs prend le relais.
 - Une page peut falsifier l'indice lu dans le monde MAIN : il reste un indice, rendu à Claude comme une donnée.
 - Premier pas : un hôte réduit à l'écho et une extension de dix lignes, pour prouver un aller-retour `connectNative` sur le Chrome dédié.
+
+## Ajouter l'extension : étude « External Extensions » (issue #65)
+
+Chrome peut proposer une extension à son prochain démarrage quand un programme dépose un fichier (Linux, macOS) ou une clé de registre (Windows) avec son identifiant et `external_update_url`. Décision : `markspot install` ne s'en sert pas et ouvre la page de la boutique. Sources : la documentation de Chrome et le code actuel de Chromium. Rien n'a été essayé dans un vrai navigateur.
+
+- **Linux, Chrome** : seulement `/opt/google/chrome/extensions` et `/usr/share/google-chrome/extensions`, donc il faut root, et Markspot ne demande jamais sudo. Chrome installe alors sans demander.
+- **macOS** : un dossier de l'utilisateur suffit. Chrome demande une confirmation.
+- **Windows** : la documentation donne `HKLM`, et le code lit aussi `HKCU`. Chrome demande une confirmation.
+- **Brave** : aucun chemin documenté. Les fichiers lus dans son code ne remplacent pas ceux de Chromium. Son comportement réel n'est pas vérifié.
+- Une extension retirée par la personne est bloquée et ne revient pas par cette voie.
+
+La page de la boutique demande le même clic unique, sans redémarrage ni root, et de la même façon sur chaque système.

@@ -57,7 +57,7 @@ try {
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
   // Without Claude Code, install stops at the MCP step: the dispatch key is already there.
-  const installed = markspot("install", "--browser", "chrome", "--chrome-profile", join(away, "chrome"), "--no-shell");
+  const installed = markspot("install", "--browser", "chrome", "--chrome-profile", join(away, "chrome"), "--no-shell", "--no-open");
   await new Promise((done) => installed.child.on("exit", done));
 
   const setup = await open(SETUP);

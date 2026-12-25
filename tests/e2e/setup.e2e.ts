@@ -68,7 +68,7 @@ try {
     for (const id of ["version", "notes", "claude", "session"]) await becomes(id, "wait");
     console.log("ok: without the local program, its step gives the command and the next ones wait");
     if (PROFILE) {
-      await run(["install", "--browser", "chrome", "--chrome-profile", PROFILE, "--no-shell"]);
+      await run(["install", "--browser", "chrome", "--chrome-profile", PROFILE, "--no-shell", "--no-open"]);
       await becomes("host", "ok");
       console.log("ok: the page turns green by itself after the install");
     }

@@ -22,6 +22,23 @@ Décrire un problème visuel dans un terminal prend plus de temps que de le mont
 
 Il faut Node 20 ou plus récent, Claude Code, et Chrome ou Brave.
 
+Colle ceci dans Claude Code. Il installe tout, et il te reste un clic : « Ajouter à Chrome ».
+
+```text
+Installe Markspot sur ce poste : lance `npm install -g markspot && markspot install`, puis `markspot doctor`.
+Corrige chaque étape en échec, sans sudo et sans désactiver de permission de Claude Code.
+Dis-moi ensuite ce qu'il me reste à faire dans le navigateur.
+```
+
+Ou installe le plugin Claude Code, puis lance `/markspot:install` :
+
+```
+/plugin marketplace add adryserage/Markspot
+/plugin install markspot@markspot
+```
+
+Ou fais-le toi-même dans un terminal :
+
 ```sh
 npm install -g markspot
 markspot install
@@ -29,7 +46,7 @@ markspot install
 
 Ensuite :
 
-1. Ajoute l'extension depuis le [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave prend la même page.
+1. `install` ouvre le [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie) : clique sur « Ajouter à Chrome ». Brave prend la même page.
 2. Ouvre un nouveau terminal, pour que ton shell prenne ce que `install` a ajouté.
 3. Ouvre une page web et appuie sur Alt+C.
 4. Lance `markspot doctor` pour vérifier chaque étape.
@@ -38,7 +55,7 @@ Markspot est essayé sous Linux et sous Windows. L'installation sous macOS n'a p
 
 Tu veux d'abord l'essayer ? Ajoute seulement l'extension : « Copier pour Claude » copie une note en texte, à coller dans Claude Code ou un autre agent.
 
-Pour mettre à jour, relance les deux mêmes commandes. Ne lance pas `markspot uninstall` pour une mise à jour : il supprime tes notes. Les options, les détails et le [dépannage](docs/installation.fr.md#dépannage) sont dans le [guide d'installation](docs/installation.fr.md).
+Pour mettre à jour, relance les deux commandes du terminal. Ne lance pas `markspot uninstall` pour une mise à jour : il supprime tes notes. Les options, les détails et le [dépannage](docs/installation.fr.md#dépannage) sont dans le [guide d'installation](docs/installation.fr.md).
 
 ## Utiliser
 

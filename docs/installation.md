@@ -17,9 +17,9 @@ npm install -g markspot
 markspot install
 ```
 
-`install` cannot add the extension to your browser by itself, so it ends with a "to do" line:
+A browser only adds an extension after your click. `install` therefore ends by opening the page of Markspot on the Chrome Web Store, waits up to a minute for the extension, then prints "Extension connected". If the page does not open, or the minute runs out, it ends with a "to do" line instead:
 
-1. Add Markspot from the [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave installs it from the same page.
+1. Click "Add to Chrome" on the [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave installs it from the same page. If another browser opened, go to that address in Chrome or Brave.
 2. Open a new terminal, so that your shell picks up the `claude` function that `install` added.
 3. Open a web page and press Alt+C. The extension connects to the local program.
 4. Run `markspot doctor` to check every step.
@@ -27,6 +27,19 @@ markspot install
 You can also start with the extension: its setup page opens when you add it, shows each missing step with the command to copy, and updates by itself. To open it again, right-click the Markspot icon, then "Setup".
 
 If Alt+C does nothing, set the shortcut in `chrome://extensions/shortcuts`.
+
+### With Claude Code
+
+Claude Code can do all of this: paste the prompt from the [README](../README.md#install), or install the plugin.
+
+```
+/plugin marketplace add adryserage/Markspot
+/plugin install markspot@markspot
+```
+
+Then run `/markspot:install`. The plugin brings the MCP server, the skill and that command. It still needs the local program, which `/markspot:install` installs, and it runs `markspot` from your `PATH`.
+
+With the plugin on for your user, `markspot install` does not add a second copy: it registers the MCP server with the same command as the plugin, so that Claude Code starts only one, and removes its own link to the skill. After you add, turn off or remove the plugin, run `markspot install` again.
 
 ## Install options
 
@@ -36,8 +49,9 @@ If Alt+C does nothing, set the shortcut in `chrome://extensions/shortcuts`.
 - `--data-dir <absolute path>` keeps the notes in another folder, for example a network share. By default, notes are JSON and PNG files in `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS and `%LOCALAPPDATA%\markspot` on Windows.
 - `--key-file <file>` uses the dispatch key of your other computer.
 - `--no-shell` leaves your shell startup files alone. `--shell` adds the `claude` function again after an earlier `--no-shell`.
+- `--no-open` does not open the store page and does not wait: the "to do" line shows instead. `install` does the same when the `CI` variable is set, and on a Linux without a screen. This option is not saved.
 
-`install` saves these options in `config.json`, and the next `install`, `doctor` or `uninstall` reuses them.
+`install` saves the other options in `config.json`, and the next `install`, `doctor` or `uninstall` reuses them.
 
 ## What install does
 
@@ -48,10 +62,10 @@ If Alt+C does nothing, set the shortcut in `chrome://extensions/shortcuts`.
 3. Host launcher. A small script starts the local program with the full path of Node, because a browser started from a menu does not always have your shell's `PATH`. When Node comes from mise, the path is the folder of its major version (`…/mise/installs/node/26/`), which mise keeps up to date. After a new major version of Node, run `install` again.
 4. Markspot command. A second launcher, `markspot`, that Claude Code sessions use to run `markspot listen`.
 5. Host manifest for each browser. On Linux and macOS it is a file in the browser's `NativeMessagingHosts` folder, and a browser that is not installed is skipped. On Windows it is a registry key that Chrome and Brave share.
-6. Extension. With `--cdp`, `install` loads the extension in that Chrome. Otherwise this step is the "to do" line above, and it counts as done once the extension has connected to the local program.
+6. Extension. With `--cdp`, `install` loads the extension in that Chrome. Otherwise this step waits for your click, after all the others, and it counts as done once the extension has connected to the local program.
 7. Shell. A `claude` function goes into your shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` on macOS, and the PowerShell profiles on Windows), between a `# >>> markspot >>>` line and a `# <<< markspot <<<` line. Each Claude Code session you start with `claude` can then listen to Markspot (see [Automatic wake-up](sending-notes.md#automatic-wake-up-research-preview)). Fish and cmd.exe are not supported.
-8. MCP server. It runs `claude mcp add --scope user markspot`. When the registered server points to another Node or another `cli.js` (an old clone, for example), it removes it and adds it again.
-9. Skill. It links `~/.claude/skills/markspot` to the skill in the package. With `CLAUDE_CONFIG_DIR` set in the terminal, the MCP server and the skill go to that Claude Code profile; run `install` from each profile that needs them. `uninstall` undoes one profile at a time: the one set in the terminal, or else the last one installed.
+8. MCP server. It runs `claude mcp add --scope user markspot`. When the registered server points to another Node or another `cli.js` (an old clone, for example), it removes it and adds it again. With the [plugin](#with-claude-code), the server runs `markspot mcp`.
+9. Skill. It links `~/.claude/skills/markspot` to the skill in the package, unless the plugin already brings it. With `CLAUDE_CONFIG_DIR` set in the terminal, the MCP server and the skill go to that Claude Code profile; run `install` from each profile that needs them. `uninstall` undoes one profile at a time: the one set in the terminal, or else the last one installed.
 10. Cleanup. It removes the launchers that versions up to 0.5.0 kept in the notes folder.
 
 You can run `install` again, and it skips the steps that are already done. `markspot doctor` checks each step, checks that the notes folder is writable and shows when the extension last connected. `markspot uninstall` undoes every step, then deletes the notes and Markspot's folders. A notes folder chosen with `--data-dir` stays, since another computer may use it, and a configuration folder that holds files Markspot did not create stays too.
@@ -79,7 +93,7 @@ Coming from 0.5.0 or earlier, run `markspot install`, restart your Claude Code s
 markspot uninstall
 ```
 
-This also deletes your notes, except in a folder chosen with `--data-dir`. To keep them, first copy the `local` folder of the notes folder somewhere else (`markspot doctor` shows the notes folder). "Export notes" does not replace this copy: it only holds the notes the local program has not received yet. Then remove the extension in `chrome://extensions` and run `npm uninstall -g markspot`.
+This also deletes your notes, except in a folder chosen with `--data-dir`. To keep them, first copy the `local` folder of the notes folder somewhere else (`markspot doctor` shows the notes folder). "Export notes" does not replace this copy: it only holds the notes the local program has not received yet. Then remove the extension in `chrome://extensions` and run `npm uninstall -g markspot`. If you installed the plugin, remove it too: `/plugin uninstall markspot@markspot`.
 
 ## Troubleshooting
 

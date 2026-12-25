@@ -17,9 +17,9 @@ npm install -g markspot
 markspot install
 ```
 
-`install` ne peut pas ajouter l'extension au navigateur tout seul. Il finit donc par une ligne « to do » :
+Un navigateur n'ajoute une extension qu'après ton clic. `install` finit donc par ouvrir la page de Markspot sur le Chrome Web Store, attend l'extension une minute au plus, puis affiche « Extension connected ». Si la page ne s'ouvre pas, ou si la minute passe, il finit plutôt par une ligne « to do » :
 
-1. Ajoute Markspot depuis le [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave l'installe depuis la même page.
+1. Clique sur « Ajouter à Chrome » sur le [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). Brave l'installe depuis la même page. Si un autre navigateur s'est ouvert, va à cette adresse dans Chrome ou Brave.
 2. Ouvre un nouveau terminal, pour que ton shell prenne la fonction `claude` ajoutée par `install`.
 3. Ouvre une page web et appuie sur Alt+C. L'extension se connecte au programme local.
 4. Lance `markspot doctor` pour vérifier chaque étape.
@@ -27,6 +27,19 @@ markspot install
 Tu peux aussi commencer par l'extension : sa page d'installation s'ouvre quand tu l'ajoutes, montre chaque étape qui manque avec la commande à copier, et se met à jour toute seule. Pour la rouvrir, clic droit sur l'icône Markspot, puis « Installation ».
 
 Si Alt+C ne fait rien, règle le raccourci dans `chrome://extensions/shortcuts`.
+
+### Avec Claude Code
+
+Claude Code peut tout faire : colle la consigne du [README](../README.fr.md#installer), ou installe le plugin.
+
+```
+/plugin marketplace add adryserage/Markspot
+/plugin install markspot@markspot
+```
+
+Lance ensuite `/markspot:install`. Le plugin apporte le serveur MCP, le skill et cette commande. Il a quand même besoin du programme local, que `/markspot:install` installe, et il lance `markspot` depuis ton `PATH`.
+
+Quand le plugin est actif pour ton utilisateur, `markspot install` n'ajoute pas de seconde copie : il enregistre le serveur MCP avec la même commande que le plugin, pour que Claude Code n'en lance qu'un, et retire son propre lien vers le skill. Après avoir ajouté, désactivé ou retiré le plugin, relance `markspot install`.
 
 ## Options d'installation
 
@@ -36,8 +49,9 @@ Si Alt+C ne fait rien, règle le raccourci dans `chrome://extensions/shortcuts`.
 - `--data-dir <chemin absolu>` garde les notes dans un autre dossier, par exemple un partage réseau. Par défaut, les notes sont des fichiers JSON et PNG dans `~/.local/share/markspot` sous Linux, `~/Library/Application Support/markspot` sous macOS et `%LOCALAPPDATA%\markspot` sous Windows.
 - `--key-file <fichier>` reprend la clé d'envoi de ton autre poste.
 - `--no-shell` ne touche pas aux fichiers de démarrage du shell. `--shell` remet la fonction `claude` après un `--no-shell`.
+- `--no-open` n'ouvre pas la page de la boutique et n'attend pas : la ligne « to do » s'affiche à la place. `install` fait de même quand la variable `CI` est définie, et sous un Linux sans écran. Cette option n'est pas gardée.
 
-`install` garde ces options dans `config.json`, et le prochain `install`, `doctor` ou `uninstall` les reprend.
+`install` garde les autres options dans `config.json`, et le prochain `install`, `doctor` ou `uninstall` les reprend.
 
 ## Ce que fait install
 
@@ -48,10 +62,10 @@ Si Alt+C ne fait rien, règle le raccourci dans `chrome://extensions/shortcuts`.
 3. Le lanceur du programme local. Un petit script lance le programme avec le chemin complet de Node, car un navigateur lancé depuis un menu n'a pas toujours le `PATH` du shell. Quand Node vient de mise, ce chemin est le dossier de sa version majeure (`…/mise/installs/node/26/`), que mise tient à jour. Après une nouvelle version majeure de Node, relance `install`.
 4. La commande markspot. Un second lanceur, `markspot`, que les sessions Claude Code utilisent pour lancer `markspot listen`.
 5. La déclaration du programme local pour chaque navigateur. Sous Linux et macOS, c'est un fichier dans le dossier `NativeMessagingHosts` du navigateur, et un navigateur absent est sauté. Sous Windows, c'est une clé de registre que Chrome et Brave partagent.
-6. L'extension. Avec `--cdp`, `install` la charge dans ce Chrome. Sinon, cette étape est la ligne « to do » ci-dessus, et elle compte comme faite dès que l'extension s'est connectée au programme local.
+6. L'extension. Avec `--cdp`, `install` la charge dans ce Chrome. Sinon, cette étape attend ton clic, après toutes les autres, et elle compte comme faite dès que l'extension s'est connectée au programme local.
 7. Le shell. Une fonction `claude` va dans les fichiers de démarrage de ton shell (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` sous macOS, et les profils PowerShell sous Windows), entre une ligne `# >>> markspot >>>` et une ligne `# <<< markspot <<<`. Chaque session Claude Code lancée avec `claude` peut alors écouter Markspot (voir [Réveil automatique](sending-notes.fr.md#réveil-automatique-aperçu-de-recherche)). Fish et cmd.exe ne sont pas pris.
-8. Le serveur MCP. Il lance `claude mcp add --scope user markspot`. Quand le serveur enregistré pointe vers un autre Node ou un autre `cli.js` (un ancien clone, par exemple), il le retire et le remet.
-9. Le skill. Il relie `~/.claude/skills/markspot` au skill du paquet. Avec `CLAUDE_CONFIG_DIR` définie dans le terminal, le serveur MCP et le skill vont dans ce profil de Claude Code ; lance `install` depuis chaque profil qui en a besoin. `uninstall` défait un profil à la fois : celui du terminal, sinon le dernier installé.
+8. Le serveur MCP. Il lance `claude mcp add --scope user markspot`. Quand le serveur enregistré pointe vers un autre Node ou un autre `cli.js` (un ancien clone, par exemple), il le retire et le remet. Avec le [plugin](#avec-claude-code), le serveur lance `markspot mcp`.
+9. Le skill. Il relie `~/.claude/skills/markspot` au skill du paquet, sauf si le plugin l'apporte déjà. Avec `CLAUDE_CONFIG_DIR` définie dans le terminal, le serveur MCP et le skill vont dans ce profil de Claude Code ; lance `install` depuis chaque profil qui en a besoin. `uninstall` défait un profil à la fois : celui du terminal, sinon le dernier installé.
 10. Le ménage. Il retire les lanceurs que les versions jusqu'à la 0.5.0 gardaient dans le dossier des notes.
 
 Tu peux relancer `install` : il saute les étapes déjà faites. `markspot doctor` vérifie chaque étape, vérifie qu'on peut écrire dans le dossier des notes et montre la dernière connexion de l'extension. `markspot uninstall` défait chaque étape, puis supprime les notes et les dossiers de Markspot. Un dossier de notes choisi avec `--data-dir` reste, car un autre poste peut s'en servir, et un dossier de configuration qui contient des fichiers que Markspot n'a pas créés reste aussi.
@@ -79,7 +93,7 @@ Si tu viens de la 0.5.0 ou d'avant, lance `markspot install`, relance tes sessio
 markspot uninstall
 ```
 
-Cette commande supprime aussi tes notes, sauf dans un dossier choisi avec `--data-dir`. Pour les garder, copie d'abord ailleurs le dossier `local` du dossier des notes (`markspot doctor` montre le dossier des notes). « Exporter les notes » ne remplace pas cette copie : l'export ne contient que les notes que le programme local n'a pas encore reçues. Retire ensuite l'extension dans `chrome://extensions` et lance `npm uninstall -g markspot`.
+Cette commande supprime aussi tes notes, sauf dans un dossier choisi avec `--data-dir`. Pour les garder, copie d'abord ailleurs le dossier `local` du dossier des notes (`markspot doctor` montre le dossier des notes). « Exporter les notes » ne remplace pas cette copie : l'export ne contient que les notes que le programme local n'a pas encore reçues. Retire ensuite l'extension dans `chrome://extensions` et lance `npm uninstall -g markspot`. Si tu as installé le plugin, retire-le aussi : `/plugin uninstall markspot@markspot`.
 
 ## Dépannage
 
