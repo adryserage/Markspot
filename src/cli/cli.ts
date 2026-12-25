@@ -103,7 +103,7 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   // --shell cancels a --no-shell kept in config.json.
   const shell = flags["no-shell"] ? false : flags.shell ? undefined : saved.shell;
   // An agent that goes away is removed from where it was installed.
-  const claudeConfigDir = removedAgents.includes("claude") ? (previous ? saved.claudeConfigDir : left.claudeConfigDir) : process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
+  const claudeConfigDir = removedAgents.includes("claude") ? (left.agents.includes("claude") ? left.claudeConfigDir : saved.claudeConfigDir) : process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
   const codexHome = (!installing && previous?.agents.includes("codex") ? undefined : process.env.CODEX_HOME) || saved.codexHome;
   return {
     ...(importKey ? { importKey } : {}),

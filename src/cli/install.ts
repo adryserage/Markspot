@@ -128,6 +128,11 @@ const absent = (error: NodeJS.ErrnoException) => {
 };
 const readExisting = (path: string): Promise<string | null> => readFile(path, "utf8").catch(absent);
 
+/** Where a link leads; null if nothing is there, or something that is not a link. A folder that cannot be read is an error, not an absence. */
+async function linkTarget(path: string): Promise<string | null> {
+  return (await lstat(path).catch(absent))?.isSymbolicLink() ? (await readlink(path)).replace(/[\\/]+$/, "") : null;
+}
+
 async function exists(path: string): Promise<boolean> {
   try {
     await stat(path);
@@ -464,7 +469,7 @@ function claudeSteps(ctx: Context): InstallStep[] {
   // With the same command as the plugin, Claude Code starts only one server. Ours stays: the
   // automatic wake-up needs a server named markspot.
   const mcpCommand = async () => ((await plugin()) ? ["markspot", "mcp"] : [ctx.nodePath, ctx.cliPath, "mcp"]);
-  const isLink = async () => (await lstat(skillLink).catch(() => null))?.isSymbolicLink() ?? false;
+  const isLink = async () => (await linkTarget(skillLink)) !== null;
   return [
     {
       name: "MCP server in Claude Code (claude mcp add --scope user markspot)",
@@ -491,12 +496,8 @@ function claudeSteps(ctx: Context): InstallStep[] {
     {
       name: `skill (${skillLink})`,
       satisfied: async () => {
-        if (await plugin()) return !(await isLink());
-        try {
-          return (await readlink(skillLink)).replace(/[\\/]+$/, "") === ctx.skillDir;
-        } catch {
-          return false;
-        }
+        const target = await linkTarget(skillLink).catch(() => undefined); // undefined: cannot be read
+        return (await plugin()) ? target === null : target === ctx.skillDir;
       },
       apply: async () => {
         if (await isLink()) await unlink(skillLink);
@@ -563,6 +564,23 @@ export function withoutBlock(toml: string, block: string): string | null {
 }
 
 /**
+ * What config.toml says of our server, whatever the order, the spaces and the empty lines: each line with its table.
+ * A comment or a table under ours counts, because the person may have written it. Pure.
+ */
+export function codexSettings(toml: string): string[] {
+  const found: string[] = [];
+  let table = "";
+  // A text on several lines can hold what looks like a table: it counts as one value.
+  for (const line of toml.replace(/"""[^]*?"""|'''[^]*?'''/g, '""').split(/\r?\n/)) {
+    const text = line.trim();
+    const header = /^\[\[?(.*?)\]\]?\s*(?:#.*)?$/.exec(text)?.[1];
+    if (header !== undefined) table = header.replace(/[\s"']/g, "");
+    if (text && (table === "mcp_servers.markspot" || table.startsWith("mcp_servers.markspot."))) found.push(header === undefined ? `${table} ${text.replace(/\s*=\s*/, "=")}` : `[${table}]`);
+  }
+  return found.sort();
+}
+
+/**
  * What install changed for the agents, so that only this is taken back, even after a change of CODEX_HOME or --agent,
  * or after an uninstall that could not finish. Next to the key: the notes folder can be shared, and whoever writes
  * this file chooses what uninstall removes. The file goes away once everything is taken back.
@@ -572,8 +590,8 @@ interface AgentRecord {
   server?: { home: string; block: string; command: string[]; created: boolean };
   /** The exact target of the link to the skill of Codex, and the first folder created for it. */
   skill?: { target: string; created?: string };
-  /** Claude Code could not be removed: its profile, for the next try. */
-  claude?: { configDir?: string };
+  /** Claude Code could not be removed: its profile and the steps that failed, the only ones of the next try. */
+  claude?: { configDir?: string; steps: string[] };
 }
 const AGENT_RECORD = agentRecordOf(KEY_FILE);
 
@@ -611,7 +629,10 @@ async function removeCodexServer(): Promise<string | void> {
   if (!server) return;
   const file = join(server.home, "config.toml");
   const toml = await readExisting(file);
-  const clean = toml === null ? null : withoutBlock(toml, server.block);
+  // A line of our tables that install did not write is the person's: it must not go away with the table, nor stay without it.
+  const written = codexSettings(server.block);
+  const personal = toml !== null && codexSettings(toml).some((line) => !written.includes(line));
+  const clean = toml === null || personal ? null : withoutBlock(toml, server.block);
   let kept: string | undefined;
   if (clean === "" && server.created) await rm(file);
   else if (clean !== null) await writeFile(file, clean); // keeps a linked file (dotfiles)
@@ -623,6 +644,8 @@ async function removeCodexServer(): Promise<string | void> {
     if (now.ok) {
       const { transport } = JSON.parse(now.out) as { transport: { command?: string; args?: string[] } };
       if (JSON.stringify([transport.command, ...(transport.args ?? [])]) !== JSON.stringify(server.command)) kept = `${file} now has another server named markspot`;
+      // Codex takes the whole table away: only if nothing in it is the person's.
+      else if (personal) throw new Error(`the table of markspot has settings that Markspot did not write; keep them elsewhere, then ${byHand}`);
       else if (!(await codex(server.home, ["mcp", "remove", "markspot"])).ok) throw new Error(`codex mcp remove failed; ${byHand}`);
     } else if (/^\s*\[\s*mcp_servers\s*\.\s*["']?markspot\b/m.test(toml)) throw new Error(`codex mcp get failed; ${byHand}`);
   }
@@ -638,7 +661,7 @@ function codexSteps(ctx: Context): InstallStep[] {
   const command = [ctx.nodePath, ctx.cliPath, "mcp", "--agent", "codex"];
   const env: CodexEnv = { ...Object.fromEntries(CODEX_ENV.map((name) => [name, process.env[name]])), CODEX_HOME: ctx.codexHome };
   const matches = (out: string) => codexServerMatches(out, command, env, PLATFORM, HOME);
-  const linked = async () => (await readlink(skillLink).catch(() => null))?.replace(/[\\/]+$/, "") ?? null;
+  const linked = () => linkTarget(skillLink);
   return [
     {
       name: `MCP server in Codex (${configFile})`,
@@ -670,11 +693,11 @@ function codexSteps(ctx: Context): InstallStep[] {
     },
     {
       name: `skill (${skillLink})`,
-      satisfied: async () => (await linked()) === ctx.skillDir,
+      satisfied: () => linked().then((target) => target === ctx.skillDir, () => false),
       apply: async () => {
         const { skill } = await agentRecord();
         if (skill && (await linked()) === skill.target) await unlink(skillLink);
-        if (await lstat(skillLink).catch(() => null)) throw new Error(`${skillLink} exists and Markspot did not make it; move it away first`);
+        if (await lstat(skillLink).catch(absent)) throw new Error(`${skillLink} exists and Markspot did not make it; move it away first`);
         const created = (await mkdir(skills, { recursive: true })) ?? skill?.created;
         await recordAgents({ skill: { target: ctx.skillDir, ...(created ? { created } : {}) } });
         await symlink(ctx.skillDir, skillLink, "junction");
@@ -686,7 +709,7 @@ function codexSteps(ctx: Context): InstallStep[] {
         // Only the folders that install created, and only empty.
         for (const dir of [skills, dirname(skills)]) if (skill?.created && dir.startsWith(skill.created)) await rmdir(dir).catch(() => undefined);
         await recordAgents({ skill: undefined });
-        if (!ours && (await lstat(skillLink).catch(() => null))) return "Markspot did not make it";
+        if (!ours && (await lstat(skillLink).catch(absent))) return "Markspot did not make it";
       },
     },
   ];
@@ -742,26 +765,35 @@ async function openStorePage(ctx: Context, log: Log, step: InstallStep): Promise
   return false;
 }
 
-/** Returns false if a step could not be undone. */
-async function revertAll(steps: InstallStep[], log: Log): Promise<boolean> {
-  let done = true;
+/** Returns the names of the steps that could not be undone. */
+async function revertAll(steps: InstallStep[], log: Log): Promise<string[]> {
+  const failed: string[] = [];
   for (const step of steps.reverse()) {
     try {
       const kept = await step.revert();
       log(kept ? `kept     ${step.name}: ${kept}` : `removed  ${step.name}`);
     } catch (error) {
-      done = false;
+      failed.push(step.name);
       log(`skipped  ${step.name}: ${(error as Error).message}`);
     }
   }
-  return done;
+  return failed;
 }
 
 /** Takes the agents away. Returns those that keep something of ours; the record names them for the next try. */
 async function removeAgents(agents: InstallAgent[], ctx: Context, log: Log): Promise<InstallAgent[]> {
+  // Codex: its record already says, step by step, what is left. Claude Code: what was undone may be the person's since.
+  const again = (await agentRecord()).claude?.steps;
   const left: InstallAgent[] = [];
-  for (const agent of agents) if (!(await revertAll(AGENT_STEPS[agent](ctx), log))) left.push(agent);
-  await recordAgents({ claude: left.includes("claude") ? { ...(ctx.claudeConfigDir ? { configDir: ctx.claudeConfigDir } : {}) } : undefined });
+  let claude: AgentRecord["claude"];
+  for (const agent of agents) {
+    const steps = AGENT_STEPS[agent](ctx).filter((step) => agent !== "claude" || !again || again.includes(step.name));
+    const failed = await revertAll(steps, log);
+    if (failed.length === 0) continue;
+    left.push(agent);
+    if (agent === "claude") claude = { ...(ctx.claudeConfigDir ? { configDir: ctx.claudeConfigDir } : {}), steps: failed };
+  }
+  await recordAgents({ claude });
   return left;
 }
 
