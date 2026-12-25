@@ -18,6 +18,7 @@ After the update, run `markspot install`.
 - One prompt pasted in Claude Code installs Markspot, and one click in the browser is left. The README has it. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - A Claude Code plugin brings the MCP server, the skill and the `/markspot:install` command. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` opens the Chrome Web Store page of the extension and says when the extension connects. `--no-open` keeps the "to do" line. ([#65](https://github.com/adryserage/Markspot/issues/65))
+- A note says where each style is written: the CSS declaration, its `var()` chain down to the final value, the selector or the Tailwind class, and the file when the page gives it. Claude changes the token instead of writing a fixed value. Style sheets from another origin cannot be read: the note then keeps the computed value alone. ([#69](https://github.com/adryserage/Markspot/issues/69))
 
 ### Changed
 
@@ -34,6 +35,9 @@ After the update, run `markspot install`.
 - A token or a password in an address inside another address is masked even when that address is badly written. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - The value of an address parameter named `pin` or `credential`, or placed after a `;`, is masked in the page address too, even when its name is encoded (`%63ode`) or when it holds an encoded `&`. ([#68](https://github.com/adryserage/Markspot/issues/68))
 - A page with unusual text can no longer freeze Markspot for several seconds while it looks for secrets, and a note with large screenshots reaches the local program faster. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- `markspot install` registers the local program with a browser started for the first time while it waits for the extension. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- Run again after the extension was removed, `markspot install` shows the store address. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- `markspot doctor` no longer stops on a damaged `host-status.json`. ([#119](https://github.com/adryserage/Markspot/issues/119))
 
 ## 0.6.0 (2026-12-24)
 

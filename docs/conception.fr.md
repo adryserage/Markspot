@@ -75,6 +75,7 @@ export interface ElementAnchor {
   attributes: Record<string, string>;  // id, class, name, data-*, aria-label, href (redactUrl) ; jamais value
   styles: ComputedStyles;              // vraies valeurs, pour les problèmes visuels
   sourceHint: SourceHint | null;       // fichier source si le framework l'expose, sinon null
+  styleOrigins?: StyleOrigin[];        // où les styles sont écrits, 5 Ko au plus (src/core/style-origin.ts)
 }
 
 /** Sous-ensemble fixe de getComputedStyle, une seule liste (STYLE_PROPS) dont le type est dérivé. */
@@ -94,6 +95,16 @@ export interface SourceHint {
   file: string | null;                 // chemin tel que le framework le donne (Vue __file, Svelte __svelte_meta)
   line: number | null;
   column: number | null;
+}
+
+/** Lu par l'overlay dans les feuilles de style de la page, sans requête. Comme SourceHint : un indice, jamais
+ *  une preuve. Rien pour une feuille d'une autre origine, ni pour une règle sous @container ou @scope. */
+export interface StyleOrigin {
+  property: (typeof STYLE_PROPS)[number];
+  name: string; value: string;         // la déclaration telle qu'écrite : "padding-inline", "calc(var(--spacing) * 4)"
+  selector: string;                    // la règle qui gagne ; "element.style" pour l'attribut style
+  file: string | null;                 // id de Vite, sourceURL, carte source intégrée d'un seul fichier, ou adresse de la feuille
+  chain: string[];                     // une ligne par variable : "--radius-md → var(--radius-base) → 6px"
 }
 
 export interface Mark {
@@ -191,7 +202,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 | Outil | Entrée | Sortie | Indices |
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open par défaut, resolved, all), `url` (préfixe), `limit`, `offset` | liste paginée : id, seq, état, origine du site, commentaire (rien d'autre venu de la page) | lecture seule, idempotent |
-| `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
+| `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés et où ils sont écrits, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
 | `markspot_resolve_annotation` | `id`, `reply` (1 à 4000), `changes` (facultatif : `path`, `diff`) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
 | `markspot_clear_annotations` | `state` (obligatoire), `url` | nombre supprimé | destructif, idempotent |
 
@@ -232,7 +243,7 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 
 1. Chrome démarre. Le service worker ouvre `connectNative` ; Chrome lance `markspot host`, qui vérifie l'origine, ouvre le stockage et répond au `sync` avec toutes les annotations.
 2. Alt+C : le service worker injecte l'overlay dans l'onglet. Surbrillance au survol ; clic = élément, glissé = zone. Seuls les événements `isTrusted` comptent.
-3. L'overlay relève l'ancre et les styles calculés ; le service worker lit l'indice de fichier source dans le monde MAIN. L'overlay se cache et demande la capture. Le service worker fait un seul `captureVisibleTab` et en tire le gros plan et le contexte encadré.
+3. L'overlay relève l'ancre, les styles calculés et leurs déclarations d'origine ; le service worker lit l'indice de fichier source dans le monde MAIN. L'overlay se cache et demande la capture. Le service worker fait un seul `captureVisibleTab` et en tire le gros plan et le contexte encadré.
 4. La boîte de commentaire montre la vignette (ce que Claude recevra). L'utilisateur écrit et valide.
 5. Service worker -> hôte : `create`. L'hôte écrit dans `.staging/<id>/` puis renomme en `local/<id>/`, et répond `created` avec le numéro. La pastille apparaît, état ouvert.
 6. Dans Claude Code : « règle mes annotations ». Le skill appelle `markspot_list_annotations`, puis `markspot_get_annotation` (texte + image) pour chacune.

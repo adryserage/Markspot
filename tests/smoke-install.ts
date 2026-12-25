@@ -68,19 +68,22 @@ const TO_DO = `to do    extension in the browser: add Markspot from the Chrome W
 const OPENS = '#!/bin/sh\necho "$1" >> "$HOME/opened"\n';
 const CONNECTS = `${OPENS}(sleep 0.3; mkdir -p "$XDG_DATA_HOME/markspot"; echo '{"at":"now"}' > "$XDG_DATA_HOME/markspot/host-status.json") &\n`;
 
+type Markspot = (...args: string[]) => { code: number | null; out: string; ms: number };
+
 /** A computer with a screen, where only the programs given here exist. */
-async function computer(use: (home: string, install: (...args: string[]) => { code: number | null; out: string; ms: number }) => Promise<void>, xdgOpen?: string, extra: NodeJS.ProcessEnv = {}): Promise<void> {
+async function computer(use: (home: string, install: Markspot, doctor: Markspot) => Promise<void>, xdgOpen?: string, extra: NodeJS.ProcessEnv = {}): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), "markspot-open-"));
   try {
     await program(home, "claude", FAKE_CLAUDE);
     for (const tool of ["cat", "mkdir", "dirname", "rm", "sleep"]) await symlink(`/bin/${tool}`, join(home, "bin", tool));
     if (xdgOpen) await program(home, "xdg-open", xdgOpen);
     const env = { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "share"), PATH: join(home, "bin"), DISPLAY: ":99", ...extra };
-    await use(home, (...args) => {
+    const markspot = (...command: string[]): Markspot => (...args) => {
       const start = Date.now();
-      const { status, stdout, stderr } = spawnSync(process.execPath, [resolve("dist/cli.js"), "install", "--browser", "chrome", "--no-shell", ...args], { env, encoding: "utf8" });
+      const { status, stdout, stderr } = spawnSync(process.execPath, [resolve("dist/cli.js"), ...command, ...args], { env, encoding: "utf8" });
       return { code: status, out: stdout + stderr, ms: Date.now() - start };
-    });
+    };
+    await use(home, markspot("install", "--browser", "chrome", "--no-shell"), markspot("doctor"));
   } finally {
     await rm(home, { recursive: true, force: true });
   }
@@ -130,6 +133,69 @@ test("a page that does not open, or a click that never comes, ends with the to d
     }, xdgOpen, wait);
   }
 });
+
+/** The browser is started for the first time: it creates its profile folder. */
+const FIRST_START = `${OPENS}mkdir -p "$XDG_CONFIG_HOME/google-chrome"\n`;
+const chrome = (home: string) => join(home, ".config", "google-chrome");
+const manifest = (home: string) => readFile(join(chrome(home), "NativeMessagingHosts", "com.markspot.host.json"), "utf8");
+const lateLines = (out: string) => out.match(/^applied {2}host manifest/gm)?.length ?? 0;
+
+test("a browser started for the first time while install waits gets the host manifest", linuxOnly, async () => {
+  const connectsLater = `${FIRST_START}(sleep 2; mkdir -p "$XDG_DATA_HOME/markspot"; echo '{"at":"now"}' > "$XDG_DATA_HOME/markspot/host-status.json") &\n`;
+  await computer(async (home, install) => {
+    const { code, out } = install();
+    assert.equal(code, 0, out);
+    assert.match(await manifest(home), /"allowed_origins"/);
+    assert.equal(lateLines(out), 1, out);
+    assert.match(out, /waiting[^]*applied {2}host manifest[^]*ok {7}Extension connected\n$/);
+  }, connectsLater);
+
+  // No click, or the page did not open: the manifest is still written before install ends.
+  for (const xdgOpen of [FIRST_START, `${FIRST_START}exit 3\n`]) {
+    await computer(async (home, install) => {
+      const { code, out } = install();
+      assert.equal(code, 0, out);
+      assert.match(await manifest(home), /"allowed_origins"/);
+      assert.equal(lateLines(out), 1, out);
+    }, xdgOpen, { MARKSPOT_INSTALL_WAIT_MS: "0" });
+  }
+
+  await computer(async (home, install) => {
+    const { out } = install();
+    assert.equal(lateLines(out), 0, out);
+    await assert.rejects(lstat(chrome(home)), "a browser that is not there gets no folder");
+  }, CONNECTS);
+});
+
+test("install run again gives the store address, for an extension that was removed, and opens nothing", linuxOnly, () =>
+  computer(async (home, install) => {
+    const status = join(home, "share", "markspot", "host-status.json");
+    install("--no-open");
+    await mkdir(join(home, "share", "markspot"), { recursive: true });
+    for (const [content, date] of [['{"at":"2026-12-24T10:00:00.000Z"}', /last connection: 2026-12-24T10:00:00\.000Z/], ['{"at":', null]] as const) {
+      await writeFile(status, content);
+      const { code, out } = install();
+      assert.equal(code, 0, out);
+      assert.match(out, /ok {7}extension in the browser\n {9}[^\n]*removed[^\n]*\n/);
+      assert.ok(out.includes(STORE), out);
+      if (date) assert.match(out, date);
+      else assert.doesNotMatch(out, /last connection/);
+      assert.equal(await opened(home), "");
+    }
+  }, OPENS));
+
+test("doctor goes to the end with a damaged host-status.json", linuxOnly, () =>
+  computer(async (home, install, doctor) => {
+    install("--no-open");
+    await mkdir(join(home, "share", "markspot"), { recursive: true });
+    for (const content of ['{"at":"2026-', "", "null", "{}", '{"at":3}']) {
+      await writeFile(join(home, "share", "markspot", "host-status.json"), content);
+      const { code, out } = doctor();
+      assert.equal(code, 0, `${content}: ${out}`);
+      assert.match(out, /ok {7}notes folder/, content);
+      assert.doesNotMatch(out, /last connection/, content);
+    }
+  }));
 
 test("with the Claude Code plugin, install leaves no second server or skill, and puts them back without it", linuxOnly, () =>
   computer(async (home, install) => {

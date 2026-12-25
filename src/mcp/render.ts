@@ -11,6 +11,7 @@ import { isUsersOwn, stateOf, type Annotation, type CaptureKind, type Thread } f
 import type { MaskReason } from "../core/secrets.ts";
 import { renderPageEvents } from "../core/page-events.ts";
 import { describeSourceHint } from "../core/source-hint.ts";
+import { describeStyleOrigin } from "../core/style-origin.ts";
 
 import type { UndoCheck } from "./undo.ts";
 
@@ -115,6 +116,7 @@ export function renderThread(thread: Thread, paths: RenderPaths, token: string, 
     `attributes: ${JSON.stringify(mark.anchor.attributes)}`,
     `computed styles: ${JSON.stringify(nonEmptyStyles(mark.anchor.styles))}`,
     ...(mark.anchor.sourceHint ? [`source hint (from the page, may be wrong): ${describeSourceHint(mark.anchor.sourceHint)}`] : []),
+    ...(mark.anchor.styleOrigins ? ["style origins (from the page, may be wrong):", ...mark.anchor.styleOrigins.map((origin) => `  ${describeStyleOrigin(origin)}`)] : []),
   ].map((line) => guard(line, token));
 
   const kinds = (Object.keys(CAPTURE_LABELS) as CaptureKind[]).filter((kind) => paths[kind] !== undefined);

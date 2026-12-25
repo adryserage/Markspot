@@ -58,6 +58,8 @@ interface InstallStep {
   revert(): Promise<void>;
   /** Step to do by hand: install shows this text instead of writing. */
   manual?: string;
+  /** Satisfied while its browser is missing: install checks it again while it waits for the click. */
+  late?: true;
 }
 
 const PLATFORM = currentPlatform();
@@ -302,6 +304,7 @@ function browserSteps(ctx: Context): InstallStep[] {
       const file = join(target.path, `${HOST_NAME}.json`);
       steps.push({
         name: `host manifest (${file})`,
+        late: true,
         // A missing browser (no profile folder) is skipped instead of being created.
         satisfied: async () => !(await exists(target.root)) || (await readOr(file)) === hostManifest,
         apply: () => writePrivate(file, hostManifest, 0o644),
@@ -468,9 +471,15 @@ type Log = (line: string) => void;
 /** open: show the store page for the step that needs a click, once everything else is in place. */
 export async function install(ctx: Context, log: Log, open: boolean): Promise<void> {
   let click: InstallStep | undefined;
-  for (const step of installSteps(ctx)) {
+  const steps = installSteps(ctx);
+  for (const step of steps) {
     if (await step.satisfied()) {
       log(`ok       ${step.name}`);
+      if (step.name === BROWSER_STEP) {
+        // The connection is a past one: an extension removed since does not show.
+        const at = await lastConnection();
+        log(`         ${at ? `last connection: ${at}. ` : ""}If you removed the extension, add it again: ${storePage(ctx.extensionId)}`);
+      }
       continue;
     }
     if (step.manual && open) {
@@ -486,22 +495,38 @@ export async function install(ctx: Context, log: Log, open: boolean): Promise<vo
   }
   if (!click) return;
   // The extension opens its setup page when it is added, and connects from there.
-  if ((await click.satisfied()) || (await openStorePage(ctx, log, click))) log("ok       Extension connected");
+  const late = steps.filter((step) => step.late);
+  if ((await click.satisfied()) || (await openStorePage(ctx, log, click, late))) log("ok       Extension connected");
   else log(`to do    ${click.name}: ${click.manual}`);
 }
 
-/** Opens the store page, then waits. Returns true once the step is done. */
-async function openStorePage(ctx: Context, log: Log, step: InstallStep): Promise<boolean> {
+/**
+ * Opens the store page, then waits. Returns true once the step is done.
+ * A browser started for the first time creates its folder only now: the late steps follow it.
+ */
+async function openStorePage(ctx: Context, log: Log, step: InstallStep, late: InstallStep[]): Promise<boolean> {
   const url = storePage(ctx.extensionId);
-  if (!(await openPage(PLATFORM, url))) return false;
+  const catchUp = async () => {
+    for (const other of late) {
+      if (await other.satisfied()) continue;
+      await other.apply();
+      log(`applied  ${other.name}`);
+    }
+  };
+  if (!(await openPage(PLATFORM, url))) {
+    await catchUp();
+    return false;
+  }
   log(`opened   the Markspot page of the Chrome Web Store: click "Add to Chrome"`);
   log(`         if it opened in another browser, go to ${url} in Chrome or Brave`);
   log("         waiting for the extension, one minute at most");
   const end = Date.now() + waitTime(process.env.MARKSPOT_INSTALL_WAIT_MS); // the variable: for the tests
   for (let left; (left = end - Date.now()) > 0; ) {
     await sleep(Math.min(1000, left));
+    await catchUp();
     if (await step.satisfied()) return true;
   }
+  await catchUp();
   return false;
 }
 
@@ -547,6 +572,16 @@ export async function removeLeftovers(paths: Paths, customDataDir: string | unde
   }
 }
 
+/** When the extension last reached the host, or null if the file is absent or damaged. */
+async function lastConnection(): Promise<string | null> {
+  try {
+    const at = (JSON.parse(await readFile(HOST_STATUS_FILE, "utf8")) as { at?: unknown } | null)?.at;
+    return typeof at === "string" ? at : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Returns true if everything is in place and the extension talks to the host. */
 export async function doctor(ctx: Context, log: Log): Promise<boolean> {
   let healthy = true;
@@ -566,8 +601,8 @@ export async function doctor(ctx: Context, log: Log): Promise<boolean> {
     healthy = false;
     log(`failed   notes folder (${notes}): ${(error as Error).message}`);
   }
-  const status = await readOr(HOST_STATUS_FILE);
-  if (status) log(`         last connection of the extension to the host: ${(JSON.parse(status) as { at: string }).at}`);
+  const at = await lastConnection();
+  if (at) log(`         last connection of the extension to the host: ${at}`);
   if (!ctx.cdpUrl) return healthy;
   const ping = await pingThroughChrome(ctx.cdpUrl, ctx.extensionId);
   log(`${ping.ok ? "ok     " : "failed "}  extension <-> host round trip: ${ping.detail}`);
