@@ -16,7 +16,7 @@ Après la mise à jour, lance `markspot install`.
 - Une consigne collée dans Claude Code installe Markspot, et il reste un clic dans le navigateur. Elle est dans le README. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - Un plugin Claude Code apporte le serveur MCP, le skill et la commande `/markspot:install`. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` ouvre la page de l'extension sur le Chrome Web Store et dit quand l'extension se connecte. `--no-open` garde la ligne « to do ». ([#65](https://github.com/adryserage/Markspot/issues/65))
-- Une note dit où chaque style est écrit : la déclaration CSS, sa chaîne `var()` jusqu'à la valeur finale, le sélecteur ou la classe Tailwind, et le fichier quand la page le donne. Claude change le jeton au lieu d'écrire une valeur en dur. Les feuilles d'une autre origine ne sont pas lisibles : la note garde alors la valeur calculée seule. ([#69](https://github.com/adryserage/Markspot/issues/69))
+- Une note dit où chaque style est écrit : la déclaration CSS, sa chaîne `var()` jusqu'à la valeur finale, le sélecteur ou la classe Tailwind, et le fichier quand la page le donne. Claude change le jeton au lieu d'écrire une valeur en dur. Les feuilles d'une autre origine ne sont pas lisibles : la note garde alors la valeur calculée seule. ([#69](https://github.com/adryserage/Markspot/issues/69), [#127](https://github.com/adryserage/Markspot/issues/127))
 
 ### Changements
 
