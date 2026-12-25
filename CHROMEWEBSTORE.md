@@ -4,7 +4,7 @@ Français : [CHROMEWEBSTORE.fr.md](CHROMEWEBSTORE.fr.md)
 
 Everything to fill in for Markspot in the Chrome Web Store developer dashboard. The texts to paste are in code blocks to keep their line breaks (the store does not render Markdown).
 
-Last updated: 2026-12-24. Version published on the Chrome Web Store: 0.5.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
+Last updated: 2026-12-25. Version published on the Chrome Web Store: 0.6.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
 
 ## Package
 
@@ -13,6 +13,25 @@ Last updated: 2026-12-24. Version published on the Chrome Web Store: 0.5.0, http
 3. Screenshots, with the local program installed: `node build.mjs --out <local folder>` then `node scripts/store-screenshot.ts <local folder>` (add `en` or `fr` for one language only). Brave does not load the extension from a network drive: the folder must be on a local disk.
 4. Demo videos: `node scripts/video/make.ts en`, then `fr`, with the local program installed (about 2 minutes each). They come out in `store/video/`. With `--zoom`, the image moves closer to the action, for a small player: `markspot-demo-<language>-zoom.mp4`. With `--trial`, the scene of Claude's reply becomes a temporary card.
 5. README animations: `node build.mjs --out <local folder>` then `node scripts/video/features.ts <local folder> en`, then `fr`. They come out in `docs/clips/`.
+
+## Publishing a new version
+
+The [Chrome Web Store API v2](https://developer.chrome.com/docs/webstore/using-api) sends a new version of the existing item:
+
+1. `upload` sends the zip of `npm run store`. Its version must be higher than the one in the store.
+2. `fetchStatus`, when `uploadState` is `IN_PROGRESS`, until the upload is done.
+3. `publish` submits the version for review.
+4. `fetchStatus` follows the review. `cancelSubmission` withdraws a version under review.
+
+By default (`DEFAULT_PUBLISH`), the version is published as soon as Google approves it. With `STAGED_PUBLISH`, you have 30 days after the approval to publish it, otherwise it goes back to a draft.
+
+By hand, in the dashboard: the detailed description, the screenshots, the promotional tile, the videos and the "Privacy practices" tab. After a change of visibility, the first publication is made by hand too. The name and the short description come from the package.
+
+Review of 0.6.0: submitted and served on 2026-12-24, so less than a day. For the next version:
+
+- Read the listing again in the dashboard before submitting.
+- Once it is live, compare the public listing with this document in English (`?hl=en`) and in French (`?hl=fr`): texts, screenshots, video.
+- Run `npm run e2e:store`.
 
 ## Extension ID
 
