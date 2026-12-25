@@ -14,7 +14,7 @@ Décrire un problème visuel dans un terminal prend plus de temps que de le mont
 
 - **Claude voit ce que tu vois.** Chaque note porte l'élément (sélecteur, texte, styles), un gros plan et l'écran entier. Sur un site Vue, Svelte ou React en développement, elle porte aussi le composant, et son fichier source quand la page le donne.
 - **La réponse revient dans la page.** La pastille passe à « Réglée » et montre ce que Claude a changé.
-- **Tes notes restent chez toi.** Ce sont des fichiers sur ton ordinateur. Ni compte, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures.
+- **Tes notes restent chez toi.** Ce sont des fichiers sur ton ordinateur. Ni compte, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures que prend l'extension.
 
 | Ce qui le distingue | Comment ça marche |
 | --- | --- |
@@ -98,7 +98,7 @@ L'extension marche seule : copie une note en texte et colle-la dans Claude Code 
 
 ### Les parties sensibles sont couvertes
 
-Les champs remplis de mot de passe et de carte, les jetons connus et les cadres d'un autre site sont couverts avant que la capture soit gardée.
+Les champs remplis de mot de passe et de carte, les jetons connus et les cadres d'un autre site sont couverts avant que l'extension garde la capture. Les captures que Claude Desktop ou Claude Code joint à ses propres notes ne sont pas couvertes.
 
 ![Un formulaire de paiement : le mot de passe, le numéro de carte et le jeton sont couverts dans la capture](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/masks.fr.gif)
 

@@ -14,7 +14,7 @@ Describing a visual problem in a terminal takes longer than pointing at it. With
 
 - **Claude sees what you see.** Each note carries the element (selector, text, styles), a close-up and the whole screen. On a Vue, Svelte or React site in development, it also carries the component, and its source file when the page gives it.
 - **The answer comes back on the page.** The pin turns to "Resolved" and shows what Claude changed.
-- **Your notes stay with you.** They are files on your computer. No account, no telemetry. Passwords, card fields and known tokens are covered in the screenshots.
+- **Your notes stay with you.** They are files on your computer. No account, no telemetry. Passwords, card fields and known tokens are covered in the screenshots the extension takes.
 
 | What sets it apart | How it works |
 | --- | --- |
@@ -98,7 +98,7 @@ The extension works alone: copy a note as text and paste it in Claude Code or an
 
 ### Sensitive parts are covered
 
-Filled password and card fields, known tokens and frames from another site are covered before the screenshot is kept.
+Filled password and card fields, known tokens and frames from another site are covered before the extension keeps the screenshot. Screenshots that Claude Desktop or Claude Code adds to its own notes are not covered.
 
 ![A payment form: the password, the card number and the token are covered in the screenshot](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/clips/masks.gif)
 

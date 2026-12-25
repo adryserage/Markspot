@@ -46,6 +46,15 @@ test("each place that describes the review keeps the warning, in English and in 
   ] as const) {
     for (const lang of LANGS) for (const heading of headings[lang]) assert.match(section(file(name, lang), heading), WARNING[lang], `${name} ${lang}, ${heading}`);
   }
+  for (const [lang, start] of [["en", "- Review: "], ["fr", "- Audit : "]] as const) {
+    const entries = file("CHANGELOG", lang).split("\n").filter((line) => line.startsWith(start));
+    assert.ok(entries.length > 0, `CHANGELOG ${lang} announces the review`);
+    for (const entry of entries) assert.match(entry, WARNING[lang], `CHANGELOG ${lang}`);
+  }
+  for (const lang of LANGS) {
+    const line = file("docs/privacy-and-security", lang).split("\n").find((l) => l.includes({ en, fr }[lang]["options.desktopSend"]));
+    assert.match(line ?? "", WARNING[lang], `docs/privacy-and-security ${lang}`);
+  }
   assert.match(en["options.desktopSendHelp"], WARNING.en);
   assert.match(fr["options.desktopSendHelp"], WARNING.fr);
 });
@@ -65,6 +74,26 @@ test("the four store descriptions have the review block, with the warning and th
       assert.match(block, /Claude Desktop/);
       assert.match(block, /Claude Code/);
     }
+  }
+});
+
+test("the promise to cover screenshots is kept to those of the extension, not those of a review", () => {
+  const LIMIT = {
+    en: /screenshots? (?:that )?(?:Claude Desktop or Claude Code adds|added by Claude Desktop or Claude Code)[^\n]* not covered/i,
+    fr: /captures (?:que Claude Desktop ou Claude Code joint|jointes par Claude Desktop ou Claude Code)[^\n]* ne sont pas couvertes/i,
+  };
+  for (const lang of LANGS) {
+    const listing = file("CHROMEWEBSTORE", lang);
+    for (const [text, title, extension] of [
+      ["en", "WHAT CLAUDE RECEIVES", /- With a note made in the extension, two screenshots:/],
+      ["fr", "CE QUE CLAUDE REÇOIT", /- Avec une note faite dans l'extension, deux captures :/],
+    ] as const) {
+      const block = listing.split(`\n${title}\n`)[1]!.split("\n\n")[0]!;
+      assert.match(block, extension, `${title} in the ${lang} listing`);
+      assert.match(block, LIMIT[text], `${title} in the ${lang} listing`);
+    }
+    assert.match(section(file("README", lang), { en: "### Sensitive parts are covered", fr: "### Les parties sensibles sont couvertes" }[lang]), LIMIT[lang]);
+    for (const name of ["PRIVACY", "docs/privacy-and-security"]) assert.match(file(name, lang), LIMIT[lang], `${name} ${lang}`);
   }
 });
 

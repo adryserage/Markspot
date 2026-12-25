@@ -74,7 +74,8 @@ WHAT CLAUDE RECEIVES
 - Your comment and your drawing.
 - The page address and the element: selector, visible text, useful attributes and computed styles.
 - The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
-- Two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
+- With a note made in the extension, two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
+- With a note from a review, the screenshots Claude took, if any. Screenshots that Claude Desktop or Claude Code adds to its own notes are not covered.
 
 PRIVATE BY DESIGN
 Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code session reads them, or Claude Desktop if you connect it.
@@ -114,7 +115,8 @@ CE QUE CLAUDE REÇOIT
 - Ton commentaire et ton dessin.
 - L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles et styles calculés.
 - Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
-- Deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
+- Avec une note faite dans l'extension, deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
+- Avec une note d'audit, les captures que Claude a prises, s'il y en a. Les captures que Claude Desktop ou Claude Code joint à ses propres notes ne sont pas couvertes.
 
 PRIVÉ PAR CONCEPTION
 Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit, ou Claude Desktop si tu le relies.
