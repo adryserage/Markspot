@@ -24,7 +24,6 @@ export function ffmpeg(args: string[]): void {
   assert.equal(result.status, 0, `ffmpeg failed: ${args.join(" ")}`);
 }
 
-/** The frame of the zoomed video: its center in CSS px of the take, and the magnification. */
 /** The length of a video file in seconds, as ffprobe measures it. ffprobe: FFPROBE. */
 export function videoSeconds(file: string): number {
   const result = spawnSync(process.env.FFPROBE ?? "ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" });
@@ -32,6 +31,7 @@ export function videoSeconds(file: string): number {
   return Number(result.stdout.trim());
 }
 
+/** The frame of the zoomed video: its center in CSS px of the take, and the magnification. */
 export interface Camera { x: number; y: number; z: number }
 interface FootageFrame { src: string; x: number; y: number; sinceClick: number | null; camera?: Camera }
 
