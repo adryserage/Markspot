@@ -16,13 +16,13 @@ Si Claude attend avec l'outil `markspot_wait_for_annotations` plutôt qu'avec la
 
 ## Avec Codex
 
-Après [`markspot install --agent codex`](installation.fr.md#avec-codex), dis « écoute mes annotations Markspot » à une session Codex. Codex attend avec l'outil `markspot_wait_for_annotations`, règle les notes qui arrivent et attend de nouveau, jusqu'à ce que tu dises « arrête d'écouter ». Il ne se sert pas de `markspot listen` : le bac à sable de Codex ne laisse pas une commande écrire dans le dossier des notes. Une attente vide se termine après 10 minutes au plus et coûte un petit tour : arrête la session quand tu n'en as plus besoin.
+Après [`markspot install --agent codex`](installation.fr.md#avec-codex), dis « écoute mes annotations Markspot » à une session Codex. Codex attend avec l'outil `markspot_wait_for_annotations`, règle les notes que tu envoies à cette session et attend de nouveau, jusqu'à ce que tu dises « arrête d'écouter ». Il ne touche pas à tes autres notes ouvertes tant que tu ne dis pas « règle mes annotations ». Il ne se sert pas de `markspot listen` : le bac à sable de Codex ne laisse pas une commande écrire dans le dossier des notes. Une attente vide se termine après 10 minutes au plus et coûte un petit tour : arrête la session quand tu n'en as plus besoin.
 
 - Quand une session Codex écoute, « Envoyer à » nomme l'agent de chaque session : « site (Claude Code) », « site (Codex) ». Un envoi ne va qu'à l'agent choisi, même quand les deux écoutent dans le même dossier.
 - Quand Codex est installé ou écoute, le bouton dit « Envoyer à l'agent ». Une note réglée par Codex affiche « Réponse de Codex ».
 - Chaque poste qui partage le dossier des notes doit avoir Markspot 0.6.1 ou plus récent pour envoyer des notes à Codex.
 
-« Envoyer à » affiche aussi « agit sans demander » pour une session Codex, et une telle session ne prend que les notes que tu as écrites toi-même. Markspot l'affiche quand Codex a été lancé avec `--yolo`, `--approve-for-me`, `--sandbox danger-full-access` ou `--ask-for-approval never`, quand son `config.toml` dit la même chose, et avec `codex exec`, qui n'a personne à qui demander. Quand Markspot ne peut pas savoir, il affiche « agit sans demander » :
+« Envoyer à » affiche aussi « agit sans demander » pour une session Codex, et une telle session ne prend que les notes que tu as écrites toi-même. Markspot l'affiche quand Codex a été lancé avec `--yolo`, `--approve-for-me`, `--sandbox danger-full-access` ou `--ask-for-approval never`, quand son `config.toml` dit la même chose, et avec `codex exec`, qui n'a personne à qui demander. Il l'affiche aussi pour une valeur de ces réglages qu'il ne connaît pas, comme un profil de permissions à toi. Quand Markspot ne peut pas savoir, il affiche « agit sans demander » :
 
 - toujours sous Windows, où il ne peut pas lire les options de Codex ;
 - quand Codex fait tourner ses sessions dans un serveur partagé en arrière-plan. Lance `codex --no-daemon` pour l'éviter.

@@ -6,7 +6,7 @@
 // Versions before 0.6.0 ignore this field, and lose it if they change the note.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import type { CaptureKind, Resolution } from "../core/model.ts";
+import { CODEX, type CaptureKind, type Resolution } from "../core/model.ts";
 
 type PngHashes = Partial<Record<CaptureKind, string>>;
 type Integrity = PngHashes & { sig: string };
@@ -42,9 +42,13 @@ export function verifyNote(key: Buffer | null | undefined, raw: unknown, id: str
   return same(sig, noteSignature(key, note, hashes)) ? hashes : null;
 }
 
-/** The changes of a resolution: Claude applies their reverse when the person asks, so nobody else may write them. */
-export const signResolution = (key: Buffer, id: string, r: Pick<Resolution, "resolvedAt" | "changes" | "project">) =>
-  hmac(key, ["markspot-resolution-v1", id, r.resolvedAt, r.changes ?? null, r.project ?? null]);
+/**
+ * The changes of a resolution: the agent applies their reverse when the person asks, so nobody else may write them.
+ * The request to undo goes to the agent that made them: Codex is signed. Without an agent, it is Claude Code, as in
+ * the signatures of the versions before Codex.
+ */
+export const signResolution = (key: Buffer, id: string, r: Pick<Resolution, "resolvedAt" | "changes" | "project" | "author">) =>
+  hmac(key, ["markspot-resolution-v1", id, r.resolvedAt, r.changes ?? null, r.project ?? null, ...(r.author?.id === CODEX.id ? [CODEX.id] : [])]);
 
 export const resolutionSigned = (key: Buffer | null | undefined, id: string, raw: unknown): boolean =>
   Boolean(key) && same((raw as { sig?: unknown } | null)?.sig, signResolution(key!, id, raw as Resolution));

@@ -12,7 +12,7 @@ import type { WaitListener } from "../mcp/wait-listener.ts";
 import { runHost } from "../host/host.ts";
 import { loadConfig, openAgentStore, openHostStore } from "../store/store.ts";
 import { BROWSER_IDS, isBrowserId } from "./browsers.ts";
-import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, INSTALL_AGENTS, doctor, install, installedAgents, isInstallAgent, readSettings, uninstall, type Context } from "./install.ts";
+import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, INSTALL_AGENTS, codexRecorded, doctor, install, installedAgents, isInstallAgent, readSettings, uninstall, type Context } from "./install.ts";
 import { stableNodePath } from "./launcher.ts";
 import { canOpen } from "./open-page.ts";
 import { installStatus } from "./status.ts";
@@ -63,7 +63,10 @@ interface Flags {
   shell?: boolean | undefined;
 }
 
-/** installing: the terminal decides the Claude Code profile and the Codex folder, even without their variable. Otherwise, those of the installation. */
+/**
+ * installing: the terminal decides the Claude Code profile, even without its variable. Otherwise, it is the one of the
+ * installation. The Codex folder is always the one of the installation, unless install gets another CODEX_HOME: it moves there.
+ */
 async function context(flags: Flags, installing = false): Promise<Context> {
   const previous = await readSettings();
   const saved = previous ?? DEFAULT_SETTINGS;
@@ -78,7 +81,9 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   const agents = flags.agent === undefined ? saved.agents : [...new Set(flags.agent.split(",").map((a) => a.trim()))];
   const unknownAgents = agents.filter((a) => !isInstallAgent(a));
   if (unknownAgents.length > 0) throw new Error(`unknown agent ${unknownAgents.join(", ")}; known: ${INSTALL_AGENTS.join(", ")}`);
-  const removedAgents = (installing && previous?.agents.filter((a) => !agents.includes(a))) || [];
+  // Left out now, or by an earlier install that could not remove everything.
+  const toRemove = [...(installing && previous ? previous.agents : []), ...(saved.removedAgents ?? []), ...((await codexRecorded()) ? ["codex"] : [])];
+  const removedAgents = INSTALL_AGENTS.filter((a) => toRemove.includes(a) && !agents.includes(a));
   const chromeProfile = flags["chrome-profile"] ?? saved.chromeProfile;
   const cdpUrl = flags.cdp ?? saved.cdpUrl;
   // Absolute path required: the host starts with the browser's current folder.
@@ -97,7 +102,7 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   const shell = flags["no-shell"] ? false : flags.shell ? undefined : saved.shell;
   // An agent that goes away is removed from where it was installed.
   const claudeConfigDir = removedAgents.includes("claude") ? saved.claudeConfigDir : process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
-  const codexHome = removedAgents.includes("codex") ? saved.codexHome : process.env.CODEX_HOME || (installing ? undefined : saved.codexHome);
+  const codexHome = (!installing && previous?.agents.includes("codex") ? undefined : process.env.CODEX_HOME) || saved.codexHome;
   return {
     ...(importKey ? { importKey } : {}),
     ...(shell === false ? { shell: false as const } : {}),
@@ -343,7 +348,7 @@ async function main(argv: string[]): Promise<number> {
         throw new Error("npx keeps this package in a temporary folder. Run: npm install -g markspot, then: markspot install");
       }
       if (command === "install") await install(ctx, log, !values["no-open"] && canOpen(currentPlatform(), process.env));
-      if (command === "uninstall") await uninstall(ctx, log);
+      if (command === "uninstall") return (await uninstall(ctx, log)) ? 0 : 1;
       if (command === "doctor") return (await doctor(ctx, log)) ? 0 : 1;
       return 0;
     }

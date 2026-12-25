@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { binDirOf, consumedDirOf, currentPlatform, pathsFor, type Paths } from "../core/paths.ts";
+import { binDirOf, consumedDirOf, currentPlatform, pathsFor, type Paths, type Platform } from "../core/paths.ts";
 import { HOST_NAME, type Agent } from "../core/protocol.ts";
 import { BROWSER_STEP } from "../core/setup.ts";
 import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browsers.ts";
@@ -29,6 +29,8 @@ export interface Settings {
   browsers: BrowserId[];
   /** The agents that get the notes (--agent). Not written in config.json for Claude Code only. */
   agents: InstallAgent[];
+  /** Agents left out of --agent whose steps are not all undone yet: the next install tries again. */
+  removedAgents?: InstallAgent[];
   /** Profile started with --user-data-dir (a Chrome set aside for tests, for example). */
   chromeProfile?: string;
   /** Debugging port of a Chrome, to load the extension there and check it without a click. */
@@ -58,15 +60,14 @@ export interface Context extends Settings {
   skillDir: string;
   /** Dispatch key copied from the other computer (--key-file), in base64. */
   importKey?: string;
-  /** Agents of the previous install that this one leaves out: their steps are undone. */
-  removedAgents?: InstallAgent[];
 }
 
 interface InstallStep {
   name: string;
   satisfied(): Promise<boolean>;
   apply(): Promise<void>;
-  revert(): Promise<void>;
+  /** Returns why, if it leaves something there that is not ours. */
+  revert(): Promise<string | void>;
   /** Step to do by hand: install shows this text instead of writing. */
   manual?: string;
 }
@@ -89,9 +90,11 @@ export async function readSettings(): Promise<Settings | null> {
   try {
     const saved = JSON.parse(await readFile(CONFIG_FILE, "utf8")) as Partial<Settings>;
     const agents = saved.agents?.filter(isInstallAgent) ?? [];
+    const removedAgents = saved.removedAgents?.filter(isInstallAgent) ?? [];
     return {
       browsers: (saved.browsers ?? DEFAULT_SETTINGS.browsers).filter(isBrowserId),
       agents: agents.length > 0 ? agents : DEFAULT_SETTINGS.agents,
+      ...(removedAgents.length > 0 ? { removedAgents } : {}),
       ...(saved.chromeProfile ? { chromeProfile: saved.chromeProfile } : {}),
       ...(saved.cdpUrl ? { cdpUrl: saved.cdpUrl } : {}),
       ...(saved.dataDir ? { dataDir: saved.dataDir } : {}),
@@ -173,6 +176,9 @@ const AGENT_STEPS: Record<InstallAgent, (ctx: Context) => InstallStep[]> = {
   claude: (ctx) => [...shellSteps(ctx), ...claudeSteps(ctx)],
   codex: codexSteps,
 };
+const AGENT_LABELS: Record<InstallAgent, string> = { claude: "Claude Code", codex: "Codex" };
+/** What doctor and the setup page say of an agent left out of --agent and not removed yet. */
+export const removalOf = (agent: InstallAgent) => `removal from ${AGENT_LABELS[agent]}: run markspot install`;
 
 /**
  * Up to 0.5.0, the launchers were in the notes folder. Shared on the network, this folder
@@ -261,8 +267,9 @@ function browserSteps(ctx: Context): InstallStep[] {
         ...(ctx.cdpUrl ? { cdpUrl: ctx.cdpUrl } : {}),
         ...(ctx.dataDir ? { dataDir: ctx.dataDir } : {}),
         ...(ctx.shell === false ? { shell: false } : {}),
-        ...(ctx.claudeConfigDir && ctx.agents.includes("claude") ? { claudeConfigDir: ctx.claudeConfigDir } : {}),
+        ...(ctx.claudeConfigDir && [...ctx.agents, ...(ctx.removedAgents ?? [])].includes("claude") ? { claudeConfigDir: ctx.claudeConfigDir } : {}),
         ...(ctx.agents.includes("codex") ? { agents: ctx.agents, ...(ctx.codexHome ? { codexHome: ctx.codexHome } : {}) } : {}),
+        ...(ctx.removedAgents?.length ? { removedAgents: ctx.removedAgents } : {}),
       },
       null,
       2,
@@ -465,7 +472,14 @@ function claudeSteps(ctx: Context): InstallStep[] {
         if (result.missing) throw new Error("Claude Code CLI not found in PATH; install Claude Code, then run markspot install again");
         if (!result.ok) throw new Error("claude mcp add failed");
       },
-      revert: async () => void (await claude(ctx, ["mcp", "remove", "--scope", "user", "markspot"])),
+      revert: async () => {
+        const result = await claude(ctx, ["mcp", "remove", "--scope", "user", "markspot"]);
+        if (result.ok || !ctx.removedAgents?.includes("claude")) return;
+        // It also fails when there is nothing to remove: the file tells.
+        const file = join(ctx.claudeConfigDir ?? HOME, ".claude.json");
+        const { mcpServers } = JSON.parse((await readOr(file)) ?? "{}") as { mcpServers?: Record<string, unknown> };
+        if (mcpServers?.markspot) throw new Error(`${result.missing ? "Claude Code CLI not found in PATH" : "claude mcp remove failed"}; remove markspot from mcpServers in ${file} by hand`);
+      },
     },
     {
       name: `skill (${skillLink})`,
@@ -493,67 +507,169 @@ function claudeSteps(ctx: Context): InstallStep[] {
 
 /** Codex stops a tool after 60 s; markspot_wait_for_annotations waits up to 600 s. */
 const CODEX_TOOL_TIMEOUT_SEC = 660;
+/** Variables that Codex does not pass on to its servers: without them, ours would look in other folders. */
+const CODEX_ENV = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "LOCALAPPDATA", "CODEX_HOME"] as const;
+type CodexEnv = Partial<Record<(typeof CODEX_ENV)[number], string | undefined>>;
 
-/** Does `codex mcp get markspot --json` show this command, with a long enough timeout? Pure. */
-export function codexServerMatches(output: string, [command, ...args]: string[], ignoreCase: boolean): boolean {
+const codexHomeOf = (home: string | undefined) => home ?? join(HOME, ".codex");
+
+/**
+ * Does `codex mcp get markspot --json` show this command, with a long enough timeout and the same folders? env: the
+ * variables expected; two sets that lead to the same folders are the same. Pure.
+ */
+export function codexServerMatches(output: string, [command, ...args]: string[], env: CodexEnv, platform: Platform, home: string): boolean {
   try {
     const { transport, tool_timeout_sec: timeout, enabled } = JSON.parse(output) as {
-      transport: { command?: string; args?: string[] };
+      transport: { command?: string; args?: string[]; env?: CodexEnv | null };
       tool_timeout_sec: number | null;
       enabled?: boolean;
     };
-    const key = (parts: unknown) => (ignoreCase ? JSON.stringify(parts).toLowerCase() : JSON.stringify(parts));
-    return enabled !== false && (timeout ?? 0) >= CODEX_TOOL_TIMEOUT_SEC && key([transport.command, transport.args]) === key([command, args]);
+    const key = (parts: unknown) => (platform === "win32" ? JSON.stringify(parts).toLowerCase() : JSON.stringify(parts));
+    const folders = (e: CodexEnv) => [pathsFor(platform, e, home), e.CODEX_HOME || null];
+    return (
+      enabled !== false &&
+      (timeout ?? 0) >= CODEX_TOOL_TIMEOUT_SEC &&
+      key([transport.command, transport.args, folders(transport.env ?? {})]) === key([command, args, folders(env)])
+    );
   } catch {
     return false;
   }
 }
 
-/** The timeout, which `codex mcp add` cannot set, under the header of the table it has just written; null without this header. Pure. */
-export function withToolTimeout(toml: string): string | null {
-  const header = /^\[mcp_servers\.markspot\][ \t]*$/m;
-  return header.test(toml) ? toml.replace(header, `$&\ntool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}`) : null;
+/** The table of our server, as config.toml gets it. Every JSON string is a TOML string. Pure. */
+export function codexTable([command, ...args]: string[], env: CodexEnv): string {
+  const variables = Object.entries(env).flatMap(([name, value]) => (value ? [`${name} = ${JSON.stringify(value)}\n`] : []));
+  return (
+    `[mcp_servers.markspot]\ntool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}\ncommand = ${JSON.stringify(command)}\nargs = ${JSON.stringify(args)}\n` +
+    (variables.length > 0 ? `\n[mcp_servers.markspot.env]\n${variables.join("")}` : "")
+  );
+}
+
+/** toml without the block that install added to it, to the byte; null if it is not there as it was written. Pure. */
+export function withoutBlock(toml: string, block: string): string | null {
+  const [before, after, more] = toml.split(block);
+  if (before === undefined || after === undefined || more !== undefined) return null;
+  // The first line break of the block can end the person's last line: keep it if they wrote something after.
+  return before + (after && before && !before.endsWith("\n") ? "\n" : "") + after;
+}
+
+/**
+ * What install changed for Codex, so that only this is taken back, even after a change of CODEX_HOME or --agent.
+ * The file goes away once everything is taken back.
+ */
+interface CodexRecord {
+  /** The block added to config.toml, the folder of that file, and whether install created it. */
+  server?: { home: string; block: string; command: string[]; created: boolean };
+  /** The exact target of the link to the skill, and the first folder created for it. */
+  skill?: { target: string; created?: string };
+}
+const CODEX_RECORD = join(PATHS.configDir, "codex.json");
+
+async function codexRecord(): Promise<CodexRecord> {
+  const saved = await readOr(CODEX_RECORD);
+  if (saved === null) return {};
+  try {
+    return JSON.parse(saved) as CodexRecord;
+  } catch {
+    throw new Error(`${CODEX_RECORD} cannot be read: it says what Markspot added to Codex`);
+  }
+}
+
+async function recordCodex(change: { [K in keyof CodexRecord]: CodexRecord[K] | undefined }): Promise<void> {
+  const record = { ...(await codexRecord()), ...change };
+  if (!record.server && !record.skill) return rm(CODEX_RECORD, { force: true });
+  await mkdir(PATHS.configDir, { recursive: true });
+  await writeFile(CODEX_RECORD, JSON.stringify(record, null, 2) + "\n", { mode: 0o600 });
+}
+
+/** Is something of ours left in Codex? */
+export const codexRecorded = () => exists(CODEX_RECORD);
+
+const codex = (home: string, args: string[]) => runAgent("codex", { CODEX_HOME: home === codexHomeOf(undefined) ? undefined : home }, args);
+const codexServer = (home: string) => codex(home, ["mcp", "get", "markspot", "--json"]);
+
+/** Takes back the server that install added. Returns why, if it leaves a server there. */
+async function removeCodexServer(): Promise<string | void> {
+  const { server } = await codexRecord();
+  if (!server) return;
+  const file = join(server.home, "config.toml");
+  const toml = await readOr(file);
+  const clean = toml === null ? null : withoutBlock(toml, server.block);
+  let kept: string | undefined;
+  if (clean === "" && server.created) await rm(file);
+  else if (clean !== null) await writeFile(file, clean); // keeps a linked file (dotfiles)
+  else if (toml !== null) {
+    // Changed since: by the person, or by Codex when it wrote the file again. Codex says what is there now.
+    const byHand = `remove [mcp_servers.markspot] from ${file} by hand`;
+    const now = await codexServer(server.home);
+    if (now.missing) throw new Error(`Codex CLI not found in PATH; ${byHand}`);
+    if (now.ok) {
+      const { transport } = JSON.parse(now.out) as { transport: { command?: string; args?: string[] } };
+      if (JSON.stringify([transport.command, ...(transport.args ?? [])]) !== JSON.stringify(server.command)) kept = `${file} now has another server named markspot`;
+      else if (!(await codex(server.home, ["mcp", "remove", "markspot"])).ok) throw new Error(`codex mcp remove failed; ${byHand}`);
+    } else if (/^\s*\[\s*mcp_servers\s*\.\s*["']?markspot\b/m.test(toml)) throw new Error(`codex mcp get failed; ${byHand}`);
+  }
+  await recordCodex({ server: undefined });
+  return kept;
 }
 
 function codexSteps(ctx: Context): InstallStep[] {
-  const configFile = join(ctx.codexHome ?? join(HOME, ".codex"), "config.toml");
-  const skillLink = join(HOME, ".agents", "skills", "markspot");
-  const codex = (args: string[]) => runAgent("codex", { CODEX_HOME: ctx.codexHome }, args);
-  const mcpCommand = [ctx.nodePath, ctx.cliPath, "mcp", "--agent", "codex"];
-  // Codex gives few variables to its MCP servers: without these, ours would look in other folders.
-  const env = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME, LOCALAPPDATA: process.env.LOCALAPPDATA, CODEX_HOME: ctx.codexHome };
-  const passed = Object.entries(env).flatMap(([name, value]) => (value ? ["--env", `${name}=${value}`] : []));
+  const home = codexHomeOf(ctx.codexHome);
+  const configFile = join(home, "config.toml");
+  const skills = join(HOME, ".agents", "skills");
+  const skillLink = join(skills, "markspot");
+  const command = [ctx.nodePath, ctx.cliPath, "mcp", "--agent", "codex"];
+  const env: CodexEnv = { ...Object.fromEntries(CODEX_ENV.map((name) => [name, process.env[name]])), CODEX_HOME: ctx.codexHome };
+  const matches = (out: string) => codexServerMatches(out, command, env, PLATFORM, HOME);
   const linked = async () => (await readlink(skillLink).catch(() => null))?.replace(/[\\/]+$/, "") ?? null;
-  /** A link to this package, or to another install of it. Any other one belongs to the person. */
-  const isOurs = (target: string | null) => target !== null && (target === ctx.skillDir || /[\\/]markspot[\\/]skill$/i.test(target));
   return [
     {
-      name: "MCP server in Codex (codex mcp add markspot)",
-      satisfied: async () => codexServerMatches((await codex(["mcp", "get", "markspot", "--json"])).out, mcpCommand, PLATFORM === "win32"),
+      name: `MCP server in Codex (${configFile})`,
+      satisfied: async () => {
+        const { server } = await codexRecord();
+        return (!server || server.home === home) && matches((await codexServer(home)).out);
+      },
       apply: async () => {
-        // Replaces the table of an earlier install, and keeps the rest of the file.
-        const result = await codex(["mcp", "add", "markspot", ...passed, "--", ...mcpCommand]);
-        if (result.missing) throw new Error("Codex CLI not found in PATH; install Codex, then run markspot install again");
-        const timed = result.ok ? withToolTimeout((await readOr(configFile)) ?? "") : null;
-        if (timed === null) throw new Error("codex mcp add failed");
-        await writeFile(configFile, timed); // keeps a linked file (dotfiles)
+        if ((await codexServer(home)).missing) throw new Error("Codex CLI not found in PATH; install Codex, then run markspot install again");
+        await removeCodexServer(); // an earlier version of it, or the one in another CODEX_HOME
+        const found = await codexServer(home);
+        if (matches(found.out)) return; // the person's own: it is not recorded, so it stays
+        if (found.ok) throw new Error(`${configFile} already has an MCP server named markspot that Markspot did not add; rename or remove it first`);
+        const toml = await readOr(configFile);
+        const block = (!toml ? "" : toml.endsWith("\n") ? "\n" : "\n\n") + codexTable(command, env);
+        await recordCodex({ server: { home, block, command, created: toml === null } });
+        await mkdir(home, { recursive: true });
+        await writeFile(configFile, (toml ?? "") + block, { mode: 0o600 });
+        if (matches((await codexServer(home)).out)) return;
+        await removeCodexServer();
+        throw new Error(`Codex does not read the server that Markspot adds to ${configFile}; the file is back as it was. Check it with: codex mcp list`);
       },
       revert: async () => {
-        const result = await codex(["mcp", "remove", "markspot"]);
-        if (!result.ok) throw new Error(`${result.missing ? "Codex CLI not found in PATH" : "codex mcp remove failed"}; remove [mcp_servers.markspot] from ${configFile} by hand`);
+        const { server } = await codexRecord();
+        const kept = await removeCodexServer();
+        if (kept || server) return kept;
+        if ((await codexServer(home)).ok) return `${configFile} has a server that Markspot did not add`;
       },
     },
     {
       name: `skill (${skillLink})`,
       satisfied: async () => (await linked()) === ctx.skillDir,
       apply: async () => {
-        if (isOurs(await linked())) await unlink(skillLink);
-        else if (await lstat(skillLink).catch(() => null)) throw new Error(`${skillLink} exists and is not the skill of Markspot; move it away first`);
-        await mkdir(dirname(skillLink), { recursive: true });
+        const { skill } = await codexRecord();
+        if (skill && (await linked()) === skill.target) await unlink(skillLink);
+        if (await lstat(skillLink).catch(() => null)) throw new Error(`${skillLink} exists and Markspot did not make it; move it away first`);
+        const created = (await mkdir(skills, { recursive: true })) ?? skill?.created;
+        await recordCodex({ skill: { target: ctx.skillDir, ...(created ? { created } : {}) } });
         await symlink(ctx.skillDir, skillLink, "junction");
       },
       revert: async () => {
-        if (isOurs(await linked())) await unlink(skillLink);
+        const { skill } = await codexRecord();
+        const ours = skill !== undefined && (await linked()) === skill.target;
+        if (ours) await unlink(skillLink);
+        // Only the folders that install created, and only empty.
+        for (const dir of [skills, dirname(skills)]) if (skill?.created && dir.startsWith(skill.created)) await rmdir(dir).catch(() => undefined);
+        await recordCodex({ skill: undefined });
+        if (!ours && (await lstat(skillLink).catch(() => null))) return "Markspot did not make it";
       },
     },
   ];
@@ -563,13 +679,19 @@ type Log = (line: string) => void;
 
 /** open: show the store page for the step that needs a click, once everything else is in place. */
 export async function install(ctx: Context, log: Log, open: boolean): Promise<void> {
+  const left: InstallAgent[] = [];
+  if (ctx.removedAgents?.length) {
+    // The settings first, with the agents to remove: whatever fails after, the next install knows them.
+    await installSteps(ctx)[0]!.apply();
+    for (const agent of ctx.removedAgents) if (!(await revertAll(AGENT_STEPS[agent](ctx), log))) left.push(agent);
+  }
+  await applySteps({ ...ctx, removedAgents: left }, log, open);
+  if (left.length > 0) throw new Error(`not everything could be removed from ${left.map((a) => AGENT_LABELS[a]).join(" and ")} (see "skipped" above); then run markspot install again`);
+}
+
+async function applySteps(ctx: Context, log: Log, open: boolean): Promise<void> {
   let click: InstallStep | undefined;
-  const steps = installSteps(ctx);
-  const removed = ctx.removedAgents ?? [];
-  // The settings last: if a step fails, the agent left out is still known, and the next install removes it.
-  if (removed.length > 0) steps.push(steps.shift()!);
-  await revertAll(removed.flatMap((agent) => AGENT_STEPS[agent](ctx)), log);
-  for (const step of steps) {
+  for (const step of installSteps(ctx)) {
     if (await step.satisfied()) {
       log(`ok       ${step.name}`);
       continue;
@@ -606,20 +728,26 @@ async function openStorePage(ctx: Context, log: Log, step: InstallStep): Promise
   return false;
 }
 
-async function revertAll(steps: InstallStep[], log: Log): Promise<void> {
+/** Returns false if a step could not be undone. */
+async function revertAll(steps: InstallStep[], log: Log): Promise<boolean> {
+  let done = true;
   for (const step of steps.reverse()) {
     try {
-      await step.revert();
-      log(`removed  ${step.name}`);
+      const kept = await step.revert();
+      log(kept ? `kept     ${step.name}: ${kept}` : `removed  ${step.name}`);
     } catch (error) {
+      done = false;
       log(`skipped  ${step.name}: ${(error as Error).message}`);
     }
   }
+  return done;
 }
 
-export async function uninstall(ctx: Context, log: Log): Promise<void> {
-  await revertAll(installSteps(ctx), log);
+/** Returns false if something of ours stays in Codex: the record stays too, and the next uninstall tries again. */
+export async function uninstall(ctx: Context, log: Log): Promise<boolean> {
+  await revertAll([...installSteps(ctx), ...(ctx.removedAgents ?? []).flatMap((agent) => AGENT_STEPS[agent](ctx))], log);
   await removeLeftovers(PATHS, ctx.dataDir, log);
+  return !(await codexRecorded());
 }
 
 /**
@@ -659,6 +787,10 @@ export async function doctor(ctx: Context, log: Log): Promise<boolean> {
     const ok = await step.satisfied();
     healthy &&= ok;
     log(`${ok ? "ok     " : "missing"}  ${step.name}`);
+  }
+  for (const agent of ctx.removedAgents ?? []) {
+    healthy = false;
+    log(`failed   ${removalOf(agent)}`);
   }
   const notes = ctx.dataDir ?? PATHS.dataDir;
   const probe = join(notes, `.doctor-${process.pid}`);

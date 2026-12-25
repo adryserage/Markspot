@@ -120,13 +120,24 @@ test("Codex: every option and setting that removes the questions counts, the oth
     "-s danger-full-access", "--sandbox danger-full-access", "--sandbox=danger-full-access",
     "-a never", "--ask-for-approval never", "--ask-for-approval=never",
     '-c sandbox_mode="danger-full-access"', "-c approval_policy=never", "--config approval_policy='never'", '-c default_permissions=":danger-full-access"',
+    '-c approval_policy="""never"""', '-c approval_policy="n\\u0065ver"', "-c approval_policy.granular.rules=false", "-c default_permissions=mine", // read as is, or not understood
     "exec fix it", "e fix it", "-m gpt exec", "app-server", // no one to ask, or options that the command line does not show
   ]) assert.equal(codexActsFreely(`/usr/bin/codex ${options}`, []), true, options);
-  for (const options of ["", "-a on-request", "-s workspace-write", "--sandbox read-only", "-m gpt-5", "-c model=never", "resume --last", "--dangerously-bypass-hook-trust"]) {
+  for (const options of ["", "-a on-request", "-s workspace-write", "--sandbox read-only", "-m gpt-5", "-c model=never", '-c approval_policy="on-request"', "-c sandbox_mode=read-only", "resume --last", "--dangerously-bypass-hook-trust"]) {
     assert.equal(codexActsFreely(`/usr/bin/codex ${options}`, []), false, options);
   }
   for (const toml of ['approval_policy = "never"', 'model = "x"\r\n"sandbox_mode" = \'danger-full-access\'\r\n', 'notify = [\n  "a"\n]\napproval_policy="never"', 'developer_instructions = """\n[Rules]\n"""\napproval_policy = "never"']) {
     assert.equal(codexActsFreely("codex", ["", toml]), true, toml);
+  }
+  // Every way to write a text in TOML, and what the check does not understand.
+  for (const toml of [
+    'approval_policy = """never"""', 'approval_policy = """\nnever"""', "approval_policy = '''never'''", 'sandbox_mode = """\r\ndanger-full-access"""',
+    'approval_policy = "n\\u0065ver"', '"approval\\u005fpolicy" = "never"', "'approval_policy' = 'never'", 'approval_policy = "never" # "on-request"', '\uFEFFapproval_policy = "never"',
+    'approval_policy = { granular = { rules = false } }', "approval_policy.granular.rules = false", "[approval_policy.granular]\nrules = false", 'x = [\n "]", # ]\n]\napproval_policy = "never"',
+    'default_permissions = "mine"', 'approvals_reviewer = "auto_review"', "?",
+  ]) assert.equal(codexActsFreely("codex", [toml]), true, toml);
+  for (const toml of ['approval_policy = """on-request"""', "sandbox_mode = '''\nworkspace-write'''", 'approvals_reviewer = "user" # never', 'model = "x"\n\n[mcp_servers.a]\nargs = [\n  "[approval_policy.granular]",\n]\n', '"a b" = 1\ntui.theme = "x"\n']) {
+    assert.equal(codexActsFreely("codex", [toml]), false, toml);
   }
   for (const toml of ['# approval_policy = "never"', 'approval_policy = "on-request"', '[profiles.x]\napproval_policy = "never"', 'developer_instructions = """\napproval_policy = "never"\n"""']) {
     assert.equal(codexActsFreely("codex", [toml]), false, toml);

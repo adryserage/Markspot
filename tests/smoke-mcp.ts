@@ -125,15 +125,29 @@ try {
   assert.equal(codex.getServerCapabilities()?.experimental, undefined);
   const third = { ...note, id: "01JD8000000000000000000003" } as typeof note;
   await store.create(third, { zone: PNG, context: PNG });
-  const codexWait = codex.callTool({ name: "markspot_wait_for_annotations", arguments: { after_seq: 999, timeout_seconds: 20 } });
-  let codexListener = (await store.listeners("http://localhost:3000/prix")).find((l) => l.agent === "codex");
+  // Two Codex sessions, with open notes of the user: nothing is given before the click, then only to the chosen one.
+  const otherProject = join(home, "autre-projet");
+  await mkdir(otherProject);
+  const otherCodex = new Client({ name: "codex-mcp-client", version: "1.0.0" });
+  await otherCodex.connect(new StdioClientTransport({ command: process.execPath, args: [join(process.cwd(), "dist/cli.js"), "mcp", "--agent", "codex"], cwd: otherProject, env }));
+  const wait = (session: Client, timeout_seconds: number) => session.callTool({ name: "markspot_wait_for_annotations", arguments: { after_seq: 0, timeout_seconds } });
+  const nothing = { last_seq: 0, more: false, annotations: [] };
+  assert.ok((await store.list({ state: "open" })).length >= 2);
+  for (const early of await Promise.all([wait(codex, 5), wait(otherCodex, 5)])) assert.deepEqual(early.structuredContent, nothing, "open notes that were not sent stay out");
+  const [codexWait, otherWait] = [wait(codex, 20), wait(otherCodex, 8)];
+  const findCodex = async () => (await store.listeners("http://localhost:3000/prix")).find((l) => l.agent === "codex" && l.name === waitProject);
+  let codexListener = await findCodex();
   for (let i = 0; i < 50 && !codexListener; i++) {
     await new Promise((r) => setTimeout(r, 100));
-    codexListener = (await store.listeners("http://localhost:3000/prix")).find((l) => l.agent === "codex");
+    codexListener = await findCodex();
   }
   assert.equal(codexListener?.name, waitProject);
   assert.deepEqual(await store.send([third.id], "http://localhost:3000/prix", waitProject, codexListener!.host, codexListener!.dir, "codex"), { kind: "sent", to: waitProject, host: codexListener!.host, dir: codexListener!.dir, agent: "codex", listening: 1 });
-  assert.deepEqual(((await codexWait).structuredContent as { annotations: Array<{ id: string }> }).annotations.map((a) => a.id), [third.id]);
+  const got = (await codexWait).structuredContent as { dispatch_id?: string; annotations: Array<{ id: string }> };
+  assert.ok(got.dispatch_id);
+  assert.deepEqual(got.annotations.map((a) => a.id), [third.id]);
+  assert.deepEqual((await otherWait).structuredContent, nothing, "the other session gets nothing");
+  await otherCodex.close();
   await codex.callTool({ name: "markspot_resolve_annotation", arguments: { id: third.id, reply: "Corrigé." } });
   assert.deepEqual((await store.get(third.id))?.resolution?.author, { kind: "agent", id: "codex", name: "Codex" });
   await codex.close();

@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { Agent, InstallStatus } from "../core/protocol.ts";
 import { liveListeners } from "../store/dispatch.ts";
-import { installSteps, type Context } from "./install.ts";
+import { installSteps, removalOf, type Context } from "./install.ts";
 
 /** A browser started from a menu does not always have the terminal's PATH: add the usual folders of claude and codex to it. */
 function widenPath(nodePath: string): void {
@@ -47,9 +47,11 @@ export function installStatus(notesDir: string, context: () => Promise<Context>,
     }
     widenPath(ctx.nodePath);
     if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
-    return Promise.all(
-      installSteps(ctx).map(async (step) => ({ name: step.name, ok: await step.satisfied().catch(() => false) })),
-    );
+    const left = (ctx.removedAgents ?? []).map((agent) => ({ name: removalOf(agent), ok: false }));
+    return Promise.all([
+      ...installSteps(ctx).map(async (step) => ({ name: step.name, ok: await step.satisfied().catch(() => false) })),
+      ...left,
+    ]);
   }
 
   return async (full) => {

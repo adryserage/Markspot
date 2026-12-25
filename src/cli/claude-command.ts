@@ -130,21 +130,56 @@ const CODEX = /^(\S*[\\/])?(node\s+(\S*[\\/])?)?codex(\.exe|\.js)?(\s|$)/i;
 /** Options that remove the questions. exec never asks; a shared server does not say what its sessions may do. */
 const CODEX_FREE_OPTION =
   /\s(--dangerously-bypass-approvals-and-sandbox|--yolo|--approve-for-me|(-s|--sandbox)[ =]?danger-full-access|(-a|--ask-for-approval)[ =]?never|e|exec|[\w-]*-server|remote-control)(\s|$)/;
-const FREE_VALUE = `["']?\\s*=\\s*["']?(:?danger-full-access|never|auto|guardian)`;
-const CODEX_KEY = "(sandbox_mode|default_permissions|approval_policy|approvals_reviewer)";
-const CODEX_FREE_OVERRIDE = new RegExp(`\\b${CODEX_KEY}${FREE_VALUE}`);
-const CODEX_FREE_SETTING = new RegExp(`^\\s*["']?${CODEX_KEY}${FREE_VALUE}`, "m");
+/** The settings that decide whether Codex asks, with the values that keep the questions. Any other value counts as acting without asking. */
+const CODEX_ASKS: Record<string, string[]> = {
+  sandbox_mode: ["read-only", "workspace-write"],
+  default_permissions: [":read-only", ":workspace"],
+  approval_policy: ["untrusted", "on-request", "on-failure"],
+  approvals_reviewer: ["user"],
+};
+/** -c key=value. The command line has lost its own quotes: what is read of the value stops at the first space. */
+const CODEX_OVERRIDE = new RegExp(`\\b(${Object.keys(CODEX_ASKS).join("|")})["']?(\\.|\\s*=\\s*(\\S*))`, "g");
+/** The parts of a TOML text that can hold a line break, a bracket or a # that means nothing: texts, then comments. */
+const TOML_PART = /"""(?:\\[^]|(?!""")[^\\])*"{3,5}|'''(?:(?!''')[^])*'{3,5}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*|[^]/g;
+
+/** The settings before the first table, one per item, without the comments; the header of each table too, whole. Pure. */
+function tomlStatements(toml: string): string[] {
+  const statements = [""];
+  let depth = 0;
+  for (const [part] of toml.replaceAll("\r\n", "\n").matchAll(TOML_PART)) {
+    if (part === "\n" && depth <= 0) statements.push("");
+    else if (!part.startsWith("#")) statements[statements.length - 1] += part;
+    if (part === "[" || part === "{") depth++;
+    if (part === "]" || part === "}") depth--;
+  }
+  return statements.map((statement) => statement.trim()).filter(Boolean);
+}
+
+/** Does this config.toml let Codex act without asking? Yes too for what is not understood: an escape, a table, a broken line. */
+function tomlActsFreely(toml: string): boolean {
+  const statements = tomlStatements(toml.replace(/^\uFEFF/, ""));
+  const first = statements.findIndex((statement) => statement.startsWith("["));
+  const top = first < 0 ? statements : statements.slice(0, first);
+  // [approval_policy.granular]
+  const tables = statements.slice(top.length).filter((statement) => statement.startsWith("["));
+  if (tables.some((header) => /^\[+\s*["']?(\w*)/.exec(header)![1]! in CODEX_ASKS)) return true;
+  return top.some((statement) => {
+    const [, quoted, bare, rest] = /^(?:(?:"([^"]*)"|'[^']*'|([\w-]+))\s*)([.=][^]*)$/.exec(statement.replace(/^'([^']*)'/, '"$1"')) ?? [];
+    const key = quoted ?? bare;
+    if (key === undefined || key.includes("\\")) return true;
+    if (!Object.hasOwn(CODEX_ASKS, key)) return false;
+    // A plain text on one line or on several ("""…"""), without an escape: read as is.
+    const value = /^=\s*(?:"""\n?([^"\\]*)"""|'''\n?([^']*)'''|"([^"\\]*)"|'([^']*)')$/.exec(rest!)?.slice(1).find((v) => v !== undefined);
+    return value === undefined || !CODEX_ASKS[key]!.includes(value);
+  });
+}
 
 /** Do these options, or one of these config.toml files, let Codex act without asking? In doubt, yes. Pure. */
 export function codexActsFreely(command: string, settings: string[]): boolean {
   return (
     CODEX_FREE_OPTION.test(command) ||
-    CODEX_FREE_OVERRIDE.test(command) ||
-    settings.some((toml) => {
-      // Only the keys before the first table: a multi-line text can hold a line that looks like one.
-      const flat = toml.replace(/"""[^]*?"""|'''[^]*?'''/g, '""');
-      return CODEX_FREE_SETTING.test(flat.split(/^\s*\[{1,2}[^\[\]]+\]{1,2}\s*(?:#.*)?$/m)[0]!);
-    })
+    [...command.matchAll(CODEX_OVERRIDE)].some(([, key, , value]) => value === undefined || !CODEX_ASKS[key!]!.includes(value.replace(/^["']+|["']+$/g, ""))) ||
+    settings.some(tomlActsFreely)
   );
 }
 
@@ -160,8 +195,9 @@ function codexSettings(env: NodeJS.ProcessEnv, cwd: string, command: string): st
   return files.flatMap((file) => {
     try {
       return [readFileSync(file, "utf8")];
-    } catch {
-      return []; // most often absent
+    } catch (error) {
+      // Most often absent. A file that cannot be read may say anything.
+      return ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "") ? [] : ["?"];
     }
   });
 }

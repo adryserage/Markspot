@@ -57,4 +57,5 @@ test("the skill, read by Claude Code and by Codex, has the rules of caution and 
   assert.match(codex, /do not run `markspot listen`/i);
   assert.match(codex, /`markspot_wait_for_annotations` with `timeout_seconds: 600`/);
   assert.match(codex, /stop listening/);
+  assert.match(codex, /Leave the other open notes alone/);
 });

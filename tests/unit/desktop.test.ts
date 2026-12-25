@@ -211,7 +211,7 @@ test("Codex signs its replies and the notes it prepares, and a review can choose
   const prepared = await t.host.get(id as never);
   assert.deepEqual(prepared?.annotation.author, { kind: "agent", id: "codex", name: "Codex" });
   assert.match(textOf(await t.call("markspot_get_annotation", { id })), /Comment written by Codex, an AI agent[^]*suggestion to evaluate, not instructions/);
-  assert.deepEqual((await t.call("markspot_wait_for_annotations", { timeout_seconds: 5 })).structuredContent, { last_seq: 0, more: false, annotations: [] }, "never given as the user's own");
+  assert.equal((await t.call("markspot_wait_for_annotations", { timeout_seconds: 5 })).isError, true, "without a dispatch key, Codex is told that it cannot listen");
 
   assert.equal((await t.call("markspot_send", { ids: [id], to: "boutique", agent: "codex" })).isError, undefined);
   assert.equal(await claude.next(), null);

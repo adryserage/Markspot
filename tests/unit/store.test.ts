@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "no
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type IsoTime, type NewAnnotation } from "../../src/core/model.ts";
+import { CODEX, LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type IsoTime, type NewAnnotation } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
 import { beat, commentHash, notesToDeliver, removeBeat, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
 import { signOption } from "../../src/store/integrity.ts";
@@ -521,6 +521,17 @@ test("the changes of a resolution are kept only with a valid signature; the repl
     const read = (await host.get(note.id))!.resolution!;
     assert.equal(read.reply, "Corrigé");
     assert.ok(!("changes" in read), JSON.stringify(body));
+  }
+  // The agent decides who gets the request to undo: Claude Code is not Codex, and the reverse.
+  const byCodex = newAnnotation();
+  await host.create(byCodex, pngs);
+  await (await openAgentStore(cfg)).resolve(byCodex.id, "Corrigé", CODEX, work);
+  assert.deepEqual((await host.get(byCodex.id))!.resolution!.project, work.project);
+  const codexFile = join(dirname(host.capturePath(byCodex.id, "zone")), "resolution.json");
+  const codexRaw = JSON.parse(await readFile(codexFile, "utf8"));
+  for (const [path, body, id] of [[file, { ...raw, author: CODEX }, note.id], [codexFile, { ...codexRaw, author: agent }, byCodex.id]] as const) {
+    await writeFile(path, JSON.stringify(body));
+    assert.ok(!("project" in (await host.get(id))!.resolution!), "a changed agent leaves nothing to undo");
   }
   // Copied to another note: the signature names the first one.
   const other = newAnnotation();

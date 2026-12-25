@@ -342,6 +342,7 @@ async function askUndo(id: AnnotationId, resolvedAt: string, url: string): Promi
   broadcast({ type: "note", note: hostView(thread) }, thread.annotation.page.url);
   const { seq } = thread.annotation;
   try {
+    // Signed with the project: a changed author leaves neither a project nor changes to undo.
     const agent = origin.resolution.author.id === "codex" ? "codex" : "claude-code";
     // A session can listen under another name than its folder's.
     const live = await host.request({ type: "listeners", url });

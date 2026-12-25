@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codexServerMatches, hasActivePlugin, mcpCommandMatches, registeredMcpCommand, withToolTimeout } from "../../src/cli/install.ts";
+import { codexServerMatches, codexTable, hasActivePlugin, mcpCommandMatches, registeredMcpCommand, withoutBlock } from "../../src/cli/install.ts";
 
 // Output of `claude mcp get markspot` (Claude Code 2.1), Windows line endings included.
 const output = (command: string, args: string) =>
@@ -59,22 +59,33 @@ test("only a Markspot plugin that is on in every project counts", () => {
   for (const garbled of ["", "No plugins installed.", "{}", "null", "[null]"]) assert.equal(hasActivePlugin(garbled), false, garbled);
 });
 
-test("Codex: the server matches with its command, its arguments and a timeout longer than a wait", () => {
+test("Codex: the server matches with its command, its arguments, a timeout longer than a wait and the same folders", () => {
   const command = ["/usr/bin/node", "/a b/cli.js", "mcp", "--agent", "codex"];
   // Output of `codex mcp get markspot --json` (codex-cli 0.180.0).
   const shown = (changes: object = {}, transport: object = {}) =>
     JSON.stringify({ name: "markspot", enabled: true, disabled_reason: null, transport: { type: "stdio", command: command[0], args: command.slice(1), env: null, env_vars: [], cwd: null, ...transport }, startup_timeout_sec: null, tool_timeout_sec: 660.0, ...changes });
-  assert.equal(codexServerMatches(shown(), command, false), true);
-  assert.equal(codexServerMatches(shown({ tool_timeout_sec: 900 }), command, false), true, "a longer one is the person's choice");
+  const matches = (output: string, env: NodeJS.ProcessEnv = {}, platform: "linux" | "win32" = "linux") => codexServerMatches(output, command, env, platform, "/home/a");
+  assert.equal(matches(shown()), true);
+  assert.equal(matches(shown({ tool_timeout_sec: 900 })), true, "a longer one is the person's choice");
   for (const wrong of [shown({ tool_timeout_sec: null }), shown({ tool_timeout_sec: 60 }), shown({ enabled: false }), shown({}, { args: ["/a", "b/cli.js", "mcp", "--agent", "codex"] }), shown({}, { command: "/USR/bin/node" }), "", "{}", "null"]) {
-    assert.equal(codexServerMatches(wrong, command, false), false, wrong);
+    assert.equal(matches(wrong), false, wrong);
   }
-  assert.equal(codexServerMatches(shown({}, { command: "/USR/bin/node" }), command, true), true, "Windows ignores case");
+  assert.equal(matches(shown({}, { command: "/USR/bin/node" }), {}, "win32"), true, "Windows ignores case");
+  // The variables: what counts is the folder they lead to.
+  const here = shown({}, { env: { XDG_DATA_HOME: "/data", MINE: "1" } });
+  assert.equal(matches(here, { XDG_DATA_HOME: "/data" }), true);
+  assert.equal(matches(here, { XDG_DATA_HOME: "/new" }), false);
+  assert.equal(matches(here), false, "the variable went away");
+  assert.equal(matches(shown(), { XDG_DATA_HOME: "/data" }), false);
+  assert.equal(matches(shown(), { XDG_DATA_HOME: "/home/a/.local/share" }), true, "the default folder, said or not");
+  assert.equal(matches(shown(), { CODEX_HOME: "/profile" }), false);
 });
 
-test("Codex: the timeout goes in the table of Markspot only", () => {
-  const toml = '[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.markspot]\ncommand = "node"\n\n[mcp_servers.markspot.env]\nA = "b"\n';
-  assert.equal(withToolTimeout(toml), toml.replace("[mcp_servers.markspot]\n", "[mcp_servers.markspot]\ntool_timeout_sec = 660\n"));
-  assert.match(withToolTimeout("[mcp_servers.markspot]\r\ncommand = 1\r\n")!, /^\[mcp_servers\.markspot\]\r?\ntool_timeout_sec = 660\r\ncommand/);
-  assert.equal(withToolTimeout("[mcp_servers.other]\n"), null);
+test("Codex: what is added to config.toml comes out to the byte, or not at all", () => {
+  const block = `\n\n${codexTable(["C:\\node.exe", 'a "b".js', "mcp"], { XDG_DATA_HOME: "/é", CODEX_HOME: undefined })}`;
+  assert.equal(block, '\n\n[mcp_servers.markspot]\ntool_timeout_sec = 660\ncommand = "C:\\\\node.exe"\nargs = ["a \\"b\\".js","mcp"]\n\n[mcp_servers.markspot.env]\nXDG_DATA_HOME = "/é"\n');
+  for (const mine of ["", 'model = "x"', "a = 1\r\n# c\r\n", 'x = """\n[mcp_servers.markspot]\n"""']) assert.equal(withoutBlock(mine + block, block), mine);
+  assert.equal(withoutBlock(`a = 1${block}[mine]\n`, block), "a = 1\n[mine]\n", "a table added after stays on its own line");
+  assert.equal(withoutBlock("a = 1", block), null);
+  assert.equal(withoutBlock(block + block, block), null, "in doubt, nothing is cut");
 });

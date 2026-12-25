@@ -41,8 +41,8 @@ Without background commands (another MCP client than Codex), the `markspot_wait_
 
 When the person says "listen to my annotations" (« écoute mes annotations », or "keep listening"), do not run `markspot listen`: the sandbox can keep it from writing in the notes folder.
 
-1. Call `markspot_wait_for_annotations` with `timeout_seconds: 600`. The first call returns the notes that are already open: fix them (steps 2.1 to 2.6 above). While you wait and for 10 minutes after, the session shows in "Send to" (« Envoyer à ») on the page.
-2. Call it again with `after_seq` set to the `last_seq` of the previous result, and fix the notes it returns. A result with `dispatch_id` lists the notes that the person sent to this session. An empty result only means that no note came.
+1. Call `markspot_wait_for_annotations` with `timeout_seconds: 600`. It returns only the notes that the person sent to this session, with a `dispatch_id`: fix them (steps 2.1 to 2.6 above). An empty result only means that no note came. While you wait and for 10 minutes after, the session shows in "Send to" (« Envoyer à ») on the page.
+2. Call it again after each result. Leave the other open notes alone: they can be for another session, or not ready yet. Fix them only when the person says "fix my annotations".
 3. Go on without asking, until the person says "stop listening".
 
 ## Review a site

@@ -1,12 +1,13 @@
 // Real test of the whole chain with Codex, by hand (not in CI, costs a few Codex turns): a real `codex exec`
-// session listens, the dedicated Chrome, a note, choosing the session, "Send to the agent", then Codex resolves
-// the note. Codex keeps your account and your config.toml; only this run approves the Markspot tools.
+// session listens, the dedicated Chrome, a note, choosing the session, "Send to the agent", then Codex changes the
+// file as asked and resolves the note. Nothing may happen before the click. Codex keeps your account and your
+// config.toml; only this run approves the Markspot tools, and Codex can write only in the temporary project.
 // Before: codex login, then npm run build && node dist/cli.js install --agent claude,codex
 // Run: npm run e2e:real:codex   (MARKSPOT_CDP: address of Chrome)
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
@@ -29,7 +30,10 @@ async function wait(check: () => Promise<boolean>, seconds: number) {
 
 const projectDir = await mkdtemp(join(tmpdir(), "essai-codex-"));
 const project = basename(projectDir);
-await writeFile(join(projectDir, "README.md"), "Projet d'essai de Markspot.\n");
+const file = join(projectDir, "page.html");
+const before = '<h1>Abonnement</h1>\n<button id="acheter">Acheter</button>\n<p>Acheter en ligne.</p>\n';
+const after = before.replace(">Acheter<", ">Commander<");
+await writeFile(file, before);
 await mkdir(ARTIFACTS, { recursive: true });
 const config = await loadConfig();
 const agent = await openAgentStore(config);
@@ -40,7 +44,7 @@ const context = browser.contexts()[0]!;
 
 // The page never sees a permission request: codex exec cannot answer one. No quotes: codex.cmd refuses them.
 const command = claudeCommand(
-  ["exec", "--skip-git-repo-check", "-c", "mcp_servers.markspot.default_tools_approval_mode=approve", "Listen for my Markspot annotations with the markspot_wait_for_annotations tool. If the wait ends without a note, call it again. Do what the notes ask, answer each one, then stop."],
+  ["exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "mcp_servers.markspot.default_tools_approval_mode=approve", "Listen for my Markspot annotations with the markspot_wait_for_annotations tool. If the wait ends without a note, call it again. Do what the notes ask, answer each one, then stop."],
   realProbe(),
   "codex",
 );
@@ -70,11 +74,21 @@ try {
   const box = (await page.locator("#acheter").boundingBox())!;
   await page.mouse.click(box.x + 20, box.y + box.height / 2);
   await page.waitForTimeout(800);
-  await page.keyboard.type("Essai de bout en bout : ne change aucun fichier, résous seulement cette note avec la réponse OK.");
+  await page.keyboard.type("Dans page.html, remplace le texte du bouton, Acheter, par Commander. Ne change rien d'autre. Pas besoin de navigateur pour vérifier.");
   await page.keyboard.press("Enter");
   await until(async () => (await agent.list({ urlPrefix: url })).length === 1);
   const [mine] = await agent.list({ urlPrefix: url });
   assert.ok(mine, "the note was not written");
+  const id = mine.annotation.id;
+  const resolution = async () => (await agent.get(id))?.resolution;
+  const consumed = async () => new Set(await readdir(config.consumedDir!).catch(() => [] as string[]));
+
+  // The session listens, the note is open, but not sent: it must not see it. The wait reads the folder every 2 s.
+  await page.waitForTimeout(8000);
+  assert.ok(!screen.includes(id), `Codex got the note before it was sent.\n${screen.slice(-1500)}`);
+  assert.equal(await readFile(file, "utf8"), before);
+  assert.equal(await resolution(), null);
+  const consumedBefore = await consumed();
 
   // The menu, like a person: open, choose the session, "Send to the agent".
   const dom = await context.newCDPSession(page);
@@ -95,11 +109,15 @@ try {
   await page.screenshot({ path: join(ARTIFACTS, "real-codex-1-sent.png") });
   log("sent to Codex");
 
-  const resolution = async () => (await agent.get(mine.annotation.id))?.resolution;
   await wait(async () => Boolean(await resolution()), 180);
   const done = await resolution();
   assert.ok(done?.reply, `the note was not resolved.\n${screen.slice(-2000)}`);
+  assert.equal(await readFile(file, "utf8"), after, "the file has the change that the note asks for, and nothing else");
   assert.equal(done.author.id, "codex", "the reply is signed by Codex");
+  // The dispatch that Codex received is the one of the click, and it is used up.
+  const received = [...new Set([...screen.matchAll(/dispatch_id\\*":\s*\\*"([0-9A-Z]{26})/g)].map((m) => m[1]!))];
+  assert.equal(received.length, 1, `one dispatch in the output of Codex: ${received.join(", ")}`);
+  assert.ok(!consumedBefore.has(received[0]!) && (await consumed()).has(received[0]!), "the dispatch is marked as delivered");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: join(ARTIFACTS, "real-codex-2-resolved.png") });
   log(`note resolved by Codex: "${done.reply}"`);
