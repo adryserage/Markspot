@@ -200,6 +200,10 @@ try {
   // Reopened and fixed again from another window: the open card follows, it does not keep the first diff.
   const host = await openHostStore(await loadConfig());
   await host.reopen(card.id, (await host.get(card.id))!.resolution!.resolvedAt);
+  // Seen on its own first: written together, the two changes would reach the card as one.
+  await until(async () => !(await texts()).includes(`+${HOSTILE}\n`));
+  assert.ok(!(await texts()).includes(`+${HOSTILE}\n`), "the reopened card keeps the diff");
+  assert.equal((await flat(dom)).filter(cls("card")).length, 1);
   await call("markspot_resolve_annotation", { id: card.id, reply: "Refait.", changes: [{ path: "src/longue.css", diff: "@@ -1 +1 @@\n-x\n+second essai" }] });
   await until(async () => (await texts()).includes("+second essai\n"));
   const again = await texts();

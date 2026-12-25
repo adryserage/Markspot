@@ -797,8 +797,8 @@ class Overlay {
     this.#menu.update(this.#notes, this.#site);
     // Reopened or fixed again elsewhere: the card would show the diff of an earlier fix.
     const card = this.#cardNote;
-    const fresh = card?.resolution ? this.#site.find((n) => n.annotation.id === card.annotation.id) : undefined;
-    if (fresh && !this.#cardCancel && fresh.resolution?.resolvedAt !== card!.resolution!.resolvedAt) void this.#openCard(fresh);
+    const fresh = card && this.#site.find((n) => n.annotation.id === card.annotation.id);
+    if (fresh && !this.#cardCancel && fresh.resolution?.resolvedAt !== card.resolution?.resolvedAt) void this.#openCard(fresh);
     else this.#showUndo?.();
   }
 
