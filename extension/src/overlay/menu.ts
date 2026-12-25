@@ -86,7 +86,7 @@ export const stateLabel = (state: NoteState): string => t(STATE_KEY[state]);
 export const stateOf = (note: NoteView): NoteState =>
   note.resolution ? "resolved" : note.copied ? "copied" : note.pending ? "pending" : "open";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   node.className = className;
   if (text !== undefined) node.textContent = text;

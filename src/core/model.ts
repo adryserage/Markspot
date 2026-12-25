@@ -1,5 +1,6 @@
 // Format of an annotation. Pure: no Node, no Chrome, no file.
 
+import type { FileChange } from "./changes.ts";
 import type { SourceHint } from "./source-hint.ts";
 import type { Stroke } from "./drawing.ts";
 import { MASK, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
@@ -103,6 +104,8 @@ export interface NewAnnotation {
   comment: string;
   /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop, none, one or two. */
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
+  /** The person asks to undo the fix of this note. */
+  undoes?: AnnotationId;
 }
 
 export interface Annotation extends NewAnnotation {
@@ -114,12 +117,18 @@ export interface Annotation extends NewAnnotation {
   updatedAt?: IsoTime;
 }
 
+/** The session that fixed a note, as "Send to" knows it. dir: fingerprint of its folder. */
+export interface ProjectRef { name: string; host: string; dir: string }
+
 export interface Resolution {
   schemaVersion: 1;
   annotationId: AnnotationId;
   resolvedAt: IsoTime;
   author: Author;
   reply: string;
+  /** The files Claude changed, and its project. Kept only with a valid signature (signResolution). */
+  changes?: FileChange[];
+  project?: ProjectRef;
 }
 
 export interface Thread {

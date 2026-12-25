@@ -5,11 +5,13 @@
 import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
+import { cleanDiff } from "../core/changes.ts";
 import { CAPTURE_KINDS, isUsersOwn, type AnnotationId, type CaptureKind } from "../core/model.ts";
-import { REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
+import { ChangesInputSchema, REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
 import { renderDispatch, renderSummary, renderThread, summary } from "./render.ts";
+import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
 const AGENT = { kind: "agent", id: "claude-code", name: "Claude" } as const;
@@ -37,9 +39,11 @@ export function createServer(
     desktopSend?: boolean;
     /** How often the option is read again to show or hide the Claude Desktop tools (3 s). */
     featurePollMs?: number;
+    /** Folder of the session: the paths of the changed files start there. */
+    cwd?: string;
   } = {},
 ): McpServer {
-  const { listenCommand, channel } = options;
+  const { listenCommand, channel, cwd = process.cwd() } = options;
   const activity = (id?: AnnotationId) => {
     try {
       options.onActivity?.(id);
@@ -208,7 +212,8 @@ export function createServer(
         else missing.push(kind);
       }
       const paths = Object.fromEntries([...pngs.keys()].map((kind) => [kind, store.capturePath(noteId, kind)]));
-      const text = renderThread(thread, paths, token, missing);
+      const undo = thread.annotation.undoes && !thread.resolution && isUsersOwn(thread) ? await checkUndo(store, cwd, thread) : null;
+      const text = renderThread(thread, paths, token, missing, undo);
       const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [
         { type: "text", text },
       ];
@@ -229,13 +234,22 @@ export function createServer(
       inputSchema: z.strictObject({
         id: z.string(),
         reply: z.string().min(1).max(REPLY_MAX).describe("What was changed, in the user's language, one or two sentences"),
+        changes: ChangesInputSchema.optional().describe(
+          "The files changed for this note, shown on the page and used if the user asks to undo: `path` from this session's " +
+            "folder, with /, and `diff`, a unified diff of that file. One entry per file, with only the changes made for this " +
+            "note. Give all the files or omit `changes`: omit it for a binary file, over 50 files or over 100000 characters.",
+        ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ id, reply }) => {
+    async ({ id, reply, changes }) => {
       const noteId = idOrThrow(id);
       activity(noteId);
-      const outcome = await store.resolve(noteId, reply, AGENT);
+      const project = projectHere(cwd);
+      const work = changes?.length
+        ? { changes: await withHashes(cwd, changes.map(({ path, diff }) => ({ path, diff: cleanDiff(diff)! }))), ...(project ? { project } : {}) }
+        : undefined;
+      const outcome = await store.resolve(noteId, reply, AGENT, work);
       switch (outcome.kind) {
         case "not_found":
           throw new Error(`No note ${id}. It may have been cleared; list again.`);

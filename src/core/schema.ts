@@ -3,6 +3,7 @@
 // an old note (trial version, without bounds) still gets through.
 // Not imported by the extension: zod stays out of its bundle.
 
+import { MAX_CHANGES, MAX_DIFF_CHARS, cleanDiff, isProjectPath } from "./changes.ts";
 import { cleanSourceHint } from "./source-hint.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
@@ -95,6 +96,7 @@ export const NewAnnotationSchema = z.object({
   viewport: z.object({ width: finite, height: finite, devicePixelRatio: finite, scrollX: finite, scrollY: finite }).optional(),
   comment: z.string().min(1).max(COMMENT_MAX),
   captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }),
+  undoes: AnnotationIdSchema.optional(),
 });
 
 export const AnnotationSchema = NewAnnotationSchema.extend({
@@ -104,12 +106,31 @@ export const AnnotationSchema = NewAnnotationSchema.extend({
   updatedAt: z.iso.datetime().optional(),
 });
 
+const FileChangeSchema = z.object({
+  path: z.string().refine(isProjectPath, "path must be relative to the session's folder, with / and without .."),
+  diff: z.string().refine((diff) => cleanDiff(diff) !== null, "diff must be the unified diff of one file, with its @@ lines"),
+});
+const underLimit = (changes: { diff: string }[]) => changes.reduce((sum, { diff }) => sum + diff.length, 0) <= MAX_DIFF_CHARS;
+const TOO_LONG = `the diffs are over ${MAX_DIFF_CHARS} characters in all: omit changes`;
+
+/** What Claude gives to markspot_resolve_annotation. */
+export const ChangesInputSchema = z.array(FileChangeSchema.strict()).max(MAX_CHANGES).refine(underLimit, TOO_LONG);
+
 export const ResolutionSchema = z.object({
   schemaVersion: z.literal(1),
   annotationId: AnnotationIdSchema,
   resolvedAt: z.iso.datetime(),
   author: AuthorSchema,
   reply: z.string().min(1).max(REPLY_MAX),
+  // Malformed, they are dropped: the reply stays.
+  changes: z
+    .array(FileChangeSchema.extend({ after: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional() }))
+    .min(1)
+    .max(MAX_CHANGES)
+    .refine(underLimit, TOO_LONG)
+    .optional()
+    .catch(undefined),
+  project: z.object({ name: z.string().min(1).max(80), host: z.string().min(1).max(80), dir: z.string().regex(PROJECT_DIR) }).optional().catch(undefined),
 });
 
 const Base64Schema = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/).max(40 * 1024 * 1024);
@@ -143,6 +164,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     id: AnnotationIdSchema,
     reply: z.string().min(1).max(REPLY_MAX),
   }),
+  z.object({ type: z.literal("undo"), requestId: z.number().int(), id: AnnotationIdSchema, comment: z.string().min(1).max(COMMENT_MAX) }),
   z.object({ type: z.literal("reopen"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime() }),
   z.object({
     type: z.literal("send"),

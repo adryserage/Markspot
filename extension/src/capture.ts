@@ -37,14 +37,21 @@ export async function burnStrokes(png: string, strokes: Stroke[]): Promise<strin
   return encode(canvas);
 }
 
-export async function captureTab(
-  windowId: number,
-  zone: ViewportRect,
-  pageZone: PageRect,
-  viewport: Viewport,
-  masks: MaskBox[],
-): Promise<CaptureResult> {
-  const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
+/** Chrome allows two captures per second: the one of the page after a fix must not make the next note fail. */
+async function visibleTab(windowId: number): Promise<string> {
+  const shoot = () => chrome.tabs.captureVisibleTab(windowId, { format: "png" });
+  try {
+    return await shoot();
+  } catch (error) {
+    if (!/MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND/.test((error as Error).message)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return shoot();
+  }
+}
+
+/** The visible tab with the masks painted on it. */
+async function maskedTab(windowId: number, viewport: Viewport, masks: MaskBox[]) {
+  const dataUrl = await visibleTab(windowId);
   const shot = await createImageBitmap(new Blob([fromBase64(dataUrl.slice(dataUrl.indexOf(",") + 1))]));
   const image = { width: shot.width, height: shot.height };
 
@@ -56,10 +63,30 @@ export async function captureTab(
   paint.fillStyle = INK;
   const painted = masks.map(({ rect, reason }) => ({ rect: cropBox(rect, viewport, image), reason }));
   for (const { rect } of painted) paint.fillRect(rect.x, rect.y, rect.width, rect.height);
+  return { source, image, painted };
+}
 
+function crop(source: OffscreenCanvas, box: Rect): Promise<string> {
+  const canvas = new OffscreenCanvas(box.width, box.height);
+  context2d(canvas).drawImage(source, box.x, box.y, box.width, box.height, 0, 0, box.width, box.height);
+  return encode(canvas);
+}
+
+/** Several parts of the window, from a single capture. */
+export async function captureZones(windowId: number, zones: ViewportRect[], viewport: Viewport, masks: MaskBox[]): Promise<string[]> {
+  const { source, image } = await maskedTab(windowId, viewport, masks);
+  return Promise.all(zones.map((zone) => crop(source, cropBox(zone, viewport, image))));
+}
+
+export async function captureTab(
+  windowId: number,
+  zone: ViewportRect,
+  pageZone: PageRect,
+  viewport: Viewport,
+  masks: MaskBox[],
+): Promise<CaptureResult> {
+  const { source, image, painted } = await maskedTab(windowId, viewport, masks);
   const box = cropBox(zone, viewport, image);
-  const crop = new OffscreenCanvas(box.width, box.height);
-  context2d(crop).drawImage(source, box.x, box.y, box.width, box.height, 0, 0, box.width, box.height);
 
   const size = contextSize(image);
   const whole = new OffscreenCanvas(size.width, size.height);
@@ -90,7 +117,7 @@ export async function captureTab(
     return kept.length > 0 ? { redactions: kept } : {};
   };
   return {
-    png: { zone: await encode(crop), context: await encode(whole) },
+    png: { zone: await crop(source, box), context: await encode(whole) },
     meta: {
       zone: { rect: pageZone, width: box.width, height: box.height, ...redactions(box, 1) },
       context: { rect: viewportRect, width: size.width, height: size.height, ...redactions({ x: 0, y: 0, ...image }, size.scale) },

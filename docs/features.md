@@ -62,6 +62,14 @@ A note has one of these states:
 
 "Mark resolved" and "Reopen", in the card as in the menu, change the state by hand. In the card, "Edit" changes the comment of a note that is not resolved yet (Esc cancels), and "Delete" removes the note after a second click on "Confirm delete". Esc, "Edit" or 5 seconds without a click cancel the confirmation.
 
+When Claude resolved the note, its card can also show:
+
+- "Before" and "After": the capture of the note next to one of the same element after the fix, with a slider. Reload the page, then open Markspot on it: the capture is taken then, or when you open the card if the element was out of the window. It stays in this browser;
+- "Files changed": each file with its added and removed lines. Click a file to see its diff, cut after 200 lines;
+- "Undo this change": sends a new note to the session's project that made the fix. Markspot compares the files first. If none changed since, Claude applies the reverse of the diffs; otherwise it changes nothing and the card says why. Another fix in the same file counts as a change.
+
+An older note, or a session that does not give its changes, shows only the reply.
+
 ### The notes menu
 
 If the local program is not installed on this computer, the menu starts with "Install Markspot on this computer" and a button that opens the [setup page](#setup-page). Your notes stay in the browser until then, "Send to Claude" is off and "Copy for Claude" works.
@@ -176,7 +184,7 @@ The `markspot` MCP server gives Claude five tools, and three more for Claude Des
 
 - `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment. The comment of a note you did not write (Claude Desktop, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
 - `markspot_get_annotation`: one full note, with its author, the page, the element and its screenshots (a note from Claude Desktop can have none);
-- `markspot_resolve_annotation`: resolves a note with a reply. The first reply wins, even when two sessions reply at the same time;
+- `markspot_resolve_annotation`: resolves a note with a reply and, when files changed, their diffs (`changes`). The first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
 - `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command.
 

@@ -10,6 +10,8 @@ After the update, run `markspot install`.
 
 - The options have their own page: right-click the Markspot icon, then "Options". The language, the automatic wake-up and "Claude Desktop can send notes" moved there from the right-click menu, which keeps "Setup" and "Export notes". ([#113](https://github.com/adryserage/Markspot/issues/113))
 - New option "Permanent listening": a session that listens stays available for as long as it is open, instead of stopping after an hour without notes. Off by default. ([#113](https://github.com/adryserage/Markspot/issues/113))
+- The card of a note Claude resolved shows the element before and after the fix, with a slider, and the files changed with their diff. The capture "after" is taken when you open Markspot on the page once it is reloaded. ([#67](https://github.com/adryserage/Markspot/issues/67))
+- "Undo this change", in that card, asks the session that made the fix to undo it. If a file changed since, nothing is undone and the card says why. ([#67](https://github.com/adryserage/Markspot/issues/67))
 - One prompt pasted in Claude Code installs Markspot, and one click in the browser is left. The README has it. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - A Claude Code plugin brings the MCP server, the skill and the `/markspot:install` command. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` opens the Chrome Web Store page of the extension and says when the extension connects. `--no-open` keeps the "to do" line. ([#65](https://github.com/adryserage/Markspot/issues/65))

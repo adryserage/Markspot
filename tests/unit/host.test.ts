@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import type { Thread } from "../../src/core/model.ts";
+import { LOCAL_SCOPE, type Thread } from "../../src/core/model.ts";
 import type { WakeUp } from "../../src/core/protocol.ts";
 import { FrameDecoder, encodeFrame, runHost } from "../../src/host/host.ts";
-import type { HostStore, ThreadChange } from "../../src/store/store.ts";
+import { openAgentStore, openHostStore, type HostStore, type ThreadChange } from "../../src/store/store.ts";
+import { PNG, sampleNote } from "../fixtures/note.ts";
 
 const ORIGIN = "chrome-extension://alimncmfokmnolijpmaikdbjhgbcblle/";
 
@@ -246,4 +250,59 @@ test("a slow install status does not hold back the notes", async () => {
   assert.deepEqual(received()[1], { type: "status", requestId: 1, status: { notesWritable: true, sessions: 2, steps: [{ name: "skill", ok: false }] } });
   input.end();
   await done;
+});
+
+test("undo: one open request per fix, none once it is undone, none for a note that is not signed", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "markspot-host-undo-"));
+  try {
+    const cfg = { dataDir, scope: LOCAL_SCOPE, dispatchKey: Buffer.alloc(32, 7) };
+    const store = await openHostStore(cfg);
+    const agent = await openAgentStore(cfg);
+    const claude = { kind: "agent", id: "claude-code", name: "Claude" } as const;
+    const work = { changes: [{ path: "a.css", diff: "@@ -1 +1 @@\n-a\n+b", after: "0".repeat(64) }], project: { name: "site", host: "poste", dir: "0123456789ab" } };
+    const ask = async (id: string) => {
+      const input = new PassThrough();
+      const output = new PassThrough();
+      const received = collect(output);
+      const done = runHost({ ...options(input, output), openStore: async () => store });
+      input.write(frame({ type: "undo", requestId: 1, id, comment: "Annule" }));
+      input.end();
+      await done;
+      return received().find((m) => (m as { requestId?: number }).requestId === 1) as { type: string; reason?: string; thread: Thread };
+    };
+    const note = sampleNote("01JD8000000000000000000001");
+    await store.create(note, { zone: PNG, context: PNG });
+    assert.equal((await ask(note.id)).reason, "cannot undo", "still open");
+    await agent.resolve(note.id, "Corrigé", claude, work);
+
+    const first = (await ask(note.id)).thread;
+    assert.equal(first.annotation.undoes, note.id);
+    assert.equal(first.annotation.author.kind, "user");
+    assert.equal(first.verified, true);
+    assert.deepEqual([first.annotation.comment, first.annotation.page, first.annotation.captures], ["Annule", note.page, {}]);
+    assert.equal((await ask(note.id)).thread.annotation.id, first.annotation.id, "asked twice: one note");
+    assert.equal((await store.list()).length, 2);
+
+    // Refused by Claude: the person can ask again.
+    await agent.resolve(first.annotation.id, "Fichier modifié depuis", claude);
+    const second = (await ask(note.id)).thread;
+    assert.notEqual(second.annotation.id, first.annotation.id);
+    await agent.resolve(second.annotation.id, "Annulé", claude, work);
+    assert.equal((await ask(note.id)).reason, "already undone");
+    assert.equal((await ask(second.annotation.id)).reason, "cannot undo", "an undo is not undone");
+
+    // Without changes, or in a note changed in the folder.
+    const plain = sampleNote("01JD8000000000000000000003");
+    await store.create(plain, { zone: PNG, context: PNG });
+    await agent.resolve(plain.id, "Corrigé", claude);
+    assert.equal((await ask(plain.id)).reason, "cannot undo");
+    const forged = sampleNote("01JD8000000000000000000004");
+    await store.create(forged, { zone: PNG, context: PNG });
+    await agent.resolve(forged.id, "Corrigé", claude, work);
+    const file = join(dirname(store.capturePath(forged.id, "zone")), "annotation.json");
+    await writeFile(file, (await readFile(file, "utf8")).replace("Le bouton", "Le lien"));
+    assert.equal((await ask(forged.id)).reason, "cannot undo");
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
 });

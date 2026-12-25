@@ -5,6 +5,7 @@
 // Keys: ann:<id> -> Annotation; png:<id>:<kind> -> PNG in base64;
 //       res:<id> -> Resolution, when the person resolves a note still queued;
 //       copied -> ids of the notes copied to be pasted elsewhere;
+//       after:<id>:<resolvedAt> -> PNG of the element after the fix, taken once the page is reloaded;
 //       draft:<id> -> screenshots waiting for the comment (the worker can stop in the meantime).
 
 import {
@@ -23,6 +24,7 @@ import type { CaptureResult } from "./capture.ts";
 const ANN = "ann:";
 const RES = "res:";
 const DRAFT = "draft:";
+const AFTER = "after:";
 const pngKey = (id: string, kind: CaptureKind) => `png:${id}:${kind}`;
 
 export async function allAnnotations(): Promise<Annotation[]> {
@@ -141,4 +143,39 @@ export async function removeFromOutbox(id: AnnotationId): Promise<void> {
 export async function capturePng(id: AnnotationId, kind: CaptureKind): Promise<string | null> {
   const key = pngKey(id, kind);
   return ((await chrome.storage.local.get(key))[key] as string | undefined) ?? null;
+}
+
+/** The resolution is in the key: a note reopened, then fixed again, needs a new capture. */
+const afterKey = (id: string, resolvedAt: string) => `${AFTER}${id}:${resolvedAt}`;
+
+export async function setAfter(id: AnnotationId, resolvedAt: string, png: string): Promise<void> {
+  await chrome.storage.local.set({ [afterKey(id, resolvedAt)]: png });
+}
+
+export async function afterPng(id: AnnotationId, resolvedAt: string): Promise<string | null> {
+  const key = afterKey(id, resolvedAt);
+  return ((await chrome.storage.local.get(key))[key] as string | undefined) ?? null;
+}
+
+/** Of these resolutions, the ones without a capture after the fix. */
+export async function withoutAfter<T extends Pick<Resolution, "annotationId" | "resolvedAt">>(resolutions: T[]): Promise<T[]> {
+  const keys = new Set(await chrome.storage.local.getKeys());
+  return resolutions.filter((r) => !keys.has(afterKey(r.annotationId, r.resolvedAt)));
+}
+
+/** Removes the captures of these notes. */
+export async function dropAfter(ids: string[]): Promise<void> {
+  const gone = new Set(ids);
+  await removeAfter((key) => gone.has(key.split(":")[1] ?? ""));
+}
+
+/** Removes the captures of every other resolution than these. */
+export async function keepAfter(resolutions: Pick<Resolution, "annotationId" | "resolvedAt">[]): Promise<void> {
+  const known = new Set(resolutions.map((r) => afterKey(r.annotationId, r.resolvedAt)));
+  await removeAfter((key) => !known.has(key));
+}
+
+async function removeAfter(gone: (key: string) => boolean): Promise<void> {
+  const keys = (await chrome.storage.local.getKeys()).filter((key) => key.startsWith(AFTER) && gone(key));
+  if (keys.length > 0) await chrome.storage.local.remove(keys);
 }

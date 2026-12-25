@@ -64,6 +64,8 @@ export type ExtensionToHost =
   | { type: "clear"; requestId: number; ids: AnnotationId[]; includeOpen?: boolean }
   /** The person resolves the note by hand. */
   | { type: "resolve"; requestId: number; id: AnnotationId; reply: string }
+  /** The person asks to undo the fix of this note: writes the open note that asks for it, or returns the one already open ("created"). */
+  | { type: "undo"; requestId: number; id: AnnotationId; comment: string }
   /** Reopens the note if its resolution is still the one from resolvedAt. */
   | { type: "reopen"; requestId: number; id: AnnotationId; resolvedAt: string }
   /** "Send to Claude": these notes, from this page, to the project `to` (or to the only one that listens). */

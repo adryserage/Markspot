@@ -3,8 +3,10 @@
 // the extension the changes made by the MCP servers (note resolved, removed).
 
 import type { Readable, Writable } from "node:stream";
+import { ulid } from "ulid";
 import { fromBase64 } from "../core/base64.ts";
-import { LOCAL_USER, type NewAnnotation } from "../core/model.ts";
+import { canUndo, lastUndo, undoState } from "../core/changes.ts";
+import { LOCAL_SCOPE, LOCAL_USER, isUsersOwn, type AnnotationId, type IsoTime, type NewAnnotation } from "../core/model.ts";
 import {
   MAX_CAPTURE_TO_EXTENSION,
   MAX_FRAME_TO_EXTENSION,
@@ -139,6 +141,35 @@ async function handle(
       const outcome = await store.resolve(message.id, message.reply, LOCAL_USER);
       if (outcome.kind === "not_found") send({ type: "rejected", requestId: message.requestId, reason: "note not found" });
       else send({ type: "resolved", requestId: message.requestId, thread: outcome.thread });
+      return;
+    }
+    case "undo": {
+      const origin = await store.get(message.id);
+      if (!origin?.resolution || !canUndo(origin)) {
+        send({ type: "rejected", requestId: message.requestId, reason: "cannot undo" });
+        return;
+      }
+      const last = lastUndo((await store.list()).filter(isUsersOwn), origin);
+      if (last && undoState(last) === "done") {
+        send({ type: "rejected", requestId: message.requestId, reason: "already undone" });
+        return;
+      }
+      const { page, mark, viewport } = origin.annotation;
+      const thread = last && undoState(last) === "open" ? last : await store.create({
+        id: ulid() as AnnotationId,
+        scope: LOCAL_SCOPE,
+        // Never before the fix, even if the clock of the computer that made it is ahead.
+        createdAt: new Date(Math.max(Date.now(), Date.parse(origin.resolution.resolvedAt))).toISOString() as IsoTime,
+        author: LOCAL_USER,
+        source: { kind: "extension", trust: "owner" },
+        page,
+        mark,
+        ...(viewport ? { viewport } : {}),
+        comment: message.comment,
+        captures: {},
+        undoes: origin.annotation.id,
+      }, {});
+      send({ type: "created", requestId: message.requestId, thread });
       return;
     }
     case "reopen": {

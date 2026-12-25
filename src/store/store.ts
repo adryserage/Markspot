@@ -42,7 +42,7 @@ import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import type { WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
-import { optionSigned, sha256, signNote, signOption, verifyNote } from "./integrity.ts";
+import { optionSigned, resolutionSigned, sha256, signNote, signOption, signResolution, verifyNote } from "./integrity.ts";
 
 export interface StoreConfig {
   dataDir: string;
@@ -158,8 +158,11 @@ type ResolveOutcome =
   | { kind: "already_resolved"; thread: Thread }
   | { kind: "not_found" };
 
+type Work = Pick<Resolution, "changes" | "project">;
+
 export interface AgentStore extends ThreadReader, NoteWriter {
-  resolve(id: AnnotationId, reply: string, by: Author): Promise<ResolveOutcome>;
+  /** work: the files changed and the session's project, for the card and for a request to undo. */
+  resolve(id: AnnotationId, reply: string, by: Author, work?: Work): Promise<ResolveOutcome>;
   /** Returns the removed ids. Run again, it removes nothing more. */
   clear(filter: { state: ThreadState | "all"; urlPrefix?: string }): Promise<AnnotationId[]>;
 }
@@ -207,9 +210,14 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
   const resolution = rawResolution === undefined ? null : ResolutionSchema.safeParse(rawResolution);
   return {
     annotation: annotation.data as unknown as Annotation,
-    resolution: resolution?.success ? (resolution.data as unknown as Resolution) : null,
+    resolution: resolution?.success ? resolutionOf(resolution.data as unknown as Resolution, resolutionSigned(key, id, rawResolution)) : null,
     verified: verifyNote(key, rawAnnotation, id) !== null,
   };
+}
+
+/** Unsigned, the changes are not shown and cannot be undone: only the reply stays. */
+function resolutionOf({ changes, project, ...reply }: Resolution, signed: boolean): Resolution {
+  return { ...reply, ...(signed && changes ? { changes } : {}), ...(signed && project ? { project } : {}) };
 }
 
 function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
@@ -319,6 +327,8 @@ async function writeResolution(
   reply: string,
   by: Author,
   linkFile: (existing: string, target: string) => Promise<void>,
+  key?: Buffer | null,
+  work: Work = {},
 ): Promise<ResolveOutcome> {
   const target = join(paths.note(id), "resolution.json");
   await dropStaleResolution(target);
@@ -334,8 +344,9 @@ async function writeResolution(
     resolvedAt: new Date().toISOString() as IsoTime,
     author: by,
     reply,
+    ...(key && work.changes ? work : {}),
   };
-  const body = JSON.stringify(resolution, null, 2);
+  const body = JSON.stringify(key && resolution.changes ? { ...resolution, sig: signResolution(key, id, resolution) } : resolution, null, 2);
   const lost = async (): Promise<ResolveOutcome> => {
     // The other writer may be in the middle of writing (wx fallback): read again a little later.
     let now = await read.get(id);
@@ -679,7 +690,7 @@ export async function openAgentStore(config: StoreConfig): Promise<AgentStore> {
   return {
     ...read,
     ...noteWriter(config, paths, read),
-    resolve: (id, reply, by) => writeResolution(paths, read, id, reply, by, linkFile),
+    resolve: (id, reply, by, work) => writeResolution(paths, read, id, reply, by, linkFile, config.dispatchKey, work),
 
     async clear(filter) {
       const threads = await read.list({
