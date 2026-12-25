@@ -2,7 +2,7 @@
 // errors, uncaught exceptions, rejected promises and failed requests, for the note to come.
 // The page must not see a difference: same arguments, same results, same exceptions, and none of its
 // own getters or conversions run once more. Never reads a header or a body: only the method, the
-// address, the status and the cancellation of a request.
+// address, the mode, the status and the cancellation of a request.
 
 import { EVENTS_MAX, RAW_MAX, cutText } from "../../src/core/page-events.ts";
 import { HOOK_KEY } from "./page-events.ts";
@@ -39,6 +39,10 @@ function native(owner: object, name: string): (self: unknown) => unknown {
 const requestMethod = native(Request.prototype, "method");
 const requestUrl = native(Request.prototype, "url");
 const requestSignal = native(Request.prototype, "signal");
+const requestMode = native(Request.prototype, "mode");
+const responseStatus = native(Response.prototype, "status");
+const responseUrl = native(Response.prototype, "url");
+const xhrUrl = native(XMLHttpRequest.prototype, "responseURL");
 const urlHref = native(URL.prototype, "href");
 const aborted = native(AbortSignal.prototype, "aborted");
 const abortReason = native(AbortSignal.prototype, "reason");
@@ -88,26 +92,50 @@ function describeAll(args: unknown[]): string {
   return [first, ...rest.map(describe)].filter(Boolean).join(" ");
 }
 
-interface Sent { method: string; url: string; start: number; signal: unknown }
+/** url: null when only the browser knows it, the page gave an object that fetch or open() converts itself. */
+interface Sent { type: "fetch" | "xmlhttprequest"; method: string; url: string | null; start: number; end: number; signal: unknown; mode: unknown; seen?: PerformanceResourceTiming; failed?: boolean }
 
-function sent(method: unknown, input: unknown, signal?: unknown): Sent | null {
-  const address = typeof input === "string" ? input : urlHref(input) ?? requestUrl(input);
-  if (typeof address !== "string") return null; // reading it would convert an object of the page twice
+/** An address as the note keeps it, or null: not the web (data:, blob:). */
+function web(address: string): string | null {
   const url = new URL(address, document.baseURI);
   if (!/^https?:$/.test(url.protocol)) return null;
-  const long = url.href.length > RAW_MAX;
-  return { method: typeof method === "string" ? method.toUpperCase() : "UNKNOWN", url: long ? url.origin + url.pathname : url.href, start: performance.now(), signal };
+  return url.href.length > RAW_MAX ? url.origin + url.pathname : url.href;
 }
-const keepRequest = ({ method, url, start }: Sent, status: number | null, ms = performance.now() - start): void =>
-  keep({ kind: "request", method, url, status, ms: Math.round(ms) });
 
-/** Cancelled by the page through its signal, whatever the reason it gave. A timeout is a failure. */
+function sent(type: Sent["type"], method: unknown, input: unknown, signal?: unknown, mode?: unknown): Sent | null {
+  // Any other object is converted by the browser: doing it here would run the page's code twice.
+  const address = input === null || typeof input !== "object" ? String(input) : urlHref(input) ?? requestUrl(input);
+  const url = typeof address === "string" ? web(address) : null;
+  if (typeof address === "string" && url === null) return null;
+  return { type, method: typeof method === "string" ? method.toUpperCase() : "UNKNOWN", url, start: performance.now(), end: Infinity, signal, mode };
+}
+function keepRequest({ method, url, start }: Sent, status: number | null, ms = performance.now() - start): void {
+  if (url !== null) keep({ kind: "request", method, url, status, ms: Math.round(ms) });
+}
+
+/** Cancelled by the page through its signal, whatever the reason it gave. A timeout is a failure, and a signal that could not be read proves nothing. */
 const cancelled = ({ signal }: Sent): boolean =>
-  signal === UNREAD || (aborted(signal) === true && peek(abortReason(signal), "name") !== "TimeoutError");
+  signal !== UNREAD && aborted(signal) === true && peek(abortReason(signal), "name") !== "TimeoutError";
+
+/** A rejection of the browser's fetch that is a failed request. With an unread signal, only the browser's own network error is one: abort() rejects with what the page chose. */
+function failure(error: unknown, request: Sent): boolean {
+  const name = peek(error, "name");
+  if (name !== "TypeError" && name !== "TimeoutError") return false;
+  return request.signal === UNREAD ? name === "TimeoutError" || peek(error, "message") === "Failed to fetch" : !cancelled(request);
+}
+
+/** A request without a response: kept now, or when the browser's timing brings the address that is missing, before or after. */
+function keepFailure(request: Sent): void {
+  if (request.url === null && !request.seen) request.failed = true;
+  else keepRequest({ ...request, url: request.url ?? web(request.seen!.name) }, null);
+}
 
 function fetchCall([input, init]: unknown[]): Sent | null {
-  const [method, signal] = [peek(init, "method"), peek(init, "signal")];
-  return sent(method === undefined ? requestMethod(input) ?? "GET" : method, input, signal === undefined ? requestSignal(input) : signal);
+  const own = (name: string, ofRequest: (self: unknown) => unknown, byDefault?: string) => {
+    const value = peek(init, name);
+    return value === undefined ? ofRequest(input) ?? byDefault : value;
+  };
+  return sent("fetch", own("method", requestMethod, "GET"), input, own("signal", requestSignal), own("mode", requestMode, "cors"));
 }
 
 /** The browser's own fetch: nobody else holds its promise, so the page can get the one that follows it. */
@@ -117,37 +145,75 @@ function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
   // A rejection that the page does not catch is still reported, once.
   return response.then(
     (result) => {
-      quietly(() => void (result.status >= 400 && keepRequest(request, result.status)));
+      quietly(() => {
+        const [status, url] = [responseStatus(result), request.url ?? responseUrl(result)];
+        if (typeof status === "number" && status >= 400 && typeof url === "string" && url) keepRequest({ ...request, url: web(url) }, status);
+      });
       return result;
     },
     (error: unknown) => {
-      quietly(() => void (["TypeError", "TimeoutError"].includes(peek(error, "name") as string) && !cancelled(request) && keepRequest(request, null)));
+      quietly(() => void (failure(error, request) && keepFailure(request)));
       throw error;
     },
   );
 }
 
 /**
- * A fetch that the page replaced before Alt+C (monitoring, mock): its promise may be shared or carry
- * methods, and listening to it would hide a rejection. The page keeps it untouched, and the browser's
- * own timings give the status. They do not tell a failure from an unreadable reply on another site:
- * without a status, only a request to this site counts.
+ * The browser's own timings of each request: the address when the page gave an object that only the
+ * browser converts, and everything when the page replaced fetch before Alt+C (monitoring, mock). Such a
+ * fetch may share its promise or add methods to it, and listening to it would hide a rejection: the
+ * page keeps it untouched, and the timing gives the status.
+ * A timing has no method: it belongs to the call that was running when it started. When several
+ * could be, the method is UNKNOWN. A timing without a status is a failure, a cancellation or a reply
+ * that the page may not read (no-cors, on another site): only the last one cannot be told apart, and
+ * is left out.
  */
-function watchTimings(): (request: Sent | null) => void {
+function watchTimings(native: boolean): (request: Sent) => void {
   const calls: Sent[] = [];
+  const installed = performance.now();
   const bare = (url: string) => url.split("#", 1)[0];
+  const claim = (entry: PerformanceResourceTiming): Sent | null => {
+    const at = entry.startTime;
+    const own = entry.initiatorType === "fetch" ? native : true;
+    // The browser's request starts inside the call. A fetch that the page replaced may start later.
+    const levels: ((call: Sent, known: boolean) => boolean)[] = [(call) => call.start < at && at <= call.end, (call) => call.start <= at && at <= call.end];
+    if (!own) levels.push((call, known) => known && call.start <= at);
+    for (const level of levels) {
+      for (const known of [true, false]) {
+        const found = calls.filter((call) => call.type === entry.initiatorType && (known ? call.url !== null && bare(call.url) === bare(entry.name) : call.url === null) && level(call, known));
+        if (found.length === 0) continue;
+        const first = found[0]!;
+        calls.splice(calls.indexOf(first), 1);
+        if (found.length === 1 || own) return first;
+        const agree = (name: "method" | "mode") => found.every((call) => call[name] === first[name]);
+        return { ...first, method: agree("method") ? first.method : "UNKNOWN", mode: agree("mode") ? first.mode : UNREAD, signal: (found.find(cancelled) ?? first).signal };
+      }
+    }
+    return null;
+  };
   new PerformanceObserver((list) => quietly(() => {
-    for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
-      if (entry.initiatorType !== "fetch") continue;
-      const at = calls.findIndex((call) => bare(call.url) === bare(entry.name) && call.start <= entry.startTime);
-      const call = at < 0 ? null : calls.splice(at, 1)[0]!;
-      const { responseStatus: status } = entry as PerformanceResourceTiming & { responseStatus: number };
-      if (status >= 400) keepRequest(call ?? { method: "UNKNOWN", url: entry.name, start: 0, signal: null }, status, entry.duration);
-      else if (status === 0 && call && new URL(call.url).origin === location.origin && !cancelled(call)) keepRequest(call, null, entry.duration);
+    for (const entry of list.getEntries() as (PerformanceResourceTiming & { responseStatus: number })[]) {
+      // Started before Alt+C: not ours to keep.
+      const isFetch = entry.initiatorType === "fetch";
+      if ((!isFetch && entry.initiatorType !== "xmlhttprequest") || entry.startTime < installed) continue;
+      const call = claim(entry);
+      const status = entry.responseStatus;
+      if (native || !isFetch) {
+        // The promise or the events tell the rest: only the address is missing.
+        if (!call || call.url !== null || status !== 0) continue;
+        if (call.failed) keepRequest({ ...call, url: web(entry.name) }, null, entry.duration);
+        else call.seen = entry;
+        continue;
+      }
+      const request: Sent = { ...(call ?? { type: "fetch", method: "UNKNOWN", start: 0, end: 0, signal: null, mode: UNREAD }), url: web(entry.name) };
+      if (status >= 400) keepRequest(request, status, entry.duration);
+      else if (status === 0 && call && !cancelled(call) && request.url !== null && (new URL(request.url).origin === location.origin || (typeof call.mode === "string" && call.mode !== "no-cors"))) {
+        keepRequest(request, null, entry.duration);
+      }
     }
   })).observe({ type: "resource" });
   return (request) => {
-    if (request) calls.push(request);
+    calls.push(request);
     if (calls.length > EVENTS_MAX) calls.shift();
   };
 }
@@ -178,14 +244,18 @@ function install(): void {
 
   // A bound function or a Proxy has no name here.
   const isNative = Function.prototype.toString.call(fetch) === "function fetch() { [native code] }";
-  let note: ((request: Sent | null) => void) | undefined;
-  if (!isNative) quietly(() => (note = watchTimings()));
+  let note: ((request: Sent) => void) | undefined;
+  quietly(() => (note = watchTimings(isNative)));
   wrap(window as unknown as Record<"fetch", Function>, "fetch", (call, _self, args) => {
     let request: Sent | null = null;
     quietly(() => (request = fetchCall(args)));
-    if (isNative) return watchNativeFetch(call, request);
-    quietly(() => note?.(request));
-    return call();
+    const known = request as Sent | null;
+    if (known) quietly(() => note?.(known));
+    try {
+      return isNative ? watchNativeFetch(call, known) : call();
+    } finally {
+      if (known) known.end = performance.now();
+    }
   });
 
   const opened = new WeakMap<XMLHttpRequest, Sent | null>();
@@ -196,13 +266,15 @@ function install(): void {
       const xhr = self as XMLHttpRequest;
       const known = opened.has(xhr);
       opened.set(xhr, null);
-      opened.set(xhr, sent(args[0], args[1]));
+      opened.set(xhr, sent("xmlhttprequest", args[0], args[1]));
       if (known) return;
       for (const type of ["load", "error", "timeout"] as const) {
         xhr.addEventListener(type, () => quietly(() => {
           const request = opened.get(xhr);
-          const status = type === "load" ? peek(xhr, "status") : null;
-          if (request && (status === null || (typeof status === "number" && status >= 400))) keepRequest(request, status);
+          const [status, url] = [peek(xhr, "status"), request?.url ?? xhrUrl(xhr)];
+          if (!request) return;
+          if (type !== "load") keepFailure(request);
+          else if (typeof status === "number" && status >= 400 && typeof url === "string" && url) keepRequest({ ...request, url: web(url) }, status);
         }));
       }
     });
@@ -210,13 +282,18 @@ function install(): void {
   });
   wrap(proto, "send", (call, self) => {
     const request = opened.get(self as XMLHttpRequest);
-    if (request) request.start = performance.now();
+    if (request) {
+      request.start = performance.now();
+      quietly(() => note?.(request));
+    }
     try {
       return call();
     } catch (error) {
       // A synchronous request has no error event: it throws. A call in the wrong state is not a failed request.
-      quietly(() => void (request && peek(error, "name") === "NetworkError" && keepRequest(request, null)));
+      quietly(() => void (request && peek(error, "name") === "NetworkError" && keepFailure(request)));
       throw error;
+    } finally {
+      if (request) request.end = performance.now();
     }
   });
 }

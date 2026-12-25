@@ -177,7 +177,15 @@ export function underUrl(prefix: string, url: string): boolean {
   }
 }
 
-const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp/i;
+const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp|credential/i;
+/** pin as a word of its own (pin, user_pin, userPin, PIN): neither shipping, spinner nor pinned. */
+const PIN_PARAM = /(?<![A-Za-z])(?:pin(?![a-z])|PIN(?![A-Z]))|(?<![A-Z])Pin(?![a-z])/;
+/** Does the name of a parameter announce a secret? Read as the server reads it: %63ode is code, even encoded twice. */
+function isSensitiveParam(raw: string): boolean {
+  let name = raw;
+  for (let i = 0, next = decodeLoosely(name); i < MAX_NESTING && next !== name; i++, next = decodeLoosely(name)) name = next;
+  return SENSITIVE_PARAM.test(name) || PIN_PARAM.test(name);
+}
 /** Narrower than for an address: data-key or data-author help to find the element again. */
 const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signature|api-?key/i;
 
@@ -216,21 +224,32 @@ function maskPairs(pairs: string, depth: number): string {
     .map((pair) => {
       const cut = pair.indexOf("=");
       if (cut < 0) return pair;
-      if (SENSITIVE_PARAM.test(decodeLoosely(pair.slice(0, cut)))) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
-      // An address passed in a parameter with a neutral name: ?next=%2Fcb%3Ftoken%3D…
+      if (isSensitiveParam(pair.slice(0, cut))) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
+      // An address passed in a parameter with a neutral name: ?next=%2Fcb%3Ftoken%3D…, or a pair behind a ";".
       const value = decodeLoosely(pair.slice(cut + 1));
-      const masked = maskNamedValues(maskAddress(value, depth + 1));
+      const masked = maskNamedValues(maskHiddenPairs(maskAddress(value, depth + 1), MASK));
       return masked === value ? pair : `${pair.slice(0, cut)}=${encodeURIComponent(masked)}`;
     })
     .join("&");
 }
 
-/** A separator of parameters as redactUrl does not read it: ";", or encoded, even twice, or as in JSON (\u0026). */
-const HIDDEN_PAIR = new RegExp(
-  `((?:[?&;#]|%(?:25)*(?:3f|26|23|3b)|\\\\u0026)[\\w.[\\]-]{0,80}?(?:${SENSITIVE_PARAM.source})[\\w.[\\]-]{0,80}(?:=|%(?:25)*3d))(?:(?!%(?:25)*26)[^\\s&])+`,
-  "gi",
-);
-export const maskHiddenPairs = (address: string): string => address.replace(HIDDEN_PAIR, (_all, start: string) => start + encodeURIComponent(MASK));
+/** A separator of parameters that maskPairs does not split on: ";", or encoded, even twice, or as in JSON (\u0026). */
+const ENCODED_MARK = "%(?:25)*(?:3f|26|23|3b|3d)";
+const PAIR_START = new RegExp(`(?:[?&;#]|%(?:25)*(?:3f|26|23|3b)|\\\\u0026)((?:(?!${ENCODED_MARK})[\\w.[\\]%-]){1,200})(?:=|%(?:25)*3d)`, "gi");
+/** A value between quotes can hold spaces; any other one ends at a space or at the next "&". */
+const PAIR_VALUE = /(["'`])[^\n]{0,1000}?\1(?!\w)|(?:(?!%(?:25)*26)[^\s&])+/iy;
+export function maskHiddenPairs(address: string, mask = encodeURIComponent(MASK)): string {
+  let [masked, done] = ["", 0];
+  for (const start of address.matchAll(PAIR_START)) {
+    const from = start.index + start[0].length;
+    if (from < done || !isSensitiveParam(start[1]!)) continue;
+    PAIR_VALUE.lastIndex = from;
+    if (!PAIR_VALUE.test(address)) continue;
+    masked += address.slice(done, from) + mask;
+    done = PAIR_VALUE.lastIndex;
+  }
+  return masked + address.slice(done);
+}
 
 /** A path of a text, without what follows it: "/reset/<token>:48:21)" or "/reset/<token>.". */
 function maskTextPath(piece: string): string {
@@ -246,12 +265,11 @@ export const redactText = (text: string): string =>
   maskNamedValues(
     maskHiddenPairs(
       // encodeURIComponent refuses half of a surrogate pair.
-      maskSecrets(text.replace(/\p{Surrogate}/gu, "\ufffd"))
+      // First of all: a value between quotes would be cut at its first space.
+      maskHiddenPairs(maskSecrets(text.replace(/\p{Surrogate}/gu, "\ufffd")))
         .replace(/\b(Bearer\s+)(?=\S*\d)[\w.~+/=-]{8,}/gi, `$1${MASK}`)
         // An address followed by ":" or "." does not always parse: its password goes first.
         .replace(/(:\/\/|(?<![\w/.-])\/\/)[^\s/?#"`<>]*@/g, "$1")
-        // A value between quotes can hold spaces.
-        .replace(/([?&#][^\s?&#=]{1,200}=)(["'`])[^\n]{0,1000}?\2(?!\w)/g, (all, name: string) => (SENSITIVE_PARAM.test(decodeLoosely(name)) ? name + MASK : all))
         // A quote ends a path but not a query, where it can be part of a value.
         .replace(/(?:[^\s"'`<>([{?#][^\s"'`<>?#]*)?[?#]\S*|[^\s"'`<>([{?#][^\s"'`<>?#]*/g, (piece) =>
           /[?#]/.test(piece) ? maskAddress(piece, 0) : piece.includes("=") && piece.includes("&") ? maskPairs(piece, 0) : maskTextPath(piece),

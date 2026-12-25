@@ -29,6 +29,7 @@ Après la mise à jour, lance `markspot install`.
 - Les textes pour Claude, l'aide de `markspot listen` et le bloc ajouté aux fichiers de démarrage du shell ne mêlent plus de français à l'anglais. Lance `markspot install` après la mise à jour : `markspot doctor` signale la fonction `claude` comme manquante jusque-là. ([#106](https://github.com/adryserage/Markspot/issues/106))
 - Une seule note abîmée ne cache plus toutes les autres et n'arrête plus le programme local. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - Un jeton ou un mot de passe dans une adresse contenue dans une autre est masqué même quand cette adresse est mal écrite. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- La valeur d'un paramètre d'adresse nommé `pin` ou `credential`, ou placé après un `;`, est masquée aussi dans l'adresse de la page, même quand son nom est encodé (`%63ode`). ([#68](https://github.com/adryserage/Markspot/issues/68))
 - Une page au texte inhabituel ne peut plus figer Markspot plusieurs secondes pendant la recherche des secrets, et une note avec de grandes captures arrive plus vite au programme local. ([#115](https://github.com/adryserage/Markspot/issues/115))
 
 ## 0.6.0 (2026-12-24)

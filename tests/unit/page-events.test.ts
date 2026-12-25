@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { redactUrl } from "../../src/core/model.ts";
 import { cleanPageEvents, describePageEvent, isLocalHost, renderPageEvents, type PageEvent } from "../../src/core/page-events.ts";
 
 const request = (url: string, over: object = {}) => ({ kind: "request", method: "POST", url, status: 500, ms: 312, ...over });
@@ -70,6 +71,40 @@ test("a secret parameter is masked behind any separator or encoding, and so are 
   }
   for (const text of [`next=%2Fcb%3Fcode%3D${secret}`, `https%3A%2F%2Fe.test%2F%3Ftoken%3D${secret}`, `"/p?a=1\\u0026code=${secret}"`, `//u:${secret}@e.test/`]) {
     assert.ok(!textOf(text).includes(secret), textOf(text));
+  }
+});
+
+test("an encoded name, a \";\" and a value with spaces do not let a secret parameter out, even cleaned twice", () => {
+  const names = ["%63ode", "%2563ode", "user%5Btoken%5D", "user%255Btoken%255D", "pin", "PIN", "user_pin", "userPin", "pin_number", "credential", "webauthn_credentials"];
+  for (const name of names) {
+    for (const query of [`?${name}=demo`, `?a=1;${name}=demo`, `?x=1&y=2;${name}=demo;z=3`, `?next=${encodeURIComponent(`/cb?a=1;${name}=demo`)}`, `?next=${encodeURIComponent(encodeURIComponent(`/cb?a=1;${name}=demo`))}`]) {
+      const once = (clean(request(`https://e.test/cb${query}`)) as { url: string }).url;
+      assert.ok(!once.includes("demo"), `${query} -> ${once}`);
+      assert.equal((clean(request(once)) as { url: string }).url, once);
+      for (const text of [`GET /cb${query} failed`, `Error: x\n    at save (https://e.test/cb${query}:48:21)`, `see "https://e.test/cb${query}".`]) {
+        const masked = textOf(text);
+        assert.ok(!masked.includes("demo"), `${text} -> ${masked}`);
+        assert.equal(textOf(masked), masked);
+      }
+    }
+    for (const value of ['"abc demo"', "'abc demo'", "`abc demo`", '"a b demo"']) {
+      for (const mark of ["?", "?a=1;", "?a=1&", "#", "?a=1%3B", "?a=1\\u0026"]) {
+        const text = `GET /cb${mark}${name}=${value} failed`;
+        const masked = textOf(text);
+        assert.ok(!masked.includes("demo") && masked.endsWith(" failed"), `${text} -> ${masked}`);
+        assert.equal(textOf(masked), masked);
+      }
+    }
+  }
+});
+
+test("pin is a secret only as a word of its own", () => {
+  // The page address of every note follows the same rule.
+  for (const query of ["?pin=demo", "?a=1;credential=demo", "?a=1;%63ode=demo", "#x=1;userPin=demo"]) assert.ok(!redactUrl(`https://e.test/cb${query}`).includes("demo"), query);
+  for (const name of ["shipping", "spinner", "pinned", "opinion", "mapping", "Pinterest"]) {
+    const address = `https://e.test/cb?${name}=demo`;
+    assert.equal((clean(request(address)) as { url: string }).url, address);
+    assert.equal(textOf(`GET /cb?a=1;${name}=demo failed`), `GET /cb?a=1;${name}=demo failed`);
   }
 });
 
