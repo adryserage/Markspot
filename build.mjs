@@ -72,6 +72,7 @@ const dist = join(extensionRoot, "dist");
 const browser = { bundle: true, minify: true, platform: "browser", target: "chrome130", define, loader: { ".css": "text" } };
 await build({ ...browser, entryPoints: ["extension/src/background.ts"], outfile: join(dist, "background.js"), format: "esm" });
 await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], outfile: join(dist, "overlay.js"), format: "iife" });
+await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook.js"), format: "iife" });
 await build({ ...browser, entryPoints: ["extension/src/export.ts"], outfile: join(dist, "export.js"), format: "esm" });
 await build({ ...browser, entryPoints: ["extension/src/setup.ts"], outfile: join(dist, "setup.js"), format: "esm" });
 await build({ ...browser, entryPoints: ["extension/src/options.ts"], outfile: join(dist, "options.js"), format: "esm" });

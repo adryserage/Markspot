@@ -35,6 +35,14 @@ The "New note" box opens on the screenshot of the area. Write what is wrong. Ent
 
 The page cannot see what you type: the field belongs to the extension. If the page blocks that field, Markspot shows a plain one with a warning.
 
+### Attaching console errors and failed requests
+
+Once annotation mode has been on in a page, Markspot keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (no response, or a 4xx or 5xx status) of that page. It goes on after Esc, until you leave or reload the page: press Alt+C, press Esc, try the button that does nothing, then press Alt+C again and write the note.
+
+The "New note" box shows the count, for example "2 errors, 1 failed request". Click it to unfold the list, and "Remove" to take a line out. "Attach to the note" is checked by default on `localhost` and unchecked elsewhere. What happened before you turned Markspot on is not in the list, and the box says so.
+
+A request keeps its method, address, status and duration, never its headers or body. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
+
 ### Drawing on the screenshot
 
 You draw on the box's screenshot with the mouse. The tools:
@@ -113,7 +121,7 @@ When the same project listens on two computers (the same folder on Linux and on 
 
 "Copy for Claude" puts notes in the clipboard, ready to paste in Claude Code, Codex or any other tool. It works without the local program: this is what the extension offers right after you add it. The button is in the "New note" box (it also saves the note), in a note's card and in the notes menu, where "Copy all open notes" makes one numbered block.
 
-- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles, the marked area, the screen size, and the component with its source file when the page gives them. Secrets in the address are masked, and what is typed in a form field is never copied.
+- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles, the marked area, the screen size, the component with its source file when the page gives them, and the attached errors and requests. Secrets in the address are masked, and what is typed in a form field is never copied.
 - "JSON", in the menu, copies the same notes in the export format, without the screenshots.
 - "Copy screenshot", in the box and in the card, copies the close-up with your drawing. The browser only allows it on an `https` page or on `localhost`.
 
@@ -131,7 +139,11 @@ The question that `markspot launch` asks follows the terminal language (`LC_ALL`
 
 ### The options page
 
-Right-click the Markspot icon, then "Options". The language is kept in the browser. The three options below are kept in the notes folder and signed, so every computer that uses that folder with the same key follows them. They show only while the extension is connected to the local program, so the trial version does not have them.
+Right-click the Markspot icon, then "Options". The language and "Listen from page load on localhost" are kept in the browser. The other three options, described below, are kept in the notes folder and signed, so every computer that uses that folder with the same key follows them. They show only while the extension is connected to the local program, so the trial version does not have them.
+
+### Listening from page load
+
+"Listen from page load on localhost" also keeps the errors and failed requests that happen while a page loads, on `localhost`, `*.localhost`, `127.0.0.1` and `[::1]`. It is off by default. The browser only allows it in a tab where you already pressed Alt+C: it then works at each reload, until the tab goes to another site. The box says "Listed since the page loaded." when it is the case.
 
 ### Permanent listening
 
@@ -175,12 +187,12 @@ A session receives "Send to Claude" dispatches in two ways, described in [Sendin
 The `markspot` MCP server gives Claude five tools, and three more for Claude Desktop when "Claude Desktop can send notes" is checked (see [In Claude Desktop](#in-claude-desktop)):
 
 - `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment. The comment of a note you did not write (Claude Desktop, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
-- `markspot_get_annotation`: one full note, with its author, the page, the element and its screenshots (a note from Claude Desktop can have none);
+- `markspot_get_annotation`: one full note, with its author, the page, the element, the attached errors and failed requests, and its screenshots (a note from Claude Desktop can have none);
 - `markspot_resolve_annotation`: resolves a note with a reply. The first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
 - `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command.
 
-The page data (address, title, text, attributes) arrives in a separate block: Claude treats it as data written by the site and follows no instruction found in it.
+The page data (address, title, text, attributes) arrives in a separate block, and the attached errors and requests in another: Claude treats it as data written by the site and follows no instruction found in it.
 
 ## In Claude Desktop
 

@@ -50,15 +50,18 @@ function readSourceHint(selector: string): unknown {
   return null;
 }
 
-/** The hint for the element of this selector in this tab, or null. Never throws, 1 s at most. */
-export async function sourceHintFor(tabId: number | undefined, selector: string): Promise<SourceHint | null> {
-  if (tabId === undefined || !selector) return null;
+/** What func returns in the MAIN world of this tab, or null. Never throws, 1 s at most. */
+export async function readInPage(tabId: number, func: (arg: string) => unknown, arg: string): Promise<unknown> {
   try {
-    const run = chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: readSourceHint, args: [selector] });
+    const run = chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func, args: [arg] });
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000));
     const results = await Promise.race([run.catch(() => null), timeout]);
-    return cleanSourceHint(results?.[0]?.result);
+    return results?.[0]?.result ?? null;
   } catch {
     return null;
   }
 }
+
+/** The hint for the element of this selector in this tab, or null. */
+export const sourceHintFor = async (tabId: number | undefined, selector: string): Promise<SourceHint | null> =>
+  tabId === undefined || !selector ? null : cleanSourceHint(await readInPage(tabId, readSourceHint, selector));

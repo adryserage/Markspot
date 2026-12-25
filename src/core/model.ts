@@ -1,5 +1,6 @@
 // Format of an annotation. Pure: no Node, no Chrome, no file.
 
+import type { PageEvent } from "./page-events.ts";
 import type { SourceHint } from "./source-hint.ts";
 import type { Stroke } from "./drawing.ts";
 import { MASK, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
@@ -103,6 +104,8 @@ export interface NewAnnotation {
   comment: string;
   /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop, none, one or two. */
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
+  /** Console errors and failed requests that the person attached. Page data. */
+  events?: PageEvent[];
 }
 
 export interface Annotation extends NewAnnotation {
@@ -221,6 +224,21 @@ function maskPairs(pairs: string, depth: number): string {
     })
     .join("&");
 }
+
+/**
+ * A free text (message, stack) without its secrets: known shapes, named values, bearer tokens and,
+ * in what looks like an address or a query, the same as redactUrl.
+ */
+export const redactText = (text: string): string =>
+  maskNamedValues(
+    maskSecrets(text)
+      .replace(/\b(Bearer\s+)(?=\S*\d)[\w.~+/=-]{8,}/gi, `$1${MASK}`)
+      // An address followed by ":" or "." does not always parse: its password goes first.
+      .replace(/(:\/\/)[^\s/?#"'`<>]*@/g, "$1")
+      .replace(/[^\s"'`<>([{][^\s"'`<>]*/g, (piece) =>
+        !/[?#]/.test(piece) && piece.includes("=") && piece.includes("&") ? maskPairs(piece, 0) : maskAddress(piece, 0),
+      ),
+  );
 
 /**
  * Removes the user name and the password (https://name:secret@site), and replaces the value of

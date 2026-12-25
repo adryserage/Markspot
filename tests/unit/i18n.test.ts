@@ -47,6 +47,7 @@ test("plural entries pick one or other with the language's rules", () => {
   assert.equal(t("menu.count", { count: 0 }), "0 notes");
   assert.equal(t("overlay.sent", { count: 3, to: "site" }), "3 notes sent to site.");
   setLang("fr");
+  assert.equal(`${t("overlay.errors", { count: 2 })}, ${t("overlay.requests", { count: 1 })}`, "2 erreurs, 1 requête échouée");
   assert.equal(t("menu.resolvedUndo", { count: 1 }), "1 note réglée.");
   assert.equal(t("menu.resolvedUndo", { count: 4 }), "4 notes réglées.");
   assert.equal(t("menu.count", { count: 0 }), "0 note", "French puts 0 in the singular");

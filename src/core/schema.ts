@@ -3,6 +3,7 @@
 // an old note (trial version, without bounds) still gets through.
 // Not imported by the extension: zod stays out of its bundle.
 
+import { cleanPageEvents } from "./page-events.ts";
 import { cleanSourceHint } from "./source-hint.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
@@ -95,6 +96,11 @@ export const NewAnnotationSchema = z.object({
   viewport: z.object({ width: finite, height: finite, devicePixelRatio: finite, scrollX: finite, scrollY: finite }).optional(),
   comment: z.string().min(1).max(COMMENT_MAX),
   captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }),
+  // Malformed events never refuse the note: they are dropped.
+  events: z.unknown().optional().transform((raw) => {
+    const events = cleanPageEvents(raw);
+    return events.length > 0 ? events : undefined;
+  }),
 });
 
 export const AnnotationSchema = NewAnnotationSchema.extend({

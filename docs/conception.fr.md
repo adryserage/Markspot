@@ -15,6 +15,7 @@ Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé 
 | Transport | native messaging seulement | aussi `markspot link` : le même protocole en HTTP sur `127.0.0.1`, pour un autre ordinateur (`src/host/link-server.ts`) |
 | Saisie du commentaire | champ dans la racine shadow fermée | iframe de l'extension, que la page ne peut pas lire (`compose-frame`) |
 | Captures | sans masquage | rectangles pleins sur ce qui semble sensible (`extension/src/overlay/masks.ts`, `capture.ts`) |
+| Erreurs de la page | rien | erreurs de console et requêtes échouées, gardées par un script du monde MAIN dès le premier Alt+C (`extension/src/page-hook.ts`), nettoyées et masquées par `src/core/page-events.ts`, sans permission nouvelle |
 | Permissions | `tabs` | `activeTab` à la place, plus `unlimitedStorage` et `contextMenus` |
 | Sans programme local | rien | « Copier pour Claude » et l'export |
 | Lanceurs | dossier des notes | à côté de la clé, hors du dossier des notes |

@@ -70,6 +70,7 @@ WHAT CLAUDE RECEIVES
 - The page address and the element: selector, visible text, useful attributes and computed styles.
 - The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
 - Two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
+- If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
 
 PRIVATE BY DESIGN
 Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code session reads them, or Claude Desktop if you connect it.
@@ -105,6 +106,7 @@ CE QUE CLAUDE REÇOIT
 - L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles et styles calculés.
 - Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
 - Deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
+- Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
 
 PRIVÉ PAR CONCEPTION
 Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit, ou Claude Desktop si tu le relies.
@@ -153,13 +155,13 @@ When the user clicks the Markspot icon or presses Alt+C, Markspot turns on annot
 `scripting`:
 
 ```
-Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix.
+Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix. From that activation until the page is left, a script in the page also keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (method, address, status and duration, never headers or bodies). The comment box lists them; the user can remove any of them and decides whether they go into the note. An option, off by default, registers the same script to run from page load on localhost pages, only in tabs the user already activated.
 ```
 
 `storage`:
 
 ```
-Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, which notes were copied, whether the review link was already shown, and the address of the user's other computer when they connect one.
+Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, which notes were copied, whether the review link was already shown, whether page errors are kept from page load on localhost, and the address of the user's other computer when they connect one.
 ```
 
 `unlimitedStorage`:
@@ -189,6 +191,7 @@ Policy URL: `https://github.com/adryserage/Markspot/blob/main/PRIVACY.md`.
 Data form. The developer receives no data. The extension does process the content of annotated pages, though, and keeps it on the computer; checking the category avoids a gap between the form and the policy:
 
 - Website content: yes (text and screenshots of the annotated elements, kept locally or sent to the other computer that the person connects themselves).
+- User activity: yes, as a precaution, because the category names network monitoring (failed requests of the annotated page, kept locally with the note when the person attaches them). To check by hand in the dashboard at the next release: the publishing API does not send this form.
 - All other categories: no.
 
 Certifications, all checked: the data is not sold; it is used for nothing other than the extension's function; it is not used to assess creditworthiness.

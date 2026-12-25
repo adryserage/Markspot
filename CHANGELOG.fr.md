@@ -10,6 +10,8 @@ Après la mise à jour, lance `markspot install`.
 
 - Les options ont leur page : clic droit sur l'icône Markspot, puis « Options ». La langue, le réveil automatique et « Claude Desktop peut envoyer des notes » y passent. Le menu du clic droit garde « Installation » et « Exporter les notes ». ([#113](https://github.com/adryserage/Markspot/issues/113))
 - Nouvelle option « Écoute permanente » : une session à l'écoute reste disponible tant qu'elle est ouverte, au lieu de s'arrêter après une heure sans note. Désactivée par défaut. ([#113](https://github.com/adryserage/Markspot/issues/113))
+- Une note peut porter les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot. La boîte de commentaire les compte et les liste, permet de retirer chacune, et ne les joint par défaut que sur `localhost`. Les en-têtes et les corps ne sont jamais gardés, et les secrets des adresses sont masqués. ([#68](https://github.com/adryserage/Markspot/issues/68))
+- Nouvelle option « Écouter dès le chargement sur localhost », éteinte par défaut : elle capte aussi ce qui échoue pendant le chargement, une fois Alt+C pressé dans l'onglet. ([#68](https://github.com/adryserage/Markspot/issues/68))
 - Une consigne collée dans Claude Code installe Markspot, et il reste un clic dans le navigateur. Elle est dans le README. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - Un plugin Claude Code apporte le serveur MCP, le skill et la commande `/markspot:install`. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` ouvre la page de l'extension sur le Chrome Web Store et dit quand l'extension se connecte. `--no-open` garde la ligne « to do ». ([#65](https://github.com/adryserage/Markspot/issues/65))

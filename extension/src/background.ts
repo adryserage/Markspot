@@ -18,6 +18,7 @@ import {
   type Resolution,
   type Thread,
 } from "../../src/core/model.ts";
+import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { maskSecrets } from "../../src/core/secrets.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type LangChoice } from "../../src/core/i18n.ts";
@@ -26,6 +27,7 @@ import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { sourceHintFor } from "./source-hint.ts";
+import { FROM_LOAD_KEY, HOOK_FILE, followFromLoad, readPageEvents } from "./page-events.ts";
 import { createHostLink, nativePort } from "./link.ts";
 import { forgetRemote, redeemLink, remotePort, savedRemote } from "./remote.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
@@ -304,6 +306,8 @@ const OPTIONS_URL = chrome.runtime.getURL("dist/options.html");
 
 async function injectOverlay(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (tab?.id === undefined) return;
+  // First: the overlay may ask for the events at once. Without the hook, notes work without them.
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", files: [HOOK_FILE] }).catch(() => undefined);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["dist/overlay.js"] });
     await chrome.action.setBadgeText({ tabId: tab.id, text: "" });
@@ -395,7 +399,12 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       await putDraft(draftId, capture);
       return { ok: true, type: "captured", draftId, png: capture.png.zone, masked: capture.meta.zone.redactions?.length ?? 0 };
     }
+    case "events": {
+      const read = await readPageEvents(sender.tab?.id);
+      return read ? { ok: true, type: "events", ...read } : { ok: false, error: t("overlay.eventsUnread") };
+    }
     case "save": {
+      const events = cleanPageEvents(request.events);
       const strokes = sanitizeStrokes(request.strokes);
       const sourceHint = await sourceHintFor(sender.tab?.id, request.mark.anchor.selector);
       const mark = sourceHint ? { ...request.mark, anchor: { ...request.mark.anchor, sourceHint } } : request.mark;
@@ -410,6 +419,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         viewport: request.viewport,
         comment: request.comment.slice(0, 4000),
         captures: capture.meta,
+        ...(events.length > 0 ? { events } : {}),
       }), strokes.length > 0 ? (png) => burnStrokes(png, strokes) : undefined);
       await flushOutbox();
       const written = threads.get(annotation.id);
@@ -640,8 +650,10 @@ const ready: Promise<void> = Promise.all([
 
 // Changed elsewhere (another worker, a test over CDP): we follow the storage.
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (changes[FROM_LOAD_KEY]) void followFromLoad();
   const change = changes[LANG_KEY];
-  if (area !== "local" || !change) return;
+  if (!change) return;
   const choice = parseLangChoice(change.newValue);
   if (choice !== langChoice) void ready.then(() => applyLangChoice(choice));
 });
@@ -683,3 +695,4 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 if (__MARKSPOT_NATIVE__) threadsSync.expect();
 host.connect();
 void purgeOldDrafts(Date.now());
+void followFromLoad();

@@ -19,7 +19,7 @@ const COMPONENT_MAX = 100;
 const FILE_MAX = 300;
 
 /** Control characters, Unicode line separators and text direction controls. */
-const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");
+export const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");
 
 const text = (raw: unknown, max: number): string | null => {
   if (typeof raw !== "string") return null;

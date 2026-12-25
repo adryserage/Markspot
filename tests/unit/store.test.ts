@@ -91,6 +91,30 @@ test("resolve: first reply wins, same reply is unchanged, unknown id is not_foun
   assert.deepEqual(leftovers, []);
 });
 
+test("the note's file holds the attached events, without a header or a body, and malformed ones do not refuse the note", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const withEvents = (events: unknown) => NewAnnotationSchema.parse({ ...newAnnotation(), events }) as unknown as NewAnnotation;
+  const fileOf = (id: string) => readFile(join(cfg.dataDir, "local", id, "annotation.json"), "utf8");
+  const leak = { headers: { Authorization: "h-secret" }, requestHeaders: "h-secret", body: "b-secret", response: { body: "b-secret" } };
+  const request = { kind: "request", method: "POST", url: "http://localhost:3000/api/profile", status: 500, ms: 312 };
+  const note = withEvents([{ ...request, ...leak }, { kind: "console", text: "TypeError: x", ...leak }]);
+  await store.create(note, pngs);
+  const file = await fileOf(note.id);
+  assert.deepEqual(JSON.parse(file).events, [request, { kind: "console", text: "TypeError: x" }]);
+  assert.ok(!/secret|header|body/i.test(file), file);
+  const read = await (await openAgentStore(cfg)).get(note.id);
+  assert.deepEqual(read?.annotation.events, note.events);
+  assert.equal(read?.verified, true);
+
+  for (const events of [undefined, null, "x", {}, [], [null, { kind: "console" }]]) {
+    const plain = withEvents(events);
+    await store.create(plain, pngs);
+    assert.ok(!("events" in JSON.parse(await fileOf(plain.id))), "no field without an event");
+    assert.equal((await store.get(plain.id))?.annotation.events, undefined);
+  }
+});
+
 test("clear removes matching notes once", async () => {
   const cfg = await config();
   const host = await openHostStore(cfg);

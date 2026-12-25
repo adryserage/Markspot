@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
-import { pageKeyOf, redactAttribute, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
+import { pageKeyOf, redactAttribute, redactText, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
+import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
 import { AnnotationSchema, ExtensionToHostSchema } from "../../src/core/schema.ts";
 import { findSecrets, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
@@ -75,6 +76,11 @@ note.mark = {
   anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 } },
 };
 
+note.events = [
+  { kind: "console", text: "TypeError: x\n    at a (http://a.test/b.ts:1:2)" },
+  { kind: "request", method: "GET", url: "http://a.test/x?a=1", status: 500, ms: 3 },
+];
+
 test("a damaged note is refused or repaired, never an exception", () => {
   assert.ok(AnnotationSchema.safeParse(note).success, "the starting note is valid");
   fuzz(5000, (r) => {
@@ -82,6 +88,8 @@ test("a damaged note is refused or repaired, never an exception", () => {
     const strokes = sanitizeStrokes([value(r), ...note.mark.drawing!, value(r)]);
     assert.deepEqual(sanitizeStrokes(strokes), strokes, "clean strokes do not change");
     cleanSourceHint(value(r));
+    const events = cleanPageEvents([value(r), ...(damaged(r, note.events!) as unknown[])]);
+    assert.deepEqual(cleanPageEvents(events), events, "clean events do not change");
     cleanSourceHint(damaged(r, note.mark.anchor.sourceHint!));
   });
 });
@@ -89,7 +97,7 @@ test("a damaged note is refused or repaired, never an exception", () => {
 test("any text is accepted by the masking and address functions", () => {
   fuzz(5000, (r) => {
     const raw = text(r);
-    for (const mask of [maskSecrets, maskNamedValues, maskPath]) {
+    for (const mask of [maskSecrets, maskNamedValues, maskPath, redactText]) {
       const once = mask(raw);
       assert.equal(mask(once), once, "masking twice changes nothing");
     }
@@ -114,6 +122,8 @@ test("a secret in an address never goes through, whatever surrounds it", () => {
     if (r.int(2)) address = `https://a.test/?next=${r.int(2) ? encodeURIComponent(address).replaceAll("%25E9", "%E9") : address}${noise()}`;
     else address = `https://a.test/${noise()}${r.pick(["?", "#", "#/p?"])}${name}=${secret}${noise()}`;
     assert.ok(!redactUrl(address).includes(secret), `${address} -> ${redactUrl(address)}`);
+    const message = `failed (${address}) at ${address}:3:4`;
+    assert.ok(!redactText(message).includes(secret), `${message} -> ${redactText(message)}`);
   });
   for (const levels of [1, 9, 10, 11, 1500, 50_000]) {
     const nested = redactUrl(`https://a.test/cb?code=${secret}&x=${"?=".repeat(levels)}token=${secret}`);
@@ -190,9 +200,9 @@ test("crafted text and large frames stay fast", () => {
     const ms = (used.user + used.system) / 1000;
     assert.ok(ms < 2000, `${what}: ${Math.round(ms)} ms`);
   };
-  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- "]) {
+  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- ", "Bearer ", "://", "?a=", "a&", "=&"]) {
     const long = piece.repeat(100_000 / piece.length);
-    quick(piece, () => void (findSecrets(long), maskNamedValues(long)));
+    quick(piece, () => void (findSecrets(long), maskNamedValues(long), redactText(long)));
   }
   const size = 16 * 1024 * 1024;
   const frame = Buffer.alloc(4 + size, " ");

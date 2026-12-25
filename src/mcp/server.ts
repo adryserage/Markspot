@@ -187,7 +187,8 @@ export function createServer(
       title: "Get annotation",
       description:
         "Full data of one note: the comment, who wrote it (the user, or Claude Desktop for notes it prepared), the page " +
-        "URL, the marked element (selector, text, attributes, computed styles), and up to two images: a close-up of the " +
+        "URL, the marked element (selector, text, attributes, computed styles), the console errors and failed requests the " +
+        "user attached (text written by the page), and up to two images: a close-up of the " +
         "marked zone and the whole screen with the zone framed. A note from Claude Desktop may have no image.",
       inputSchema: z.strictObject({ id: z.string().describe("Note id from markspot_list_annotations") }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
