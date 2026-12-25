@@ -61,7 +61,7 @@ With the plugin on for your user, `markspot install` does not add a second copy:
 2. Dispatch key. It creates the key that signs "Send to Claude" dispatches (see [Two machines, one notes folder](other-computers.md#two-machines-one-notes-folder)). An existing key is kept, unless you pass `--key-file`.
 3. Host launcher. A small script starts the local program with the full path of Node, because a browser started from a menu does not always have your shell's `PATH`. When Node comes from mise, the path is the folder of its major version (`…/mise/installs/node/26/`), which mise keeps up to date. After a new major version of Node, run `install` again.
 4. Markspot command. A second launcher, `markspot`, that Claude Code sessions use to run `markspot listen`.
-5. Host manifest for each browser. On Linux and macOS it is a file in the browser's `NativeMessagingHosts` folder, and a browser that is not installed is skipped. On Windows it is a registry key that Chrome and Brave share.
+5. Host manifest for each browser. On Linux and macOS it is a file in the browser's `NativeMessagingHosts` folder, and a browser that is not installed is skipped. A browser started for the first time while `install` waits for your click gets its file then. With `--no-open`, or if you start it after that, run `install` again. On Windows it is a registry key that Chrome and Brave share.
 6. Extension. With `--cdp`, `install` loads the extension in that Chrome. Otherwise this step waits for your click, after all the others, and it counts as done once the extension has connected to the local program.
 7. Shell. A `claude` function goes into your shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` on macOS, and the PowerShell profiles on Windows), between a `# >>> markspot >>>` line and a `# <<< markspot <<<` line. Each Claude Code session you start with `claude` can then listen to Markspot (see [Automatic wake-up](sending-notes.md#automatic-wake-up-research-preview)). Fish and cmd.exe are not supported.
 8. MCP server. It runs `claude mcp add --scope user markspot`. When the registered server points to another Node or another `cli.js` (an old clone, for example), it removes it and adds it again. With the [plugin](#with-claude-code), the server runs `markspot mcp`.
@@ -102,6 +102,7 @@ Start with the setup page (right-click the Markspot icon, then "Setup") and `mar
 | What you see | What to do |
 | --- | --- |
 | Alt+C does nothing | Set the shortcut in `chrome://extensions/shortcuts` (`brave://extensions/shortcuts` in Brave). Browser pages and the extension store cannot be annotated: the icon says so when you hover it. |
+| You removed the extension and want it back | Add it again from the [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie). `install` does not open the page once the extension has connected; it prints the address. |
 | A note stays "Pending" | The local program has not received it. Run `markspot install`. With a link to another computer, check that the tunnel is open and that `markspot link` still runs. |
 | It stopped working after a Node update | Run `markspot install` again: the launchers keep the path of Node. |
 | "Local program too old" on the setup page | The program is older than the extension. Update it with `npm install -g markspot@latest`, then run `markspot install`. |
