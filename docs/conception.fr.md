@@ -120,7 +120,8 @@ export interface CaptureMeta { rect: PageRect; width: number; height: number; re
 export type CaptureKind = keyof NewAnnotation["captures"]; // "zone" | "context" : fichiers zone.png et context.png
 
 export interface Annotation extends NewAnnotation { schemaVersion: 1; seq: number } // seq = numéro de pastille, donné par l'hôte
-export interface Resolution { schemaVersion: 1; annotationId: AnnotationId; resolvedAt: IsoTime; author: Author; reply: string }
+export interface Resolution { schemaVersion: 1; annotationId: AnnotationId; resolvedAt: IsoTime; author: Author; reply: string; changes?: FileChange[]; project?: ProjectRef } // changes et project : retirés à la lecture sans signature valable
+export interface FileChange { path: string; op: "created" | "modified" | "deleted"; diff: string; after?: string | null } // after : sha256 du fichier juste après la correction
 export interface Thread { annotation: Annotation; resolution: Resolution | null } // modèle de lecture, jamais stocké tel quel
 
 export type ThreadState = "open" | "resolved";
@@ -169,7 +170,7 @@ export interface HostStore extends ThreadReader {   // donné à l'hôte seuleme
   watch(onChange: (c: ThreadChange) => void): { close(): void };
 }
 export interface AgentStore extends ThreadReader {  // donné aux MCP seulement
-  resolve(id: AnnotationId, reply: string, by: Author): Promise<ResolveOutcome>;
+  resolve(id: AnnotationId, reply: string, by: Author, work?: Pick<Resolution, "changes" | "project">): Promise<ResolveOutcome>;
   clear(filter: { state: ThreadState | "all"; urlPrefix?: string }): Promise<AnnotationId[]>; // state obligatoire
 }
 
@@ -190,7 +191,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open par défaut, resolved, all), `url` (préfixe), `limit`, `offset` | liste paginée : id, seq, état, origine du site, commentaire (rien d'autre venu de la page) | lecture seule, idempotent |
 | `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
-| `markspot_resolve_annotation` | `id`, `reply` (1 à 4000) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
+| `markspot_resolve_annotation` | `id`, `reply` (1 à 4000), `changes` (facultatif : `path`, `diff`) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
 | `markspot_clear_annotations` | `state` (obligatoire), `url` | nombre supprimé | destructif, idempotent |
 
 ## Arborescence
@@ -238,9 +239,11 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 8. `markspot_resolve_annotation` : le MCP crée `resolution.json` (le premier gagne).
 9. L'hôte voit le fichier (`fs.watch`) et pousse `thread` au service worker, qui met à jour les onglets de cette page : la pastille passe à « réglée », un clic montre la réponse.
 10. Chrome fermé : les étapes 6 à 8 marchent quand même ; le prochain `sync` rattrape l'affichage.
+11. « Annuler ce changement » : l'hôte écrit une note de la personne avec `undoes`, et le service worker l'envoie au projet de la résolution. `markspot_get_annotation` compare le sha256 de chaque fichier à celui gardé après la correction, et dit à Claude d'appliquer l'inverse des diffs ou de ne rien toucher. Le serveur MCP n'écrit jamais lui-même dans le projet.
 
 ## Compromis acceptés
 
+- On accepte que la capture « après » attende que la personne ouvre Markspot sur la page rechargée : la prendre seule demanderait l'accès à tous les sites, et l'extension n'a que `activeTab`.
 - On accepte un processus node qui vit tant que Chrome est ouvert, en échange de la poussée immédiate des résolutions vers la page.
 - On accepte une liste en O(n) fichiers lus, sans index, en échange d'aucun fichier partagé à verrouiller.
 - Les parties sensibles sont couvertes avant la découpe (issue #22) : l'overlay donne les rectangles (`masks.ts`), `capture.ts` les peint sur la capture entière, et la note en garde la liste (`redactions`). Un secret sans forme connue passe : la vignette avant envoi permet d'annuler.

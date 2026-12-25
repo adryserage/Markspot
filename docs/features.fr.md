@@ -62,6 +62,14 @@ Une note a un de ces états :
 
 « Marquer réglée » et « Rouvrir », dans la fiche comme dans le menu, changent l'état à la main. Dans la fiche, « Modifier » change le commentaire d'une note pas encore réglée (Échap annule), et « Supprimer » retire la note après un second clic sur « Confirmer la suppression ». Échap, « Modifier » ou 5 secondes sans clic annulent la confirmation.
 
+Quand Claude a réglé la note, sa fiche peut aussi montrer :
+
+- « Avant » et « Après » : la capture de la note et une capture du même élément après la correction, avec un curseur. Recharge la page, puis ouvre Markspot dessus : la capture est prise à ce moment, ou à l'ouverture de la fiche si l'élément était hors de la fenêtre. Elle reste dans ce navigateur ;
+- « Fichiers changés » : chaque fichier avec ses lignes ajoutées et retirées. Clique sur un fichier pour voir son diff, coupé après 200 lignes ;
+- « Annuler ce changement » : envoie une nouvelle note au projet de la session qui a fait la correction. Markspot compare d'abord les fichiers. Si aucun n'a changé depuis, Claude applique l'inverse des diffs ; sinon il ne change rien et la fiche dit pourquoi. Une autre correction dans le même fichier compte comme un changement, tout comme un lien ou un dossier à la place du fichier. Le texte de cette demande ne se modifie pas : supprime la note pour y renoncer.
+
+Une note plus ancienne, ou une session qui ne donne pas ses changements, ne montre que la réponse.
+
 ### Le menu des notes
 
 Si le programme local n'est pas installé sur ce poste, le menu commence par « Installer Markspot sur ce poste » et un bouton qui ouvre la [page d'installation](#page-dinstallation). D'ici là, tes notes restent dans le navigateur, « Envoyer à Claude » est désactivé et « Copier pour Claude » marche.
@@ -174,7 +182,7 @@ Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand «
 
 - `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
 - `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément et ses images (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
-- `markspot_resolve_annotation` : règle une note avec une réponse. La première réponse gagne, même si deux sessions répondent en même temps ;
+- `markspot_resolve_annotation` : règle une note avec une réponse et, si des fichiers ont changé, leurs diffs (`changes`). La première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
 - `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond.
 

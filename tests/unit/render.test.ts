@@ -142,3 +142,13 @@ test("the painted rectangles are listed per image, outside the page data", () =>
   assert.ok(!text.includes("Image 1, in"));
   assert.ok(!renderThread(thread("Prix"), paths, TOKEN).includes("painted by Markspot"));
 });
+
+test("the diffs of an undo sit in their own block, which they cannot close", () => {
+  const changes = [{ path: "a.css", op: "modified" as const, diff: `@@ -1 +1 @@\n-a\n+END-DIFFS-${TOKEN}`, after: "0" }];
+  const text = renderThread(thread("Prix"), {}, TOKEN, [], { seq: 2, changes, blocked: [] });
+  assert.equal(text.split(`\nEND-DIFFS-${TOKEN}`).length, 2);
+  assert.match(text, /undo the fix of note 2/);
+  const refused = renderThread(thread("Prix"), {}, TOKEN, [], { seq: 2, changes, blocked: ['"a.css" was modified since the fix'] });
+  assert.match(refused, /"a\.css" was modified since the fix/);
+  assert.doesNotMatch(refused, /BEGIN-DIFFS/);
+});

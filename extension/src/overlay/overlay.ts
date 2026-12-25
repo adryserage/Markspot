@@ -6,6 +6,7 @@
 import { fromBase64 } from "../../../src/core/base64.ts";
 import { buildExport } from "../../../src/core/export.ts";
 import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
+import { lastUndo, undoState } from "../../../src/core/changes.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
@@ -14,22 +15,18 @@ import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type 
 import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
+import { changesView, compareView } from "./changes-view.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
-import { commentForm, NotesMenu, stateLabel, stateOf } from "./menu.ts";
+import { commentForm, el, NotesMenu, stateLabel, stateOf } from "./menu.ts";
 import css from "./overlay.css";
 
 const DRAG_THRESHOLD = 6;
 const FONT_FAMILY = "Markspot Atkinson";
 
-type Mode = "idle" | "picking" | "composing";
+const UNDO_TEXT = { open: "overlay.undoAsked", done: "overlay.undone", refused: "overlay.notUndone" } as const;
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+type Mode = "idle" | "picking" | "composing";
 
 function place(node: HTMLElement, rect: Rect): void {
   node.style.left = `${rect.x}px`;
@@ -54,6 +51,11 @@ function currentViewport(): Viewport {
 
 const stateClass = stateOf;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Notes captured "after" from one image of the page. */
+const AFTER_AT_ONCE = 20;
+/** One pixel more on each side. */
+const grown = ({ x, y, width, height }: Rect): Rect => ({ x: x - 1, y: y - 1, width: width + 2, height: height + 2 });
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -110,6 +112,10 @@ class Overlay {
   #cardCancel: (() => void) | null = null;
   /** The note whose card is open: reopened in the new language if the language changes. */
   #cardNote: NoteView | null = null;
+  /** Shows the state of the request to undo in the open card, each time the notes change. */
+  #showUndo: (() => void) | null = null;
+  /** The captures "after" in progress: one at a time. */
+  #afterShots: Promise<void> = Promise.resolve();
   /** The message of the bar, read again if the language changes. */
   #barMessage: (() => string) | null = null;
   #barKey = false;
@@ -180,6 +186,7 @@ class Overlay {
       "pointer-events": "none",
       "z-index": "2147483647",
       display: "block",
+      transition: "none", // the page's own must not fade the overlay out during a capture
     })) {
       this.#host.style.setProperty(name, value, "important");
     }
@@ -260,6 +267,8 @@ class Overlay {
       this.#menu.setHostMissing(status.ok && status.type === "status" && status.missing);
       await this.#refresh();
       this.#startPicking();
+      // A page still loading does not show the fix yet: opening the card will take the capture.
+      if (document.readyState === "complete") void this.#captureAfter(this.#notes);
     } else {
       this.#stop();
     }
@@ -472,21 +481,81 @@ class Overlay {
 
   /** A screenshot where everything sensitive is covered, or none. */
   async #capture(zone: Rect, pageZone: PageRect, viewport: Viewport): Promise<OverlayReply> {
-    const capture = (masks: MaskBox[]) => ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport, masks });
+    return this.#masked((masks) => ask({ type: "capture", zone: zone as ViewportRect, pageZone, viewport, masks }));
+  }
+
+  async #masked(capture: (masks: MaskBox[]) => Promise<OverlayReply>): Promise<OverlayReply> {
     let seen = findMasks(this.#host);
     let masks = seen;
     let reply = await capture(masks);
     // The page may have moved between the read and the image. A second try, covering the path;
     // if a secret still gets out of it, no image is kept.
-    for (let left = 1; reply.ok && reply.type === "captured"; left--) {
+    for (let left = 1; reply.ok; left--) {
       const moved = findMasks(this.#host);
       if (moved.length >= seen.length && covered(moved, masks)) break;
-      void ask({ type: "discard", draftId: reply.draftId });
+      if (reply.type === "captured") void ask({ type: "discard", draftId: reply.draftId });
       if (left === 0) reply = { ok: false, error: t("overlay.moving") };
       else reply = await capture((masks = swept(seen, moved)));
       seen = moved;
     }
     return reply;
+  }
+
+  /** Where the element of a note is now, if it shows as much as the window allows. null: nothing to compare. */
+  #afterZone({ mark }: Annotation): Rect | null {
+    const found = this.#anchorOf(mark);
+    if (!found?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null;
+    const box = toRect(found.getBoundingClientRect());
+    const { x, y, width, height } = mark.rectInAnchor;
+    // The element may have changed size; a drawn region keeps its own.
+    const zone = mark.kind === "element" ? box : { x: box.x + x, y: box.y + y, width, height };
+    const seen = visiblePart(zone, innerWidth, innerHeight);
+    const whole = (size: number, shown: number, room: number) => shown >= Math.min(size, room) - 1;
+    return seen && whole(zone.width, seen.width, innerWidth) && whole(zone.height, seen.height, innerHeight) ? seen : null;
+  }
+
+  /**
+   * Captures, in one go, the elements of the notes Claude resolved, once the page was loaded again after the fix.
+   * Never scrolls: a note out of the window gets its capture when its card opens.
+   */
+  #captureAfter(notes: NoteView[]): Promise<void> {
+    return (this.#afterShots = this.#afterShots.then(() => this.#shootAfter(notes)).catch(() => undefined));
+  }
+
+  async #shootAfter(notes: NoteView[]): Promise<void> {
+    const loaded = notes.filter(
+      ({ annotation, resolution }) =>
+        resolution?.author.kind === "agent" && annotation.captures.zone && performance.timeOrigin > Date.parse(resolution.resolvedAt),
+    );
+    if (loaded.length === 0) return;
+    const needed = await ask({ type: "needAfter", ids: loaded.map((n) => n.annotation.id) });
+    if (!needed.ok || needed.type !== "needAfter") return;
+    const missing = new Set(needed.ids);
+    const locate = () => loaded.flatMap((note) => {
+      const zone = missing.has(note.annotation.id) ? this.#afterZone(note.annotation) : null;
+      return zone ? [{ note, zone }] : [];
+    }).slice(0, AFTER_AT_ONCE);
+    if (locate().length === 0 || this.#mode === "idle") return;
+    // Transparent, not hidden: the overlay keeps receiving the clicks, which would otherwise reach the page.
+    this.#host.style.setProperty("opacity", "0", "important");
+    try {
+      await nextFrame();
+      await nextFrame();
+      const shots = locate();
+      if (shots.length === 0) return;
+      const viewport = currentViewport();
+      const reply = await this.#masked((masks) => ask({ type: "captureZones", zones: shots.map(({ zone }) => zone as ViewportRect), viewport, masks }));
+      if (!reply.ok || reply.type !== "zones") return;
+      for (const [i, { note, zone }] of shots.entries()) {
+        const now = this.#afterZone(note.annotation);
+        const png = reply.pngs[i];
+        // Moved during the capture: the image may show something else. The next opening tries again.
+        if (!png || !now || !contains(grown(now), zone) || !contains(grown(zone), now)) continue;
+        await ask({ type: "saveAfter", id: note.annotation.id, resolvedAt: note.resolution!.resolvedAt, png });
+      }
+    } finally {
+      this.#host.style.setProperty("opacity", "1", "important");
+    }
   }
 
   /** The box opens directly on the screenshot, ready for drawing. */
@@ -688,6 +757,7 @@ class Overlay {
   #closePanel(): void {
     this.#cardCancel = null;
     this.#cardNote = null;
+    this.#showUndo = null;
     this.#panelListeners?.abort();
     this.#panelListeners = null;
     this.#panel?.remove();
@@ -725,17 +795,25 @@ class Overlay {
     this.#notes = site.filter((n) => pageKeyOf(n.annotation.page.url) === this.#page);
     this.#renderPins();
     this.#menu.update(this.#notes, this.#site);
+    // Reopened or fixed again elsewhere: the card would show the diff of an earlier fix.
+    const card = this.#cardNote;
+    const fresh = card && this.#site.find((n) => n.annotation.id === card.annotation.id);
+    if (fresh && !this.#cardCancel && fresh.resolution?.resolvedAt !== card.resolution?.resolvedAt) void this.#openCard(fresh);
+    else this.#showUndo?.();
+  }
+
+  #anchorOf({ anchor }: Mark): Element | null {
+    try {
+      return document.querySelector(anchor.selector);
+    } catch {
+      return null;
+    }
   }
 
   /** Top left corner of the area, recomputed from the anchor if it is still there. */
   #pinPosition(annotation: Annotation): { x: number; y: number } {
-    const { anchor, rect, rectInAnchor } = annotation.mark;
-    let found: Element | null = null;
-    try {
-      found = document.querySelector(anchor.selector);
-    } catch {
-      found = null;
-    }
+    const { rect, rectInAnchor } = annotation.mark;
+    const found = this.#anchorOf(annotation.mark);
     if (found) {
       const box = found.getBoundingClientRect();
       return { x: box.x + rectInAnchor.x, y: box.y + rectInAnchor.y };
@@ -774,12 +852,7 @@ class Overlay {
 
   /** Scrolls to the note's element, then opens its card near the pin. */
   async #goTo(note: NoteView): Promise<void> {
-    let anchor: Element | null = null;
-    try {
-      anchor = document.querySelector(note.annotation.mark.anchor.selector);
-    } catch {
-      anchor = null;
-    }
+    const anchor = this.#anchorOf(note.annotation.mark);
     if (anchor) anchor.scrollIntoView({ block: "center", behavior: "instant" });
     else scrollTo({ top: Math.max(0, note.annotation.mark.rect.y - innerHeight / 3), behavior: "instant" });
     await sleep(120);
@@ -851,8 +924,10 @@ class Overlay {
   }
 
   #renderPins(): void {
+    // A request to undo would cover the pin of its note, whose card already shows it.
+    const ids = new Set(this.#notes.map((n) => n.annotation.id));
     this.#pins.replaceChildren(
-      ...this.#notes.map((note) => {
+      ...this.#notes.filter(({ annotation: { undoes } }) => !undoes || !ids.has(undoes.id)).map((note) => {
         const { annotation } = note;
         const pin = el("button", `pin ${stateClass(note)}`, String(annotation.seq));
         pin.type = "button";
@@ -896,6 +971,8 @@ class Overlay {
         el("p", "", resolution.reply),
       );
     }
+    const changes = resolution?.changes ? changesView(resolution.changes) : null;
+    const undo = resolution?.changes ? el("div", "card-undo") : null;
     const preview = el("canvas", "preview");
     const { anchor } = annotation.mark;
     const target = el("p", "card-target");
@@ -907,7 +984,7 @@ class Overlay {
     close.type = "button";
     close.addEventListener("click", () => this.#closePanel());
     // "Edit": the comment becomes a field; once saved, the card reopens up to date.
-    const editButton = resolution ? null : el("button", "ghost", t("common.edit"));
+    const editButton = resolution || annotation.undoes ? null : el("button", "ghost", t("common.edit"));
     if (editButton) {
       editButton.type = "button";
       editButton.addEventListener("click", (e) => {
@@ -999,10 +1076,33 @@ class Overlay {
       const error = await copyPng(new Blob([fromBase64(png)], { type: "image/png" }));
       say(error && t("copy.failed", { error }), t("copy.imageDone"));
     });
+    // "Undo this change": asks the session that made it. The button goes while a request is open, or once it is done.
+    const undoButton = el("button", "ghost", t("overlay.undoChange"));
+    undoButton.type = "button";
+    undoButton.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return;
+      undoButton.disabled = true;
+      const reply = await ask({ type: "undo", id: annotation.id, resolvedAt: resolution!.resolvedAt });
+      undoButton.disabled = false;
+      if (!reply.ok) say(t("overlay.notSent", { error: reply.error }), "");
+      else if (reply.type !== "undo") say(t("overlay.notSent", { error: t("common.unexpected") }), "");
+      else if (reply.error) say(t("overlay.undoNotSent", { seq: reply.seq, error: reply.error }), "");
+      else say(null, t(reply.listening > 0 ? "overlay.sent" : "overlay.sentNotListening", { count: 1, to: reply.to }));
+    });
+    const showUndo = () => {
+      const last = lastUndo(this.#site, note);
+      const state = last && undoState(last);
+      undo?.replaceChildren(
+        ...(last && state ? [el("strong", "", t(UNDO_TEXT[state], { seq: last.annotation.seq }))] : []),
+        ...(last?.resolution ? [el("p", "", last.resolution.reply)] : []),
+        ...(note.undoable && (!state || state === "refused") ? [undoButton] : []),
+      );
+    };
+    showUndo();
     const actions = el("div", "actions");
     actions.append(copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
     head.append(el("span", "grip"));
-    panel.append(head, ...(author ? [author] : []), comment, ...(answer ? [answer] : []), preview, target, actions, problem);
+    panel.append(head, ...(author ? [author] : []), comment, ...(answer ? [answer] : []), preview, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
     this.#openPanel(
       panel,
       () => {
@@ -1012,13 +1112,17 @@ class Overlay {
       head,
     );
     this.#cardNote = note;
+    this.#showUndo = showUndo;
     close.focus();
 
+    await this.#captureAfter([note]);
     const reply = await ask({ type: "thumbnail", id: annotation.id });
     if (reply.ok && reply.type === "thumbnail" && reply.png) {
       png = reply.png;
       copyImage.hidden = false;
-      await drawPng(preview, png, 316, 160);
+      const compared = reply.after ? await compareView(png, reply.after).catch(() => null) : null;
+      if (compared) preview.replaceWith(compared);
+      else await drawPng(preview, png, 316, 160);
     } else preview.remove();
     // Card already closed: the link shows only once, so it waits for the next one.
     if (!answer || resolution?.author.kind !== "agent" || !panel.isConnected) return;

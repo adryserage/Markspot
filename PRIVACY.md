@@ -2,7 +2,7 @@
 
 Français : [PRIVACY.fr.md](PRIVACY.fr.md)
 
-Effective date: December 24, 2026.
+Effective date: December 25, 2026.
 
 Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
 
@@ -16,6 +16,11 @@ When you annotate a page, Markspot records:
 - two screenshots of the visible tab: a close-up of the area and the whole screen with the area framed;
 - your comment, and any drawing you add to the screenshot;
 - on a site in development, the component name and source file path that the build tool exposes.
+
+When Claude resolves a note, Markspot also keeps:
+
+- the diffs of the files Claude changed, with their path in the project, a fingerprint of each file, and the name of the project and of the computer, in the notes folder. Secrets of a known shape are masked in the diffs;
+- one more screenshot of the marked element, taken when you open Markspot on the page once it is reloaded. It is covered like the others and stays in the browser's extension storage until the note is deleted or reopened.
 
 Markspot does not record text typed in form fields in the note itself, but a screenshot shows the ordinary fields as they are on screen (a name, an email). It does not read pages you have not annotated, and it does not track your browsing.
 

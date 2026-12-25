@@ -2,7 +2,7 @@
 
 English: [PRIVACY.md](PRIVACY.md)
 
-Date d'entrée en vigueur : 24 décembre 2026.
+Date d'entrée en vigueur : 25 décembre 2026.
 
 Markspot est une extension Chrome et un programme local. Tu t'en sers pour laisser des notes sur des pages web, à l'intention de ta propre session Claude Code. Cette politique couvre l'extension publiée sur le Chrome Web Store et le paquet npm `markspot`.
 
@@ -16,6 +16,11 @@ Quand tu annotes une page, Markspot enregistre :
 - deux captures de l'onglet visible : un gros plan de la zone, et l'écran entier avec la zone encadrée ;
 - ton commentaire, et le dessin que tu ajoutes à la capture s'il y en a un ;
 - sur un site en développement, le nom du composant et le chemin du fichier source que l'outil de build expose.
+
+Quand Claude règle une note, Markspot garde aussi :
+
+- les diffs des fichiers que Claude a changés, avec leur chemin dans le projet, une empreinte de chaque fichier, et le nom du projet et de l'ordinateur, dans le dossier des notes. Les secrets de forme connue sont masqués dans les diffs ;
+- une capture de plus de l'élément marqué, prise quand tu ouvres Markspot sur la page rechargée. Elle est couverte comme les autres et reste dans le stockage de l'extension, dans le navigateur, jusqu'à ce que la note soit supprimée ou rouverte.
 
 Markspot n'enregistre pas dans la note le texte tapé dans les champs de formulaire, mais une capture montre les champs ordinaires tels qu'ils sont à l'écran (un nom, un courriel). Il ne lit pas les pages que tu n'as pas annotées, et il ne suit pas ta navigation.
 

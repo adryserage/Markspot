@@ -120,7 +120,8 @@ export interface CaptureMeta { rect: PageRect; width: number; height: number; re
 export type CaptureKind = keyof NewAnnotation["captures"]; // "zone" | "context": files zone.png and context.png
 
 export interface Annotation extends NewAnnotation { schemaVersion: 1; seq: number } // seq = pin number, given by the host
-export interface Resolution { schemaVersion: 1; annotationId: AnnotationId; resolvedAt: IsoTime; author: Author; reply: string }
+export interface Resolution { schemaVersion: 1; annotationId: AnnotationId; resolvedAt: IsoTime; author: Author; reply: string; changes?: FileChange[]; project?: ProjectRef } // changes and project: dropped when read without a valid signature
+export interface FileChange { path: string; op: "created" | "modified" | "deleted"; diff: string; after?: string | null } // after: sha256 of the file right after the fix
 export interface Thread { annotation: Annotation; resolution: Resolution | null } // read model, never stored as is
 
 export type ThreadState = "open" | "resolved";
@@ -169,7 +170,7 @@ export interface HostStore extends ThreadReader {   // given to the host only
   watch(onChange: (c: ThreadChange) => void): { close(): void };
 }
 export interface AgentStore extends ThreadReader {  // given to the MCP servers only
-  resolve(id: AnnotationId, reply: string, by: Author): Promise<ResolveOutcome>;
+  resolve(id: AnnotationId, reply: string, by: Author, work?: Pick<Resolution, "changes" | "project">): Promise<ResolveOutcome>;
   clear(filter: { state: ThreadState | "all"; urlPrefix?: string }): Promise<AnnotationId[]>; // state required
 }
 
@@ -190,7 +191,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open by default, resolved, all), `url` (prefix), `limit`, `offset` | paginated list: id, seq, state, site origin, comment (nothing else from the page) | read-only, idempotent |
 | `markspot_get_annotation` | `id` | text (address, anchor, computed styles, source file if known, window, comment framed as data) + two PNG images (close-up, then context) | read-only, idempotent |
-| `markspot_resolve_annotation` | `id`, `reply` (1 to 4000) | "Resolved #4", or the reply already in place | write, idempotent |
+| `markspot_resolve_annotation` | `id`, `reply` (1 to 4000), `changes` (optional: `path`, `diff`) | "Resolved #4", or the reply already in place | write, idempotent |
 | `markspot_clear_annotations` | `state` (required), `url` | number deleted | destructive, idempotent |
 
 ## File tree
@@ -238,9 +239,11 @@ Outside the repository, written by `markspot install` and removed by `uninstall`
 8. `markspot_resolve_annotation`: the MCP server creates `resolution.json` (the first one wins).
 9. The host sees the file (`fs.watch`) and pushes `thread` to the service worker, which updates the tabs of that page: the pin turns to "Resolved", and a click shows the reply.
 10. Chrome closed: steps 6 to 8 still work; the next `sync` brings the display up to date.
+11. "Undo this change": the host writes a note of the person with `undoes`, and the service worker sends it to the project of the resolution. `markspot_get_annotation` compares the sha256 of each file with the one kept after the fix, and tells Claude to apply the reverse diffs or to touch nothing. The MCP server itself never writes in the project.
 
 ## Accepted trade-offs
 
+- We accept that the capture "after" waits for the person to open Markspot on the reloaded page: taking it alone would need access to every site, and the extension only has `activeTab`.
 - We accept a node process that lives as long as Chrome is open, in exchange for resolutions pushed to the page at once.
 - We accept a list in O(n) files read, with no index, in exchange for no shared file to lock.
 - The sensitive parts are covered before the crop (issue #22): the overlay gives the rectangles (`masks.ts`), `capture.ts` paints them on the whole capture, and the note keeps the list of them (`redactions`). A secret with no known shape gets through: the thumbnail before sending lets you cancel.

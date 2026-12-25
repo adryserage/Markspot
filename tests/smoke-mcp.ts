@@ -63,10 +63,21 @@ try {
   const content = get.content as Array<{ type: string }>;
   assert.deepEqual(content.map((c) => c.type), ["text", "image", "image"]);
 
-  const first = await client.callTool({ name: "markspot_resolve_annotation", arguments: { id: note.id, reply: "Corrigé." } });
+  const diff = "--- a/package.json\n+++ b/package.json\n@@ -1 +1 @@\n-{\n+{ ";
+  const resolveWith = (path: string) =>
+    client.callTool({ name: "markspot_resolve_annotation", arguments: { id: note.id, reply: "Corrigé.", changes: [{ path, diff }] } });
+  const absolute = await resolveWith(join(process.cwd(), "package.json"));
+  assert.equal(absolute.isError, true, "an absolute path is refused");
+  assert.equal((await store.get(note.id))?.resolution, null, "and the note stays open");
+  const first = await resolveWith("package.json");
   assert.match(JSON.stringify(first.content), /Resolved note 1/);
   const again = await client.callTool({ name: "markspot_resolve_annotation", arguments: { id: note.id, reply: "Corrigé." } });
   assert.match(JSON.stringify(again.content), /Resolved note 1/);
+
+  const kept = (await store.get(note.id))?.resolution;
+  assert.deepEqual(kept?.changes?.map(({ path, diff }) => ({ path, diff })), [{ path: "package.json", diff: "@@ -1 +1 @@\n-{\n+{ " }]);
+  assert.match(kept?.changes?.[0]?.after ?? "", /^[0-9a-f]{64}$/, "the session's folder is the server's");
+  assert.equal(kept?.project?.name, basename(process.cwd()));
 
   // Listening mode: a note created during the wait wakes the call.
   const second = { ...note, id: "01JD8000000000000000000002" } as typeof note;
