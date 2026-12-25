@@ -1,9 +1,10 @@
 // What the documents and the video promise about the review of a site by an AI ("Review", « Audit »).
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { videoSeconds } from "../../scripts/video/render.ts";
 import { REVIEW_SCRIPTS, SCRIPTS } from "../../scripts/video/storyboard.ts";
 import { en, fr } from "../../src/core/i18n.ts";
 
@@ -133,3 +134,12 @@ test("the review video lasts 30 to 45 seconds and carries the warning, in both l
     assert.ok(SCRIPTS[lang].scenes.every((scene) => scene.kind === "card" || !["found", "fixed"].includes(scene.take)), "the first video does not change");
   }
 });
+
+// store/ is not in git: the files are there once `node scripts/video/make.ts <lang> --review` has run.
+for (const lang of LANGS) {
+  const path = join(import.meta.dirname, "..", "..", "store", "video", `markspot-review-${lang}.mp4`);
+  test(`the review video file lasts 30 to 45 seconds (${lang})`, { skip: !existsSync(path) && "not made on this computer" }, () => {
+    const seconds = videoSeconds(path);
+    assert.ok(seconds >= 30 && seconds <= 45, `${lang}: ${seconds} s`);
+  });
+}
