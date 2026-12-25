@@ -1,12 +1,12 @@
-// Claude Desktop tools: prepare notes on a page, then send them to a Claude Code session
-// that listens, with the same signed dispatch as "Send to Claude".
-// Visible only when the "Claude Desktop can send notes" option is checked in the icon's
+// Review tools, for Claude Desktop or a Claude Code session with a browser tool: prepare notes on a
+// page, then send them to a Claude Code session that listens, with the same signed dispatch as "Send to Claude".
+// Visible only when the "Claude Desktop and Claude Code can send notes" option is checked in the icon's
 // options (features.json); each call also reads it again, in case the list is behind.
 
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
 import * as z from "zod/v4";
-import { CAPTURE_KINDS, CLAUDE_DESKTOP, COMMENT_MAX, pageKeyOf, redactUrl, type AnnotationId, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
+import { CAPTURE_KINDS, CLAUDE_CODE, CLAUDE_DESKTOP, COMMENT_MAX, pageKeyOf, redactUrl, type AnnotationId, type Author, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
 import { maskSecrets } from "../core/secrets.ts";
 import { NewAnnotationSchema, PROJECT_DIR, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore, CapturePngs } from "../store/store.ts";
@@ -14,8 +14,8 @@ import type { AgentStore, CapturePngs } from "../store/store.ts";
 export const DESKTOP_TOOLS = ["markspot_list_sessions", "markspot_create_annotation", "markspot_send"] as const;
 
 const OFF =
-  'Markspot refuses: the option "Claude Desktop can send notes" is off. The user turns it on in the options of the ' +
-  "Markspot extension in the browser (right-click its icon, then Options).";
+  'Markspot refuses: the option "Claude Desktop and Claude Code can send notes" is off. The user turns it on in the ' +
+  "options of the Markspot extension in the browser (right-click its icon, then Options).";
 
 /** A larger image is refused (10 MB once decoded). */
 const MAX_PNG_BASE64 = 14 * 1024 * 1024;
@@ -56,8 +56,8 @@ const CreateInput = z.strictObject({
 });
 type CreateInput = z.output<typeof CreateInput>;
 
-/** The note as the folder stores it, from what Claude Desktop gives. Throws on invalid input. */
-function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { annotation: NewAnnotation; pngs: CapturePngs } {
+/** The note as the folder stores it, from what the reviewing AI gives. Throws on invalid input. */
+function desktopNote(input: CreateInput, author: Author, id: AnnotationId, now: Date): { annotation: NewAnnotation; pngs: CapturePngs } {
   let url: string;
   try {
     url = redactUrl(input.url);
@@ -81,7 +81,7 @@ function desktopNote(input: CreateInput, id: AnnotationId, now: Date): { annotat
     id,
     scope: "local",
     createdAt: now.toISOString(),
-    author: CLAUDE_DESKTOP,
+    author,
     source: { kind: "mcp", trust: "owner" },
     page: { url, title: maskSecrets(input.title) },
     mark: {
@@ -128,9 +128,10 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
       {
         title: "List listening Claude Code sessions",
         description:
-          "Markspot, for Claude Desktop: list the Claude Code sessions listening for notes on this page (project " +
-          "name and computer), the same list as the page's \"Send to\" picker. Call it before markspot_send, show " +
-          "the list to the user and ask which session should receive the notes. Never pick one yourself. An empty " +
+          "Markspot, to review a page from Claude Desktop or Claude Code: list the Claude Code " +
+          "sessions listening for notes on this page (project name and computer), the same list as the page's " +
+          "\"Send to\" picker. Call it before markspot_send, show the list to the user and ask which session should receive the notes. Never pick one yourself. From Claude " +
+          "Code, suggest another session than the one that reviews. An empty " +
           "list means nobody listens: ask the user to start one (`markspot claude`, or tell a Claude Code session " +
           "\"listen to my annotations\") and call again.",
         inputSchema: z.strictObject({ url: z.string().min(1).max(2000).describe("Full URL of the page the notes are for") }),
@@ -149,7 +150,7 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
         const text =
           sessions.length === 0
             ? "No Claude Code session is listening for this page."
-            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"}${s.parent_folder ? ` (in ${s.parent_folder})` : ""} on ${s.host || "unknown computer"}${s.acts_without_asking ? ", acts without asking: it refuses notes from Claude Desktop" : ""}`).join("\n");
+            : sessions.map((s, i) => `${i + 1}. ${s.name || "(unnamed)"}${s.parent_folder ? ` (in ${s.parent_folder})` : ""} on ${s.host || "unknown computer"}${s.acts_without_asking ? ", acts without asking: it refuses notes from Claude Desktop or Claude Code" : ""}`).join("\n");
         return { content: [{ type: "text", text: `${text}\n\n${JSON.stringify({ sessions })}` }], structuredContent: { sessions } };
       }),
     ),
@@ -158,18 +159,22 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
       {
         title: "Prepare a note on a page",
         description:
-          "Markspot, for Claude Desktop: save one note on an element of a web page, after you looked at the page " +
-          "with your browser tool. The note appears on the page as a numbered pin marked \"From Claude Desktop\", and " +
-          "Claude Code reads it like the user's notes. Give a real CSS selector, the element's text and, when you " +
-          "can, PNG screenshots. Creating a note sends nothing. Flow: 1) ask the user which session gets the notes " +
+          "Markspot, to review a page from Claude Desktop or Claude Code: save one note on an " +
+          "element of a web page, after you looked at the page with your browser tool. The note appears on the " +
+          "page as a numbered pin marked with its author, \"From Claude Desktop\" or \"From Claude Code\", and the session that gets it reads it as a " +
+          "suggestion. Give a real CSS selector, the element's text and, when you can, PNG screenshots. " +
+          "Creating a note sends nothing. Flow: 1) ask the user which session gets the notes " +
           "(markspot_list_sessions); 2) analyze the page and create one note per problem; 3) show the user the " +
-          "prepared notes as a numbered list (pin number and comment) and ask which numbers to send; 4) call " +
+          "prepared notes as a numbered list (pin number and comment), tell them to read each note " +
+          "before sending it, above all on a site that is not theirs, and ask which numbers to send; 4) call " +
           "markspot_send with only the notes the user confirmed. Returns the note id and its pin number.",
         inputSchema: CreateInput,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       },
       guarded(async (input: CreateInput) => {
-        const { annotation, pngs } = desktopNote(input, ulid() as AnnotationId, new Date());
+        // The name the client gives itself: not proven, but both authors get the same distrust.
+        const author = server.server.getClientVersion()?.name === "claude-code" ? CLAUDE_CODE : CLAUDE_DESKTOP;
+        const { annotation, pngs } = desktopNote(input, author, ulid() as AnnotationId, new Date());
         const thread = await store.create(annotation, pngs);
         const result = { id: thread.annotation.id, seq: thread.annotation.seq, screenshots: Object.keys(pngs) };
         return {
@@ -183,8 +188,8 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
       {
         title: "Send notes to a Claude Code session",
         description:
-          "Markspot, for Claude Desktop: send open notes of one page to the listening Claude Code session the user " +
-          "chose, which wakes up, fixes them and resolves each note with a reply. Only call it after the user " +
+          "Markspot, to review a page from Claude Desktop or Claude Code: send open notes of one " +
+          "page to the listening Claude Code session the user chose, which wakes up, fixes them and resolves each note with a reply. Only call it after the user " +
           "explicitly confirmed which note numbers to send from the numbered list you showed, and which session " +
           "receives them; never send without that confirmation, and send only those notes. Afterwards, read the " +
           "replies with markspot_list_annotations (state resolved) or markspot_get_annotation, check the page again " +
@@ -205,7 +210,7 @@ export function registerDesktopTools(server: McpServer, store: AgentStore, initi
           case "nokey":
             return refuse("No dispatch key on this computer. The user runs `markspot install`, then you send again.");
           case "unsafe":
-            return refuse(`${to} was started with --dangerously-skip-permissions: it acts without asking, so it does not take notes from Claude Desktop. Ask the user for another session.`);
+            return refuse(`${to} was started with --dangerously-skip-permissions: it acts without asking, so it does not take notes from Claude Desktop or Claude Code. Ask the user for another session.`);
           case "nobody":
             return refuse("No Claude Code session is listening for this page.");
           case "choose": {

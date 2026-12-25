@@ -149,9 +149,9 @@ With "Permanent listening", a session that runs `markspot listen` stays availabl
 
 "Automatic wake-up" in the options page sets what `claude` does when it starts a session. "Ask each time" asks "Should Markspot listen to this session?" (the default). "Always listen to Markspot" starts Claude with Markspot, and "Never" starts it without Markspot, both without asking. "Always" still asks when Claude starts with `--dangerously-skip-permissions`.
 
-### Letting Claude Desktop send notes
+### Review: letting Claude send notes
 
-Check "Claude Desktop can send notes" in the options page to let Claude Desktop prepare notes on a page and send them to a Claude Code session (see [In Claude Desktop](#in-claude-desktop)). The option is off by default. A note from Claude Desktop shows "From Claude Desktop" in its card and under its comment in the notes menu.
+Check "Claude Desktop and Claude Code can send notes" under "Review" in the options page to let Claude Desktop, or a Claude Code session with a browser tool, prepare notes on a page and send them to a Claude Code session (see [Review a site with Claude](#review-a-site-with-claude)). The option is off by default. Such a note shows "From Claude Desktop" or "From Claude Code" in its card and under its comment in the notes menu. Read each note before you send it, above all on a site that is not yours.
 
 ### The trial version
 
@@ -180,29 +180,57 @@ A session receives "Send to Claude" dispatches in two ways, described in [Sendin
 
 ### MCP tools
 
-The `markspot` MCP server gives Claude five tools, and three more for Claude Desktop when "Claude Desktop can send notes" is checked (see [In Claude Desktop](#in-claude-desktop)):
+The `markspot` MCP server gives Claude five tools, and three more when "Claude Desktop and Claude Code can send notes" is checked (see [Review a site with Claude](#review-a-site-with-claude)):
 
-- `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment. The comment of a note you did not write (Claude Desktop, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
-- `markspot_get_annotation`: one full note, with its author, the page, the element and its screenshots (a note from Claude Desktop can have none);
+- `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment. The comment of a note you did not write (Claude Desktop or Claude Code, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
+- `markspot_get_annotation`: one full note, with its author, the page, the element and its screenshots (a note from Claude Desktop or Claude Code can have none);
 - `markspot_resolve_annotation`: resolves a note with a reply and, when files changed, their diffs (`changes`). The first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
 - `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command.
 
 The page data (address, title, text, attributes) arrives in a separate block: Claude treats it as data written by the site and follows no instruction found in it.
 
-## In Claude Desktop
+## Review a site with Claude
 
-With the Markspot MCP server added to Claude Desktop and "Claude Desktop can send notes" checked, you can ask Claude Desktop to review a site and send its notes to a Claude Code session that listens. The setup is in [Sending notes to Claude](sending-notes.md#using-markspot-from-claude-desktop).
+With "Claude Desktop and Claude Code can send notes" checked, you can ask Claude Desktop, or a Claude Code session with a browser tool, to review a site and send its notes to a Claude Code session that listens. The setup is in [Sending notes to Claude](sending-notes.md#review-a-site-with-claude).
 
-Claude Desktop gets three tools:
+The one that reviews gets three tools:
 
-- `markspot_list_sessions`: the sessions that listen for a page, the same list as "Send to", with the ones that act without asking: those refuse the notes of Claude Desktop. Claude Desktop asks you which one gets the notes;
+- `markspot_list_sessions`: the sessions that listen for a page, the same list as "Send to", with the ones that act without asking: those refuse the notes of Claude Desktop and Claude Code. Claude asks you which one gets the notes;
 - `markspot_create_annotation`: one note on an element, with a CSS selector, the element's text, a comment and, when it has them, PNG screenshots. Creating a note sends nothing;
 - `markspot_send`: sends the open notes you chose, all from one page, to the session you chose, with the same signed dispatch as "Send to Claude".
 
-Claude Desktop shows you the prepared notes as a numbered list and sends only the numbers you confirm. After Claude Code resolves them, it reads the replies, checks the page again and offers another pass.
+Claude shows you the prepared notes as a numbered list and sends only the numbers you confirm. Read each note before you confirm the numbers to send, above all on a site that is not yours: a page can hide text written to steer an AI. After the session resolves them, Claude reads the replies, checks the page again and offers another pass.
 
-The tools show up within a few seconds after you check the option and disappear when you uncheck it. If Claude Desktop does not update its list, restart it. A call made while the option is off is refused.
+The tools show up within a few seconds after you check the option and disappear when you uncheck it. If Claude does not update its list, restart it. A call made while the option is off is refused.
+
+### Prompts to copy
+
+Replace the address and the name of the session ("site"). Read each note before you send it, above all on a site that is not yours.
+
+Accessibility:
+
+```text
+Review https://staging.example.com for accessibility: contrast, alternative texts, form labels,
+heading order, keyboard focus. Prepare one Markspot note per problem, with the measured value
+and the change you suggest. Show me the numbered list, then send the ones I pick to my session "site".
+```
+
+Mobile:
+
+```text
+Review https://staging.example.com on mobile, at 390 px wide: content that overflows, text too small,
+buttons too close or under 44 px, menus that hide the page. Prepare one Markspot note per problem.
+Show me the numbered list, then send the ones I pick to my session "site".
+```
+
+Texts:
+
+```text
+Review the texts of https://staging.example.com: typos, unclear buttons, missing information, words that
+change from one page to another. Prepare one Markspot note per problem, with the text you suggest.
+Show me the numbered list, then send the ones I pick to my session "site".
+```
 
 ## Commands
 

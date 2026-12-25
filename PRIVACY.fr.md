@@ -24,7 +24,7 @@ Quand Claude règle une note, Markspot garde aussi :
 
 Markspot n'enregistre pas dans la note le texte tapé dans les champs de formulaire, mais une capture montre les champs ordinaires tels qu'ils sont à l'écran (un nom, un courriel). Il ne lit pas les pages que tu n'as pas annotées, et il ne suit pas ta navigation.
 
-Avant de garder une capture, Markspot couvre de rectangles pleins ce qui semble sensible : les champs remplis de mot de passe, de code à usage unique et de carte bancaire, les champs nommés comme un secret, les jetons et les clés de forme connue, et les cadres d'un autre site. L'image non couverte n'est jamais gardée. Markspot ne peut pas tout reconnaître : une capture peut encore montrer quelque chose de sensible. La boîte de commentaire montre le gros plan avant l'enregistrement, pour que tu puisses annuler. Les captures que Claude Desktop joint aux notes qu'il écrit ne sont pas couvertes.
+Avant de garder une capture, Markspot couvre de rectangles pleins ce qui semble sensible : les champs remplis de mot de passe, de code à usage unique et de carte bancaire, les champs nommés comme un secret, les jetons et les clés de forme connue, et les cadres d'un autre site. L'image non couverte n'est jamais gardée. Markspot ne peut pas tout reconnaître : une capture peut encore montrer quelque chose de sensible. La boîte de commentaire montre le gros plan avant l'enregistrement, pour que tu puisses annuler. Les captures que Claude Desktop ou Claude Code joint aux notes qu'il écrit ne sont pas couvertes.
 
 ## Où vont les données
 

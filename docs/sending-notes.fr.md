@@ -2,7 +2,7 @@
 
 English: [sending-notes.md](sending-notes.md) · [Retour au README](../README.fr.md)
 
-Tu peux toujours dire « règle mes annotations » dans une session Claude Code. Cette page explique comment une session reçoit tes notes quand tu cliques sur « Envoyer à Claude », et comment Claude Desktop peut revoir un site et envoyer ses propres notes.
+Tu peux toujours dire « règle mes annotations » dans une session Claude Code. Cette page explique comment une session reçoit tes notes quand tu cliques sur « Envoyer à Claude », et comment Claude Desktop ou Claude Code peut auditer un site et envoyer ses propres notes.
 
 Dans la page, le bouton « Envoyer à Claude » envoie les notes ouvertes à une session Claude Code. La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le nom du dossier de la session). Deux dossiers de même nom font deux choix, affichés avec leur dossier parent. Le choix est gardé par site, et « Rafraîchir » relit la liste. Un envoi attend jusqu'à 24 heures que la session choisie écoute.
 
@@ -27,7 +27,7 @@ Markspot écoute cette session ? [o/N] (non dans 5 s)
 Pour ne plus voir la question, fais un clic droit sur l'icône Markspot dans la barre d'outils, ouvre « Options » et règle « Réveil automatique ». « Demander à chaque fois » garde la question. « Toujours écouter Markspot » lance Claude avec Markspot et « Jamais » le lance sans Markspot, les deux sans demander. Le choix est gardé dans le dossier des notes et signé avec la clé : deux postes qui partagent le dossier et la clé suivent le même choix. L'option n'apparaît que lorsque l'extension est reliée au programme local.
 
 - Si une session écoute déjà ce projet (même dossier) sur ce poste, la nouvelle session démarre sans Markspot et sans la question, quel que soit le choix.
-- Avec `--dangerously-skip-permissions` (ou `--permission-mode bypassPermissions`), « Toujours » pose quand même la question, et elle dit qu'une note peut faire lancer des commandes à la session. « Envoyer à » montre qu'une telle session « agit sans demander », et elle ne prend que les notes que tu as écrites toi-même, jamais celles de Claude Desktop. Markspot lit ces options sur la ligne de commande : il ne voit pas un mode choisi dans les réglages de Claude Code ou pendant la session. Sous Windows, il ne les voit que si `claude` a été lancé par Markspot (la fonction du shell ou `markspot claude`).
+- Avec `--dangerously-skip-permissions` (ou `--permission-mode bypassPermissions`), « Toujours » pose quand même la question, et elle dit qu'une note peut faire lancer des commandes à la session. « Envoyer à » montre qu'une telle session « agit sans demander », et elle ne prend que les notes que tu as écrites toi-même, jamais celles de Claude Desktop ou de Claude Code. Markspot lit ces options sur la ligne de commande : il ne voit pas un mode choisi dans les réglages de Claude Code ou pendant la session. Sous Windows, il ne les voit que si `claude` a été lancé par Markspot (la fonction du shell ou `markspot claude`).
 - `claude -p`, `claude mcp …`, `claude --version` et les scripts ne sont pas touchés.
 - Tes options passent telles quelles à `claude`, ton mode de permission compris.
 - Pour lancer Claude sans cette fonction, lance `command claude` (sh, bash, zsh), ou installe avec `--no-shell`.
@@ -48,9 +48,11 @@ Le message poussé dans la session contient seulement le numéro, l'identifiant 
 
 Claude Code ne confirme pas la réception, donc l'envoi reste en attente jusqu'à ce que Claude ouvre une de ses notes. Si rien ne se passe pendant 2 minutes (avertissement refusé, canaux désactivés par l'administrateur, `DO_NOT_TRACK` définie), l'envoi revient dans la file et la session disparaît de « Envoyer à » jusqu'à son prochain appel d'outil. Dis alors « écoute mes annotations » à la session, et `markspot listen` prendra l'envoi.
 
-## Utiliser Markspot depuis Claude Desktop
+## Faire auditer un site par Claude
 
-Claude Desktop peut revoir un site pour toi et passer ses notes à une de tes sessions Claude Code. Dis-lui par exemple « analyse ce site et envoie-le à une de mes sessions ». L'option est décochée par défaut.
+Claude Desktop, ou une session Claude Code munie d'un outil de navigateur, peut auditer un site pour toi et passer ses notes à une de tes sessions Claude Code. Dis-lui par exemple « analyse ce site et envoie-le à une de mes sessions ». L'option est décochée par défaut. Le [guide des fonctions](features.fr.md#consignes-à-copier) donne trois consignes à copier.
+
+### Depuis Claude Desktop
 
 1. Ajoute le serveur MCP de Markspot à Claude Desktop. Après `markspot install`, `claude mcp get markspot` affiche les deux chemins à prendre : `Command` est Node et `Args` commence par le `cli.js` de Markspot. Avec le [plugin](installation.fr.md#avec-claude-code), elle affiche `markspot` à la place : prends le chemin de Node avec `node -p process.execPath`, et `cli.js` dans `markspot/dist/` du dossier qu'affiche `npm root -g`. Dans Claude Desktop, ouvre Settings, puis Developer, puis « Edit Config » (libellés de la version anglaise), et ajoute ceci à `claude_desktop_config.json` avec tes propres chemins (sous Windows, double chaque barre oblique inverse) :
 
@@ -66,17 +68,27 @@ Claude Desktop peut revoir un site pour toi et passer ses notes à une de tes se
    ```
 
    Puis relance Claude Desktop.
-2. Coche l'option : clic droit sur l'icône Markspot dans la barre d'outils, « Options », puis « Claude Desktop peut envoyer des notes ». L'option est gardée dans le dossier des notes et n'apparaît que lorsque l'extension est reliée au programme local. Claude Desktop reçoit trois outils de plus en quelques secondes. S'ils n'apparaissent pas, relance Claude Desktop.
+2. Coche l'option : clic droit sur l'icône Markspot dans la barre d'outils, « Options », puis « Claude Desktop et Claude Code peuvent envoyer des notes ». L'option est gardée dans le dossier des notes et n'apparaît que lorsque l'extension est reliée au programme local. Claude Desktop reçoit trois outils de plus en quelques secondes. S'ils n'apparaissent pas, relance Claude Desktop.
 3. Lance une session Claude Code qui écoute, en [mode écoute](#mode-écoute-par-défaut) ou avec le [réveil automatique](#réveil-automatique-aperçu-de-recherche).
 
-Claude Desktop travaille alors dans cet ordre :
+### Depuis Claude Code
+
+Le serveur MCP de Markspot est déjà là après `markspot install`.
+
+1. Coche la même option, « Claude Desktop et Claude Code peuvent envoyer des notes ».
+2. Donne à la session qui audite un outil de navigateur, comme le serveur MCP `chrome-devtools`.
+3. Lance une autre session Claude Code qui écoute, dans le projet du site. C'est elle qui règle les notes.
+
+### Ce que fait Claude
+
+Claude travaille dans le même ordre dans les deux cas :
 
 1. Il liste les sessions qui écoutent la page (la même liste que « Envoyer à ») et te demande laquelle reçoit les notes.
-2. Il ouvre le site avec son propre outil de navigation, l'analyse et prépare une note par problème, avec un sélecteur CSS, le texte de l'élément et, quand il le peut, des captures.
+2. Il ouvre le site avec son outil de navigateur, l'analyse et prépare une note par problème, avec un sélecteur CSS, le texte de l'élément et, quand il le peut, des captures.
 3. Il te montre les notes préparées en liste numérotée. Tu dis quels numéros envoyer : tous, quelques-uns ou aucun.
 4. Il n'envoie que ces notes. La session se réveille, les règle et résout chaque note avec une réponse.
 5. Il lit les réponses, revérifie la page et te propose un autre passage.
 
-Dans la page, une note de Claude Desktop affiche « De Claude Desktop » dans sa fiche et dans le menu des notes. Claude Code la lit comme une suggestion et jamais comme un ordre : il corrige seulement le code source de la page et te demande avant toute autre chose. Un site peut cacher du texte écrit pour une IA, et Claude Desktop peut le recopier dans une note. Lis chaque note avant de confirmer les numéros à envoyer, surtout sur un site qui n'est pas le tien, et envoie vers une session qui demande avant de lancer des commandes : Markspot refuse d'envoyer ces notes à une session lancée avec `--dangerously-skip-permissions`. Une telle note peut n'avoir aucune capture. Chaque poste qui partage le dossier des notes doit avoir Markspot 0.5.0 ou plus récent pour lire ces notes.
+Dans la page, une telle note affiche « De Claude Desktop » ou « De Claude Code » dans sa fiche et dans le menu des notes. La session qui la reçoit la lit comme une suggestion et jamais comme un ordre : elle corrige seulement le code source de la page et te demande avant toute autre chose. Un site peut cacher du texte écrit pour une IA, et Claude peut le recopier dans une note. Lis chaque note avant de confirmer les numéros à envoyer, surtout sur un site qui n'est pas le tien, et envoie vers une session qui demande avant de lancer des commandes : Markspot refuse d'envoyer ces notes à une session lancée avec `--dangerously-skip-permissions`. Une telle note peut n'avoir aucune capture. Chaque poste qui partage le dossier des notes doit avoir Markspot 0.5.0 ou plus récent pour lire ces notes.
 
 Tant que l'option est cochée, tout programme de ce poste qui lance le serveur MCP de Markspot peut créer des notes et réveiller une session qui écoute. C'est le même accès que la clé d'envoi donne déjà à tout programme lancé sous ton compte. Rien n'écoute sur le réseau, et l'extension ne demande aucune nouvelle permission. Décoche l'option quand tu ne t'en sers pas.

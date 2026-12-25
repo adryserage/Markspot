@@ -56,7 +56,7 @@ try {
   assert.deepEqual((await toolNames(client)).filter((n) => DESKTOP.includes(n)), [], "option off: no Desktop tools");
   console.log("ok: option off, the three Desktop tools are hidden");
 
-  // What the host does when "Claude Desktop can send notes" is checked.
+  // What the host does when "Claude Desktop and Claude Code can send notes" is checked.
   assert.equal(await store.setDesktopSend(true), true);
   await until("the Desktop tools", async () => ((await toolNames(client)).filter((n) => DESKTOP.includes(n)).length === 3 ? true : undefined));
   console.log("ok: option on, the tools appear without restarting the MCP server");
@@ -91,6 +91,18 @@ try {
   assert.equal(code, 0, `the listener did not wake up (exit ${String(code)}): ${out}`);
   assert.ok(out.includes(id) && !out.includes(COMMENT), "the listener names the note, without the comment Claude Desktop wrote");
   console.log("ok: the listening session woke up and received the note");
+
+  const reviewer = new Client({ name: "claude-code", version: "1" });
+  try {
+    await reviewer.connect(new StdioClientTransport({ command: process.execPath, args: [CLI, "mcp"], env, cwd: root }));
+    const byCode = await reviewer.callTool({ name: "markspot_create_annotation", arguments: { url: PAGE, selector: "#buy-team", tag: "button", comment: COMMENT } });
+    assert.ok(!byCode.isError, `create failed: ${text(byCode)}`);
+    const codeId = (byCode as { structuredContent?: { id?: string } }).structuredContent?.id;
+    assert.equal((await store.list()).find((t) => t.annotation.id === codeId)?.annotation.author.name, "Claude Code", "the note is signed Claude Code");
+  } finally {
+    await reviewer.close().catch(() => undefined);
+  }
+  console.log("ok: a note from a client named claude-code is signed Claude Code");
 
   assert.equal(await store.setDesktopSend(false), false);
   const refused = await client.callTool({ name: "markspot_send", arguments: { ids: [id], to: "demo-session" } }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }));

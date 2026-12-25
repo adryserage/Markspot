@@ -7,10 +7,10 @@
 //   <dataDir>/.staging/<pid>-<id>-<r>/           note being written, invisible to readers
 //   <dataDir>/.trash/                        notes being deleted
 //   <dataDir>/settings.json                  settings of the folder (automatic wake-up), replaced by rename
-//   <dataDir>/features.json                  "Claude Desktop can send notes" option, replaced by rename
+//   <dataDir>/features.json                  "Claude Desktop and Claude Code can send notes" option, replaced by rename
 //   <dataDir>/listening.json                 "Permanent listening" option, replaced by rename
 //
-// A note is created by a host (the extension) or by an MCP server (Claude Desktop tool, only
+// A note is created by a host (the extension) or by an MCP server (review tools, only
 // if features.json allows it): same write in .staging, then rename.
 //
 // resolution.json has two possible writers, an MCP server (Claude) or the host (the person
@@ -96,7 +96,7 @@ type EditOutcome =
 /** One image per capture described in annotation.captures, no more and no less. */
 export type CapturePngs = Partial<Record<CaptureKind, Uint8Array>>;
 
-/** What the host (the page) and the MCP server (Claude Desktop) write the same way. */
+/** What the host (the page) and the MCP server (Claude Desktop, Claude Code) write the same way. */
 interface NoteWriter {
   /** Idempotent on annotation.id. The note appears whole or not at all. */
   create(annotation: NewAnnotation, pngs: CapturePngs): Promise<Thread>;
@@ -109,7 +109,7 @@ interface NoteWriter {
   send(ids: AnnotationId[], url: string, to?: string, host?: string, dir?: string): Promise<SendOutcome>;
   /** The sessions listening to this address, for the choice in the page. */
   listeners(url: string): Promise<PublicListener[]>;
-  /** The "Claude Desktop can send notes" option of this folder. */
+  /** The "Claude Desktop and Claude Code can send notes" option of this folder. */
   desktopSend(): Promise<boolean>;
   /** The "Permanent listening" option of this folder. */
   alwaysListen(): Promise<boolean>;
@@ -434,7 +434,7 @@ async function replaceFile(paths: Layout, file: string, body: string): Promise<v
   }
 }
 
-/** The "Claude Desktop can send notes" option. Absent, unreadable, of another shape or not signed: unchecked. */
+/** The "Claude Desktop and Claude Code can send notes" option. Absent, unreadable, of another shape or not signed: unchecked. */
 export async function readDesktopSend(dataDir: string, key: Buffer | null | undefined): Promise<boolean> {
   const raw = await readJson(featuresFile(dataDir)).catch(() => undefined);
   const features = FeaturesSchema.safeParse(raw);

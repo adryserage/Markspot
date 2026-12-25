@@ -116,6 +116,23 @@
     transform: translateY(-4px);
   }
 
+  .which { margin: 0; font-size: 42px; color: var(--paper); }
+  .which + pre { margin-top: 20px; }
+  .steps.pick { margin: 40px 0; }
+  .steps.pick li { align-items: center; }
+  .steps.pick li::before { content: none; }
+  .steps .number {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--marker);
+    color: var(--ink);
+    font: 700 34px var(--font);
+  }
+
   .pending { display: grid; place-items: center; border: 3px dashed var(--line); background: var(--mist); }
   .pending p { margin: 0; font-size: 40px; color: var(--muted); }
 
@@ -200,7 +217,7 @@
       const steps = h("ul", "steps");
       const items = s.text.claudeSteps.map((line) => h("li", "", line));
       steps.append(...items);
-      screen.append(h("p", "app", "Claude Code"), pre, steps);
+      screen.append(h("p", "app", s.text.app ?? "Claude Code"), pre, steps);
       stage.append(screen);
       const typeStart = 0.5;
       const perChar = 0.06;
@@ -213,6 +230,37 @@
           typed.textContent = s.text.prompt.slice(0, chars);
           caret.hidden = t > typeEnd + 0.35;
           items.forEach((li, i) => enter(li, t, stepAt(i), 0.4, 10));
+        },
+      };
+    },
+    /** The numbered list of the review, then the numbers the person types. */
+    pick(stage, s) {
+      const screen = h("section", "screen terminal");
+      const list = h("ul", "steps pick");
+      const items = s.text.notes.map((note, i) => {
+        const li = h("li", "", note.comment);
+        li.prepend(h("span", "number", String(i + 1)));
+        return li;
+      });
+      list.append(...items);
+      const which = h("p", "which", s.text.which);
+      const pre = h("pre");
+      const typed = h("span");
+      const caret = h("span", "caret");
+      pre.append(h("span", "prompt", "> "), typed, caret);
+      screen.append(h("p", "app", s.text.app), h("p", "which", s.text.prepared), list, which, pre);
+      stage.append(screen);
+      const typeStart = 4.2;
+      const perChar = 0.12;
+      const typeEnd = typeStart + s.text.answer.length * perChar;
+      return {
+        settle: typeEnd + 0.5,
+        frame(t) {
+          items.forEach((li, i) => enter(li, t, 0.5 + i * 0.6, 0.4, 10));
+          enter(which, t, 2.5, 0.4, 10);
+          enter(pre, t, 3, 0.4, 10);
+          typed.textContent = s.text.answer.slice(0, Math.max(0, Math.floor((t - typeStart) / perChar)));
+          caret.hidden = t > typeEnd + 0.35;
         },
       };
     },

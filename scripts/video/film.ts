@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { capture, openDemo, overlayBox, type Box, type Demo, type Lang } from "../demo-browser.ts";
+import { applyFixes, prepareNotes, resolveNotes } from "../review-demo.ts";
 import { SCRIPTS, type TakeId } from "./storyboard.ts";
 
 // Below ~1850 px wide in French, the notes menu (top right corner) pushes the help bar off
@@ -182,6 +183,49 @@ export async function film(extensionDir: string, lang: Lang, work: string, nativ
         await reel.click(1200, 30, PANEL);
       });
     }
+  } finally {
+    await demo.close();
+  }
+}
+
+/** The review video: three notes prepared through the real MCP server, then resolved. */
+export async function filmReview(extensionDir: string, lang: Lang, work: string): Promise<void> {
+  const demo = await openDemo({ extensionDir, lang, native: true, ...FILM });
+  try {
+    const { page } = demo;
+    await prepareNotes(demo, lang);
+    pointer = START;
+    look = null;
+    await page.mouse.move(pointer.x, pointer.y);
+    const openNote1 = async (reel: Reel) => {
+      // Through the button: the highlight stays on it (see "save").
+      const button = await page.locator("#buy-starter").boundingBox();
+      assert.ok(button);
+      await reel.moveTo({ x: button.x + 60, y: button.y + button.height / 2 }, 18);
+      await reel.moveTo(center(await overlayBox(demo, { tag: "button", cls: "pin", text: "1" })), 8);
+      await reel.click(1200, 30, PANEL);
+    };
+
+    await take(demo, work, "found", async (reel) => {
+      await reel.shot(18);
+      await demo.toggleAnnotate();
+      await reel.shot(36);
+      await openNote1(reel);
+    });
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    pointer = START;
+    await page.mouse.move(pointer.x, pointer.y);
+    await demo.toggleAnnotate();
+    await take(demo, work, "fixed", async (reel) => {
+      await reel.shot(24);
+      await applyFixes(demo, lang);
+      await resolveNotes(demo, lang);
+      await page.waitForTimeout(1500);
+      await reel.shot(48);
+      await openNote1(reel);
+    });
   } finally {
     await demo.close();
   }

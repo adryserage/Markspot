@@ -85,7 +85,7 @@ A beta (`npm install -g markspot@next`) can need a newer extension than the one 
 
 ### After an update to 0.6.0 or later
 
-Coming from 0.5.0 or earlier, run `markspot install`, restart your Claude Code sessions, then choose "Automatic wake-up" and "Claude Desktop can send notes" again: both went back to their default. If you share the notes folder, update every computer.
+Coming from 0.5.0 or earlier, run `markspot install`, restart your Claude Code sessions, then choose "Automatic wake-up" and "Claude Desktop and Claude Code can send notes" again: both went back to their default. If you share the notes folder, update every computer.
 
 ## Uninstalling
 

@@ -1,5 +1,5 @@
 // MCP stdio server, one per Claude Code session. It reads the notes folder,
-// writes the resolutions and removes notes on request. With the Claude Desktop option, desktop.ts
+// writes the resolutions and removes notes on request. With the review option, desktop.ts
 // adds the tools that create and send notes. Several sessions can run at the same time.
 
 import { randomBytes } from "node:crypto";
@@ -35,9 +35,9 @@ export function createServer(
     onActivity?: (id?: AnnotationId) => void;
     /** Without a channel: the wait tool announces the session and receives the "Send to Claude" dispatches. */
     dispatches?: WaitListener | undefined;
-    /** The "Claude Desktop can send notes" option at startup: the first list of tools takes it into account. */
+    /** The "Claude Desktop and Claude Code can send notes" option at startup: the first list of tools takes it into account. */
     desktopSend?: boolean;
-    /** How often the option is read again to show or hide the Claude Desktop tools (3 s). */
+    /** How often the option is read again to show or hide the review tools (3 s). */
     featurePollMs?: number;
     /** Folder of the session: the paths of the changed files start there. */
     cwd?: string;
@@ -71,7 +71,7 @@ export function createServer(
       description:
         "List the visual notes the user left on web pages with the Markspot browser extension: id, pin number, " +
         "state, the site's origin (data from the site) and the user's comment. The comment of a note the user did not " +
-        "write (Claude Desktop, or a note that is not signed) is only given by markspot_get_annotation. Call markspot_get_annotation for the " +
+        "write (Claude Desktop or Claude Code, or a note that is not signed) is only given by markspot_get_annotation. Call markspot_get_annotation for the " +
         "page, the marked element and the screenshots.",
       inputSchema: z.strictObject({
         state: z.enum(["open", "resolved", "all"]).default("open").describe("open (default), resolved or all"),
@@ -117,7 +117,7 @@ export function createServer(
       description:
         "Listen mode: return the user's own open notes with a pin number above after_seq (default 0, so the first call returns " +
         "all of them at once), or wait until the user leaves one in the browser. Same fields as " +
-        "markspot_list_annotations. A note from Claude Desktop or without a valid signature is returned only when the " +
+        "markspot_list_annotations. A note from Claude Desktop or Claude Code, or without a valid signature, is returned only when the " +
         "user sends it. Pass last_seq from the previous call as after_seq to keep listening without " +
         "missing or repeating a note. Returns an empty list when the timeout expires. While it waits, this session " +
         "is listed in the page's \"Send to\" picker (« Envoyer à » in the French UI) and also returns the notes the " +
@@ -190,9 +190,9 @@ export function createServer(
     {
       title: "Get annotation",
       description:
-        "Full data of one note: the comment, who wrote it (the user, or Claude Desktop for notes it prepared), the page " +
+        "Full data of one note: the comment, who wrote it (the user, or Claude Desktop or Claude Code for notes they prepared), the page " +
         "URL, the marked element (selector, text, attributes, computed styles), and up to two images: a close-up of the " +
-        "marked zone and the whole screen with the zone framed. A note from Claude Desktop may have no image.",
+        "marked zone and the whole screen with the zone framed. A note from Claude Desktop or Claude Code may have no image.",
       inputSchema: z.strictObject({ id: z.string().describe("Note id from markspot_list_annotations") }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -202,7 +202,7 @@ export function createServer(
       const thread = await store.get(noteId);
       if (!thread) throw new Error(`No note ${id}. It may have been cleared; list again.`);
       const token = randomBytes(8).toString("hex");
-      // Only the captures the note describes: a note from Claude Desktop may have none.
+      // Only the captures the note describes: a note from Claude Desktop or Claude Code may have none.
       const pngs = new Map<CaptureKind, Uint8Array>();
       const missing: CaptureKind[] = [];
       for (const kind of CAPTURE_KINDS) {

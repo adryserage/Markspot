@@ -85,7 +85,7 @@ Une beta (`npm install -g markspot@next`) peut demander une extension plus réce
 
 ### Après une mise à jour vers la 0.6.0 ou plus récent
 
-Si tu viens de la 0.5.0 ou d'avant, lance `markspot install`, relance tes sessions Claude Code, puis refais les choix « Réveil automatique » et « Claude Desktop peut envoyer des notes » : les deux sont revenus à leur valeur de départ. Si tu partages le dossier des notes, mets à jour chaque poste.
+Si tu viens de la 0.5.0 ou d'avant, lance `markspot install`, relance tes sessions Claude Code, puis refais les choix « Réveil automatique » et « Claude Desktop et Claude Code peuvent envoyer des notes » : les deux sont revenus à leur valeur de départ. Si tu partages le dossier des notes, mets à jour chaque poste.
 
 ## Désinstaller
 

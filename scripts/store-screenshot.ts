@@ -3,13 +3,15 @@
 //   node build.mjs --out <dir> && node scripts/store-screenshot.ts <dir> [en|fr]
 // Without a language: both. Writes store-assets/screenshot-<n>.png (English) and
 // store-assets/fr/screenshot-<n>.png: 1 the comment box with an arrow, 2 the
-// highlight on hover, 3 the pins and the note resolved by Claude, 4 the menu, 5 the export.
+// highlight on hover, 3 the pins and the note resolved by Claude, 4 the menu, 5 the review by
+// Claude Desktop, with the list of notes to confirm.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { capture, openDemo, overlayBox, type Box, type Demo, type Lang } from "./demo-browser.ts";
-import { SCRIPTS } from "./video/storyboard.ts";
+import { prepareNotes } from "./review-demo.ts";
+import { REVIEW_SCRIPTS, SCRIPTS } from "./video/storyboard.ts";
 
 // Very wide window: the centered help bar leaves the notes menu clear there (see
 // video/film.ts), and the menu, framed alone on the right, touches neither the bar nor the page. Each
@@ -43,21 +45,57 @@ async function note(demo: Demo, at: { x: number; y: number }, comment: string): 
   await demo.page.waitForTimeout(800);
 }
 
-async function shoot(extensionDir: string, lang: Lang): Promise<void> {
-  const text = SCRIPTS[lang];
+// Tightened page: the card of note 1, the tallest, fits in the image with its buttons.
+const TIGHT = "header { padding-top: 52px } main { padding-top: 8px } main > p { margin-top: 0 } .plan { padding-block: 16px } .price { margin-bottom: 12px }";
+
+async function save(lang: Lang, n: number, png: Buffer): Promise<void> {
   const out = lang === "en" ? "store-assets" : "store-assets/fr";
   await mkdir(out, { recursive: true });
-  const save = async (n: number, png: Buffer) => {
-    const file = join(out, `screenshot-${n}.png`);
-    await writeFile(file, png);
-    console.log(file);
-  };
+  const file = join(out, `screenshot-${n}.png`);
+  await writeFile(file, png);
+  console.log(file);
+}
+
+/**
+ * Screenshot 5: the notes and their author are real (see review-demo.ts). The list on the right is a
+ * reconstruction of what Claude Desktop answers, drawn in the page: this script does not run Claude Desktop.
+ */
+async function shootReview(extensionDir: string, lang: Lang): Promise<void> {
+  const text = REVIEW_SCRIPTS[lang];
+  const demo = await openDemo({ extensionDir, lang, native: true, ...WINDOW });
+  try {
+    const { page } = demo;
+    await prepareNotes(demo, lang);
+    await page.addStyleTag({ content: TIGHT });
+    await page.evaluate(({ app, prepared, notes, which, answer, left }) => {
+      const list = document.body.appendChild(document.createElement("aside"));
+      list.style.cssText = `position:fixed;left:${left}px;top:352px;width:470px;box-sizing:border-box;padding:20px 24px;border-radius:10px;background:#151821;color:#fff;font:17px/1.5 sans-serif`;
+      const line = (tag: string, content: string, css = "") => Object.assign(document.createElement(tag), { textContent: content, style: `margin:0;${css}` });
+      const items = line("ol", "", "margin:8px 0 12px;padding-left:24px");
+      items.append(...notes.map(({ comment }) => line("li", comment)));
+      list.append(line("p", app, "color:#9aa0ae;font-size:14px;margin-bottom:8px"), line("p", prepared), items, line("p", which), line("p", `> ${answer}`, "color:#f2ff3a"));
+    }, { ...text, left: CENTER.x + 580 });
+    await demo.toggleAnnotate();
+    const button = await page.locator("#buy-starter").boundingBox();
+    assert.ok(button);
+    await page.mouse.move(button.x + 40, button.y + button.height / 2);
+    await page.waitForTimeout(200);
+    const pin = center(await overlayBox(demo, { tag: "button", cls: "pin", text: "1" }));
+    await page.mouse.click(pin.x, pin.y);
+    await page.waitForTimeout(1200);
+    await save(lang, 5, await capture(demo, CENTER));
+  } finally {
+    await demo.close();
+  }
+}
+
+async function shoot(extensionDir: string, lang: Lang): Promise<void> {
+  const text = SCRIPTS[lang];
 
   const demo = await openDemo({ extensionDir, lang, native: true, ...WINDOW });
   try {
     const { page } = demo;
-    // Tightened page: the card of note 1, the tallest, fits in the image with its buttons.
-    await page.addStyleTag({ content: "header { padding-top: 52px } main { padding-top: 8px } main > p { margin-top: 0 } .plan { padding-block: 16px } .price { margin-bottom: 12px }" });
+    await page.addStyleTag({ content: TIGHT });
     const button = await page.locator("#buy-starter").boundingBox();
     const intro = await page.locator("main > p").boundingBox();
     const team = await page.locator(".plan h2").nth(1).boundingBox();
@@ -74,7 +112,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     await page.mouse.move(overflow.x, overflow.y);
     await page.waitForTimeout(300);
     await showCursor(demo, overflow);
-    await save(2, await capture(demo, CENTER));
+    await save(lang, 2, await capture(demo, CENTER));
     await hideCursor(demo);
 
     await page.mouse.click(overflow.x, overflow.y);
@@ -87,7 +125,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     const field = center(await overlayBox(demo, { tag: "iframe", cls: "comment-frame" }));
     await page.mouse.click(field.x, field.y);
     await page.keyboard.type(text.comment);
-    await save(1, await capture(demo, CENTER));
+    await save(lang, 1, await capture(demo, CENTER));
     await page.keyboard.press("Enter");
     await page.waitForTimeout(800);
 
@@ -104,7 +142,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     const pin = center(await overlayBox(demo, { tag: "button", cls: "pin", text: "1" }));
     await page.mouse.click(pin.x, pin.y);
     await page.waitForTimeout(1200);
-    await save(3, await capture(demo, CENTER));
+    await save(lang, 3, await capture(demo, CENTER));
     // Escape closes the card and leaves the mode: the mode comes back for the menu.
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
@@ -114,15 +152,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
     const toggle = center(await overlayBox(demo, { tag: "button", cls: "menu-toggle" }));
     await page.mouse.click(toggle.x, toggle.y);
     await page.waitForTimeout(600);
-    await save(4, await capture(demo, RIGHT));
-
-    // The export page starts a download: when refused, the page still shows its link.
-    const cdp = await demo.browser.newBrowserCDPSession();
-    await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
-    await page.goto(`chrome-extension://${demo.extensionId}/dist/export.html`);
-    await page.waitForFunction(() => !/^(Lecture|Reading)/.test(document.getElementById("status")?.textContent ?? ""));
-    await page.waitForTimeout(300);
-    await save(5, await capture(demo, CENTER));
+    await save(lang, 4, await capture(demo, RIGHT));
   } finally {
     await demo.close();
   }
@@ -130,4 +160,7 @@ async function shoot(extensionDir: string, lang: Lang): Promise<void> {
 
 const [extensionDir, only] = process.argv.slice(2);
 assert.ok(extensionDir && (!only || only === "en" || only === "fr"), "usage: node scripts/store-screenshot.ts <built extension dir> [en|fr]");
-for (const lang of only ? [only as Lang] : (["en", "fr"] as const)) await shoot(extensionDir, lang);
+for (const lang of only ? [only as Lang] : (["en", "fr"] as const)) {
+  await shoot(extensionDir, lang);
+  await shootReview(extensionDir, lang);
+}
