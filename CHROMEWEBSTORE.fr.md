@@ -4,7 +4,7 @@ English: [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)
 
 Tout ce qu'il faut remplir dans le tableau de bord développeur du Chrome Web Store pour Markspot. Les textes à coller sont dans des blocs de code pour garder leurs retours à la ligne (la boutique n'affiche pas le Markdown).
 
-Dernière mise à jour : 2026-12-24. Version publiée sur le Chrome Web Store : 0.5.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
+Dernière mise à jour : 2026-12-25. Version publiée sur le Chrome Web Store : 0.6.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
 
 ## Paquet
 
@@ -13,6 +13,25 @@ Dernière mise à jour : 2026-12-24. Version publiée sur le Chrome Web Store : 
 3. Captures, avec le programme local installé : `node build.mjs --out <dossier local>` puis `node scripts/store-screenshot.ts <dossier local>` (ajoute `en` ou `fr` pour une seule langue). Brave ne charge pas l'extension depuis un lecteur réseau : le dossier doit être sur un disque local.
 4. Vidéos de démo : `node scripts/video/make.ts en`, puis `fr`, avec le programme local installé (environ 2 minutes chacune). Elles sortent dans `store/video/`. Avec `--zoom`, l'image se rapproche de l'action, pour un petit lecteur : `markspot-demo-<langue>-zoom.mp4`. Avec `--trial`, la scène de la réponse de Claude devient une carte provisoire.
 5. Animations des README : `node build.mjs --out <dossier local>` puis `node scripts/video/features.ts <dossier local> en`, puis `fr`. Elles sortent dans `docs/clips/`.
+
+## Publier une nouvelle version
+
+L'[API v2 du Chrome Web Store](https://developer.chrome.com/docs/webstore/using-api) envoie une nouvelle version de l'élément existant :
+
+1. `upload` envoie le zip de `npm run store`. Sa version doit être plus grande que celle de la boutique.
+2. `fetchStatus`, quand `uploadState` vaut `IN_PROGRESS`, jusqu'à la fin de l'envoi.
+3. `publish` soumet la version à l'examen.
+4. `fetchStatus` suit l'examen. `cancelSubmission` retire une version en examen.
+
+Par défaut (`DEFAULT_PUBLISH`), la version est publiée dès que Google l'approuve. Avec `STAGED_PUBLISH`, tu as 30 jours après l'approbation pour la publier, sinon elle redevient un brouillon.
+
+À la main, dans le tableau de bord : la description détaillée, les captures, la vignette, les vidéos et l'onglet « Privacy practices ». Après un changement de visibilité, la première publication se fait aussi à la main. Le nom et la description courte viennent du paquet.
+
+Examen de la 0.6.0 : envoyée et servie le 2026-12-24, donc moins d'un jour. Pour la prochaine version :
+
+- Relire la fiche dans le tableau de bord avant l'envoi.
+- Une fois en ligne, comparer la fiche publique à ce document en anglais (`?hl=en`) et en français (`?hl=fr`) : textes, captures, vidéo.
+- Lancer `npm run e2e:store`.
 
 ## Identifiant de l'extension
 
