@@ -34,7 +34,7 @@ Then, in `chrome://extensions`, turn on developer mode, click "Load unpacked" an
 npm run build       # dist/cli.js and extension/dist/
 npm run typecheck   # tsc --noEmit
 npm test            # unit tests (node --test)
-npm run smoke       # the built MCP server, markspot listen, the Claude Desktop flow and the install
+npm run smoke       # the built MCP server, markspot listen, the review flow and the install
 npm run e2e         # end-to-end tests, each in its own Chrome and notes folder
 npm run e2e:real    # a real Claude Code session end to end (costs a few turns)
 npm run e2e:store   # the extension the Chrome Web Store serves now, with this local program

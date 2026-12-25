@@ -57,11 +57,11 @@ await withOptions(resolve("dist/cli.js"), async ({ page, dataDir, dispatchKey, e
   console.log("ok: permanent listening, on then off, for a session that listens");
 
   await page.getByLabel("Always listen to Markspot").check();
-  await page.getByLabel("Claude Desktop can send notes").check();
+  await page.getByLabel("Claude Desktop and Claude Code can send notes").check();
   for (let i = 0; i < 40 && !(await readDesktopSend(dataDir, dispatchKey)); i++) await page.waitForTimeout(100);
   assert.equal(await readWakeUp(dataDir, dispatchKey), "on");
   assert.equal(await readDesktopSend(dataDir, dispatchKey), true);
-  console.log("ok: wake-up and Claude Desktop");
+  console.log("ok: wake-up and Review");
 
   await page.getByLabel("Français").check();
   await page.getByRole("heading", { name: "Options de Markspot" }).waitFor();

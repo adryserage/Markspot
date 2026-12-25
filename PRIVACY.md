@@ -19,7 +19,7 @@ When you annotate a page, Markspot records:
 
 Markspot does not record text typed in form fields in the note itself, but a screenshot shows the ordinary fields as they are on screen (a name, an email). It does not read pages you have not annotated, and it does not track your browsing.
 
-Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop adds to the notes it writes are not covered.
+Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop or Claude Code adds to the notes it writes are not covered.
 
 ## Where the data goes
 

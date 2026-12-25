@@ -33,7 +33,7 @@ Les lanceurs et la déclaration du programme local restent sur chaque poste, hor
 
 Les deux postes signent leurs envois « Envoyer à Claude » avec la même clé. Une session n'accepte que les envois signés, datés de moins de 25 heures et jamais vus, pour qu'un fichier déposé ou recopié sur le partage ne puisse pas la réveiller.
 
-La clé signe aussi chaque note, avec ses captures, et les options « Réveil automatique » et « Claude Desktop peut envoyer des notes ». Quand une note n'est pas signée, ou a été changée dans le dossier, Claude apprend que son auteur est inconnu et qu'il doit te demander avant d'agir. C'est aussi le cas des notes écrites avant la version 0.6.0, et des notes d'un poste qui a une autre clé. Une option non signée est ignorée.
+La clé signe aussi chaque note, avec ses captures, et les options « Réveil automatique » et « Claude Desktop et Claude Code peuvent envoyer des notes ». Quand une note n'est pas signée, ou a été changée dans le dossier, Claude apprend que son auteur est inconnu et qu'il doit te demander avant d'agir. C'est aussi le cas des notes écrites avant la version 0.6.0, et des notes d'un poste qui a une autre clé. Une option non signée est ignorée.
 
 `install` crée la clé sur le premier poste. Recopie-la une fois sur le second :
 

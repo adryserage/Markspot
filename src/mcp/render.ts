@@ -46,7 +46,7 @@ function guard(text: string, token: string): string {
   return text.replaceAll(token, "[…]");
 }
 
-/** "user" for the person at the browser, otherwise the name of the agent (Claude Desktop). An unsigned note has no reliable author. */
+/** "user" for the person at the browser, otherwise the name of the agent (Claude Desktop, Claude Code). An unsigned note has no reliable author. */
 const authorOf = ({ verified, annotation: { author } }: Thread) =>
   verified !== true ? "unknown (note not signed)" : author.kind === "user" ? "user" : author.name;
 
