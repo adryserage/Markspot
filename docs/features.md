@@ -82,7 +82,7 @@ An older note, or a session that does not give its changes, shows only the reply
 
 ### Replying to Claude
 
-A note with an answer from Claude is not the end of it. In the card of a resolved note, "Reply" takes a new screenshot of the element, with the same masks as the first one, and shows it above a field. Write what is still wrong, then press Enter or "Send back to Claude": the note is open again with its whole thread (your comment, Claude's answers, your replies), and it goes to the session chosen in "Send to". If no session listens, the reply is kept and the menu says so: send the note later with "Send to Claude". "Cancel", Esc or closing the card drops the reply and its screenshot. When the element is not on screen, the reply goes without a screenshot and the card says so. A request to undo a change takes no reply: ask again from the card of the fix.
+A note with an answer from Claude is not the end of it. In the card of a resolved note, "Reply" takes a new screenshot of the element, with the same masks as the first one, and shows it above a field. Write what is still wrong, then press Enter or "Send back to Claude" ("Send back to agent" when Codex is installed or listens): the note is open again with its whole thread (your comment, Claude's answers, your replies), and it goes to the session chosen in "Send to". If no session listens, the reply is kept and the menu says so: send the note later with "Send to Claude". "Cancel", Esc or closing the card drops the reply and its screenshot. When the element is not on screen, the reply goes without a screenshot and the card says so. A request to undo a change takes no reply: ask again from the card of the fix.
 
 ### Asking a question
 

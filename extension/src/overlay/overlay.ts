@@ -1006,6 +1006,8 @@ class Overlay {
     };
     for (const part of parts) part.hidden = true;
     this.#cardCancel = restore; // Escape during the screenshot too
+    // The reply goes where the menu sends: with Codex installed or listening, the form says "agent", as the menu does.
+    const targets = this.#menu.refreshTargets().catch(() => undefined);
     await this.#afterShots; // two captures at once would show the overlay in one another's image
     if (this.#panel !== panel || this.#cardCancel !== restore) return;
     const viewport = currentViewport();
@@ -1013,6 +1015,7 @@ class Overlay {
     const zone = now && visiblePart(now, innerWidth, innerHeight);
     const shot = zone && (await this.#shoot(zone, { ...zone, x: zone.x + scrollX, y: zone.y + scrollY } as PageRect, viewport));
     const captured = shot?.ok && shot.type === "captured" ? shot : null;
+    await targets;
     if (this.#panel !== panel || this.#cardCancel !== restore) {
       if (captured) void ask({ type: "discard", draftId: captured.draftId });
       return;
@@ -1023,7 +1026,7 @@ class Overlay {
 
     const field = new CommentField({
       value: "",
-      label: t("overlay.replyLabel", { seq: annotation.seq }),
+      label: t(this.#menu.codex ? "overlay.replyAgentLabel" : "overlay.replyLabel", { seq: annotation.seq }),
       placeholder: t("overlay.replyPlaceholder"),
       onEnter: () => void submit(),
       onEscape: () => this.#escape(),
@@ -1038,7 +1041,7 @@ class Overlay {
     cancel.addEventListener("click", (e) => {
       if (e.isTrusted) restore();
     });
-    const send = el("button", "primary", t("overlay.sendBack"));
+    const send = el("button", "primary", t(this.#menu.codex ? "overlay.sendBackAgent" : "overlay.sendBack"));
     send.type = "submit";
     actions.append(cancel, send);
     if (captured) {

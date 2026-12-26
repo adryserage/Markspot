@@ -275,6 +275,11 @@ export class NotesMenu {
     this.update([], []);
   }
 
+  /** Codex is installed or listens: a text outside the menu says "agent" too. */
+  get codex(): boolean {
+    return this.#codex;
+  }
+
   get #sendKey(): Key {
     return this.#codex ? "menu.sendToAgent" : "menu.sendToClaude";
   }

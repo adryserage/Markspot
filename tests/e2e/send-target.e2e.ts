@@ -12,12 +12,12 @@ import { dirname, join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ulid } from "ulid";
 import type { AnnotationId } from "../../src/core/model.ts";
-import { loadConfig, openAgentStore } from "../../src/store/store.ts";
+import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, textOf, until } from "./ui.ts";
+import { assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const NAME = `app-${process.pid}`;
@@ -129,6 +129,31 @@ try {
   assert.match(codex(), /Pour le client B/, "Codex receives the note");
   await page.waitForTimeout(6000);
   assert.equal(clientA(), "", "Claude Code in the same folder receives nothing");
+
+  // Codex answers, the person replies in the card: the form names the agent, not Claude, and the thread goes to Codex.
+  // The other note sits on the same element: its pin would take the click.
+  assert.deepEqual(await (await openHostStore(await loadConfig())).clearNotes([theirs.id], { includeOpen: true }), [theirs.id]);
+  assert.equal((await agent.resolve(mine!.annotation.id, "Marge corrigée", { kind: "agent", id: "codex", name: "Codex" })).kind, "resolved");
+  const codexAgain = await session("client-a", false, true); // the first one left with its note
+  await until(async () => (await agent.listeners(site.url)).some((l) => l.name === NAME && l.agent === "codex"));
+  const label = (n: FlatNode) => n.attributes?.[n.attributes.indexOf("aria-label") + 1] ?? "";
+  await until(async () => (await flat(dom)).some((n) => classes(n).includes("pin") && classes(n).includes("resolved") && label(n).includes("Pour le client B")));
+  await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle");
+  await click(page, dom, (n) => classes(n).includes("pin") && label(n).includes("Pour le client B"), "pin");
+  await click(page, dom, button("Répondre"), "Répondre");
+  await until(async () => (await flat(dom)).some((n) => n.nodeName === "BUTTON" && textOf(n).startsWith("Renvoyer")));
+  const sendBack = (await flat(dom)).filter((n) => n.nodeName === "BUTTON").map(textOf).filter((text) => text.startsWith("Renvoyer"));
+  assert.deepEqual(sendBack, ["Renvoyer à l'agent"], "the reply button does not say Claude when Codex is the target");
+  assert.ok((await flat(dom)).some((n) => n.attributes?.some((value) => /^Réponse à l'agent sur la note \d+$/.test(value))), "nor does the field");
+  if (process.env.MARKSPOT_ARTIFACTS) await page.screenshot({ path: join(process.env.MARKSPOT_ARTIFACTS, "send-target-codex-reply.png") });
+  await assertTyping(page, "the reply field is ready");
+  await page.keyboard.type("Encore trop large");
+  await click(page, dom, button("Renvoyer à l'agent"), "Renvoyer à l'agent");
+  const toCodex = () => codex() + codexAgain();
+  await until(async () => toCodex().includes("Encore trop large"));
+  assert.match(toCodex(), /Marge corrigée[\s\S]*Encore trop large/, "Codex receives the thread");
+  await page.waitForTimeout(6000);
+  assert.equal(clientA(), "", "Claude Code in the same folder receives nothing of the reply");
   console.log("send target test passed");
 } finally {
   for (const child of sessions) child.kill();
