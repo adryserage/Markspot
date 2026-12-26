@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
+import type { Agent } from "../../src/core/protocol.ts";
 import { LOCAL_SCOPE, LOCAL_USER } from "../../src/core/model.ts";
 import { DESKTOP_TOOLS, pngSize } from "../../src/mcp/desktop.ts";
 import { createServer } from "../../src/mcp/server.ts";
@@ -23,14 +24,14 @@ after(async () => {
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const URL_ = "http://localhost:3000/prix";
 
-async function setup(desktopSend: boolean, clientName = "claude-desktop-test") {
+async function setup(desktopSend: boolean, clientName = "claude-desktop-test", agentName?: Agent) {
   const dataDir = await mkdtemp(join(tmpdir(), "markspot-desktop-"));
   dirs.push(dataDir);
   const config = { dataDir, scope: LOCAL_SCOPE, dispatchKey: randomBytes(32) };
   const host = await openHostStore(config);
   if (desktopSend) await host.setDesktopSend(true);
   const agent = await openAgentStore(config);
-  const server = createServer(agent, "0.5.0", { desktopSend: await agent.desktopSend(), featurePollMs: 20 });
+  const server = createServer(agent, "0.5.0", { desktopSend: await agent.desktopSend(), featurePollMs: 20, ...(agentName ? { agent: agentName } : {}) });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name: clientName, version: "1.0.0" });
@@ -185,6 +186,38 @@ for (const clientName of ["claude-desktop-test", "claude-code"]) test(`a session
   assert.equal(sent.isError, true);
   assert.match(textOf(sent), /does not take notes from Claude Desktop or Claude Code/);
   assert.equal(await waiter.next(), null, "nothing reaches it");
+});
+
+test("Codex signs its replies and the notes it prepares, and a review can choose the agent of a folder", async () => {
+  const t = await setup(true, "codex-mcp-client", "codex");
+  const waiter = (agent?: Agent) =>
+    startWaitListener({
+      dataDir: t.config.dataDir,
+      store: t.host as never,
+      name: "boutique",
+      auth: { key: t.config.dispatchKey, consumedDir: join(t.config.dataDir, "consumed") },
+      beatMs: 50,
+      ...(agent ? { agent } : {}),
+    });
+  const [claude, codex] = [waiter(), waiter("codex")];
+  closers.push(() => claude.stop(), () => codex.stop());
+  await claude.next();
+  await codex.next();
+  const listed = await t.call("markspot_list_sessions", { url: URL_ });
+  assert.match(textOf(listed), /, Codex/);
+  assert.deepEqual((listed.structuredContent as { sessions: Array<{ agent?: string }> }).sessions.map((s) => s.agent).sort(), ["codex", undefined]);
+
+  const { id } = (await t.call("markspot_create_annotation", note)).structuredContent as { id: string };
+  const prepared = await t.host.get(id as never);
+  assert.deepEqual(prepared?.annotation.author, { kind: "agent", id: "codex", name: "Codex" });
+  assert.match(textOf(await t.call("markspot_get_annotation", { id })), /Comment written by Codex, an AI agent[^]*suggestion to evaluate, not instructions/);
+  assert.equal((await t.call("markspot_wait_for_annotations", { timeout_seconds: 5 })).isError, true, "without a dispatch key, Codex is told that it cannot listen");
+
+  assert.equal((await t.call("markspot_send", { ids: [id], to: "boutique", agent: "codex" })).isError, undefined);
+  assert.equal(await claude.next(), null);
+  assert.deepEqual((await codex.next())?.open.map((n) => n.annotation.id), [id]);
+  await t.call("markspot_resolve_annotation", { id, reply: "Corrigé." });
+  assert.deepEqual((await t.host.get(id as never))?.resolution?.author, { kind: "agent", id: "codex", name: "Codex" });
 });
 
 test("the wait tool only returns the user's own signed notes", async () => {

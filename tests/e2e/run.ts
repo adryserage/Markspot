@@ -12,8 +12,8 @@ const AT_ONCE = 3;
 /** Started first: the others then fill the time they take. */
 const LONGEST = ["remote-link", "style-origin", "edit-delete"];
 const LIMIT_MS = 5 * 60_000;
-/** By hand only: one costs Claude turns, the other downloads the store's extension (npm run e2e:store). */
-const BY_HAND = ["real-session", "store-extension"];
+/** By hand only: two cost turns of Claude or Codex, the other downloads the store's extension (npm run e2e:store). */
+const BY_HAND = ["real-session", "real-codex", "store-extension"];
 
 const wanted = process.argv.slice(2);
 const names = (await readdir(import.meta.dirname))

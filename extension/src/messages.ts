@@ -2,7 +2,7 @@
 
 import type { Stroke } from "../../src/core/drawing.ts";
 import type { Lang } from "../../src/core/i18n.ts";
-import type { PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
+import type { Agent, PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import type { Annotation, AnnotationId, Mark, Rect, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
@@ -89,10 +89,11 @@ export type OverlayReply =
   /** error: only some were cleared (ids says which). */
   | { ok: true; type: "cleared"; ids: AnnotationId[]; error?: string }
   | { ok: true; type: "state"; note: NoteView }
-  | { ok: true; type: "sent"; count: number; to: string; host?: string; listening: number }
+  | { ok: true; type: "sent"; count: number; to: string; host?: string; agent?: Agent; listening: number }
   /** Several projects listen and none is chosen for this site. */
   | { ok: true; type: "choose"; listeners: PublicListener[] }
-  | { ok: true; type: "targets"; listeners: PublicListener[]; chosen: SendTarget | null }
+  /** codex: Markspot is installed for Codex on this computer, or a Codex session listens. */
+  | { ok: true; type: "targets"; listeners: PublicListener[]; chosen: SendTarget | null; codex: boolean }
   | { ok: true; type: "notes"; notes: NoteView[] }
   /** after: the same element once the note was resolved and the page reloaded. */
   | { ok: true; type: "thumbnail"; png: string | null; after: string | null }

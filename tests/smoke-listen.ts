@@ -27,7 +27,8 @@ const home = await mkdtemp(join(tmpdir(), "markspot-listen-"));
 try {
   const dataDir = join(home, "data");
   // LOCALAPPDATA is used on Windows, XDG elsewhere: nothing touches the real notes.
-  const env = { ...process.env, HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), MARKSPOT_BYPASS: "0", XDG_DATA_HOME: join(home, "share") };
+  const { CODEX_THREAD_ID: _mine, ...inherited } = process.env; // the tests themselves can run in Codex
+  const env = { ...inherited, HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), MARKSPOT_BYPASS: "0", XDG_DATA_HOME: join(home, "share") };
   const paths = pathsFor(currentPlatform(), env, home);
   await mkdir(paths.configDir, { recursive: true });
   await writeFile(join(paths.configDir, "config.json"), JSON.stringify({ dataDir }));
@@ -58,6 +59,16 @@ try {
   assert.match(got.out, /01JD8000000000000000000009/);
   assert.match(got.out, /Le bouton déborde/);
   assert.doesNotMatch(got.out, /#acheter|\/prix/, "no page data in the summary");
+
+  // The same command run by a Codex session: the page can tell it from Claude Code.
+  const byCodex = run(["listen", "--name", "c", "--timeout", "8"], { ...env, CODEX_THREAD_ID: "x" });
+  let seen: string | undefined;
+  for (let i = 0; i < 60 && !seen; i++) {
+    seen = (await store.listeners("http://localhost:3000/prix")).find((l) => l.name === "c")?.agent;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(seen, "codex");
+  assert.equal((await byCodex).code, 2);
 
   // In these processes one second counts as an hour. The option is read while they listen.
   const fast = "data:text/javascript,const now=Date.now,start=now();Date.now=()=>start+(now()-start)*3600";

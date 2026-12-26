@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { LOCAL_SCOPE } from "../../src/core/model.ts";
+import type { Agent } from "../../src/core/protocol.ts";
 import { startWaitListener } from "../../src/mcp/wait-listener.ts";
 import { dispatchPaths, liveListeners } from "../../src/store/dispatch.ts";
 import { openAgentStore, openHostStore } from "../../src/store/store.ts";
@@ -15,7 +16,7 @@ after(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
-async function setup(id: string, lingerMs = 60_000) {
+async function setup(id: string, lingerMs = 60_000, agent?: Agent) {
   const dataDir = await mkdtemp(join(tmpdir(), "markspot-wait-"));
   dirs.push(dataDir);
   const config = { dataDir, scope: LOCAL_SCOPE, dispatchKey: randomBytes(32) };
@@ -29,6 +30,7 @@ async function setup(id: string, lingerMs = 60_000) {
     auth: { key: config.dispatchKey, consumedDir: join(dataDir, "consumed") },
     lingerMs,
     beatMs: 50,
+    ...(agent ? { agent } : {}),
   });
   return { dataDir, host, note, waiter };
 }
@@ -59,5 +61,16 @@ test("an interrupted wait puts the send back; a session that stops waiting leave
   await new Promise((r) => setTimeout(r, 400));
   assert.deepEqual(await liveListeners(t.dataDir), [], "gone after the linger window");
   assert.ok(await t.waiter.next(), "the next wait call announces again and takes the send");
+  await t.waiter.stop();
+});
+
+test("the wait of Codex says its agent and takes only what is sent to Codex", async () => {
+  const t = await setup("01JD8000000000000000000171", 60_000, "codex");
+  await t.waiter.next();
+  assert.deepEqual((await t.host.listeners("http://localhost:3000/prix")).map((l) => l.agent), ["codex"]);
+  await t.host.send([t.note.id], "http://localhost:3000/prix", "projet", undefined, undefined, "claude-code");
+  assert.equal(await t.waiter.next(), null, "a send aimed at Claude Code waits for Claude Code");
+  await t.host.send([t.note.id], "http://localhost:3000/prix", "projet", undefined, undefined, "codex");
+  assert.deepEqual((await t.waiter.next())?.open.map((n) => n.annotation.id), [t.note.id]);
   await t.waiter.stop();
 });

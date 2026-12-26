@@ -28,6 +28,8 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
     return 1;
   }
   const store = await openAgentStore(config);
+  // Codex gives this variable to the commands it runs.
+  const codex = Boolean(process.env.CODEX_THREAD_ID);
   const me: Listener = {
     id: ulid(),
     name: cleanName(options.name),
@@ -36,7 +38,8 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
     startedAt: new Date().toISOString(),
     pid: process.pid,
     host: hostname(),
-    ...(actsWithoutAsking() ? { bypass: true } : {}),
+    ...(actsWithoutAsking(process.env, process.ppid, codex ? "codex" : "claude-code") ? { bypass: true } : {}),
+    ...(codex ? { agent: "codex" as const } : {}),
   };
   const parent = process.ppid;
   // On Windows, ppid does not change when the parent dies: check that it still exists.

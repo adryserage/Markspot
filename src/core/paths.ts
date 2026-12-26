@@ -23,6 +23,9 @@ export const consumedDirOf = (keyFile: string) => keyFile.replace(/dispatch\.key
 /** The launchers that the browser, the shell and the sessions run: next to the key, outside the share. */
 export const binDirOf = (keyFile: string) => keyFile.replace(/dispatch\.key$/, "bin");
 
+/** What install added to the agents, for uninstall: next to the key, never in a folder that others can write to. */
+export const agentRecordOf = (keyFile: string) => keyFile.replace(/dispatch\.key$/, "agents.json");
+
 export function pathsFor(platform: Platform, env: Record<string, string | undefined>, home: string): Paths {
   switch (platform) {
     case "win32": {

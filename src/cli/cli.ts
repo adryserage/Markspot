@@ -12,7 +12,7 @@ import type { WaitListener } from "../mcp/wait-listener.ts";
 import { runHost } from "../host/host.ts";
 import { loadConfig, openAgentStore, openHostStore } from "../store/store.ts";
 import { BROWSER_IDS, isBrowserId } from "./browsers.ts";
-import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, doctor, install, readSettings, uninstall, type Context } from "./install.ts";
+import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, INSTALL_AGENTS, agentsLeft, doctor, install, installedAgents, isInstallAgent, readSettings, uninstall, type Context } from "./install.ts";
 import { stableNodePath } from "./launcher.ts";
 import { canOpen } from "./open-page.ts";
 import { installStatus } from "./status.ts";
@@ -30,6 +30,8 @@ async function writeHostStatus(): Promise<void> {
 const USAGE = `markspot ${VERSION}
 
   markspot install [--browser chrome,brave|all] [--chrome-profile <dir>] [--cdp <url>] [--data-dir <dir>]
+  markspot install --agent claude,codex   the agents that get your notes, all of them at each change:
+                               one that is left out is removed (claude, unless you choose)
   markspot install --key-file <file>   use the dispatch key of your other machine
   markspot install --no-shell  do not add the claude function to the shell startup files (--shell: add it again)
   markspot install --no-open   do not open the store page of the extension (always so in CI or without a screen)
@@ -38,7 +40,7 @@ const USAGE = `markspot ${VERSION}
   markspot key                 print this machine's dispatch key (keep it secret)
   markspot doctor
   markspot uninstall
-  markspot mcp                 MCP server on stdio, started by Claude Code
+  markspot mcp [--agent codex] MCP server on stdio, started by Claude Code or Codex
   markspot claude [args…]      start Claude Code with the Markspot channel: "Send to Claude"
                                wakes the session up (research preview, asks for confirmation)
   markspot listen [--name <project>] [--url <prefix>] [--timeout <s>]
@@ -54,15 +56,22 @@ interface Flags {
   "chrome-profile"?: string | undefined;
   cdp?: string | undefined;
   browser?: string | undefined;
+  agent?: string | undefined;
   "data-dir"?: string | undefined;
   "key-file"?: string | undefined;
   "no-shell"?: boolean | undefined;
   shell?: boolean | undefined;
 }
 
-/** installing: the terminal decides the Claude Code profile, even without the variable. Otherwise, the one of the installation. */
+/**
+ * installing: the terminal decides the Claude Code profile, even without its variable. Otherwise, it is the one of the
+ * installation. The Codex folder is always the one of the installation, unless install gets another CODEX_HOME: it moves there.
+ */
 async function context(flags: Flags, installing = false): Promise<Context> {
-  const saved = (await readSettings()) ?? DEFAULT_SETTINGS;
+  const previous = await readSettings();
+  const left = await agentsLeft();
+  // Without settings, after an uninstall that could not finish: only what is left is tried again, no agent by default.
+  const saved = previous ?? { ...DEFAULT_SETTINGS, ...(!installing && left.agents.length > 0 ? { agents: [] } : {}) };
   const cliPath = fileURLToPath(import.meta.url);
   const browsers = flags.browser
     ? flags.browser === "all"
@@ -71,6 +80,12 @@ async function context(flags: Flags, installing = false): Promise<Context> {
     : saved.browsers;
   const unknown = browsers.filter((b) => !isBrowserId(b));
   if (unknown.length > 0) throw new Error(`unknown browser ${unknown.join(", ")}; known: ${BROWSER_IDS.join(", ")}, all`);
+  const agents = flags.agent === undefined ? saved.agents : [...new Set(flags.agent.split(",").map((a) => a.trim()))];
+  const unknownAgents = agents.filter((a) => !isInstallAgent(a));
+  if (unknownAgents.length > 0) throw new Error(`unknown agent ${unknownAgents.join(", ")}; known: ${INSTALL_AGENTS.join(", ")}`);
+  // Left out now, or by an earlier install that could not remove everything.
+  const toRemove = [...(installing && previous ? previous.agents : []), ...(saved.removedAgents ?? []), ...left.agents];
+  const removedAgents = INSTALL_AGENTS.filter((a) => toRemove.includes(a) && !agents.includes(a));
   const chromeProfile = flags["chrome-profile"] ?? saved.chromeProfile;
   const cdpUrl = flags.cdp ?? saved.cdpUrl;
   // Absolute path required: the host starts with the browser's current folder.
@@ -87,15 +102,20 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   }
   // --shell cancels a --no-shell kept in config.json.
   const shell = flags["no-shell"] ? false : flags.shell ? undefined : saved.shell;
-  const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
+  // An agent that goes away is removed from where it was installed.
+  const claudeConfigDir = removedAgents.includes("claude") ? (left.agents.includes("claude") ? left.claudeConfigDir : saved.claudeConfigDir) : process.env.CLAUDE_CONFIG_DIR || (installing ? undefined : saved.claudeConfigDir);
+  const codexHome = (!installing && previous?.agents.includes("codex") ? undefined : process.env.CODEX_HOME) || saved.codexHome;
   return {
     ...(importKey ? { importKey } : {}),
     ...(shell === false ? { shell: false as const } : {}),
     browsers: browsers.filter(isBrowserId),
+    agents: INSTALL_AGENTS.filter((a) => agents.includes(a)),
+    removedAgents,
     ...(chromeProfile ? { chromeProfile: resolve(chromeProfile) } : {}),
     ...(cdpUrl ? { cdpUrl } : {}),
     ...(dataDir ? { dataDir } : {}),
     ...(claudeConfigDir ? { claudeConfigDir: resolve(claudeConfigDir) } : {}),
+    ...(codexHome ? { codexHome: resolve(codexHome) } : {}),
     extensionId: EXTENSION_ID,
     extensionDir: join(dirname(cliPath), "..", "extension"),
     cliPath,
@@ -104,9 +124,10 @@ async function context(flags: Flags, installing = false): Promise<Context> {
   };
 }
 
-/** For the "Setup" page: the saved profile, not the one of the terminal the browser may have been started from. */
+/** For the "Setup" page: the saved profiles, not those of the terminal the browser may have been started from. */
 function statusContext(): Promise<Context> {
   delete process.env.CLAUDE_CONFIG_DIR;
+  delete process.env.CODEX_HOME;
   return context({});
 }
 
@@ -125,10 +146,14 @@ async function main(argv: string[]): Promise<number> {
         input: process.stdin,
         output: process.stdout,
         openStore: () => openHostStore(config),
-        status: installStatus(config.dataDir, statusContext),
+        status: installStatus(config.dataDir, statusContext, installedAgents),
+        agents: installedAgents,
       });
     }
     case "mcp": {
+      const { values } = parseArgs({ args: rest, strict: false, options: { agent: { type: "string" } } });
+      if (values.agent !== undefined && !isInstallAgent(values.agent)) throw new Error(`--agent must be one of: ${INSTALL_AGENTS.join(", ")}`);
+      const agent: { agent?: "codex" } = values.agent === "codex" ? { agent: "codex" } : {};
       // Deferred import: the host, started by the browser, does not load the MCP SDK.
       const [{ StdioServerTransport }, { createServer }, { startChannel }, { startWaitListener }, { actsWithoutAsking, keepsChannel, parentCommand }] = await Promise.all([
         import("@modelcontextprotocol/server/stdio"),
@@ -140,9 +165,9 @@ async function main(argv: string[]): Promise<number> {
       const config = await loadConfig();
       const store = await openAgentStore(config);
       // Set by `markspot claude` and `markspot launch`, which start Claude Code with the channels flag.
-      const asked = process.env.MARKSPOT_CHANNEL === "1";
+      const asked = process.env.MARKSPOT_CHANNEL === "1" && !agent.agent;
       const channel = asked && keepsChannel(parentCommand());
-      const bypass = actsWithoutAsking();
+      const bypass = actsWithoutAsking(process.env, process.ppid, agent.agent);
       if (asked && !channel) {
         process.stderr.write("markspot: channel off, Claude Code restarted without its channel option (use markspot listen)\n");
       }
@@ -150,6 +175,7 @@ async function main(argv: string[]): Promise<number> {
       let seen: ((id?: AnnotationId) => void) | undefined;
       let dispatches: WaitListener | undefined;
       const server = createServer(store, VERSION, {
+        ...agent,
         listenCommand: CLI_LAUNCHER,
         channel,
         onActivity: (id) => seen?.(id),
@@ -186,6 +212,7 @@ async function main(argv: string[]): Promise<number> {
               store,
               name: basename(process.cwd()),
               bypass,
+              ...agent,
               auth: { key: config.dispatchKey, consumedDir: config.consumedDir },
             })
           : null;
@@ -263,7 +290,8 @@ async function main(argv: string[]): Promise<number> {
             input,
             output,
             openStore: () => openHostStore(config),
-            status: installStatus(config.dataDir, statusContext),
+            status: installStatus(config.dataDir, statusContext, installedAgents),
+            agents: installedAgents,
           }),
       }).catch((error: NodeJS.ErrnoException) => {
         throw error.code === "EADDRINUSE" ? new Error(`port ${port} is taken: stop the other markspot link, or add --port <n>`) : error;
@@ -305,6 +333,7 @@ async function main(argv: string[]): Promise<number> {
           "chrome-profile": { type: "string" },
           cdp: { type: "string" },
           browser: { type: "string" },
+          agent: { type: "string" },
           "data-dir": { type: "string" },
           "key-file": { type: "string" },
           "no-shell": { type: "boolean" },
@@ -312,6 +341,7 @@ async function main(argv: string[]): Promise<number> {
           "no-open": { type: "boolean" },
         },
       });
+      if (command !== "install" && values.agent !== undefined) throw new Error("--agent goes with markspot install");
       const ctx = await context(values, command === "install");
       // Windows looks for reg, pwsh and powershell in the current folder first: never here.
       if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -320,7 +350,7 @@ async function main(argv: string[]): Promise<number> {
         throw new Error("npx keeps this package in a temporary folder. Run: npm install -g markspot, then: markspot install");
       }
       if (command === "install") await install(ctx, log, !values["no-open"] && canOpen(currentPlatform(), process.env));
-      if (command === "uninstall") await uninstall(ctx, log);
+      if (command === "uninstall") return (await uninstall(ctx, log)) ? 0 : 1;
       if (command === "doctor") return (await doctor(ctx, log)) ? 0 : 1;
       return 0;
     }

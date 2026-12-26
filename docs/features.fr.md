@@ -113,7 +113,7 @@ Seules les notes de la page ouverte ont une pastille. Les notes d'un autre site 
 
 « Envoyer à Claude » passe les notes ouvertes de la page à une session Claude Code.
 
-La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le dossier de la session). Le choix est gardé par site. S'il n'y a qu'une session, l'envoi part sans choisir ; s'il y en a plusieurs et aucun choix, la page demande de choisir. Un projet choisi qui n'écoute plus reste dans la liste avec « (n'écoute pas) » : l'envoi l'attend jusqu'à 24 heures.
+La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le dossier de la session). Quand une session Codex écoute aussi, chaque choix nomme son agent, par exemple « site (Codex) », et le bouton dit « Envoyer à l'agent » (voir [Avec Codex](sending-notes.fr.md#avec-codex)). Le choix est gardé par site. S'il n'y a qu'une session, l'envoi part sans choisir ; s'il y en a plusieurs et aucun choix, la page demande de choisir. Un projet choisi qui n'écoute plus reste dans la liste avec « (n'écoute pas) » : l'envoi l'attend jusqu'à 24 heures.
 
 « Rafraîchir » relit la liste et dit combien de sessions écoutent. Quand la liste dit « Aucune session n'écoute », lance-en une : voir [Dans Claude Code](#dans-claude-code).
 
@@ -186,7 +186,7 @@ Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand «
 - `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément et ses images (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
 - `markspot_resolve_annotation` : règle une note avec une réponse et, si des fichiers ont changé, leurs diffs (`changes`). La première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
-- `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond.
+- `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond. Codex écoute avec cet outil.
 
 Les données de la page (adresse, titre, texte, attributs) arrivent dans un bloc à part : Claude les traite comme des données écrites par le site et n'obéit à aucune consigne qui s'y trouve.
 
@@ -236,7 +236,7 @@ Montre-moi la liste numérotée, puis envoie celles que je choisis à ma session
 
 Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `install` écrit aussi un lanceur : `~/.config/markspot/bin/markspot` sous Linux, `~/Library/Application Support/markspot-key/bin/markspot` sous macOS et `%LOCALAPPDATA%\markspot-key\bin\markspot.bat` sous Windows. Depuis un clone du dépôt, `node dist/cli.js` fait la même chose.
 
-- `markspot install` : installe le programme local pour Chrome et Brave, la fonction `claude` du shell, le serveur MCP dans Claude Code, le skill et la clé qui signe les envois. Options : `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` pour reprendre la clé de l'autre poste, `--no-shell` et `--shell` (voir les [options d'installation](installation.fr.md#options-dinstallation)). Relance-le après chaque mise à jour : il refait seulement les étapes qui ont changé ;
+- `markspot install` : installe le programme local pour Chrome et Brave, la fonction `claude` du shell, le serveur MCP dans Claude Code, le skill et la clé qui signe les envois. Options : `--agent` pour [Codex](installation.fr.md#avec-codex), `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` pour reprendre la clé de l'autre poste, `--no-shell` et `--shell` (voir les [options d'installation](installation.fr.md#options-dinstallation)). Relance-le après chaque mise à jour : il refait seulement les étapes qui ont changé ;
 - `markspot key` : affiche la clé d'envoi de ce poste, à recopier une fois sur l'autre. Garde-la secrète ;
 - `markspot doctor` : vérifie chaque étape de l'installation, l'accès en écriture au dossier des notes et, avec `--cdp`, l'aller-retour entre l'extension et le programme local ;
 - `markspot uninstall` : défait chaque étape, puis supprime les notes et les dossiers de Markspot (un dossier de notes choisi avec `--data-dir` reste) ;
@@ -244,7 +244,7 @@ Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `in
 - `markspot link [--port <n>] [--url <adresse https>]` : prend les notes d'un navigateur sur un autre ordinateur. Affiche le lien à coller dans la page « Installation » ;
 - `markspot launch [options de claude]` : ce que lance la fonction `claude` ajoutée par `install` (la question, puis claude avec ou sans Markspot) ;
 - `markspot claude [options de claude]` : lance Claude Code avec le canal Markspot, en mode « demande avant chaque commande » sauf si tu choisis un autre mode ;
-- `markspot mcp` et `markspot host` : lancés par Claude Code et par le navigateur, jamais à la main.
+- `markspot mcp` et `markspot host` : lancés par Claude Code ou Codex et par le navigateur, jamais à la main.
 
 ## Deux postes
 

@@ -44,6 +44,8 @@ export const LOCAL_USER: Author = { kind: "user", id: "local", name: "local" };
 export const CLAUDE_DESKTOP: Author = { kind: "agent", id: "claude-desktop", name: "Claude Desktop" };
 /** The same, when the MCP client is a Claude Code session. */
 export const CLAUDE_CODE: Author = { kind: "agent", id: "claude-code", name: "Claude Code" };
+/** Codex, as the author of a note it prepared or of a reply. */
+export const CODEX: Author = { kind: "agent", id: "codex", name: "Codex" };
 
 /**
  * Where the note comes from: the extension, or an MCP client on this computer (Claude Desktop, Claude Code) when
@@ -145,7 +147,7 @@ export interface Thread {
    */
   verified?: boolean;
 }
-/** Is the comment the person's own? No for an agent (Claude Desktop, Claude Code) and for an unsigned note. */
+/** Is the comment the person's own? No for an agent (Claude Desktop, Claude Code, Codex) and for an unsigned note. */
 export const isUsersOwn = (thread: Thread): boolean => thread.verified === true && thread.annotation.author.kind === "user";
 export type ThreadState = "open" | "resolved";
 export const stateOf = (thread: Thread): ThreadState => (thread.resolution ? "resolved" : "open");

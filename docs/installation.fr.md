@@ -41,8 +41,29 @@ Lance ensuite `/markspot:install`. Le plugin apporte le serveur MCP, le skill et
 
 Quand le plugin est actif pour ton utilisateur, `markspot install` n'ajoute pas de seconde copie : il enregistre le serveur MCP avec la même commande que le plugin, pour que Claude Code n'en lance qu'un, et retire son propre lien vers le skill. Après avoir ajouté, désactivé ou retiré le plugin, relance `markspot install`.
 
+### Avec Codex
+
+```sh
+markspot install --agent codex          # Codex seul
+markspot install --agent claude,codex   # les deux
+```
+
+`--agent` donne la liste complète, comme `--browser`. Un agent que tu n'y mets pas est retiré : `--agent codex` après un simple `markspot install` enlève ce que Markspot avait mis dans Claude Code. Sans `--agent`, `install` garde la dernière liste, et la première installation est pour Claude Code.
+
+Pour Codex, `install` fait deux choses :
+
+- il ajoute le serveur `markspot` à la fin du `config.toml` de Codex, avec `tool_timeout_sec = 660`, car Codex arrête un outil après 60 secondes par défaut et l'attente des notes dure jusqu'à 10 minutes. Le reste du fichier ne change pas. Si tu as déjà un serveur nommé `markspot`, `install` s'arrête et n'y touche pas ;
+- il relie `~/.agents/skills/markspot` au skill du paquet, le même que pour Claude Code. Si tu as déjà autre chose sous ce nom, `install` s'arrête et n'y touche pas.
+
+`install` note ce qu'il a ajouté dans `agents.json`, à côté de la clé d'envoi et hors du dossier de notes. `doctor` vérifie ces étapes, et `uninstall` défait ces deux changements seulement. Si vous avez ajouté un réglage à vous dans la table de `markspot` de `config.toml`, le retrait s'arrête et laisse le fichier : déplacez votre réglage, puis relancez-le. Si un retrait échoue, `install`, `uninstall` et `doctor` le disent jusqu'à ce qu'il soit fait, et le prochain `uninstall` ne reprend que ce qui reste.
+
+Avec `CODEX_HOME` définie dans le terminal, le premier `install` prend ce dossier. Les `install`, `doctor` et `uninstall` suivants y reviennent, même sans la variable. Pour changer de dossier, lance `install` avec le nouveau `CODEX_HOME` : le serveur quitte l'ancien. Si tu changes `XDG_DATA_HOME` ou `XDG_CONFIG_HOME`, relance `install`. Lance une nouvelle session Codex après l'installation.
+
+Il n'y a ni fonction du shell, ni réveil automatique, ni plugin pour Codex. La façon d'écouter est dans [Avec Codex](sending-notes.fr.md#avec-codex).
+
 ## Options d'installation
 
+- `--agent claude`, `--agent codex` ou `--agent claude,codex` (voir [Avec Codex](#avec-codex)).
 - `--browser chrome`, `--browser brave`, `--browser chrome,brave` ou `--browser all` (par défaut).
 - `--chrome-profile <dossier>` pour un Chrome lancé avec `--user-data-dir`.
 - `--cdp http://127.0.0.1:9222` pour un Chrome lancé avec un port de débogage. `install` y charge l'extension, et `doctor` vérifie l'aller-retour entre l'extension et le programme local.
@@ -55,7 +76,7 @@ Quand le plugin est actif pour ton utilisateur, `markspot install` n'ajoute pas 
 
 ## Ce que fait install
 
-`install` fait ces étapes, dans l'ordre :
+`install` fait ces étapes, dans l'ordre. Les étapes 7 à 9 sont celles de Claude Code ; [Codex](#avec-codex) a les siennes :
 
 1. Le réglage. Il écrit `config.json` avec les options passées.
 2. La clé d'envoi. Il crée la clé qui signe les envois « Envoyer à Claude » (voir [Deux postes, un seul dossier de notes](other-computers.fr.md#deux-postes-un-seul-dossier-de-notes)). Une clé déjà là est gardée, sauf si tu passes `--key-file`.
