@@ -3,6 +3,7 @@
 // Pure, tested in tests/unit/page-events.test.ts.
 
 import { maskHiddenPairs, redactText, redactUrl } from "./model.ts";
+import { maskJsonValues, maskNamedValues } from "./secrets.ts";
 import { UNSAFE } from "./source-hint.ts";
 
 /** No other field: neither a header nor a body has a place here. */
@@ -27,15 +28,18 @@ export function cutText(text: string, max: number): string {
   return `${text.slice(0, end).trimEnd()} …`;
 }
 
-/** Zero-width characters, soft hyphens and "tags": Claude would read a text that the person does not see. */
-const INVISIBLE = /\p{Cf}/gu;
-/** \u003d, \x3d: the signs of an address (" # & ' ; = ?), as some servers write them in JSON. A quote stays escaped. */
-const ESCAPED_SIGN = /\\{1,8}(?:u00|x)(2[2367]|3[bdf])/gi;
-const unescapeSign = (_all: string, code: string): string => (code === "22" ? '\\"' : String.fromCharCode(parseInt(code, 16)));
+/** Zero-width characters, soft hyphens, "tags" and variation selectors: Claude would read a text that the person does not see. */
+const INVISIBLE = /[\p{Cf}\p{Variation_Selector}]/gu;
+/** \u003d, \x3d: the signs of an address, as some servers write them in JSON: quotes, which stay behind a backslash, then # & ; = ? */
+const ESCAPED_QUOTE = /\\{1,8}(?:u00|x)(2[27])/gi;
+const ESCAPED_SIGN = /\\{1,8}(?:u00|x)(2[36]|3[bdf])/gi;
+const signOf = (_all: string, code: string): string => String.fromCharCode(parseInt(code, 16));
+/** The named values go first: decoded, a "&" inside a password would end it. */
+const unescapeSigns = (line: string): string => maskNamedValues(maskJsonValues(line.replace(ESCAPED_QUOTE, (all, code: string) => `\\${signOf(all, code)}`))).replace(ESCAPED_SIGN, signOf);
 
 function cleanText(raw: string): string {
   // Before the masking: a character that nobody sees inside a name, or a sign escaped as in JSON, would hide a secret.
-  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => line.replace(UNSAFE, "").replace(INVISIBLE, "").replace(ESCAPED_SIGN, unescapeSign).trimEnd());
+  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => unescapeSigns(line.replace(UNSAFE, "").replace(INVISIBLE, "")).trimEnd());
   return cutText(redactText(lines.filter(Boolean).join("\n")), TEXT_MAX).trim();
 }
 

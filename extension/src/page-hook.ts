@@ -238,10 +238,13 @@ function watchTimings(native: boolean): (request: Sent) => void {
       if (status !== 0 || !group || request.url === null) continue;
       const stopped = group.calls.some((one) => {
         const state = cancelled(one);
-        const own = state ? aborts.filter((abort) => abort.signal === one.signal) : aborts;
-        // Stopped by a controller that is not watched, of a frame for example: only the signal says so.
-        if (state && own.length === 0) return true;
-        return state !== false && own.some((abort) => abort.at >= entry.startTime && endedBy(abort, entry.startTime + entry.duration));
+        if (state === false) return false;
+        const end = entry.startTime + entry.duration;
+        const own = state ? aborts.filter((abort) => abort.signal === one.signal) : [];
+        if ((own.length > 0 ? own : aborts).some((abort) => abort.at >= entry.startTime && endedBy(abort, end))) return true;
+        // Its signal follows one or several others (new Request, AbortSignal.any), or belongs to a frame that is not
+        // watched: an abort() after the end tidied up, and without one only the signal says so.
+        return state === true && own.length === 0 && !aborts.some((abort) => abort.at > end);
       });
       const readable = request.mode !== "manual" && (new URL(request.url).origin === location.origin || (typeof request.mode === "string" && request.mode !== "no-cors"));
       if (!stopped && readable) keepRequest(request, null, entry.duration);

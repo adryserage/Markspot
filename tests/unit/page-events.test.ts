@@ -149,6 +149,8 @@ test("other secrets of a text are masked, the rest keeps its spelling", () => {
   assert.equal(textOf(`Bad token ${JWT}, retry`), "Bad token [masqué], retry");
   assert.equal(textOf('{"password":"hunter2-x","n":2}'), '{"password":"[masqué]","n":2}');
   assert.equal(textOf("Authorization: Bearer abcdef123456"), "Authorization: Bearer [masqué]");
+  assert.equal(textOf('{"password":"a b","n":"c"}'), '{"password":"[masqué]","n":"c"}');
+  assert.equal(textOf(`Unexpected token: "}" in 'a'`), `Unexpected token: "}" in 'a'`);
   assert.equal(textOf("Bearer authentication failed"), "Bearer authentication failed");
   assert.equal(textOf("cannot reach https://ada:hunter2@db.test:8080: timeout"), "cannot reach https://db.test:8080: timeout");
   assert.equal((clean(request("https://ada:hunter2@db.test/x")) as { url: string }).url, "https://db.test/x");
@@ -202,7 +204,12 @@ test("a sign escaped as in JSON, a nested JSON text or an invisible character do
   for (const text of [
     r`GET /cb?code\u003ddemo42 failed`, r`{"url":"https://e.test/cb?token\u003ddemo42\u0026a\u003d1"}`, r`{"url":"/cb?a=1\u0026code\u003Ddemo42"}`, r`/cb\u003fcode=demo42`, r`/cb?a=1\u003bpin=demo42`,
     r`{"m":"{\"u\":\"/cb?code\\u003ddemo42\"}"}`, r`/cb?a=1\x26code\x3ddemo42`, r`/cb?code=\u0022ab demo42\u0022`, r`/cb?code=\u0027ab demo42\u0027`,
-    r`{"config":{"data":"{\"password\":\"demo42-x\"}"}}`, "/cb?to\u200bken=demo42", "/cb?co\u00adde=demo42", "/cb?p\u{e0061}in=demo42",
+    r`{"config":{"data":"{\"password\":\"demo42-x\"}"}}`, "/cb?to\u200bken=demo42", "/cb?co\u00adde=demo42", "/cb?p\u{e0061}in=demo42", "/cb?to\ufe0fken=demo42",
+    // An escaped sign inside the value is part of it.
+    ...["26", "3b", "22", "27", "3d"].flatMap((code) => [r`{"password":"hunter2\u00${code}demo42"}`, r`{"password":"ab\u00${code}demo42xx"}`, r`{"token":"hunter2\x${code}demo42"}`, r`password=hunter2\u00${code}demo42`]),
+    r`/cb?code='ab\u0027 demo42'`, r`/cb?code="ab\u0022 demo42"`, r`/cb?password=\u0022hunter22 demo42\u0022`, r`{"token":"ab\"demo42x"}`,
+    // In JSON, a value ends at its quote: a space, a "&" or a few characters change nothing.
+    r`{"password":"a demo42"}`, r`{"n":1,"db_password" : "hunter2&demo42;demo"}`, r`{"password":"demo"}`, r`{"data":"{\"password\":\"a \\\"demo\\\" b\"}"}`,
   ]) {
     const once = textOf(text);
     assert.ok(once && !once.includes("demo"), `${text} -> ${once}`);

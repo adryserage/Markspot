@@ -340,6 +340,13 @@ try {
     // abort() called to tidy up, once the request failed by itself; a redirection that the page did not follow; the signal of a frame.
     const tidy = new AbortController();
     try { await fetch("/cut?tidy", { signal: tidy.signal }); } catch { /* expected */ } finally { tidy.abort(); }
+    const follow = new AbortController();
+    try { await fetch(new Request("/cut?tidy-request", { signal: follow.signal })); } catch { /* expected */ } finally { follow.abort(); }
+    const joined = new AbortController();
+    const cancelled = fetch("/slow?any", { signal: AbortSignal.any([joined.signal]) }).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    joined.abort();
+    await cancelled;
     opaque.push((await fetch("/moved?manual", { redirect: "manual" })).type, (await fetch(new Request("/moved?manual-request", { redirect: "manual" }))).type);
     const frame = document.body.appendChild(document.createElement("iframe"));
     const theirs = new (frame.contentWindow as unknown as typeof globalThis).AbortController();
@@ -362,7 +369,7 @@ try {
   assert.ok(together.length === 2 && together.some((line) => /^(POST|UNKNOWN) \/both\?together → 500$/.test(line)) && together.some((line) => /^(GET|UNKNOWN) \/late\?together → 500$/.test(line)), JSON.stringify(together));
   // A no-cors failure on another site is not there: the browser's timing is the same as for a reply that the page may not read.
   assert.deepEqual(lines.filter((line) => !together.includes(line)).sort(), [
-    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /broken?getter-other → failed", "GET /cut?tidy → failed", "GET /missing?function → 404", "GET /missing?object → 404",
+    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /broken?getter-other → failed", "GET /cut?tidy → failed", "GET /cut?tidy-request → failed", "GET /missing?function → 404", "GET /missing?object → 404",
     `GET ${there}/cut?cross → failed`, `GET ${there}/missing?cors → 404`, `GET ${there}/ok?blocked → failed`, "POST /both?apart → 500",
     "UNKNOWN /both?defer → 500", "UNKNOWN /late?defer → 500", "Unhandled rejection: TypeError: Failed to fetch",
   ].sort());
