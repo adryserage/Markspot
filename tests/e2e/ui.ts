@@ -57,14 +57,22 @@ export async function assertModal(page: Page, open: boolean, when: string) {
 /**
  * Waits for the open field to take the typing. assertModal is not enough: the attributes are there
  * as soon as the iframe is in the page, before it is ready and focused. The page sees the focus on
- * the host element only; without a compose frame, the field is the plain one.
+ * the host element only; without a compose frame, the field is the plain one. The focus alone is not
+ * enough either: the menu has it before the field exists, and the frame has no address at first.
  */
 export async function assertTyping(page: Page, when: string) {
   const typing = async () => {
-    if (!(await page.evaluate(() => document.activeElement?.tagName === "MARKSPOT-OVERLAY"))) return false;
+    // A button of the menu gives the host element the focus too: the field must be open as well.
+    const onField = () => {
+      const host = document.querySelector("markspot-overlay");
+      return document.activeElement === host && host?.getAttribute("aria-modal") === "true";
+    };
+    if (!(await page.evaluate(onField))) return false;
     const frames = page.frames().filter((f) => f.url().includes("/compose-frame.html"));
     const focused = await Promise.all(frames.map((f) => f.evaluate(() => document.activeElement?.id === "field").catch(() => false)));
-    return frames.length === 0 || focused.includes(true);
+    if (frames.length > 0) return focused.includes(true);
+    // No compose frame: the plain field, unless the frame is there and has no address yet.
+    return !page.frames().some((f) => f !== page.mainFrame() && ["", "about:blank"].includes(f.url()));
   };
   await until(typing);
   assert.ok(await typing(), when);
