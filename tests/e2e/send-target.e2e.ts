@@ -130,12 +130,15 @@ try {
   await page.waitForTimeout(6000);
   assert.equal(clientA(), "", "Claude Code in the same folder receives nothing");
 
-  // Codex answers, the person replies in the card: the form names the agent, not Claude, and the thread goes to Codex.
+  // Codex answers, then stops listening. The person replies in the card: the send still waits for the chosen Codex
+  // session, so the form names the agent, not Claude, and the thread goes to Codex when it is back.
   // The other note sits on the same element: its pin would take the click.
   assert.deepEqual(await (await openHostStore(await loadConfig())).clearNotes([theirs.id], { includeOpen: true }), [theirs.id]);
   assert.equal((await agent.resolve(mine!.annotation.id, "Marge corrigée", { kind: "agent", id: "codex", name: "Codex" })).kind, "resolved");
-  const codexAgain = await session("client-a", false, true); // the first one left with its note
-  await until(async () => (await agent.listeners(site.url)).some((l) => l.name === NAME && l.agent === "codex"));
+  sessions.at(-1)!.kill(); // the Codex session, if it has not left with its note
+  const codexListens = async () => (await agent.listeners(site.url)).some((l) => l.name === NAME && l.agent === "codex");
+  for (let i = 0; i < 6 && (await codexListens()); i++) await until(async () => !(await codexListens()));
+  assert.equal(await codexListens(), false, "the chosen Codex session no longer listens");
   const label = (n: FlatNode) => n.attributes?.[n.attributes.indexOf("aria-label") + 1] ?? "";
   await until(async () => (await flat(dom)).some((n) => classes(n).includes("pin") && classes(n).includes("resolved") && label(n).includes("Pour le client B")));
   await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle");
@@ -143,12 +146,16 @@ try {
   await click(page, dom, button("Répondre"), "Répondre");
   await until(async () => (await flat(dom)).some((n) => n.nodeName === "BUTTON" && textOf(n).startsWith("Renvoyer")));
   const sendBack = (await flat(dom)).filter((n) => n.nodeName === "BUTTON").map(textOf).filter((text) => text.startsWith("Renvoyer"));
-  assert.deepEqual(sendBack, ["Renvoyer à l'agent"], "the reply button does not say Claude when Codex is the target");
+  assert.deepEqual(sendBack, ["Renvoyer à l'agent"], "the reply button does not say Claude when the chosen Codex session has stopped");
   assert.ok((await flat(dom)).some((n) => n.attributes?.some((value) => /^Réponse à l'agent sur la note \d+$/.test(value))), "nor does the field");
   if (process.env.MARKSPOT_ARTIFACTS) await page.screenshot({ path: join(process.env.MARKSPOT_ARTIFACTS, "send-target-codex-reply.png") });
   await assertTyping(page, "the reply field is ready");
   await page.keyboard.type("Encore trop large");
   await click(page, dom, button("Renvoyer à l'agent"), "Renvoyer à l'agent");
+  await until(async () => (await agent.list({ urlPrefix: site.url }))[0]?.resolution === null);
+  await page.waitForTimeout(3000);
+  assert.equal(codex().includes("Encore trop large") || clientA() !== "", false, "nobody takes the reply while Codex is away");
+  const codexAgain = await session("client-a", false, true);
   const toCodex = () => codex() + codexAgain();
   await until(async () => toCodex().includes("Encore trop large"));
   assert.match(toCodex(), /Marge corrigée[\s\S]*Encore trop large/, "Codex receives the thread");

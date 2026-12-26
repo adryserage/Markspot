@@ -632,8 +632,10 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (!__MARKSPOT_NATIVE__ || !sender.url) return { ok: true, type: "targets", listeners: [], chosen: null, codex: false };
       const reply = await host.request({ type: "listeners", url: sender.url }).catch(() => null);
       const listeners = reply?.type === "listeners" ? reply.listeners : [];
-      const codex = reply?.type === "listeners" && (reply.agents?.includes("codex") === true || reply.listeners.some((l) => l.agent === "codex"));
-      return { ok: true, type: "targets", listeners, chosen: await chosenTarget(sender.url), codex };
+      const chosen = await chosenTarget(sender.url);
+      // The saved choice counts too: a send waits for the Codex session it names, even when it no longer listens.
+      const codex = chosen?.agent === "codex" || (reply?.type === "listeners" && (reply.agents?.includes("codex") === true || reply.listeners.some((l) => l.agent === "codex")));
+      return { ok: true, type: "targets", listeners, chosen, codex };
     }
     case "setTarget":
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
