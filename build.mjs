@@ -95,6 +95,7 @@ const { metafile } = await build({
 const written = new Set(Object.keys(metafile.outputs).map((path) => basename(path)));
 for (const file of await readdir(dist)) if (/^shared-[A-Z\d]{8}\.js$/.test(file) && !written.has(file)) await rm(join(dist, file));
 await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], outfile: join(dist, "overlay.js"), format: "iife" });
+await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook.js"), format: "iife" });
 await build({ ...browser, entryPoints: ["extension/src/compose-frame.ts"], outfile: join(dist, "compose-frame.js"), format: "iife" });
 for (const page of ["export.html", "export.css", "setup.html", "setup.css", "options.html", "options.css", "compose-frame.html", "compose-frame.css"]) await copyFile(join("extension/src", page), join(dist, page));
 

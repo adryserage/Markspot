@@ -1,5 +1,6 @@
 // Format of an annotation. Pure: no Node, no Chrome, no file.
 
+import type { PageEvent } from "./page-events.ts";
 import type { FileChange } from "./changes.ts";
 import type { SourceHint } from "./source-hint.ts";
 import type { StyleOrigin } from "./style-origin.ts";
@@ -111,6 +112,8 @@ export interface NewAnnotation {
   comment: string;
   /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop and Claude Code, none, one or two. */
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
+  /** Console errors and failed requests that the person attached. Page data. */
+  events?: PageEvent[];
   /** The person asks to undo this fix: a note, and the resolution whose diff was on screen. Such a request cannot be edited. */
   undoes?: { id: AnnotationId; resolvedAt: IsoTime };
 }
@@ -190,7 +193,15 @@ export function underUrl(prefix: string, url: string): boolean {
   }
 }
 
-const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp/i;
+const SENSITIVE_PARAM = /token|key|code|secret|pass|pwd|session|auth|sig|jwt|otp|credential/i;
+/** pin as a word of its own (pin, user_pin, userPin, userPIN, PIN): neither shipping, SHIPPING, spinner nor pinned. */
+const PIN_PARAM = /(?<![A-Za-z])pin(?![a-z])|(?<![A-Z])PIN(?![A-Z])|(?<![A-Z])Pin(?![a-z])/;
+/** Does the name of a parameter announce a secret? Read as the server reads it: %63ode is code, even encoded twice. */
+function isSensitiveParam(raw: string): boolean {
+  let name = raw;
+  for (let i = 0, next = decodeLoosely(name); i < MAX_NESTING && next !== name; i++, next = decodeLoosely(name)) name = next;
+  return SENSITIVE_PARAM.test(name) || PIN_PARAM.test(name);
+}
 /** Narrower than for an address: data-key or data-author help to find the element again. */
 const SENSITIVE_ATTRIBUTE = /token|secret|passw|pwd|jwt|csrf|nonce|session|signature|api-?key/i;
 
@@ -229,14 +240,66 @@ function maskPairs(pairs: string, depth: number): string {
     .map((pair) => {
       const cut = pair.indexOf("=");
       if (cut < 0) return pair;
-      if (SENSITIVE_PARAM.test(decodeLoosely(pair.slice(0, cut)))) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
+      if (isSensitiveParam(pair.slice(0, cut))) return `${pair.slice(0, cut)}=${encodeURIComponent(MASK)}`;
+      // A pair behind a ";", found before the decoding: a "&" that was encoded belongs to its value.
+      const raw = maskHiddenPairs(pair.slice(cut + 1));
       // An address passed in a parameter with a neutral name: ?next=%2Fcb%3Ftoken%3D…
-      const value = decodeLoosely(pair.slice(cut + 1));
+      const value = decodeLoosely(raw);
       const masked = maskNamedValues(maskAddress(value, depth + 1));
-      return masked === value ? pair : `${pair.slice(0, cut)}=${encodeURIComponent(masked)}`;
+      return `${pair.slice(0, cut)}=${masked === value ? raw : encodeURIComponent(masked)}`;
     })
     .join("&");
 }
+
+/** A separator of parameters that maskPairs does not split on: ";", or encoded, even twice, or as in JSON (\u0026). */
+const ENCODED_MARK = "%(?:25)*(?:3f|26|23|3b|3d)";
+const PAIR_START = new RegExp(`(?:[?&;#]|%(?:25)*(?:3f|26|23|3b)|\\\\u0026)((?:(?!${ENCODED_MARK})[\\w.[\\]%-]){1,200})(?:=|%((?:25)*)3d)`, "gi");
+/**
+ * The value of a pair, by the number of times its "=" was encoded. It ends at a space or at a "&"
+ * encoded as often or less: one encoded more is part of the value (password=ab%26cd). Between
+ * quotes, it can hold spaces, and quotes behind a backslash; the quotes themselves can be behind one, as in JSON.
+ */
+const PAIR_VALUES = Array.from({ length: MAX_NESTING + 1 }, (_, level) =>
+  new RegExp(`(\\\\{0,8}["'\`])[^\\n]{0,1000}?(?<!\\\\)\\1(?!\\w)|(["'\`])[^\\n]{0,1000}?\\2(?!\\w)|(?:${level === 0 ? "" : `(?!%(?:25){0,${level - 1}}26)`}[^\\s&])+`, "iy"));
+export function maskHiddenPairs(address: string): string {
+  let [masked, done] = ["", 0];
+  for (const start of address.matchAll(PAIR_START)) {
+    const from = start.index + start[0].length;
+    if (from < done || !isSensitiveParam(start[1]!)) continue;
+    const value = PAIR_VALUES[start[2] === undefined ? 0 : Math.min(start[2].length / 2 + 1, MAX_NESTING)]!;
+    value.lastIndex = from;
+    if (!value.test(address)) continue;
+    masked += address.slice(done, from) + encodeURIComponent(MASK);
+    done = value.lastIndex;
+  }
+  return masked + address.slice(done);
+}
+
+/** A path of a text, without what follows it: "/reset/<token>:48:21)" or "/reset/<token>.". */
+function maskTextPath(piece: string): string {
+  const end = /(?::\d{1,9}){0,2}[).,;:]{0,5}$/.exec(piece)!.index;
+  return maskAddress(piece.slice(0, end), 0) + piece.slice(end);
+}
+
+/**
+ * A free text (message, stack) without its secrets: known shapes, named values, bearer tokens and,
+ * in what looks like an address or a query, the same as redactUrl.
+ */
+export const redactText = (text: string): string =>
+  maskNamedValues(
+    maskHiddenPairs(
+      // encodeURIComponent refuses half of a surrogate pair.
+      // First of all: a value between quotes would be cut at its first space.
+      maskHiddenPairs(maskSecrets(text.replace(/\p{Surrogate}/gu, "\ufffd")))
+        .replace(/\b(Bearer\s+)(?=\S*\d)[\w.~+/=-]{8,}/gi, `$1${MASK}`)
+        // An address followed by ":" or "." does not always parse: its password goes first.
+        .replace(/(:\/\/|(?<![\w/.-])\/\/)[^\s/?#"`<>]*@/g, "$1")
+        // A quote ends a path but not a query, where it can be part of a value.
+        .replace(/(?:[^\s"'`<>([{?#][^\s"'`<>?#]*)?[?#]\S*|[^\s"'`<>([{?#][^\s"'`<>?#]*/g, (piece) =>
+          /[?#]/.test(piece) ? maskAddress(piece, 0) : piece.includes("=") && piece.includes("&") ? maskPairs(piece, 0) : maskTextPath(piece),
+        ),
+    ),
+  );
 
 /**
  * Removes the user name and the password (https://name:secret@site), and replaces the value of

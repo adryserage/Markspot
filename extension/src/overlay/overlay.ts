@@ -16,6 +16,7 @@ import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type 
 import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
+import { EventsField } from "./events-field.ts";
 import { changesView, compareView } from "./changes-view.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
@@ -569,6 +570,8 @@ class Overlay {
     const panel = el("form", "panel composer wide");
     const bar = el("div", "panel-bar");
     bar.append(el("span", "panel-title", t("overlay.newNote")), el("span", "grip"));
+    // Read once: what leaves with the note is what the person saw here.
+    const reading = ask({ type: "events" });
     let pad: DrawingPad | null = null;
     let capture: HTMLElement;
     try {
@@ -582,6 +585,7 @@ class Overlay {
       capture = preview;
       panel.classList.remove("wide");
     }
+    const events = new EventsField(await reading, () => field.focus());
     // Escape during decoding: the person has left.
     if (this.#mode !== "composing") {
       this.#discardDraft();
@@ -605,7 +609,7 @@ class Overlay {
     const copy = el("button", "ghost", t("copy.button"));
     copy.type = "button";
     actions.append(cancel, copyImage, copy, save);
-    panel.append(bar, capture, field.element, hint, actions);
+    panel.append(bar, capture, field.element, events.element, hint, actions);
 
     copyImage.addEventListener("click", async (e) => {
       if (!e.isTrusted) return;
@@ -637,6 +641,7 @@ class Overlay {
         viewport,
         comment,
         strokes: pad?.strokes ?? [],
+        events: events.attached,
       });
       save.disabled = copy.disabled = false;
       if (!reply.ok || reply.type !== "saved") {

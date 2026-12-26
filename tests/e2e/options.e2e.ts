@@ -56,6 +56,13 @@ await withOptions(resolve("dist/cli.js"), async ({ page, dataDir, dispatchKey, e
   assert.equal(await ended, 2, "unchecked: the session stops");
   console.log("ok: permanent listening, on then off, for a session that listens");
 
+  const fromLoad = page.getByLabel("Listen from page load on localhost");
+  assert.equal(await fromLoad.isChecked(), false, "off by default");
+  await fromLoad.check();
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[name="eventsFromLoad"]')?.checked);
+  console.log("ok: from page load, off by default, kept after a reload");
+
   await page.getByLabel("Always listen to Markspot").check();
   await page.getByLabel("Claude Desktop and Claude Code can send notes").check();
   for (let i = 0; i < 40 && !(await readDesktopSend(dataDir, dispatchKey)); i++) await page.waitForTimeout(100);
@@ -90,6 +97,16 @@ await withOptions(null, async ({ page }) => {
   await page.getByRole("link", { name: "Open setup" }).waitFor();
   assert.equal(await page.getByLabel("Permanent listening").isVisible(), false);
   assert.equal(await page.getByLabel("Auto (browser language)").isChecked(), true, "the language works without the local program");
+  const fromLoad = page.getByLabel("Listen from page load on localhost");
+  assert.equal(await fromLoad.isChecked(), false);
+  await fromLoad.check();
+  await page.getByText("Saved.").waitFor();
+  const registered = () => page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).flatMap((script) => script.js));
+  for (const [on, files] of [[true, ["dist/page-hook.js"]], [false, []]] as const) {
+    await fromLoad.setChecked(on);
+    for (let i = 0; i < 40 && (await registered()).length !== files.length; i++) await page.waitForTimeout(100);
+    assert.deepEqual(await registered(), files);
+  }
   if (shots) await page.screenshot({ path: join(shots, "options-no-host.png") });
-  console.log("ok: without the local program, only the language");
+  console.log("ok: without the local program, only the language and the page errors");
 });

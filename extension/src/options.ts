@@ -1,9 +1,10 @@
-// "Options" page: Chrome opens it from "Options" in the icon's menu. The language stays in the browser;
-// the other options belong to the local program, which keeps them in the notes folder.
+// "Options" page: Chrome opens it from "Options" in the icon's menu. The language and the page errors
+// stay in the browser; the other options belong to the local program, which keeps them in the notes folder.
 
 import { parseLangChoice, setLang, t, type Key } from "../../src/core/i18n.ts";
 import type { WakeUp } from "../../src/core/protocol.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
+import { FROM_LOAD_KEY, readFromLoad } from "./page-events.ts";
 import { ask, type HostOption, type HostOptions } from "./messages.ts";
 
 declare const __MARKSPOT_NATIVE__: boolean;
@@ -55,23 +56,29 @@ async function translate(): Promise<void> {
   for (const input of inputs("lang")) input.checked = input.value === choice;
 }
 
+async function showFromLoad(): Promise<void> {
+  const on = await readFromLoad();
+  for (const input of inputs("eventsFromLoad")) input.checked = on;
+}
+
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
   if (input.name === "lang") {
     // The worker and the open pages follow the storage.
     void chrome.storage.local.set({ [LANG_KEY]: parseLangChoice(input.value) });
-  } else if (input.name === "wakeUp") void change({ name: "wakeUp", value: input.value as WakeUp });
+  } else if (input.name === "eventsFromLoad") void chrome.storage.local.set({ [FROM_LOAD_KEY]: input.checked });
+  else if (input.name === "wakeUp") void change({ name: "wakeUp", value: input.value as WakeUp });
   else void change({ name: input.name as "alwaysListen" | "desktopSend", value: input.checked });
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes[LANG_KEY]) return;
-  void translate().then(() => (saved.textContent = t("options.saved")));
+  if (area !== "local" || !(changes[LANG_KEY] || changes[FROM_LOAD_KEY])) return;
+  void Promise.all([translate(), showFromLoad()]).then(() => (saved.textContent = t("options.saved")));
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refresh();
 });
 
-await translate();
+await Promise.all([translate(), showFromLoad()]);
 await refresh();
 setInterval(() => {
   if (!document.hidden) void refresh();

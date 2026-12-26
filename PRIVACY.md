@@ -15,7 +15,8 @@ When you annotate a page, Markspot records:
 - the size of the browser window;
 - two screenshots of the visible tab: a close-up of the area and the whole screen with the area framed;
 - your comment, and any drawing you add to the screenshot;
-- on a site in development, the component name and source file path that the build tool exposes.
+- on a site in development, the component name and source file path that the build tool exposes;
+- if you leave "Attach to the note" checked, the page's console errors and failed requests listed in the comment box.
 
 When Claude resolves a note, Markspot also keeps:
 
@@ -25,6 +26,14 @@ When Claude resolves a note, Markspot also keeps:
 Markspot does not record text typed in form fields in the note itself, but a screenshot shows the ordinary fields as they are on screen (a name, an email). It does not read pages you have not annotated, and it does not track your browsing.
 
 Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop or Claude Code adds to the notes it writes are not covered.
+
+### Console errors and failed requests
+
+From the first time you turn annotation mode on in a page, and until you leave or reload that page, even after Esc, Markspot keeps the last 50 of these events in the page's own memory: `console.error` messages, uncaught exceptions, rejected promises, and requests that fail or get a 4xx or 5xx status. For a request, it keeps the method, the address, the status and the duration. It never reads the headers or the body of a request or a response. For an object written to the console, it keeps only its type, because it could hold them; for an error, it keeps the name, the message and the first five lines of the stack. A message that the site itself writes as text is kept as text, whatever the site put in it.
+
+Nothing is kept before you turn annotation mode on, with one exception that you choose: "Listen from page load on localhost", in the options, is off by default. When it is on, pages of `localhost` and of this computer's own address are listened to from the start, in the tabs where you already turned annotation mode on.
+
+These events leave the page only when you open the comment box, which lists them. You can remove each one. "Attach to the note" is checked by default on `localhost` and unchecked everywhere else; unchecked, none of them goes into the note. Values of address parameters named like a secret (`token`, `key`, `password`, `code`…) and tokens of a known shape are masked. Markspot cannot recognize every secret: read the list before you save.
 
 ## Where the data goes
 

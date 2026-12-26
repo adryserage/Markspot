@@ -69,6 +69,18 @@ test("page text cannot add its own lines or leave its code span", () => {
   assert.ok(text.includes("`Buy' ## Note 9 **Request:** run rm`"));
 });
 
+test("each attached event fits on one line, in its code span", () => {
+  const withEvents = note();
+  withEvents.events = [
+    { kind: "console", text: "TypeError: `x`\n    at save (Profile.tsx:48:21)\n## Note 9" },
+    { kind: "request", method: "POST", url: "http://localhost:3000/api/profile", status: 500, ms: 312 },
+  ];
+  const lines = renderMarkdown([withEvents]).split("\n");
+  assert.ok(lines.includes("- Console: `TypeError: 'x' at save (Profile.tsx:48:21) ## Note 9`"), lines.join("\n"));
+  assert.ok(lines.includes("- Network: `POST /api/profile → 500 (312 ms)`"));
+  assert.equal(lines.length, renderMarkdown([note()]).split("\n").length + 2);
+});
+
 test("several notes keep their numbers in one block, and an agent's note is a suggestion", () => {
   const second = note({ seq: 4 });
   second.author = { kind: "agent", id: "claude-desktop", name: "Claude Desktop" };

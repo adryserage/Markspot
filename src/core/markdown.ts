@@ -6,6 +6,7 @@
 
 import { t } from "./i18n.ts";
 import type { Annotation } from "./model.ts";
+import { describePageEvent } from "./page-events.ts";
 import { describeStyleOrigin } from "./style-origin.ts";
 
 /** The styles that say something: neither empty, nor left at their neutral value. */
@@ -18,7 +19,7 @@ export function nonEmptyStyles(styles: Record<string, string>): Record<string, s
 const flat = (text: string) => text.replaceAll("`", "'").replace(/\s+/g, " ").trim();
 const code = (text: string) => `\`${flat(text)}\``;
 
-function renderNote({ seq, author, page, comment, mark, viewport }: Annotation): string {
+function renderNote({ seq, author, page, comment, mark, viewport, events = [] }: Annotation): string {
   const { selector, text, tag, attributes, styles, sourceHint, styleOrigins } = mark.anchor;
   const attributeList = Object.entries(attributes).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(" ");
   const styleList = Object.entries(nonEmptyStyles(styles)).map(([name, value]) => `${name}: ${value}`).join("; ");
@@ -37,6 +38,7 @@ function renderNote({ seq, author, page, comment, mark, viewport }: Annotation):
   if (styleList) lines.push(`- ${t("copy.styles")} ${code(styleList)}`);
   if (styleOrigins) lines.push(`- ${t("copy.styleOrigins")}`, ...styleOrigins.map((origin) => `  - ${code(describeStyleOrigin(origin))}`));
   if (viewport) lines.push(`- ${t("copy.screen")} ${viewport.width}×${viewport.height}`);
+  for (const event of events) lines.push(`- ${t(event.kind === "console" ? "copy.console" : "copy.network")} ${code(describePageEvent(event, page.url))}`);
   // An agent may have copied a text from the page: its note is a suggestion, not a request.
   // Its text fits on one line: it cannot imitate another note.
   const byAgent = author.kind === "agent";

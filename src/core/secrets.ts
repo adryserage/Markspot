@@ -58,9 +58,14 @@ export function findJoinedSecrets(text: string, starts: number[]): Array<{ start
 
 export const maskSecrets = (text: string, mask = MASK): string => text.replace(SHAPES, () => mask);
 
-/** `name: value` or `"name":"value"` in an attribute (data-config in JSON), when the name announces a secret. */
-const NAMED_VALUE = /((?:token|secret|passw(?:or)?d|pwd|jwt|csrf|api[-_]?key|private[-_]?key)[\w-]{0,100}["']?\s*[:=]\s*["']?)([^"'\s,;&{}[\]]{6,})/gi;
+/** `name: value` or `"name":"value"` in an attribute (data-config in JSON, or JSON inside JSON: \"name\":\"value\"), when the name announces a secret. A quote behind a backslash is part of the value, unless it ends it. */
+const SECRET_KEY = "(?:token|secret|passw(?:or)?d|pwd|jwt|csrf|api[-_]?key|private[-_]?key)[\\w-]{0,100}";
+const NAMED_VALUE = new RegExp(`(${SECRET_KEY}\\\\{0,8}["']?\\s*[:=]\\s*\\\\{0,8}["']?)(?!\\\\{0,8}["'])((?:[^"'\\s,;&{}[\\]]|(?<=\\\\)["'](?=[^"'\\s,;&{}[\\]:])){6,})`, "gi");
 export const maskNamedValues = (text: string): string => text.replace(NAMED_VALUE, (_all, name: string) => `${name}${MASK}`);
+
+/** "name":"value" in JSON, also inside another JSON text: the whole value, whatever it holds, up to the quote that ends it. */
+const JSON_VALUE = new RegExp(`((\\\\{0,8}["'])[\\w-]{0,50}?${SECRET_KEY}\\2\\s*:\\s*(\\\\{0,8}["']))[^\\n]{0,1000}?(?<!\\\\)\\3`, "gi");
+export const maskJsonValues = (text: string): string => text.replace(JSON_VALUE, (_all, start: string, _key, quote: string) => `${start}${MASK}${quote}`);
 
 const ONE_TIME_WORD = "(?:reset|verify|verification|confirm|confirmation|activate|activation|invites?|invitations?|magic|unsubscribe)";
 /** The pages whose address ends with a single-use token: /reset/<token>, /verify-email/<token>. */
