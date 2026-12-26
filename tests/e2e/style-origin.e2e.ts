@@ -18,6 +18,11 @@ const RULES = 10_000;
 /** Fills a page of a big site. The shared computer of the tests can be slow: the limit is wide. */
 const LIMIT_MS = 1500;
 
+/** One sheet that gives many styles and carries a source map of about 1 MB, as webpack's style-loader writes it. */
+const MAP = Buffer.from(JSON.stringify({ version: 3, sources: ["src/styles/mapped.scss"], sourcesContent: ["a".repeat(750_000)], names: [], mappings: "" })).toString("base64");
+const MAPPED = `<!doctype html><title>Mapped</title><style>#mapped { color: rgb(1, 2, 3); background-color: rgb(4, 5, 6); font-family: monospace; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: 1px; text-align: center; border: 2px solid rgb(7, 8, 9); border-radius: 5px; box-shadow: 0 0 3px rgb(1, 1, 1); opacity: 0.9; display: flex; position: relative; width: 300px; height: 60px; margin: 10px; padding: 8px; gap: 4px; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; z-index: 2 }
+/*# sourceMappingURL=data:application/json;charset=utf-8;base64,${MAP} */</style><div><p id="mapped">Mapped</p></div>`;
+
 const html = await readFile(join(import.meta.dirname, "../fixtures/style-origin.html"), "utf8");
 const server = createServer((request, response) => {
   const path = (request.url ?? "").split("?")[0];
@@ -29,7 +34,8 @@ const server = createServer((request, response) => {
         ? `:root { --big: 7px } ${Array.from({ length: RULES }, (_, i) => `.u${i} > .x, .v${i} { padding: ${i % 9}px; color: rgb(${i % 256}, 0, 0); --w${i}: 1px }`).join("\n")} #big { padding: var(--big) }`
         : null;
   response.writeHead(200, { "content-type": `text/${css === null ? "html" : "css"}; charset=utf-8` });
-  response.end(css ?? (path === "/big" ? '<!doctype html><title>Big</title><link rel="stylesheet" href="/big.css"><div><p id="big" class="x">Big</p></div>' : html.replace("{{CDN}}", `${cdn}cdn.css`)));
+  const big = '<!doctype html><title>Big</title><link rel="stylesheet" href="/big.css"><div><p id="big" class="x">Big</p></div>';
+  response.end(css ?? (path === "/big" ? big : path === "/mapped" ? MAPPED : html.replace("{{CDN}}", `${cdn}cdn.css`)));
 });
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -65,6 +71,23 @@ async function anchorOf(page: Awaited<ReturnType<typeof open>>, id: string): Pro
   assert.equal(found.selector, `#${id}`);
   await page.waitForTimeout(300);
   return found;
+}
+
+/** The note on the element of the same name, and how long the click waited: the page's main thread is watched, as the person feels it. */
+async function measured(name: string): Promise<ElementAnchor & { longest: number }> {
+  const page = await open(`${url}${name}`);
+  try {
+    await page.evaluate(() => {
+      const seen = window as unknown as { longest: number };
+      seen.longest = 0;
+      let last = performance.now();
+      setInterval(() => ((seen.longest = Math.max(seen.longest, performance.now() - last)), (last = performance.now())), 1);
+    });
+    const anchor = await anchorOf(page, name);
+    return { ...anchor, longest: await page.evaluate(() => Math.round((window as unknown as { longest: number }).longest)) };
+  } finally {
+    await page.close();
+  }
 }
 
 await loadExtension(cdp, CDP_URL);
@@ -158,23 +181,17 @@ try {
   assert.deepEqual(errors, [], "an error in the page");
   console.log("ok: inheritance, nesting, style attribute, container, circle and cascade");
 
-  // How long the click waits on a big sheet. The page's main thread is watched, as the person feels it.
-  const big = await open(`${url}big`);
-  try {
-    await big.evaluate(() => {
-      const seen = window as unknown as { longest: number };
-      seen.longest = 0;
-      let last = performance.now();
-      setInterval(() => ((seen.longest = Math.max(seen.longest, performance.now() - last)), (last = performance.now())), 1);
-    });
-    const { styleOrigins } = await anchorOf(big, "big");
-    assert.deepEqual(styleOrigins?.find((o) => o.property === "padding")?.chain, ["--big → 7px"]);
-    const longest = await big.evaluate(() => Math.round((window as unknown as { longest: number }).longest));
-    assert.ok(longest < LIMIT_MS, `the page was blocked for ${longest} ms`);
-    console.log(`ok: ${RULES} rules, the page was blocked for ${longest} ms at most`);
-  } finally {
-    await big.close();
-  }
+  const big = await measured("big");
+  assert.deepEqual(big.styleOrigins?.find((o) => o.property === "padding")?.chain, ["--big → 7px"]);
+  assert.ok(big.longest < LIMIT_MS, `the page was blocked for ${big.longest} ms`);
+  console.log(`ok: ${RULES} rules, the page was blocked for ${big.longest} ms at most`);
+
+  const mapped = await measured("mapped");
+  const found = mapped.styleOrigins ?? [];
+  assert.ok(found.length >= 15, `${found.length} origins`);
+  assert.deepEqual([...new Set(found.map((o) => o.file))], ["src/styles/mapped.scss"]);
+  assert.ok(mapped.longest < LIMIT_MS, `the page was blocked for ${mapped.longest} ms`);
+  console.log(`ok: ${found.length} styles of a sheet with a 1 MB source map, the page was blocked for ${mapped.longest} ms at most`);
 } finally {
   await store.clear({ state: "all", urlPrefix: url });
   await page.close();

@@ -230,10 +230,10 @@ test("crafted text and large frames stay fast", () => {
     const long = piece.repeat(100_000 / piece.length);
     quick(piece, () => void (findSecrets(long), maskNamedValues(long), redactText(long)));
   }
-  for (const piece of ["var(", "var(--a,", "--a:var(--a)", "url(\"", ":is(", "[", "\\", "(", "/*", ".a,"]) {
+  for (const piece of ["a-", "x ", "var(", "var(--a,", "--a:var(--a)", "url(\"", ":is(", "[", "\\", "(", "/*", ".a,"]) {
     const long = piece.repeat(100_000 / piece.length);
     const lookup: Lookup = () => ({ value: long, next: lookup });
-    quick(piece, () => void (resolveChain(long, lookup), specificity(long), cleanStyleOrigins([{ property: "color", name: "color", value: long, selector: long, file: long, chain: [long] }])));
+    quick(piece, () => void (resolveChain(long, lookup), specificity(long), cleanStyleOrigins(Array(10).fill({ property: "color", name: "color", value: long, selector: `.${long}`, file: long, chain: [long] }))));
   }
   const size = 16 * 1024 * 1024;
   const frame = Buffer.alloc(4 + size, " ");

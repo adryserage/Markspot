@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { ownChrome } from "./own-chrome.ts";
 
 const AT_ONCE = 3;
+/** Started first: the others then fill the time they take. */
+const LONGEST = ["remote-link", "style-origin", "edit-delete"];
 const LIMIT_MS = 5 * 60_000;
 /** By hand only: one costs Claude turns, the other downloads the store's extension (npm run e2e:store). */
 const BY_HAND = ["real-session", "store-extension"];
@@ -45,7 +47,7 @@ async function run(name: string): Promise<boolean> {
   return code === 0;
 }
 
-const queue = [...names];
+const queue = [...LONGEST.filter((name) => names.includes(name)), ...names.filter((name) => !LONGEST.includes(name))];
 let failed = 0;
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {
   for (let name = queue.shift(); name; name = queue.shift()) if (!(await run(name))) failed++;

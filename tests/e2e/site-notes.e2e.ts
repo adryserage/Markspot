@@ -11,7 +11,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
+import { assertModal, assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const SESSION = `essai-site-${process.pid}`;
@@ -41,12 +41,12 @@ const find = async (comment: string) => (await agent.list({})).find((t) => t.ann
 async function write(page: Page, selector: string, comment: string): Promise<void> {
   const box = (await page.locator(selector).boundingBox())!;
   await page.mouse.click(box.x + 10, box.y + box.height / 2);
-  await page.waitForTimeout(800);
+  await assertTyping(page, `field ready for: ${comment}`);
   await page.keyboard.type(comment);
   await page.keyboard.press("Enter");
   await until(async () => Boolean(await find(comment)));
   assert.ok(await find(comment), `note saved: ${comment}`);
-  await page.waitForTimeout(300);
+  await assertModal(page, false, `field closed after: ${comment}`);
 }
 const pins = async (dom: CDPSession) => (await flat(dom)).filter((n) => classes(n).includes("pin")).length;
 const comments = async (dom: CDPSession) => (await flat(dom)).filter((n) => classes(n).includes("menu-comment")).map(textOf);

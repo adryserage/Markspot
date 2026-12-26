@@ -42,3 +42,28 @@ export async function click(page: Page, cdp: CDPSession, pick: (n: FlatNode, tex
   assert.fail(`${what} not found`);
 }
 export const button = (label: string) => (n: FlatNode, text: string) => n.nodeName === "BUTTON" && text === label;
+/** The host element's two attributes are there when a field is open, and only then. */
+export async function assertModal(page: Page, open: boolean, when: string) {
+  const expected = open ? "dialog,true" : ",";
+  const seen = () => page.evaluate(() => {
+    const host = document.querySelector("markspot-overlay")!;
+    return [host.getAttribute("role"), host.getAttribute("aria-modal")].join();
+  });
+  await until(async () => (await seen()) === expected);
+  assert.equal(await seen(), expected, when);
+}
+/**
+ * Waits for the open field to take the typing. assertModal is not enough: the attributes are there
+ * as soon as the iframe is in the page, before it is ready and focused. The page sees the focus on
+ * the host element only; without a compose frame, the field is the plain one.
+ */
+export async function assertTyping(page: Page, when: string) {
+  const typing = async () => {
+    if (!(await page.evaluate(() => document.activeElement?.tagName === "MARKSPOT-OVERLAY"))) return false;
+    const frames = page.frames().filter((f) => f.url().includes("/compose-frame.html"));
+    const focused = await Promise.all(frames.map((f) => f.evaluate(() => document.activeElement?.id === "field").catch(() => false)));
+    return frames.length === 0 || focused.includes(true);
+  };
+  await until(typing);
+  assert.ok(await typing(), when);
+}

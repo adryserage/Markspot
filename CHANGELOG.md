@@ -18,13 +18,13 @@ After the update, run `markspot install`.
 - One prompt pasted in Claude Code installs Markspot, and one click in the browser is left. The README has it. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - A Claude Code plugin brings the MCP server, the skill and the `/markspot:install` command. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` opens the Chrome Web Store page of the extension and says when the extension connects. `--no-open` keeps the "to do" line. ([#65](https://github.com/adryserage/Markspot/issues/65))
-- A note says where each style is written: the CSS declaration, its `var()` chain down to the final value, the selector or the Tailwind class, and the file when the page gives it. Claude changes the token instead of writing a fixed value. Style sheets from another origin cannot be read: the note then keeps the computed value alone. ([#69](https://github.com/adryserage/Markspot/issues/69))
+- A note says where each style is written: the CSS declaration, its `var()` chain down to the final value, the selector or the Tailwind class, and the file when the page gives it. Claude changes the token instead of writing a fixed value. Style sheets from another origin cannot be read: the note then keeps the computed value alone. ([#69](https://github.com/adryserage/Markspot/issues/69), [#127](https://github.com/adryserage/Markspot/issues/127))
 
 ### Changed
 
 - The README is shorter, starts with what Markspot does and shows its features in short animations. The details moved to guides in `docs/`, in English and in French: installation and troubleshooting, sending notes, another computer, privacy and security. ([#99](https://github.com/adryserage/Markspot/issues/99))
 - English is the default language of the documentation, and each document has a French version next to it, named `.fr.md`: the privacy policy, the security policy, the contribution guide and the design notes now have both. ([#105](https://github.com/adryserage/Markspot/issues/105))
-- The local program is half its former size, and the extension's code is a quarter smaller. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- The local program is a third of its former size, and the extension's code is almost half smaller. ([#115](https://github.com/adryserage/Markspot/issues/115), [#130](https://github.com/adryserage/Markspot/issues/130))
 
 ### Fixed
 

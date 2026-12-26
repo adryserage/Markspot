@@ -38,7 +38,7 @@
     "icons": "node scripts/icons.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/unit/",
-    "smoke": "node tests/smoke-mcp.ts && node tests/smoke-listen.ts && node tests/smoke-desktop.ts && node --test tests/smoke-install.ts",
+    "smoke": "node --test tests/smoke-*.ts",
     "e2e:store": "node tests/e2e/store-extension.e2e.ts",
     "e2e:real": "npm run build && node tests/e2e/real-session.e2e.ts",
     "e2e": "node tests/e2e/run.ts"

@@ -18,7 +18,7 @@ export interface FileChange {
 export const MAX_CHANGES = 50;
 /** For all the files of a note: a thread goes to the extension in one frame of 1 MB. */
 export const MAX_DIFF_CHARS = 100_000;
-export const DIFF_LINES_SHOWN = 200;
+const DIFF_LINES_SHOWN = 200;
 
 /** A relative path, which cannot carry the name of a home folder. Control and direction characters would falsify its display. */
 export const isProjectPath = (path: string): boolean =>
