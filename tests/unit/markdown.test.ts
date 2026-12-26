@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { setLang } from "../../src/core/i18n.ts";
 import { renderMarkdown } from "../../src/core/markdown.ts";
-import type { Annotation, Resolution, Turn } from "../../src/core/model.ts";
+import { UNSIGNED_ID, type Annotation, type Resolution, type Turn } from "../../src/core/model.ts";
 
 afterEach(() => setLang("en"));
 
@@ -106,6 +106,13 @@ test("the thread follows the request in order, an answer stays on one line, and 
   assert.match(text, /answer it and change no file/);
   assert.doesNotMatch(renderMarkdown([{ annotation: note() }]), /change no file/);
   assert.doesNotMatch(renderMarkdown([{ ...thread, turns: [], resolution: { author: user, reply: "Réglée à la main." } as Resolution }]), /à la main/);
+});
+
+test("an unsigned reply is still the last word: it ends an older question, or asks one", () => {
+  const unsigned = (text: string) => ({ author: { kind: "agent", id: UNSIGNED_ID, name: "unknown" }, text }) as Turn;
+  const asked = { ...note(), comment: "? pourquoi 37 px" };
+  assert.doesNotMatch(renderMarkdown([{ annotation: asked, turns: [unsigned("Mets 20 px")] }]), /change no file/);
+  assert.match(renderMarkdown([{ annotation: note(), turns: [unsigned("? pourquoi 37 px")] }]), /answer it and change no file/);
 });
 
 test("a copy says how many older messages are missing", () => {

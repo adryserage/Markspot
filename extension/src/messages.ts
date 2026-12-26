@@ -59,10 +59,10 @@ export type OverlayRequest =
   | { type: "resolve"; id: AnnotationId; reply: string }
   | { type: "reopen"; id: AnnotationId }
   /**
-   * The person answers Claude under a resolved note, which is open again. turnId: the draft of the new screenshot when
-   * captured, otherwise an id from the page, so that a second try does not write the message twice.
+   * The person answers Claude under a resolved note, which is open again. turnId: the same for a second try with
+   * the same text, which is then written once. draftId: the new screenshot, or null without one.
    */
-  | { type: "reply"; id: AnnotationId; turnId: string; captured: boolean; resolvedAt: string; text: string }
+  | { type: "reply"; id: AnnotationId; turnId: string; draftId: string | null; resolvedAt: string; text: string }
   /** Opens the export page in a new tab. */
   | { type: "openExport" }
   /** Opens the "Setup" page in a new tab. */

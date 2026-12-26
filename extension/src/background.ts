@@ -9,6 +9,7 @@ import { ulid } from "ulid";
 import {
   LOCAL_SCOPE,
   LOCAL_USER,
+  UNSIGNED_ID,
   messageCount,
   pageKeyOf,
   redactUrl,
@@ -108,7 +109,7 @@ let copied = new Map<string, string>();
  * A local program older than 0.6.0 says nothing: the note then keeps its author.
  */
 function hostView(thread: Thread): NoteView {
-  const unsigned: Author = { kind: "agent", id: "unsigned", name: t("overlay.unsigned") };
+  const unsigned: Author = { kind: "agent", id: UNSIGNED_ID, name: t("overlay.unsigned") };
   const annotation: Annotation = thread.verified === false ? { ...thread.annotation, author: unsigned } : thread.annotation;
   // An answer from Claude can come from a computer without the key: like the resolution, it keeps its author.
   const turns = (thread.turns ?? []).map((turn) => (turn.verified !== true && turn.author.kind === "user" ? { ...turn, author: unsigned } : turn));
@@ -573,8 +574,8 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "state", note: hostView(answer.thread) };
     }
     case "reply": {
-      const capture = request.captured ? await readDraft(request.turnId) : null;
-      if (request.captured && !capture) return { ok: false, error: t("worker.captureExpired") };
+      const capture = request.draftId ? await readDraft(request.draftId) : null;
+      if (request.draftId && !capture) return { ok: false, error: t("worker.captureExpired") };
       const answer = await host.request(
         {
           type: "reply",
@@ -591,7 +592,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         // A local program that does not know threads refuses the message as invalid.
         return { ok: false, error: t(reason === "resolution changed" ? "worker.claudeReplied" : reason === "thread full" ? "worker.threadFull" : reason === "thread busy" ? "worker.threadBusy" : reason === "note not found" ? "worker.noteNotFound" : reason === "request to undo" ? "worker.refused" : "worker.refusedUpdate") };
       }
-      if (capture) await discardDraft(request.turnId);
+      if (request.draftId) await discardDraft(request.draftId);
       // It shows the fix the person just answered. Resolved again meanwhile: the capture of the new fix stays.
       if (!answer.thread.resolution) await dropAfter([request.id]);
       await forgetCopied([request.id]); // a new round: the copied text is no longer the whole note

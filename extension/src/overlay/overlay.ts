@@ -1021,8 +1021,9 @@ class Overlay {
       return;
     }
     this.#replyDraft = captured?.draftId ?? null;
-    // Without a screenshot, an id of the same shape as a draft's.
-    const turnId = captured?.draftId ?? Array.from(crypto.getRandomValues(new Uint8Array(26)), (b) => "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[b % 32]).join("");
+    // An id of the same shape as a draft's.
+    const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(26)), (b) => "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[b % 32]).join("");
+    let message = { id: captured?.draftId ?? newId(), text: "" };
 
     const field = new CommentField({
       value: "",
@@ -1055,12 +1056,14 @@ class Overlay {
       const text = field.value.trim();
       if (!text) return field.focus();
       send.disabled = true;
-      const reply = await ask({ type: "reply", id: annotation.id, turnId, captured: captured !== null, resolvedAt: resolution.resolvedAt, text });
+      // The same text sent again is one message. Corrected, it is another one: the first may be written, its answer lost.
+      message = { id: message.text && message.text !== text ? newId() : message.id, text };
+      const reply = await ask({ type: "reply", id: annotation.id, turnId: message.id, draftId: captured?.draftId ?? null, resolvedAt: resolution.resolvedAt, text });
       send.disabled = false;
       if (!reply.ok || reply.type !== "state") {
-        const message = t("common.notSaved", { error: reply.ok ? t("common.unexpected") : reply.error });
-        if (!form.isConnected) return this.#menu.notify(message);
-        hint.textContent = message;
+        const failure = t("common.notSaved", { error: reply.ok ? t("common.unexpected") : reply.error });
+        if (!form.isConnected) return this.#menu.notify(failure);
+        hint.textContent = failure;
         hint.classList.add("error");
         return;
       }

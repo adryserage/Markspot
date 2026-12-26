@@ -308,6 +308,25 @@ try {
   assert.equal((await current()).resolution?.reply, "Juste après", "and the new answer stays: the reply is not sent again");
   await page.screenshot({ path: join(ARTIFACTS, "thread-5-kept.png") });
   console.log("ok: a reply crossed by a new answer says whether it was saved");
+
+  // The first text was written although the card says it was not saved: the corrected one still comes last.
+  const { draft: lost } = await replyOpen();
+  await answerAgain("Encore entre-temps");
+  await page.keyboard.type("Supprime");
+  await click(page, dom, button("Renvoyer à Claude"), "Renvoyer à Claude");
+  await until(async () => (await said()).some((text) => text.startsWith("Non enregistré")));
+  assert.equal((await elsewhere.reply(id, { turnId: lost, resolvedAt: (await current()).resolution!.resolvedAt, text: "Supprime" })).kind, "replied");
+  await click(page, dom, (n) => classes(n).includes("comment-frame"), "the field");
+  await fieldReady();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" juste la couleur");
+  await click(page, dom, button("Renvoyer à Claude"), "Renvoyer à Claude");
+  await until(async () => (await threadTexts()).at(-1) === "Supprime juste la couleur");
+  assert.deepEqual((await threadTexts()).slice(-2), ["Supprime", "Supprime juste la couleur"], "the correction is the last word");
+  assert.ok((await current()).turns!.at(-1)!.captures?.zone, "with its screenshot");
+  await until(async () => (await drafts()).length === 0);
+  assert.deepEqual(await drafts(), [], "which leaves the browser");
+  console.log("ok: a corrected reply is not mistaken for the first one");
   console.log("thread test passed");
 } finally {
   listener?.kill();

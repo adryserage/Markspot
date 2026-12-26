@@ -183,9 +183,11 @@ export const isWhollyTrusted = (thread: Thread): boolean =>
   isUsersOwn(thread) && !thread.incompleteTurns && (thread.turns ?? []).every((turn, i) => turn.verified === true && turn.n === i + 1);
 /** The comment, the thread, and Claude's answer still in place. What the person says when resolving by hand is not a message. */
 export const messageCount = ({ turns = [], resolution }: Thread): number => 1 + turns.length + (resolution?.author.kind === "agent" ? 1 : 0);
+/** Id of the author the extension shows for an unsigned message of a person: it is still the last word of the thread. */
+export const UNSIGNED_ID = "unsigned";
 /** The person's last message starts with "?": Claude answers it and changes no file. */
 export function isQuestion({ annotation, turns = [] }: Pick<Thread, "annotation" | "turns">): boolean {
-  const last = turns.findLast((turn) => turn.author.kind === "user")?.text ?? annotation.comment;
+  const last = turns.findLast(({ author }) => author.kind === "user" || author.id === UNSIGNED_ID)?.text ?? annotation.comment;
   return last.trimStart().startsWith("?");
 }
 export type ThreadState = "open" | "resolved";

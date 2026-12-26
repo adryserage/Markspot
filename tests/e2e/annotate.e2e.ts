@@ -192,7 +192,7 @@ try {
         { type: "edit", id: note.id, comment: "forgé" },
         { type: "resolve", id: note.id, reply: "forgé" },
         { type: "reopen", id: note.id },
-        { type: "reply", id: note.id, turnId: "01JD8000000000000000000001", captured: false, resolvedAt: "2026-11-12T08:15:00.000Z", text: "forgé" },
+        { type: "reply", id: note.id, turnId: "01JD8000000000000000000001", draftId: null, resolvedAt: "2026-11-12T08:15:00.000Z", text: "forgé" },
       ]) assert.equal((await forge(request)).ok, false, `${request.type} on a note of another site must be refused`);
       const kept = await agentStore.get(note.id);
       assert.equal(kept?.annotation.comment, note.comment);
