@@ -231,11 +231,12 @@ const args = process.argv.slice(2);
 appendFileSync(process.env.HOME + "/codex.log", args.join(" ") + "\\n");
 let toml = "";
 try { toml = readFileSync(home + "/config.toml", "utf8"); } catch {}
-const table = /\\n?\\[mcp_servers\\.markspot\\]\\n(?:(?!\\[).*\\n?)*(?:\\[mcp_servers\\.markspot\\.env\\]\\n(?:(?!\\[).*\\n?)*)?/;
+// Like the real one: dotted keys are the same server, and the comments above and on the line of a table go with it.
+const table = /^markspot\\.command/m.test(toml) ? /(?:^markspot\\..*\\n)+/m : /\\n?(?:#.*\\n)*\\[mcp_servers\\.markspot\\].*\\n(?:(?!\\[).*\\n?)*(?:\\[mcp_servers\\.markspot\\.env\\]\\n(?:(?!\\[).*\\n?)*)?/;
 const found = table.exec(toml.replace(/"""[^]*?"""/g, ""))?.[0];
 if (!found || toml.includes("broken")) process.exit(1);
 if (args[1] === "get") {
-  const [server, variables = ""] = found.split("[mcp_servers.markspot.env]");
+  const [server, variables = ""] = found.replace(/^markspot\\./gm, "").split("[mcp_servers.markspot.env]");
   const value = (name) => JSON.parse(new RegExp("^" + name + " = (.*)$", "m").exec(server)?.[1] ?? "null");
   const env = Object.fromEntries([...variables.matchAll(/^(\\w+) = (.*)$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
   console.log(JSON.stringify({ name: "markspot", enabled: true, transport: { type: "stdio", command: value("command"), args: value("args"), env }, tool_timeout_sec: value("tool_timeout_sec") }));
@@ -244,6 +245,12 @@ if (args[1] === "get") {
 const CODEX_TOML = '# mine\nmodel = "x"\n\n[mcp_servers.other]\ncommand = "foo" # keep\n';
 const RECORD = [".config", "markspot", "agents.json"];
 /** Codex wrote our table again, in another order: only its command can take it away. */
+/** The same server and settings under [mcp_servers], in dotted keys. */
+const dotted = (toml: string) => {
+  const [before, table, env = ""] = toml.split(/^\[mcp_servers\.markspot(?:\.env)?\]\n/m);
+  const keys = (lines: string, name: string) => lines.replace(/^(?=\w)/gm, name);
+  return `${before}[mcp_servers]\n${keys(table!.trimEnd(), "markspot.")}\n${keys(env, "markspot.env.")}`;
+};
 const rewritten = (toml: string) => toml.replace(/(tool_timeout_sec = 660\n)(command = .*\n)/, "$2$1");
 
 /** A computer with both agents. run gives all the output of a markspot command. */
@@ -305,7 +312,7 @@ test("an agent left out of --agent is removed, and an agent that was never insta
     // Another program's server and skill under the same name, before any install.
     await mkdir(join(home, ".claude", "skills", "markspot"), { recursive: true });
     await writeFile(join(home, ".claude", "mcp"), "mine");
-    assert.doesNotMatch(run("install", "--agent", "codex"), /Claude|claude/);
+    assert.doesNotMatch(run("install", "--agent", "codex").replaceAll(resolve("."), ""), /Claude|claude/);
     assert.equal(await read(home, ".claude", "mcp"), "mine");
     assert.ok((await lstat(join(home, ".claude", "skills", "markspot"))).isDirectory());
     assert.equal(await read(home, ".bashrc"), null, "no claude function in the shell");
@@ -561,7 +568,11 @@ test("a config.toml that cannot be read is neither emptied nor forgotten", linux
   }));
 
 test("a setting that the person added to our table is never lost: uninstall refuses, with or without Codex, until it is gone", linuxOnly, async () => {
-  const changes: ((toml: string) => string)[] = [(toml) => `${toml}EXTRA = "1"\n`, (toml) => toml.replace("tool_timeout_sec = 660", 'default_tools_approval_mode = "approve"\ntool_timeout_sec = 660'), (toml) => `${toml}# mine\n\n[mcp_servers.markspot.tools.x]\napproval_mode = "approve"\n`];
+  const changes: ((toml: string) => string)[] = [(toml) => `${toml}EXTRA = "1"\n`, (toml) => toml.replace("tool_timeout_sec = 660", 'default_tools_approval_mode = "approve"\ntool_timeout_sec = 660'), (toml) => `${toml}# mine\n\n[mcp_servers.markspot.tools.x]\napproval_mode = "approve"\n`,
+    (toml) => `${dotted(toml)}markspot.env.EXTRA = "1"\n`,
+    (toml) => toml.replace("[mcp_servers.markspot]", "[mcp_servers.markspot] # mine"),
+    (toml) => rewritten(toml).replace("[mcp_servers.markspot]", "# mine\n[mcp_servers.markspot]"),
+  ];
   for (const change of changes) {
     await withCodex(async (home, run) => {
       const file = join(home, ".codex", "config.toml");

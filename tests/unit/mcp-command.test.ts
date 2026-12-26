@@ -93,7 +93,8 @@ test("Codex: what is added to config.toml comes out to the byte, or not at all",
   const [head, env] = block.split("\n[mcp_servers.markspot.env]\n") as [string, string];
   const lines = head.trim().split("\n");
   for (const layout of [block, head, "", `x = """\n[mcp_servers.markspot]\n"""\nmodel = 1\ny = '''\n[mcp_servers.markspot.env]\n'''\nz = 2\n${block}`, `[other]\nx = 1\r\n[mcp_servers.markspot.env]\r\n  ${env.replace(" = ", "=")}\r\n[ mcp_servers . "markspot" ]\n${lines.slice(1).reverse().join("\n\n")}\n[mine]\nEXTRA = 1\n`]) assert.equal(same(layout), true, layout);
-  for (const changed of [`${block}EXTRA = "1"\n`, `${block}# mine\n`, `${block}[mcp_servers.markspot.tools.x]\n`, block.replace("660", "661"), block.replace("660\n", '660\ndefault_tools_approval_mode = "approve"\n'), block.replace("660", "660 # mine"), `${block}EXTRA = """\n[mine]\n"""\n`]) assert.equal(same(changed), false, changed);
+  for (const changed of [`${block}EXTRA = "1"\n`, `${block}# mine\n`, `${block}[mcp_servers.markspot.tools.x]\n`, block.replace("660", "661"), block.replace("660\n", '660\ndefault_tools_approval_mode = "approve"\n'), block.replace("660", "660 # mine"), `${block}EXTRA = """\n[mine]\n"""\n`, block.replace(".markspot]", ".markspot] # mine"), block.replace("[", "# mine\n\n["), `# say """\n${block}EXTRA = "1"\n# """\n`]) assert.equal(same(changed), false, changed);
+  assert.deepEqual(codexSettings('[mcp_servers]\nmarkspot.command = "x"\n'), [], "no table of ours: nothing here can be checked");
   // A key written after the block belongs to our table: cut alone, it would move into the table before.
   for (const added of ['EXTRA = "1"\n', '\n# mine\r\n  EXTRA = "1"\n[mine]\n']) assert.equal(withoutBlock(`[other]\n${block}${added}`, block), null, added);
   for (const after of ["\n# mine\n", "  # mine\n\n[mine]\nEXTRA = 1\n", "\n[[mine]]\n"]) assert.equal(withoutBlock(`a = 1\n${block}${after}`, block), `a = 1\n${after}`, after);

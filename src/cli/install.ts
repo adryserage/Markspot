@@ -568,17 +568,23 @@ export function withoutBlock(toml: string, block: string): string | null {
 
 /**
  * What config.toml says of our server, whatever the order, the spaces and the empty lines: each line with its table.
- * A comment or a table under ours counts, because the person may have written it. Pure.
+ * A comment or a table under ours counts, because the person may have written it, and so do the comments just above
+ * our table and on its line: Codex takes them away with it. A server written in any other way (dotted keys, inline
+ * table) has no "[mcp_servers.markspot]" here. Pure.
  */
 export function codexSettings(toml: string): string[] {
   const found: string[] = [];
   let table = "";
-  // A text on several lines can hold what looks like a table: it counts as one value.
-  for (const line of toml.replace(/"""[^]*?"""|'''[^]*?'''/g, '""').split(/\r?\n/)) {
+  let above: string[] = [];
+  // A text on several lines can hold what looks like a table: it counts as one value. Quotes in a comment open nothing.
+  const texts = /"""(?:\\[^]|[^\\])*?"""|'''[^]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*/g;
+  for (const line of toml.replace(texts, (text) => (/^(?:"""|''')/.test(text) ? '""' : text)).split(/\r?\n/)) {
     const text = line.trim();
-    const header = /^\[\[?(.*?)\]\]?\s*(?:#.*)?$/.exec(text)?.[1];
+    if (!text) continue;
+    const [, header, comment = ""] = /^\[\[?(.*?)\]\]?\s*(#.*)?$/.exec(text) ?? [];
     if (header !== undefined) table = header.replace(/[\s"']/g, "");
-    if (text && (table === "mcp_servers.markspot" || table.startsWith("mcp_servers.markspot."))) found.push(header === undefined ? `${table} ${text.replace(/\s*=\s*/, "=")}` : `[${table}]`);
+    if (table === "mcp_servers.markspot" || table.startsWith("mcp_servers.markspot.")) found.push(...(header === undefined ? [`${table} ${text.replace(/\s*=\s*/, "=")}`] : [...above, `[${table}]${comment}`]));
+    above = text.startsWith("#") ? [...above, text] : [];
   }
   return found.sort();
 }
@@ -632,10 +638,9 @@ async function removeCodexServer(): Promise<string | void> {
   if (!server) return;
   const file = join(server.home, "config.toml");
   const toml = await readExisting(file);
-  // A line of our tables that install did not write is the person's: it must not go away with the table, nor stay without it.
-  const written = codexSettings(server.block);
-  const personal = toml !== null && codexSettings(toml).some((line) => !written.includes(line));
-  const clean = toml === null || personal ? null : withoutBlock(toml, server.block);
+  // Without our block, a table of ours that is left holds settings of the person: it must not stay without its server.
+  const cut = toml === null ? null : withoutBlock(toml, server.block);
+  const clean = cut !== null && codexSettings(cut).length === 0 ? cut : null;
   let kept: string | undefined;
   if (clean === "" && server.created) await rm(file);
   else if (clean !== null) await writeFile(file, clean); // keeps a linked file (dotfiles)
@@ -645,12 +650,14 @@ async function removeCodexServer(): Promise<string | void> {
     const now = await codexServer(server.home);
     if (now.missing) throw new Error(`Codex CLI not found in PATH; ${byHand}`);
     if (now.ok) {
+      // Only our table, line for line, may go: any other line is the person's, and any other way to write it is not read here.
+      const [lines, written] = [codexSettings(toml), codexSettings(server.block)];
+      const personal = !lines.includes("[mcp_servers.markspot]") || lines.some((line) => !written.includes(line));
       const { transport } = JSON.parse(now.out) as { transport: { command?: string; args?: string[] } };
       if (JSON.stringify([transport.command, ...(transport.args ?? [])]) !== JSON.stringify(server.command)) kept = `${file} now has another server named markspot`;
-      // Codex takes the whole table away: only if nothing in it is the person's.
-      else if (personal) throw new Error(`the table of markspot has settings that Markspot did not write; keep them elsewhere, then ${byHand}`);
+      else if (personal) throw new Error(`the table of markspot has settings or comments that Markspot did not write, or that it cannot check; keep them elsewhere, then ${byHand}`);
       else if (!(await codex(server.home, ["mcp", "remove", "markspot"])).ok) throw new Error(`codex mcp remove failed; ${byHand}`);
-    } else if (/^\s*\[\s*mcp_servers\s*\.\s*["']?markspot\b/m.test(toml)) throw new Error(`codex mcp get failed; ${byHand}`);
+    } else if (/^\s*["']?markspot["']?\s*[.=]|^[^#\n]*mcp_servers.*markspot/m.test(toml)) throw new Error(`codex mcp get failed; ${byHand}`);
   }
   await recordAgents({ server: undefined });
   return kept;
