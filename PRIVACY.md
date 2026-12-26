@@ -11,7 +11,7 @@ Markspot is a Chrome extension and a local program. You use them to leave notes 
 When you annotate a page, Markspot records:
 
 - the page address and title;
-- the element you marked: its selector, visible text, useful attributes and computed styles;
+- the element you marked: its selector, visible text, useful attributes, computed styles and, for these styles, the CSS declaration behind them (with its variables, its selector and the file of its style sheet, when the page lets the extension read it);
 - the size of the browser window;
 - two screenshots of the visible tab: a close-up of the area and the whole screen with the area framed;
 - your comment, and any drawing you add to the screenshot;

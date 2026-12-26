@@ -17,12 +17,13 @@ Après la mise à jour, lance `markspot install`.
 - Une consigne collée dans Claude Code installe Markspot, et il reste un clic dans le navigateur. Elle est dans le README. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - Un plugin Claude Code apporte le serveur MCP, le skill et la commande `/markspot:install`. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` ouvre la page de l'extension sur le Chrome Web Store et dit quand l'extension se connecte. `--no-open` garde la ligne « to do ». ([#65](https://github.com/adryserage/Markspot/issues/65))
+- Une note dit où chaque style est écrit : la déclaration CSS, sa chaîne `var()` jusqu'à la valeur finale, le sélecteur ou la classe Tailwind, et le fichier quand la page le donne. Claude change le jeton au lieu d'écrire une valeur en dur. Les feuilles d'une autre origine ne sont pas lisibles : la note garde alors la valeur calculée seule. ([#69](https://github.com/adryserage/Markspot/issues/69), [#127](https://github.com/adryserage/Markspot/issues/127))
 
 ### Changements
 
 - Le README est plus court, commence par ce que fait Markspot et montre ses fonctions en courtes animations. Les détails sont dans des guides du dossier `docs/`, en anglais et en français : installation et dépannage, envoi des notes, autre ordinateur, confidentialité et sécurité. ([#99](https://github.com/adryserage/Markspot/issues/99))
 - L'anglais est la langue par défaut de la documentation, et chaque document a sa version française à côté, nommée `.fr.md` : la politique de confidentialité, la politique de sécurité, le guide de contribution et les notes de conception existent maintenant dans les deux langues. ([#105](https://github.com/adryserage/Markspot/issues/105))
-- Le programme local est deux fois plus petit, et le code de l'extension l'est d'un quart. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- Le programme local fait un tiers de sa taille d'avant, et le code de l'extension est presque deux fois plus petit. ([#115](https://github.com/adryserage/Markspot/issues/115), [#130](https://github.com/adryserage/Markspot/issues/130))
 
 ### Corrections
 
@@ -32,6 +33,9 @@ Après la mise à jour, lance `markspot install`.
 - Une seule note abîmée ne cache plus toutes les autres et n'arrête plus le programme local. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - Un jeton ou un mot de passe dans une adresse contenue dans une autre est masqué même quand cette adresse est mal écrite. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - Une page au texte inhabituel ne peut plus figer Markspot plusieurs secondes pendant la recherche des secrets, et une note avec de grandes captures arrive plus vite au programme local. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- `markspot install` déclare le programme local à un navigateur lancé pour la première fois pendant qu'il attend l'extension. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- Relancé après le retrait de l'extension, `markspot install` affiche l'adresse de la boutique. ([#119](https://github.com/adryserage/Markspot/issues/119))
+- `markspot doctor` ne s'arrête plus sur un `host-status.json` abîmé. ([#119](https://github.com/adryserage/Markspot/issues/119))
 
 ## 0.6.0 (2026-12-24)
 

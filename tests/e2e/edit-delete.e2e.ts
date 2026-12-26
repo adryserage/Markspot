@@ -13,10 +13,9 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
+import { assertModal, assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Like T3 Code: outside a modal box, a letter or a paste goes into the page's message. */
 function stealTyping() {
@@ -55,23 +54,13 @@ async function openPage(address: string): Promise<Page> {
   return page;
 }
 const saved = async (text: string) => (await agent.list({ urlPrefix: url })).some((t) => t.annotation.comment === text);
-/** The host element's two attributes are there when a field is open, and only then. */
-async function assertModal(page: Page, open: boolean, when: string) {
-  const expected = open ? "dialog,true" : ",";
-  const seen = () => page.evaluate(() => {
-    const host = document.querySelector("markspot-overlay")!;
-    return [host.getAttribute("role"), host.getAttribute("aria-modal")].join();
-  });
-  await until(async () => (await seen()) === expected);
-  assert.equal(await seen(), expected, when);
-}
 async function openNote(page: Page, selector: string) {
   const box = (await page.locator(selector).boundingBox())!;
   await page.mouse.move(box.x + 10, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.up();
-  await page.waitForTimeout(800);
   await assertModal(page, true, "new note open");
+  await assertTyping(page, "new note ready");
 }
 /** Replaces the field's text by pasting (cut from the field itself, so with no other source). */
 async function retypeByPaste(page: Page, text: string) {
@@ -99,7 +88,6 @@ try {
     await openNote(page, selector);
     await retypeByPaste(page, text);
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(1200);
     await assertModal(page, false, "new note saved");
     assert.deepEqual(await seenByPage(page), [], "the page sees nothing of a new note");
   }
@@ -113,15 +101,14 @@ try {
   // New note abandoned: Escape, then Cancel.
   await openNote(page, "#acheter");
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(400);
   await assertModal(page, false, "new note left with Escape");
   // A second click in the same place, without moving the pointer.
   await page.mouse.down();
   await page.mouse.up();
-  await page.waitForTimeout(800);
   await assertModal(page, true, "new note open again without moving the pointer");
+  await assertTyping(page, "new note ready again");
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(400);
+  await assertModal(page, false, "reopened note left with Escape");
   await openNote(page, "#acheter");
   await click(page, pageCdp, button("Annuler"), "Annuler in the new note");
   await assertModal(page, false, "new note cancelled");
@@ -131,11 +118,12 @@ try {
   await click(page, pageCdp, pin(first.annotation.seq), "pin of the first note");
   await click(page, pageCdp, button("Modifier"), "Modifier in the card");
   await assertModal(page, true, "edit open in the card");
+  await assertTyping(page, "edit ready in the card");
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(400);
   await assertModal(page, false, "edit left with Escape in the card");
   assert.ok((await flat(pageCdp)).some((n) => textOf(n) === "Fermer"), "Escape cancels the edit and keeps the card");
   await click(page, pageCdp, button("Modifier"), "Modifier in the card");
+  await assertTyping(page, "edit ready again in the card");
   await retypeByPaste(page, "Commentaire modifié depuis la fiche");
   assert.deepEqual(await seenByPage(page), [], "the page sees nothing of an edit");
   await click(page, pageCdp, button("Enregistrer"), "Enregistrer");
@@ -147,7 +135,7 @@ try {
   // Card: Delete, then confirm.
   await click(page, pageCdp, button("Supprimer"), "Supprimer in the card");
   await click(page, pageCdp, button("Confirmer la suppression"), "confirm");
-  await sleep(800);
+  await until(async () => (await agent.get(first.annotation.id)) === null);
   assert.equal(await agent.get(first.annotation.id), null, "the note is removed from the notes folder");
   console.log("ok: note deleted from the card");
 
@@ -155,14 +143,15 @@ try {
   await click(page, pageCdp, (n) => n.nodeName === "BUTTON" && classes(n).includes("menu-toggle"), "menu toggle");
   await click(page, pageCdp, button("Modifier"), "Modifier in the menu");
   await assertModal(page, true, "edit open in the menu");
+  await assertTyping(page, "edit ready in the menu");
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(400);
   await assertModal(page, false, "edit left with Escape in the menu");
   await click(page, pageCdp, button("Modifier"), "Modifier in the menu");
   await click(page, pageCdp, (n) => n.nodeName === "BUTTON" && classes(n).includes("menu-toggle"), "menu toggle");
   await assertModal(page, false, "menu folded during an edit");
   await click(page, pageCdp, (n) => n.nodeName === "BUTTON" && classes(n).includes("menu-toggle"), "menu toggle");
   await click(page, pageCdp, button("Modifier"), "Modifier in the menu");
+  await assertTyping(page, "edit ready again in the menu");
   await retypeByPaste(page, "Commentaire modifié depuis le menu");
   await click(page, pageCdp, button("Enregistrer"), "Enregistrer in the menu");
   await until(async () => (await agent.get(second.annotation.id))?.annotation.comment === "Commentaire modifié depuis le menu");
@@ -173,7 +162,7 @@ try {
 
   await click(page, pageCdp, button("Supprimer"), "Supprimer in the menu");
   await click(page, pageCdp, button("Oui, supprimer"), "Oui, supprimer");
-  await sleep(800);
+  await until(async () => (await agent.get(second.annotation.id)) === null);
   assert.equal(await agent.get(second.annotation.id), null, "the second note is removed");
   console.log("ok: note deleted from the menu");
 
@@ -198,7 +187,7 @@ try {
   await until(async () => (await height()) > before + 40);
   assert.ok((await height()) > before + 40, "the frame grows with the text");
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(400);
+  await assertModal(page, false, "grown note left with Escape");
 
   // The iframe stopped while typing (here, the overlay moved): the text stays, with the warning.
   const warning = async (cdp: CDPSession) => (await flat(cdp)).some((n) => (textOf(n)).startsWith("Le champ protégé de Markspot ne marche pas"));

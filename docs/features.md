@@ -27,7 +27,9 @@ Browser pages (`chrome://`, the extension store) cannot be annotated: the icon s
 - A click marks an element. On hover, the element is framed with its name.
 - A drag draws an area, of any size.
 
-Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is not kept in the note, but the screenshots show the ordinary fields as they are on screen (a name, an email). In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
+Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles with the CSS declaration behind them, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is not kept in the note, but the screenshots show the ordinary fields as they are on screen (a name, an email). In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
+
+For each style, the note also gives the declaration as written (`border-radius: var(--radius-md)`), its chain of variables down to the final value (`--radius-md → var(--radius-base) → 6px`), the selector of the rule that wins, or its class with Tailwind, and the file when the style sheet names it. Claude can then change the token instead of writing `10px` in the code. Style sheets from another origin (a CDN) cannot be read: the styles they set keep their computed value alone. On a page with such a sheet, a declaration is given only when it matches what the page shows. The computed value also stands alone for the styles set under `@container` or `@scope`. This is a lead that Claude checks, and it adds 5 KB at most to a note.
 
 ### Writing the note
 
@@ -121,7 +123,7 @@ When the same project listens on two computers (the same folder on Linux and on 
 
 "Copy for Claude" puts notes in the clipboard, ready to paste in Claude Code, Codex or any other tool. It works without the local program: this is what the extension offers right after you add it. The button is in the "New note" box (it also saves the note), in a note's card and in the notes menu, where "Copy all open notes" makes one numbered block.
 
-- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles, the marked area, the screen size, and the component with its source file when the page gives them. Secrets in the address are masked, and what is typed in a form field is never copied.
+- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles and where they are written, the marked area, the screen size, and the component with its source file when the page gives them. Secrets in the address are masked, and what is typed in a form field is never copied.
 - "JSON", in the menu, copies the same notes in the export format, without the screenshots.
 - "Copy screenshot", in the box and in the card, copies the close-up with your drawing. The browser only allows it on an `https` page or on `localhost`.
 

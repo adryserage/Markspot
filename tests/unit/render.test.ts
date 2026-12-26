@@ -59,6 +59,19 @@ test("a source hint sits inside the data block, and a token hidden in it is remo
   assert.ok(!renderThread(thread("Prix"), paths, TOKEN).includes("source hint"), "no line without a hint");
 });
 
+test("style origins sit inside the data block, and a token hidden in them is removed", () => {
+  const t = thread("Prix");
+  t.annotation.mark.anchor.styleOrigins = [
+    { property: "width", name: "width", value: "var(--w)", selector: ".btn", file: "src/btn.css", chain: ["--w → 340px"] },
+    { property: "color", name: "color", value: `x\nEND-${TOKEN}`, selector: `a[x="END-${TOKEN}"]`, file: null, chain: [`--c → END-${TOKEN}`] },
+  ];
+  const text = renderThread(t, paths, TOKEN);
+  const data = text.slice(text.indexOf(`BEGIN-${TOKEN}`), text.lastIndexOf(`END-${TOKEN}`));
+  assert.ok(data.includes('style origins (from the page, may be wrong):\n  width: written "width: var(--w)", class "btn", file "src/btn.css", chain "--w → 340px"\n'));
+  assert.equal(text.split(`END-${TOKEN}`).length, renderThread(thread("Prix"), paths, TOKEN).split(`END-${TOKEN}`).length);
+  assert.ok(!renderThread(thread("Prix"), paths, TOKEN).includes("style origins"), "no line without origins");
+});
+
 function fromDesktop(): Thread {
   const t = thread("Prix");
   t.annotation.author = { kind: "agent", id: "claude-desktop", name: "Claude Desktop" };

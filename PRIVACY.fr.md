@@ -11,7 +11,7 @@ Markspot est une extension Chrome et un programme local. Tu t'en sers pour laiss
 Quand tu annotes une page, Markspot enregistre :
 
 - l'adresse et le titre de la page ;
-- l'élément que tu as marqué : son sélecteur, son texte visible, ses attributs utiles et ses styles calculés ;
+- l'élément que tu as marqué : son sélecteur, son texte visible, ses attributs utiles, ses styles calculés et, pour ces styles, la déclaration CSS d'origine (avec ses variables, son sélecteur et le fichier de sa feuille de style, quand la page laisse l'extension la lire) ;
 - la taille de la fenêtre du navigateur ;
 - deux captures de l'onglet visible : un gros plan de la zone, et l'écran entier avec la zone encadrée ;
 - ton commentaire, et le dessin que tu ajoutes à la capture s'il y en a un ;

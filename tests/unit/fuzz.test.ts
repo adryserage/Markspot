@@ -13,6 +13,7 @@ import { parseLink } from "../../src/core/remote-link.ts";
 import { AnnotationSchema, ExtensionToHostSchema } from "../../src/core/schema.ts";
 import { findSecrets, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 import { cleanSourceHint } from "../../src/core/source-hint.ts";
+import { ORIGINS_BUDGET, cleanStyleOrigins, describeStyleOrigin, nestSelector, resolveChain, specificity, type Lookup } from "../../src/core/style-origin.ts";
 import { FrameDecoder, runHost } from "../../src/host/host.ts";
 import { claimNext, writeDispatch, type Listener } from "../../src/store/dispatch.ts";
 import type { HostStore } from "../../src/store/store.ts";
@@ -76,7 +77,7 @@ const note = { ...sampleNote("01JD8000000000000000000001"), schemaVersion: 1, se
 note.mark = {
   ...note.mark,
   drawing: [{ tool: "pen", color: "red", points: [[0, 0], [1, 1]] }],
-  anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 } },
+  anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 }, styleOrigins: [{ property: "color", name: "color", value: "var(--a)", selector: ".a", file: "a.css", chain: ["--a → red"] }] },
 };
 
 test("a damaged note is refused or repaired, never an exception", () => {
@@ -87,6 +88,28 @@ test("a damaged note is refused or repaired, never an exception", () => {
     assert.deepEqual(sanitizeStrokes(strokes), strokes, "clean strokes do not change");
     cleanSourceHint(value(r));
     cleanSourceHint(damaged(r, note.mark.anchor.sourceHint!));
+  });
+});
+
+test("any CSS text is read without an exception, and the style origins keep to their budget", () => {
+  const CSS_WORDS = [...WORDS, "var(", "var(--a", "var(--b, ", "--a", "--b", ")", "(", "[", "]", "{", "}", ",", '"', "'", "\\", "\\31 ", "/*", "*/", "url(", "url(\"", "calc(", ".a", "#b", ":is(", ":not(", ":nth-child(2 of ", "::", "&", ">", "|", "ghp_".padEnd(44, "a1B2")];
+  const css = (r: Random) => Array.from({ length: r.int(12) }, () => r.pick(CSS_WORDS)).join("");
+  const bytes = (styleOrigins?: unknown) => Buffer.byteLength(JSON.stringify({ mark: { anchor: { tag: "a", styleOrigins } } }, null, 2));
+  fuzz(1000, (r) => {
+    const values = new Map([["--a", css(r)], ["--b", css(r)]]);
+    const lookup: Lookup = (name) => (values.has(name) ? { value: values.get(name)!, computed: r.pick(["", "x"]), next: lookup } : null);
+    const value_ = css(r);
+    const chain = resolveChain(value_, lookup);
+    assert.ok(specificity(css(r)).every(Number.isInteger));
+    nestSelector(css(r), css(r));
+    const properties = ["color", "border", "padding"];
+    const raw = Array.from({ length: r.int(60) }, () => ({ property: r.pick(properties), name: "color", value: css(r), selector: css(r), file: css(r), chain }));
+    const kept = cleanStyleOrigins(raw);
+    assert.ok(bytes(kept) - bytes() <= ORIGINS_BUDGET);
+    assert.ok(bytes(cleanStyleOrigins(kept)) - bytes() <= ORIGINS_BUDGET, "cleaned again by the local program");
+    for (const origin of kept ?? []) assert.doesNotMatch(describeStyleOrigin(origin), /[\n\r]/);
+    cleanStyleOrigins(value(r));
+    cleanStyleOrigins([value(r), damaged(r, note.mark.anchor.styleOrigins![0]!)]);
   });
 });
 
@@ -222,6 +245,11 @@ test("crafted text and large frames stay fast", () => {
   for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- "]) {
     const long = piece.repeat(100_000 / piece.length);
     quick(piece, () => void (findSecrets(long), maskNamedValues(long)));
+  }
+  for (const piece of ["a-", "x ", "var(", "var(--a,", "--a:var(--a)", "url(\"", ":is(", "[", "\\", "(", "/*", ".a,"]) {
+    const long = piece.repeat(100_000 / piece.length);
+    const lookup: Lookup = () => ({ value: long, next: lookup });
+    quick(piece, () => void (resolveChain(long, lookup), specificity(long), cleanStyleOrigins(Array(10).fill({ property: "color", name: "color", value: long, selector: `.${long}`, file: long, chain: [long] }))));
   }
   const size = 16 * 1024 * 1024;
   const frame = Buffer.alloc(4 + size, " ");

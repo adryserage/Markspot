@@ -11,6 +11,7 @@ import {
 } from "../../../src/core/model.ts";
 import { MASK, findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
 import { pageSecrets } from "./page-text.ts";
+import { styleOriginsOf } from "./style-origin.ts";
 import { uniqueSelector } from "../../../src/core/selector.ts";
 
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
@@ -65,12 +66,15 @@ function stylesOf(element: Element): ComputedStyles {
 }
 
 export function describeElement(element: Element): ElementAnchor {
+  const styles = stylesOf(element);
+  const styleOrigins = styleOriginsOf(element, styles);
   return {
     selector: uniqueSelector(element, (selector) => isUnique(selector, element), CSS.escape),
     tag: element.localName,
     role: element.getAttribute("role"),
     text: visibleText(element),
     attributes: attributesOf(element),
-    styles: stylesOf(element),
+    styles,
+    ...(styleOrigins ? { styleOrigins } : {}),
   };
 }

@@ -74,6 +74,7 @@ export interface ElementAnchor {
   attributes: Record<string, string>;  // id, class, name, data-*, aria-label, href (redactUrl); never value
   styles: ComputedStyles;              // real values, for visual problems
   sourceHint: SourceHint | null;       // source file if the framework exposes it, otherwise null
+  styleOrigins?: StyleOrigin[];        // where the styles are written, 5 KB at most (src/core/style-origin.ts)
 }
 
 /** Fixed subset of getComputedStyle, a single list (STYLE_PROPS) from which the type is derived. */
@@ -93,6 +94,16 @@ export interface SourceHint {
   file: string | null;                 // path as the framework gives it (Vue __file, Svelte __svelte_meta)
   line: number | null;
   column: number | null;
+}
+
+/** Read in the page's style sheets by the overlay, without a request. Like SourceHint: a hint, never proof.
+ *  Nothing for a sheet of another origin, nor for a rule under @container or @scope. */
+export interface StyleOrigin {
+  property: (typeof STYLE_PROPS)[number];
+  name: string; value: string;         // the declaration as written: "padding-inline", "calc(var(--spacing) * 4)"
+  selector: string;                    // the rule that wins; "element.style" for the style attribute
+  file: string | null;                 // Vite's id, sourceURL, inline source map of one file, or the sheet's address
+  chain: string[];                     // one line per variable: "--radius-md → var(--radius-base) → 6px"
 }
 
 export interface Mark {
@@ -190,7 +201,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 | Tool | Input | Output | Hints |
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open by default, resolved, all), `url` (prefix), `limit`, `offset` | paginated list: id, seq, state, site origin, comment (nothing else from the page) | read-only, idempotent |
-| `markspot_get_annotation` | `id` | text (address, anchor, computed styles, source file if known, window, comment framed as data) + two PNG images (close-up, then context) | read-only, idempotent |
+| `markspot_get_annotation` | `id` | text (address, anchor, computed styles and where they are written, source file if known, window, comment framed as data) + two PNG images (close-up, then context) | read-only, idempotent |
 | `markspot_resolve_annotation` | `id`, `reply` (1 to 4000), `changes` (optional: `path`, `diff`) | "Resolved #4", or the reply already in place | write, idempotent |
 | `markspot_clear_annotations` | `state` (required), `url` | number deleted | destructive, idempotent |
 
@@ -231,7 +242,7 @@ Outside the repository, written by `markspot install` and removed by `uninstall`
 
 1. Chrome starts. The service worker opens `connectNative`; Chrome starts `markspot host`, which checks the origin, opens the storage and answers the `sync` with all the annotations.
 2. Alt+C: the service worker injects the overlay into the tab. Highlight on hover; click = element, drag = area. Only `isTrusted` events count.
-3. The overlay records the anchor and the computed styles; the service worker reads the source file hint in the MAIN world. The overlay hides and asks for the capture. The service worker makes a single `captureVisibleTab` and gets the close-up and the framed context from it.
+3. The overlay records the anchor, the computed styles and the declarations behind them; the service worker reads the source file hint in the MAIN world. The overlay hides and asks for the capture. The service worker makes a single `captureVisibleTab` and gets the close-up and the framed context from it.
 4. The comment box shows the thumbnail (what Claude will receive). The user writes and confirms.
 5. Service worker -> host: `create`. The host writes to `.staging/<id>/`, then renames it to `local/<id>/`, and answers `created` with the number. The pin appears, in the open state.
 6. In Claude Code: "fix my annotations". The skill calls `markspot_list_annotations`, then `markspot_get_annotation` (text + image) for each one.
