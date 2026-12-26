@@ -137,8 +137,8 @@ const CODEX_ASKS: Record<string, string[]> = {
   approval_policy: ["untrusted", "on-request", "on-failure"],
   approvals_reviewer: ["user"],
 };
-/** -c key=value. The command line has lost its own quotes: what is read of the value stops at the first space. */
-const CODEX_OVERRIDE = new RegExp(`\\b(${Object.keys(CODEX_ASKS).join("|")})["']?(\\.|\\s*=\\s*(\\S*))`, "g");
+/** -c key=value, or -ckey=value. The command line has lost its own quotes: what is read of the value stops at the first space. */
+const CODEX_OVERRIDE = new RegExp(`(?:\\b|(?<=\\s-c))(${Object.keys(CODEX_ASKS).join("|")})["']?(\\.|\\s*=\\s*(\\S*))`, "g");
 /** The parts of a TOML text that can hold a line break, a bracket or a # that means nothing: texts, then comments. */
 const TOML_PART = /"""(?:\\[^]|(?!""")[^\\])*"{3,5}|'''(?:(?!''')[^])*'{3,5}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*|[^]/g;
 
@@ -186,8 +186,9 @@ export function codexActsFreely(command: string, settings: string[]): boolean {
 /** The config.toml files that this Codex can read: the computer's, the person's, the one of --profile, the project's. */
 function codexSettings(env: NodeJS.ProcessEnv, cwd: string, command: string): string[] {
   const home = env.CODEX_HOME || join(homedir(), ".codex");
-  const profile = /\s(?:-p|--profile)[ =]?([\w-]+)/.exec(command)?.[1];
-  const files = ["/etc/codex/config.toml", join(home, "config.toml"), ...(profile ? [join(home, `${profile}.config.toml`)] : [])];
+  // All of them: the first one can be a word of the prompt.
+  const profiles = [...command.matchAll(/\s(?:-p|--profile)[ =]?([\w-]+)/g)].map((match) => join(home, `${match[1]}.config.toml`));
+  const files = ["/etc/codex/config.toml", join(home, "config.toml"), ...profiles];
   for (let dir = cwd; ; dir = dirname(dir)) {
     files.push(join(dir, ".codex", "config.toml"));
     if (dirname(dir) === dir) break;

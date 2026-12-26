@@ -538,7 +538,8 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
         to: aimed.to,
         ...(aimed.host ? { toHost: aimed.host } : {}),
         ...(aimed.dir ? { toDir: aimed.dir } : {}),
-        ...(aimed.agent ? { toAgent: aimed.agent } : {}),
+        // Without it, a dispatch is for Claude Code: a session still on a version that does not know Codex takes it too.
+        ...(chosen === "codex" ? { toAgent: chosen } : {}),
         hashes,
       });
       return { kind: "sent", ...aimed, listening: targets.length };

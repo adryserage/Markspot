@@ -119,7 +119,7 @@ test("Codex: every option and setting that removes the questions counts, the oth
     "--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me",
     "-s danger-full-access", "--sandbox danger-full-access", "--sandbox=danger-full-access",
     "-a never", "--ask-for-approval never", "--ask-for-approval=never",
-    '-c sandbox_mode="danger-full-access"', "-c approval_policy=never", "--config approval_policy='never'", '-c default_permissions=":danger-full-access"',
+    '-c sandbox_mode="danger-full-access"', "-c approval_policy=never", "-capproval_policy=never", "-csandbox_mode=danger-full-access", "--config approval_policy='never'", '-c default_permissions=":danger-full-access"',
     '-c approval_policy="""never"""', '-c approval_policy="n\\u0065ver"', "-c approval_policy.granular.rules=false", "-c default_permissions=mine", // read as is, or not understood
     "exec fix it", "e fix it", "-m gpt exec", "app-server", // no one to ask, or options that the command line does not show
   ]) assert.equal(codexActsFreely(`/usr/bin/codex ${options}`, []), true, options);
