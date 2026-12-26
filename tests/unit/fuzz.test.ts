@@ -92,7 +92,8 @@ test("a damaged note is refused or repaired, never an exception", () => {
     const events = cleanPageEvents([value(r), ...(damaged(r, note.events!) as unknown[])]);
     assert.deepEqual(cleanPageEvents(events), events, "clean events do not change");
     const console = { kind: "console", text: Array.from({ length: 8 }, () => r.pick(["/a", "?", "&", "x=", "code=", "\ud800", "\udc00", "'", '"', " ", "%3D", "http://a.test/"])).join("") };
-    assert.equal(cleanPageEvents([console, note.events![1]]).at(-1)?.kind, "request", "an event never takes the others away");
+    const site = { ...note.events![1], url: `http://${Array.from({ length: 4 }, () => r.pick(["a", ".test", ";", "&", "pin=", "code=", "%3D", "/", "?", ":80"])).join("")}` };
+    assert.equal(cleanPageEvents([console, site, note.events![1]]).at(-1)?.kind, "request", "an event never takes the others away");
     cleanSourceHint(damaged(r, note.mark.anchor.sourceHint!));
   });
 });

@@ -7,6 +7,7 @@
 
 import { EVENTS_MAX, RAW_MAX, cutText } from "../../src/core/page-events.ts";
 import { HOOK_KEY } from "./page-events.ts";
+import { alone, confuse, endedBy, UNREAD, type Abort, type Group } from "./running-calls.ts";
 
 const STACK_LINES = 5;
 const key = Symbol.for(HOOK_KEY);
@@ -53,7 +54,6 @@ const SAFE_GETTERS = new Set(
     .map(([owner, name]) => Object.getOwnPropertyDescriptor(owner, name)?.get),
 );
 
-const UNREAD = Symbol();
 /** A property as fetch would find it, or UNREAD: a getter of the page may count its reads or change its answer. */
 function peek(value: unknown, name: string): unknown {
   for (let owner = value; owner !== null && (typeof owner === "object" || typeof owner === "function"); owner = Object.getPrototypeOf(owner)) {
@@ -94,7 +94,7 @@ function describeAll(args: unknown[]): string {
 }
 
 /** url: null when only the browser knows it, the page gave an object that fetch or open() converts itself. */
-interface Sent { type: "fetch" | "xmlhttprequest"; method: string; url: string | null; start: number; end: number; signal: unknown; mode: unknown; seen?: PerformanceResourceTiming; failed?: boolean; peers?: Sent[] }
+interface Sent { type: "fetch" | "xmlhttprequest"; method: string; url: string | null; start: number; end: number; signal: unknown; mode: unknown; seen?: PerformanceResourceTiming; failed?: boolean }
 
 /** An address as the note keeps it, or null: not the web (data:, blob:). */
 function web(address: string): string | null {
@@ -169,23 +169,31 @@ function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
  * could be, they stay a group for good: the method is UNKNOWN unless they all share it.
  * A timing without a status is a failure, a cancellation or a reply that the page may not read
  * (no-cors, on another site). The signal tells a cancellation; when it could not be read, a call of
- * abort() while the request was running does. Nothing tells the unreadable reply from a failure:
+ * abort() at the moment the request ended does. Nothing tells the unreadable reply from a failure:
  * a no-cors request to another site is left out.
  */
 function watchTimings(native: boolean): (request: Sent) => void {
-  const calls: Sent[] = [];
-  /** When the page called abort(), on a site that replaced fetch. */
-  const aborts: number[] = [];
+  const calls = new Map<Sent, Group<Sent>>();
+  /** The page's calls of abort(), on a site that replaced fetch. */
+  const aborts: Abort[] = [];
   if (!native) {
+    // A message comes back once the page's task is over: until then, the browser cannot end the request.
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      for (const abort of aborts) abort.freed = Math.min(abort.freed, performance.now());
+    };
     wrap(AbortController.prototype as unknown as Record<"abort", Function>, "abort", (call) => {
-      aborts.push(performance.now());
-      if (aborts.length > EVENTS_MAX) aborts.shift();
+      quietly(() => {
+        aborts.push({ at: performance.now(), freed: Infinity });
+        if (aborts.length > EVENTS_MAX) aborts.shift();
+        port2.postMessage(0);
+      });
       return call();
     });
   }
   const installed = performance.now();
   const bare = (url: string) => url.split("#", 1)[0];
-  const claim = (entry: PerformanceResourceTiming): Sent | null => {
+  const claim = (entry: PerformanceResourceTiming): { call: Sent; group: Group<Sent> } | null => {
     const at = entry.startTime;
     const own = entry.initiatorType === "fetch" ? native : true;
     // The browser's request starts inside the call. A fetch that the page replaced may start later.
@@ -193,15 +201,14 @@ function watchTimings(native: boolean): (request: Sent) => void {
     if (!own) levels.push((call, known) => known && call.start <= at);
     for (const level of levels) {
       for (const known of [true, false]) {
-        const found = calls.filter((call) => call.type === entry.initiatorType && (known ? call.url !== null && bare(call.url) === bare(entry.name) : call.url === null) && level(call, known));
+        const found = [...calls.keys()].filter((call) => call.type === entry.initiatorType && (known ? call.url !== null && bare(call.url) === bare(entry.name) : call.url === null) && level(call, known));
         if (found.length === 0) continue;
-        if (found.length > 1 && !own) {
-          // The timings to come of the others are no surer than this one.
-          const peers = [...new Set(found.flatMap((call) => call.peers ?? [call]))];
-          for (const call of peers) call.peers = peers;
-        }
-        calls.splice(calls.indexOf(found[0]!), 1);
-        return found[0]!;
+        // The timings to come of the others are no surer than this one.
+        if (found.length > 1 && !own) confuse(calls, found);
+        const call = found[0]!;
+        const group = calls.get(call)!;
+        calls.delete(call);
+        return { call, group };
       }
     }
     return null;
@@ -211,7 +218,7 @@ function watchTimings(native: boolean): (request: Sent) => void {
       // Started before Alt+C: not ours to keep.
       const isFetch = entry.initiatorType === "fetch";
       if ((!isFetch && entry.initiatorType !== "xmlhttprequest") || entry.startTime < installed) continue;
-      const call = claim(entry);
+      const { call, group } = claim(entry) ?? {};
       const status = entry.responseStatus;
       if (native || !isFetch) {
         // The promise or the events tell the rest: only the address is missing.
@@ -220,20 +227,18 @@ function watchTimings(native: boolean): (request: Sent) => void {
         else call.seen = entry;
         continue;
       }
-      const group = call?.peers ?? (call ? [call] : []);
-      const agreed = <K extends "method" | "mode">(name: K, otherwise: Sent[K]): Sent[K] => (group.length > 0 && group.every((peer) => peer[name] === group[0]![name]) ? group[0]![name] : otherwise);
-      const request: Sent = { type: "fetch", method: agreed("method", "UNKNOWN"), url: web(entry.name), start: 0, end: 0, signal: null, mode: agreed("mode", UNREAD) };
+      const request: Sent = { type: "fetch", method: group?.method ?? "UNKNOWN", url: web(entry.name), start: 0, end: 0, signal: null, mode: group ? group.mode : UNREAD };
       if (status >= 400) keepRequest(request, status, entry.duration);
-      if (status !== 0 || !call || request.url === null) continue;
-      const states = group.map(cancelled);
-      const stopped = states.includes(true) || (states.includes(undefined) && aborts.some((time) => entry.startTime <= time && time <= entry.startTime + entry.duration + 1));
+      if (status !== 0 || !group || request.url === null) continue;
+      const states = group.calls.map(cancelled);
+      const stopped = states.includes(true) || (states.includes(undefined) && aborts.some((abort) => abort.at >= entry.startTime && endedBy(abort, entry.startTime + entry.duration)));
       const readable = new URL(request.url).origin === location.origin || (typeof request.mode === "string" && request.mode !== "no-cors");
       if (!stopped && readable) keepRequest(request, null, entry.duration);
     }
   })).observe({ type: "resource" });
   return (request) => {
-    calls.push(request);
-    if (calls.length > EVENTS_MAX) calls.shift();
+    calls.set(request, alone(request));
+    if (calls.size > EVENTS_MAX) calls.delete(calls.keys().next().value!);
   };
 }
 

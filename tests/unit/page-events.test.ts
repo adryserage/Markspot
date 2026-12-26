@@ -46,6 +46,14 @@ test("quotes and brackets around or inside a secret parameter do not let it out"
       }
     }
   }
+  // A quote behind a backslash is part of the value; in a JSON text, those around it are behind one too.
+  for (const value of ['"ab\\" demo"', "'ab\\' demo'", '"a\\"b\\" demo"', '\\"ab demo\\"', '\\"ab\\\\\\" demo\\"', '"ab demo\\"']) {
+    for (const text of [`GET /cb?code=${value}`, `Error: x\n    at f (http://a.test/cb?a=1&token=${value}:4:2)`]) {
+      const once = textOf(text);
+      assert.ok(!once.includes("demo"), `${text} -> ${once}`);
+      assert.equal(textOf(once), once);
+    }
+  }
   assert.ok(!textOf("/login?next=%2Fcb%3Fcode%3D'demo'").includes("demo"));
   assert.equal(textOf(`import "/a?x='1'" failed, 'b'`), `import "/a?x='1'" failed, 'b'`);
 });
@@ -187,6 +195,10 @@ test("malformed events are dropped, a bad status or duration is not kept", () =>
   assert.deepEqual(clean(request("http://a.test/", { method: "get", status: "500", ms: -1 })), { kind: "request", method: "GET", url: "http://a.test/", status: null, ms: 0 });
   const long = clean(request(`http://a.test/graphql?query=${"q".repeat(20_000)}`)) as { url: string };
   assert.equal(long.url, "http://a.test/graphql");
+});
+
+test("an address whose site no longer reads once masked leaves alone, without the other events", () => {
+  for (const url of ["http://a;pin=1/", "http://a&token=abc.test/", "http://a.test&code=1/x"]) assert.deepEqual(cleanPageEvents([log("before"), request(url), log("after")]), [log("before"), log("after")], url);
 });
 
 test("the text for Claude has two lists, and a message cannot imitate another line of them", () => {

@@ -255,10 +255,10 @@ const PAIR_START = new RegExp(`(?:[?&;#]|%(?:25)*(?:3f|26|23|3b)|\\\\u0026)((?:(
 /**
  * The value of a pair, by the number of times its "=" was encoded. It ends at a space or at a "&"
  * encoded as often or less: one encoded more is part of the value (password=ab%26cd). Between
- * quotes, it can hold spaces.
+ * quotes, it can hold spaces, and quotes behind a backslash; the quotes themselves can be behind one, as in JSON.
  */
 const PAIR_VALUES = Array.from({ length: MAX_NESTING + 1 }, (_, level) =>
-  new RegExp(`(["'\`])[^\\n]{0,1000}?\\1(?!\\w)|(?:${level === 0 ? "" : `(?!%(?:25){0,${level - 1}}26)`}[^\\s&])+`, "iy"));
+  new RegExp(`(\\\\{0,8}["'\`])[^\\n]{0,1000}?(?<!\\\\)\\1(?!\\w)|(["'\`])[^\\n]{0,1000}?\\2(?!\\w)|(?:${level === 0 ? "" : `(?!%(?:25){0,${level - 1}}26)`}[^\\s&])+`, "iy"));
 export function maskHiddenPairs(address: string): string {
   let [masked, done] = ["", 0];
   for (const start of address.matchAll(PAIR_START)) {

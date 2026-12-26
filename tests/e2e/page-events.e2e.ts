@@ -33,6 +33,7 @@ const held: ServerResponse[] = [];
 const server = createServer((request, response) => {
   const { pathname: path, search } = new URL(request.url!, "http://x");
   if (path === "/cut") return void request.socket.destroy();
+  if (path === "/broken") return void setTimeout(() => request.socket.destroy(), 300);
   if (path === "/slow") return; // until the page gives up
   if (path === "/held") return void held.push(response);
   // The same address answers a POST at once and a GET later: /both fails the POST, /late fails the GET.
@@ -324,21 +325,23 @@ try {
     await fetch(`${other}/cut?no-cors`, { mode: "no-cors" }).catch(() => undefined);
     await fetch({ toString: () => "/missing?object" } as unknown as string);
     // A signal behind a getter, read once by the page's fetch: a failure is listed, a cancellation is not.
-    const viaGetter = async (path: string, abort: boolean) => {
-      const active = new AbortController();
+    const viaGetter = async (path: string, abort: boolean, active = new AbortController(), aborted = active, busy = 0) => {
       let count = 0;
       const ended = fetch(path, { get signal() { count++; return active.signal; } }).then(() => "reply", (error: Error) => error.name);
       await new Promise((r) => setTimeout(r, 50));
-      if (abort) active.abort();
+      if (abort) aborted.abort();
+      for (const end = performance.now() + busy; performance.now() < end; );
       return [await ended, count];
     };
     const getter = [await viaGetter("/cut?getter", false), await viaGetter("/slow?getter-abort", true)];
+    // The abort() of another request, while this one goes on to fail, hides nothing. A page busy after its own abort() changes nothing.
+    getter.push(await viaGetter("/broken?getter-other", true, new AbortController(), new AbortController()), await viaGetter("/slow?getter-busy", true, undefined, undefined, 200));
     await fetch(Object.assign(() => 0, { toString: () => "/missing?function" }) as unknown as string);
     void fetch("/cut?alone");
     await new Promise((r) => setTimeout(r, 800));
     return { same, cancel, opaque, getter, handled: w.handled };
   });
-  assert.deepEqual(kept2, { same: true, cancel: "cancelled", opaque: ["opaque", "opaque"], getter: [["TypeError", 1], ["AbortError", 1]], handled: ["TypeError: Failed to fetch"] });
+  assert.deepEqual(kept2, { same: true, cancel: "cancelled", opaque: ["opaque", "opaque"], getter: [["TypeError", 1], ["AbortError", 1], ["TypeError", 1], ["AbortError", 1]], handled: ["TypeError: Failed to fetch"] });
   await openBox(custom.page, custom.dom);
   const there = `http://127.0.0.1:${port}`;
   const lines = (await rows(custom.dom)).map((text) => text.replace(/ \(\d+ ms\)$|\n[^]*/, ""));
@@ -347,7 +350,7 @@ try {
   assert.ok(together.length === 2 && together.some((line) => /^(POST|UNKNOWN) \/both\?together → 500$/.test(line)) && together.some((line) => /^(GET|UNKNOWN) \/late\?together → 500$/.test(line)), JSON.stringify(together));
   // A no-cors failure on another site is not there: the browser's timing is the same as for a reply that the page may not read.
   assert.deepEqual(lines.filter((line) => !together.includes(line)).sort(), [
-    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /missing?function → 404", "GET /missing?object → 404",
+    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /broken?getter-other → failed", "GET /missing?function → 404", "GET /missing?object → 404",
     `GET ${there}/cut?cross → failed`, `GET ${there}/missing?cors → 404`, `GET ${there}/ok?blocked → failed`, "POST /both?apart → 500",
     "UNKNOWN /both?defer → 500", "UNKNOWN /late?defer → 500", "Unhandled rejection: TypeError: Failed to fetch",
   ].sort());

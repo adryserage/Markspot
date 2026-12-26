@@ -37,7 +37,9 @@ function cleanText(raw: string): string {
 function cleanAddress(raw: string): string | null {
   const address = raw.length > RAW_MAX ? raw.slice(0, raw.search(/[?#]|$/)) : raw;
   if (address.length > RAW_MAX || !/^https?:/i.test(address) || !URL.canParse(address)) return null;
-  const url = new URL(maskHiddenPairs(redactUrl(address)));
+  const masked = maskHiddenPairs(redactUrl(address));
+  if (!URL.canParse(masked)) return null; // the mask is in the name of the site
+  const url = new URL(masked);
   return [url.href, url.origin + url.pathname, `${url.origin}/`].find((text) => text.length <= TEXT_MAX) ?? null;
 }
 
