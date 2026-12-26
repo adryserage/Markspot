@@ -9,7 +9,8 @@ import { clampToViewport, contains, coversMost, visiblePart } from "../../../src
 import { lastUndo, undoState } from "../../../src/core/changes.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import { renderMarkdown } from "../../../src/core/markdown.ts";
-import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
+import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Resolution, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
+import { AGENT_NAMES } from "../../../src/core/protocol.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
 import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type OverlayReply } from "../messages.ts";
 import { describeElement } from "./anchor.ts";
@@ -26,6 +27,9 @@ const DRAG_THRESHOLD = 6;
 const FONT_FAMILY = "Markspot Atkinson";
 
 const UNDO_TEXT = { open: "overlay.undoAsked", done: "overlay.undone", refused: "overlay.notUndone" } as const;
+
+/** Who resolved the note, by its id: the name in the file is not signed. */
+const agentName = ({ author }: Resolution): string => (author.id === "codex" ? AGENT_NAMES.codex : "Claude");
 
 type Mode = "idle" | "picking" | "composing";
 
@@ -150,13 +154,14 @@ class Overlay {
         if (!reply.ok) return { text: t("overlay.notSent", { error: reply.error }), error: true };
         if (reply.type === "choose") return { text: t("overlay.chooseSession"), error: true, choose: true };
         if (reply.type !== "sent") return { text: t("overlay.notSent", { error: t("common.unexpected") }), error: true };
-        const to = reply.host ? `${reply.to} (${reply.host})` : reply.to;
+        const where = [...(reply.host ? [reply.host] : []), ...(reply.agent ? [AGENT_NAMES[reply.agent]] : [])].join(", ");
+        const to = where ? `${reply.to} (${where})` : reply.to;
         return { text: t(reply.listening > 0 ? "overlay.sent" : "overlay.sentNotListening", { count: reply.count, to }), error: false };
       },
       copy: (notes, format) => this.#copy(notes, format),
       loadTargets: async () => {
         const reply = await ask({ type: "targets" });
-        return reply.ok && reply.type === "targets" ? { listeners: reply.listeners, chosen: reply.chosen } : { listeners: [], chosen: null };
+        return reply.ok && reply.type === "targets" ? reply : { listeners: [], chosen: null, codex: false };
       },
       setTarget: async (target) => {
         await ask({ type: "setTarget", target });
@@ -268,6 +273,7 @@ class Overlay {
       this.#menu.setHostMissing(status.ok && status.type === "status" && status.missing);
       await this.#refresh();
       this.#startPicking();
+      void this.#menu.refreshTargets(); // says which agents the buttons name
       // A page still loading does not show the fix yet: opening the card will take the capture.
       if (document.readyState === "complete") void this.#captureAfter(this.#notes);
     } else {
@@ -972,7 +978,7 @@ class Overlay {
     const answer = resolution ? el("div", "card-reply") : null;
     if (answer && resolution) {
       answer.append(
-        el("strong", "", t(resolution.author.kind === "agent" ? "overlay.claudeReply" : "overlay.resolvedByYou")),
+        el("strong", "", resolution.author.kind === "agent" ? t("overlay.agentReply", { name: agentName(resolution) }) : t("overlay.resolvedByYou")),
         el("p", "", resolution.reply),
       );
     }
@@ -1098,7 +1104,7 @@ class Overlay {
       const last = lastUndo(this.#site, note);
       const state = last && undoState(last);
       undo?.replaceChildren(
-        ...(last && state ? [el("strong", "", t(UNDO_TEXT[state], { seq: last.annotation.seq }))] : []),
+        ...(last && state ? [el("strong", "", t(UNDO_TEXT[state], { seq: last.annotation.seq, name: agentName(resolution!) }))] : []),
         ...(last?.resolution ? [el("p", "", last.resolution.reply)] : []),
         ...(note.undoable && (!state || state === "refused") ? [undoButton] : []),
       );

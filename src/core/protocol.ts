@@ -6,12 +6,20 @@
 
 import type { AnnotationId, CaptureKind, NewAnnotation, Thread } from "./model.ts";
 
+/** The coding agents that can listen. Absent wherever it is optional: Claude Code. */
+export const AGENTS = ["claude-code", "codex"] as const;
+export type Agent = (typeof AGENTS)[number];
+export const agentOf = (from: { agent?: Agent | undefined }): Agent => from.agent ?? "claude-code";
+export const AGENT_NAMES: Record<Agent, string> = { "claude-code": "Claude Code", codex: "Codex" };
+
 /** The session that receives "Send to Claude": a project, and its computer when they must be told apart. */
 export interface SendTarget {
   name: string;
   host?: string;
   /** Fingerprint of the project's folder: two folders with the same name on one computer stay two choices. */
   dir?: string;
+  /** Two agents can listen in the same folder. */
+  agent?: Agent;
 }
 
 /** What the page sees of a session that listens (same shape as in src/store/dispatch.ts). */
@@ -25,6 +33,8 @@ export interface PublicListener {
   parent?: string;
   /** Started with --dangerously-skip-permissions: it acts without asking. */
   bypass?: boolean;
+  /** Only for another agent than Claude Code. */
+  agent?: Agent;
 }
 
 /**
@@ -43,8 +53,10 @@ export const MAX_CAPTURE_TO_EXTENSION = 700 * 1024;
 /** The state of the installation, shown by the extension's "Setup" page. */
 export interface InstallStatus {
   notesWritable: boolean;
-  /** Claude Code sessions that listen, whatever the page. */
+  /** Sessions that listen, whatever the page. */
   sessions: number;
+  /** The agents Markspot is installed for. Absent: Claude Code only. */
+  agents?: Agent[];
   /** The doctor steps; null when the full check was not requested. */
   steps: { name: string; ok: boolean }[] | null;
 }
@@ -69,7 +81,7 @@ export type ExtensionToHost =
   /** Reopens the note if its resolution is still the one from resolvedAt. */
   | { type: "reopen"; requestId: number; id: AnnotationId; resolvedAt: string }
   /** "Send to Claude": these notes, from this page, to the project `to` (or to the only one that listens). */
-  | { type: "send"; requestId: number; ids: AnnotationId[]; url: string; to?: string; host?: string; dir?: string }
+  | { type: "send"; requestId: number; ids: AnnotationId[]; url: string; to?: string; host?: string; dir?: string; agent?: Agent }
   /** The sessions that listen to this address. */
   | { type: "listeners"; requestId: number; url: string }
   /** The automatic wake-up kept in the notes folder; "wakeUp" answers both. */
@@ -92,10 +104,11 @@ export type HostReply =
   | { type: "cleared"; requestId: number; ids: AnnotationId[] }
   | { type: "resolved"; requestId: number; thread: Thread }
   | { type: "reopened"; requestId: number; thread: Thread }
-  | { type: "sent"; requestId: number; to: string; host?: string; dir?: string; listening: number }
+  | { type: "sent"; requestId: number; to: string; host?: string; dir?: string; agent?: Agent; listening: number }
   /** Several projects listen and none is chosen; or the requested list. */
   | { type: "choose"; requestId: number; listeners: PublicListener[] }
-  | { type: "listeners"; requestId: number; listeners: PublicListener[] }
+  /** agents: those Markspot is installed for. Absent: Claude Code only. */
+  | { type: "listeners"; requestId: number; listeners: PublicListener[]; agents?: Agent[] }
   /** The value read back from the folder, after the write for setWakeUp. */
   | { type: "wakeUp"; requestId: number; wakeUp: WakeUp }
   | { type: "desktopSend"; requestId: number; on: boolean }

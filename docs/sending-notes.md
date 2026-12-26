@@ -6,13 +6,28 @@ You can always say "fix my annotations" in a Claude Code session. This page expl
 
 On the page, the "Send to Claude" button sends the open notes to a Claude Code session. The "Send to" picker lists the sessions that are listening, by project name (the name of the session's folder). Two folders with the same name are two choices, shown with their parent folder. The choice is kept per site, and "Refresh" reloads the list. A dispatch waits up to 24 hours for the chosen session to listen.
 
-A session listens in one of two ways.
+A Claude Code session listens in one of two ways. Codex has [its own](#with-codex).
 
 ## Listen mode (default)
 
 Tell the session "listen to my annotations". Claude runs `markspot listen --name <project>` as a background command, which uses no tokens while it waits and exits when notes arrive. Claude fixes them, then starts listening again. Say it again in each new session.
 
 If Claude waits with the `markspot_wait_for_annotations` tool instead of the command, the session also shows in "Send to" while it waits and for 10 minutes after.
+
+## With Codex
+
+After [`markspot install --agent codex`](installation.md#with-codex), tell a Codex session "listen to my Markspot annotations". Codex waits with the `markspot_wait_for_annotations` tool, fixes the notes you send to that session and waits again, until you say "stop listening". It leaves your other open notes alone until you say "fix my annotations". It does not use `markspot listen`: Codex's sandbox does not let a command write in the notes folder. An empty wait ends after 10 minutes at most and costs one short turn, so stop the session when you no longer need it.
+
+- When a Codex session listens, "Send to" names the agent of each session: "site (Claude Code)", "site (Codex)". A dispatch goes only to the agent you chose, even when both listen in the same folder.
+- With Codex installed or listening, the button reads "Send to agent". A note that Codex fixed shows "Codex's reply".
+- Every computer that shares the notes folder needs Markspot 0.6.1 or later to send notes to Codex.
+
+"Send to" also shows "acts without asking" for a Codex session, and such a session only takes the notes you wrote yourself. Markspot shows it when Codex was started with `--yolo`, `--approve-for-me`, `--sandbox danger-full-access` or `--ask-for-approval never`, when its `config.toml` says the same, and with `codex exec`, which has nobody to ask. It also shows it for a value of these settings that it does not know, such as a permission profile of your own. When Markspot cannot tell, it says "acts without asking":
+
+- always on Windows, where it cannot read the options of Codex;
+- when Codex runs its sessions in a shared background server. Start `codex --no-daemon` to avoid it.
+
+Markspot does not see permissions that you change during the session.
 
 ## Automatic wake-up (research preview)
 

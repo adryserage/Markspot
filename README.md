@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/markspot)](https://www.npmjs.com/package/markspot) [![License: Apache 2.0](https://img.shields.io/npm/l/markspot)](https://github.com/adryserage/Markspot/blob/main/LICENSE)
 
-Click what is wrong on a web page and write a note. Claude Code finds the source file, fixes it and answers on the page.
+Click what is wrong on a web page and write a note. Claude Code, or Codex, finds the source file, fixes it and answers on the page.
 
 [![Mark a button, write a note, then Claude answers on the page](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/demo.gif)](https://www.youtube.com/watch?v=Qc0xEFUuMCg)
 
@@ -25,7 +25,7 @@ Describing a visual problem in a terminal takes longer than pointing at it. With
 
 ## Install
 
-You need Node 20 or later, Claude Code, and Chrome or Brave.
+You need Node 20 or later, Claude Code or Codex, and Chrome or Brave.
 
 Paste this in Claude Code. It installs everything, and one click is left for you: "Add to Chrome".
 
@@ -49,6 +49,8 @@ npm install -g markspot
 markspot install
 ```
 
+With Codex CLI, name the agents you use: `markspot install --agent codex`, or `--agent claude,codex` for both. See [With Codex](docs/installation.md#with-codex).
+
 Then:
 
 1. `install` opens the [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie): click "Add to Chrome". Brave uses the same page.
@@ -67,7 +69,7 @@ To update, run the two terminal commands again. Do not run `markspot uninstall` 
 1. Press Alt+C, or click the Markspot icon.
 2. Click an element, or drag over an area.
 3. Write what is wrong, draw on the screenshot if it helps, and press Enter.
-4. In Claude Code, say "fix my annotations".
+4. In Claude Code or Codex, say "fix my annotations".
 
 Claude reads each note, fixes the source, checks the result in the browser (with the `chrome-devtools` MCP server) and answers in the pin.
 
@@ -88,7 +90,7 @@ The menu at the top right lists the notes of the page and of the whole site. Sen
 - say "listen to my annotations" to a session. It uses no tokens while it waits;
 - or answer `y` when `claude` starts and asks "Should Markspot listen to this session?". The session then wakes up on its own. This uses Claude Code channels, a research preview.
 
-See [Sending notes to Claude](docs/sending-notes.md).
+In Codex, say "listen to my Markspot annotations". "Send to" then names the agent of each session, for example "site (Codex)". See [Sending notes to Claude](docs/sending-notes.md).
 
 ### Copy for Claude, with nothing to install
 
@@ -145,11 +147,11 @@ The options are in the [feature guide](docs/features.md#commands).
 
 - A Chrome extension (Manifest V3) marks the page and takes the screenshots.
 - A local program, `markspot host`, started by the browser through native messaging, writes the notes as JSON and PNG files on your computer. It opens no network port.
-- An MCP server, `markspot mcp`, started by Claude Code, reads the notes and resolves them.
+- An MCP server, `markspot mcp`, started by Claude Code or Codex, reads the notes and resolves them.
 
 ## Privacy and security
 
-Notes reach the model only when your own Claude Code session reads them, or Claude Desktop if you connected it, or when you paste them somewhere yourself. Markspot sends nothing to its developer. The extension makes no network request, unless you connect it to another computer of yours.
+Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connected it, or when you paste them somewhere yourself. Markspot sends nothing to its developer. The extension makes no network request, unless you connect it to another computer of yours.
 
 The covering of screenshots does not catch everything: a secret with no known shape stays visible. Look at the preview before you save.
 
@@ -172,4 +174,4 @@ Report bugs in [Issues](https://github.com/adryserage/Markspot/issues). Ask ques
 
 Apache 2.0. See the LICENSE and NOTICE files (the Atkinson Hyperlegible fonts are under the SIL OFL 1.1 license).
 
-Markspot is an independent tool. It is not affiliated with, endorsed by or sponsored by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
+Markspot is an independent tool. It is not affiliated with, endorsed by or sponsored by Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC. "Codex" is a product of OpenAI.

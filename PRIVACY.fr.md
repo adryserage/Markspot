@@ -4,7 +4,7 @@ English: [PRIVACY.md](PRIVACY.md)
 
 Date d'entrée en vigueur : 25 décembre 2026.
 
-Markspot est une extension Chrome et un programme local. Tu t'en sers pour laisser des notes sur des pages web, à l'intention de ta propre session Claude Code. Cette politique couvre l'extension publiée sur le Chrome Web Store et le paquet npm `markspot`.
+Markspot est une extension Chrome et un programme local. Tu t'en sers pour laisser des notes sur des pages web, à l'intention de ta propre session Claude Code ou Codex. Cette politique couvre l'extension publiée sur le Chrome Web Store et le paquet npm `markspot`.
 
 ## Ce que Markspot traite
 
@@ -39,7 +39,7 @@ Ces événements ne sortent de la page que lorsque tu ouvres la boîte de commen
 
 - L'extension garde une note dans le stockage local du navigateur jusqu'à ce que le programme local la reçoive.
 - Le programme local, lancé par le navigateur par native messaging, écrit les notes en fichiers JSON et PNG dans un dossier de ton ordinateur : `~/.local/share/markspot` sous Linux, `~/Library/Application Support/markspot` sous macOS, `%LOCALAPPDATA%\markspot` sous Windows, ou le dossier choisi avec `--data-dir`.
-- Ta session Claude Code lit les notes quand tu le lui demandes. Ce que Claude Code envoie ensuite à Anthropic dépend de ton compte Claude Code et des conditions d'Anthropic, pas de Markspot. Si tu relies Claude Desktop, il peut lire les notes aussi, dans les mêmes conditions.
+- Ta session Claude Code lit les notes quand tu le lui demandes. Ce que Claude Code envoie ensuite à Anthropic dépend de ton compte Claude Code et des conditions d'Anthropic, pas de Markspot. Si tu relies Claude Desktop, il peut lire les notes aussi, dans les mêmes conditions. Si tu as installé Markspot pour Codex, ta session Codex les lit de la même façon, et ce que Codex envoie à OpenAI dépend de ton compte Codex et des conditions d'OpenAI.
 
 - Si tu colles un lien de `markspot link` dans la page « Installation », l'extension envoie plutôt tes notes et tes captures à ton autre ordinateur, à l'adresse du lien. Elle n'accepte que les adresses HTTPS et les adresses de cet ordinateur, comme l'entrée d'un tunnel SSH. Tu peux l'annuler sur la même page.
 
@@ -47,7 +47,7 @@ Markspot n'envoie rien au développeur ni à aucun autre serveur. Il n'a ni tél
 
 ## Partage et vente
 
-Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code, et à Claude Desktop si tu le relies.
+Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, et à Claude Desktop si tu le relies.
 
 ## Garder et supprimer les données
 

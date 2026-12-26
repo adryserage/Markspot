@@ -60,7 +60,7 @@ Click what is wrong on a page, write a note, and Claude Code fixes the code and 
 HOW IT WORKS
 1. Press Alt+C and click the element that needs work, or drag over an area.
 2. Write what you want changed. You can draw an arrow, a rectangle or a free line on the screenshot.
-3. In Claude Code, say "fix my annotations". Claude reads each note, finds the source file, fixes it and resolves the note.
+3. In Claude Code or Codex, say "fix my annotations". Claude reads each note, finds the source file, fixes it and resolves the note.
 4. The pin on the page turns to "Resolved" and shows Claude's reply.
 
 The "Send to Claude" button sends your open notes to a Claude Code session that is listening. The menu lists the notes of the page and of the whole site.
@@ -79,19 +79,20 @@ WHAT CLAUDE RECEIVES
 - If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
 
 PRIVATE BY DESIGN
-Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code session reads them, or Claude Desktop if you connect it.
+Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it.
 
 SETUP
 Nothing to install to try it: "Copy for Claude" copies your note as text. Paste it in Claude Code or any other agent.
-To send notes to Claude Code and get its reply on the page, Markspot needs its free local program, installed from npm:
+To send notes to Claude Code or Codex and get the reply on the page, Markspot needs its free local program, installed from npm:
 npm install -g markspot
 markspot install
-It requires Node.js 20 or later and Claude Code. A setup page opens with the extension and checks each step.
+With Codex CLI, run: markspot install --agent codex
+It requires Node.js 20 or later, and Claude Code or Codex. A setup page opens with the extension and checks each step.
 
 Open source under the Apache 2.0 license. Source, documentation and issues: https://github.com/adryserage/Markspot
 What's new in each version: https://github.com/adryserage/Markspot/releases
 
-Markspot is an independent tool. It is not affiliated with, endorsed by or sponsored by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
+Markspot is an independent tool. It is not affiliated with, endorsed by or sponsored by Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC. "Codex" is a product of OpenAI.
 ```
 
 Detailed description, in French:
@@ -102,7 +103,7 @@ Clique sur ce qui ne va pas dans une page, écris une note, et Claude Code corri
 COMMENT ÇA MARCHE
 1. Appuie sur Alt+C et clique sur l'élément à corriger, ou trace une zone.
 2. Écris ce que tu veux changer. Tu peux dessiner une flèche, un rectangle ou un trait libre sur la capture.
-3. Dans Claude Code, dis « règle mes annotations ». Claude lit chaque note, trouve le fichier source, le corrige et règle la note.
+3. Dans Claude Code ou Codex, dis « règle mes annotations ». Claude lit chaque note, trouve le fichier source, le corrige et règle la note.
 4. La pastille dans la page passe à « Réglée » et montre la réponse de Claude.
 
 Le bouton « Envoyer à Claude » envoie tes notes ouvertes à une session Claude Code qui écoute. Le menu montre les notes de la page et celles de tout le site.
@@ -121,19 +122,20 @@ CE QUE CLAUDE REÇOIT
 - Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
 
 PRIVÉ PAR CONCEPTION
-Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code les lit, ou Claude Desktop si tu le relies.
+Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies.
 
 INSTALLATION
 Rien à installer pour l'essayer : « Copier pour Claude » copie ta note en texte. Colle-la dans Claude Code ou un autre agent.
-Pour envoyer les notes à Claude Code et recevoir sa réponse dans la page, Markspot a besoin de son programme local gratuit, installé depuis npm :
+Pour envoyer les notes à Claude Code ou à Codex et recevoir la réponse dans la page, Markspot a besoin de son programme local gratuit, installé depuis npm :
 npm install -g markspot
 markspot install
-Il faut Node.js 20 ou plus récent et Claude Code. Une page d'installation s'ouvre avec l'extension et vérifie chaque étape.
+Avec Codex CLI, lance : markspot install --agent codex
+Il faut Node.js 20 ou plus récent, et Claude Code ou Codex. Une page d'installation s'ouvre avec l'extension et vérifie chaque étape.
 
 Code ouvert sous licence Apache 2.0. Code source, documentation et problèmes : https://github.com/adryserage/Markspot
 Les nouveautés de chaque version : https://github.com/adryserage/Markspot/releases
 
-Markspot est un outil indépendant. Il n'est ni affilié à Anthropic, ni approuvé ni parrainé par Anthropic. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC.
+Markspot est un outil indépendant. Il n'est ni affilié à Anthropic ou à OpenAI, ni approuvé ni parrainé par Anthropic ou OpenAI. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC. « Codex » est un produit d'OpenAI.
 ```
 
 Category: `Developer Tools`.

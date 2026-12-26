@@ -8,6 +8,7 @@ After the update, run `markspot install`.
 
 ### Added
 
+- Codex CLI works with Markspot: `markspot install --agent codex`, or `--agent claude,codex` for both. Tell Codex "listen to my Markspot annotations", then choose "site (Codex)" in "Send to". Without `--agent`, nothing changes. ([#71](https://github.com/adryserage/Markspot/issues/71))
 - The options have their own page: right-click the Markspot icon, then "Options". The language, the automatic wake-up and "Claude Desktop can send notes" moved there from the right-click menu, which keeps "Setup" and "Export notes". ([#113](https://github.com/adryserage/Markspot/issues/113))
 - New option "Permanent listening": a session that listens stays available for as long as it is open, instead of stopping after an hour without notes. Off by default. ([#113](https://github.com/adryserage/Markspot/issues/113))
 - A note can carry the page's console errors and failed requests since you turned Markspot on. The comment box counts and lists them, lets you remove each one, and attaches them by default on `localhost` only. Headers and bodies are never kept, and secrets in addresses are masked. ([#68](https://github.com/adryserage/Markspot/issues/68))

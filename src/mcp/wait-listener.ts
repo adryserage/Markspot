@@ -7,6 +7,7 @@
 import { hostname } from "node:os";
 import { ulid } from "ulid";
 import type { Thread } from "../core/model.ts";
+import type { Agent } from "../core/protocol.ts";
 import {
   beat,
   claimNext,
@@ -43,6 +44,8 @@ export function startWaitListener(options: {
   auth: DispatchAuth;
   /** The session acts without asking (--dangerously-skip-permissions). */
   bypass?: boolean;
+  /** Only for another agent than Claude Code. */
+  agent?: Agent;
   lingerMs?: number;
   beatMs?: number;
 }): WaitListener {
@@ -82,6 +85,7 @@ export function startWaitListener(options: {
           pid: process.pid,
           host: hostname(),
           ...(options.bypass ? { bypass: true } : {}),
+          ...(options.agent ? { agent: options.agent } : {}),
         };
         await beat(dataDir, me).catch(() => undefined);
         timer = setInterval(() => void tick(), beatMs);

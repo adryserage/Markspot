@@ -5,11 +5,11 @@
 import { access, constants, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import type { InstallStatus } from "../core/protocol.ts";
+import type { Agent, InstallStatus } from "../core/protocol.ts";
 import { liveListeners } from "../store/dispatch.ts";
-import { installSteps, type Context } from "./install.ts";
+import { installSteps, removalOf, type Context } from "./install.ts";
 
-/** A browser started from a menu does not always have the terminal's PATH: add the usual folders of claude to it. */
+/** A browser started from a menu does not always have the terminal's PATH: add the usual folders of claude and codex to it. */
 function widenPath(nodePath: string): void {
   if (process.platform === "win32") return; // findClaude already looks for the native install there
   const extra = [join(homedir(), ".local", "bin"), join(homedir(), ".claude", "local"), dirname(nodePath), "/opt/homebrew/bin", "/usr/local/bin"];
@@ -34,7 +34,7 @@ async function canWrite(notesDir: string, probeFile: boolean): Promise<boolean> 
 }
 
 /** context is only read for a full state. One full check at a time: the requests share it. */
-export function installStatus(notesDir: string, context: () => Promise<Context>): (full: boolean) => Promise<InstallStatus> {
+export function installStatus(notesDir: string, context: () => Promise<Context>, agents?: () => Promise<Agent[] | undefined>): (full: boolean) => Promise<InstallStatus> {
   let running: Promise<NonNullable<InstallStatus["steps"]>> | null = null;
 
   async function checkSteps(): Promise<NonNullable<InstallStatus["steps"]>> {
@@ -47,14 +47,18 @@ export function installStatus(notesDir: string, context: () => Promise<Context>)
     }
     widenPath(ctx.nodePath);
     if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
-    return Promise.all(
-      installSteps(ctx).map(async (step) => ({ name: step.name, ok: await step.satisfied().catch(() => false) })),
-    );
+    const left = (ctx.removedAgents ?? []).map((agent) => ({ name: removalOf(agent), ok: false }));
+    return Promise.all([
+      ...installSteps(ctx).map(async (step) => ({ name: step.name, ok: await step.satisfied().catch(() => false) })),
+      ...left,
+    ]);
   }
 
   return async (full) => {
     const steps = full ? await (running ??= checkSteps().finally(() => (running = null))) : null;
+    const installed = await agents?.();
     return {
+      ...(installed ? { agents: installed } : {}),
       notesWritable: await canWrite(notesDir, full),
       // A folder closed to writing makes reading the listeners fail: the page must still say so.
       sessions: (await liveListeners(notesDir).catch(() => [])).length,

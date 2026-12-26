@@ -106,7 +106,10 @@ function render(): void {
   if (remoteForm.hidden && remoteForm.contains(focused)) remoteStop.focus();
   if (remoteStop.hidden && focused === remoteStop) remoteLink.focus();
   // Without the local program, the extension is already useful: the first note can be copied.
-  nextText.textContent = t(last.host ? "setup.nextWithHost" : "setup.nextWithoutHost", { shortcut: last.shortcut || t("setup.icon") });
+  nextText.textContent = t(last.host ? "setup.nextWithHost" : "setup.nextWithoutHost", {
+    shortcut: last.shortcut || t("setup.icon"),
+    button: t(last.host?.status?.agents ? "menu.sendToAgent" : "menu.sendToClaude"),
+  });
 }
 
 async function refresh(full: boolean): Promise<void> {

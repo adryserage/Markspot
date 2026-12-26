@@ -13,7 +13,7 @@ import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, utimes, writ
 import { basename, dirname, join } from "node:path";
 import { ulid } from "ulid";
 import { isUsersOwn, underUrl, type AnnotationId, type Thread } from "../core/model.ts";
-import type { PublicListener } from "../core/protocol.ts";
+import { AGENTS, agentOf, type Agent, type PublicListener } from "../core/protocol.ts";
 import { PROJECT_DIR } from "../core/schema.ts";
 import { DIR_MODE, FILE_MODE, renameRetry, type ThreadReader } from "./store.ts";
 
@@ -29,6 +29,8 @@ export interface Dispatch {
   toHost?: string;
   /** Target folder, when the chosen listener gave its own: another project with the same name does not take it. */
   toDir?: string;
+  /** Target agent, written for Codex, or when both agents listen in the folder. Absent: Claude Code. */
+  toAgent?: Agent;
   /** commentHash of each note's comment, in the order of ids. */
   hashes: string[];
   /** HMAC-SHA256 of the dispatch with the computer's key (signPayload). */
@@ -98,11 +100,11 @@ export const newDispatchKey = () => randomBytes(KEY_BYTES).toString("base64");
 export const commentHash = (comment: string) => createHash("sha256").update(comment, "utf8").digest("hex");
 
 /** The signed fields, in a fixed order, as they are written in the file. */
-export function signPayload(key: Buffer, d: { id: string; ids: string[]; url: string; at: string; to?: string; toHost?: string; toDir?: string; hashes: string[] }): string {
-  // toDir only if present: a computer still on a version without the folder can still verify the other dispatches.
+export function signPayload(key: Buffer, d: { id: string; ids: string[]; url: string; at: string; to?: string; toHost?: string; toDir?: string; toAgent?: Agent; hashes: string[] }): string {
+  // toDir and toAgent only if present: a computer still on a version without them can still verify the other dispatches.
   const payload = JSON.stringify([
     "markspot-dispatch-v1", d.id, d.ids, d.url, d.at, d.to ?? null, d.toHost ?? null, d.hashes,
-    ...(d.toDir === undefined ? [] : [d.toDir]),
+    ...(d.toAgent !== undefined ? [d.toDir ?? null, d.toAgent] : d.toDir === undefined ? [] : [d.toDir]),
   ]);
   return createHmac("sha256", key).update(payload, "utf8").digest("base64url");
 }
@@ -136,6 +138,8 @@ export interface Listener {
   parent?: string;
   /** The session was started with --dangerously-skip-permissions. */
   bypass?: boolean;
+  /** Written only by another agent than Claude Code. */
+  agent?: Agent;
 }
 
 export type { PublicListener };
@@ -211,6 +215,7 @@ function asDispatch(raw: unknown, key: Buffer | null): Dispatch | null {
   const to = typeof d.to === "string" && d.to !== "" ? cleanName(d.to) : undefined;
   const toHost = to && typeof d.toHost === "string" && d.toHost !== "" ? cleanName(d.toHost) : undefined;
   if (d.toDir !== undefined && (typeof d.toDir !== "string" || !PROJECT_DIR.test(d.toDir))) return null;
+  if (d.toAgent !== undefined && !AGENTS.includes(d.toAgent)) return null;
   return {
     id: d.id,
     ids: d.ids,
@@ -219,6 +224,7 @@ function asDispatch(raw: unknown, key: Buffer | null): Dispatch | null {
     ...(to ? { to } : {}),
     ...(toHost ? { toHost } : {}),
     ...(d.toDir ? { toDir: d.toDir } : {}),
+    ...(d.toAgent ? { toAgent: d.toAgent } : {}),
     hashes: d.hashes as string[],
     sig: d.sig as string,
   };
@@ -237,6 +243,7 @@ function asListener(raw: unknown): Listener | null {
     ...(typeof l.dir === "string" && PROJECT_DIR.test(l.dir) ? { dir: l.dir } : {}),
     ...(typeof l.parent === "string" ? { parent: cleanName(l.parent) } : {}),
     ...(l.bypass === true ? { bypass: true } : {}),
+    ...(l.agent === "codex" ? { agent: l.agent } : {}),
   };
 }
 
@@ -255,7 +262,7 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
 export async function writeDispatch(
   dataDir: string,
   key: Buffer,
-  input: { ids: AnnotationId[]; url: string; to: string; toHost?: string; toDir?: string; hashes: string[] },
+  input: { ids: AnnotationId[]; url: string; to: string; toHost?: string; toDir?: string; toAgent?: Agent; hashes: string[] },
 ): Promise<Dispatch> {
   const paths = dispatchPaths(dataDir);
   await privateDir(paths.dispatch);
@@ -268,6 +275,7 @@ export async function writeDispatch(
     to: cleanName(input.to),
     ...(input.toHost ? { toHost: cleanName(input.toHost) } : {}),
     ...(input.toDir ? { toDir: input.toDir } : {}),
+    ...(input.toAgent ? { toAgent: input.toAgent } : {}),
     hashes: input.hashes,
   };
   const dispatch: Dispatch = { ...fields, sig: signPayload(key, fields) };
@@ -307,9 +315,16 @@ export async function removeBeat(dataDir: string, id: string): Promise<void> {
   await rm(join(dispatchPaths(dataDir).listeners, `${id}.json`), { force: true });
 }
 
+/** Is this listener the target of the dispatch? Without toAgent, it is for Claude Code: see store.send. */
+const isTarget = (d: Dispatch, l: Listener): boolean =>
+  (d.to === undefined || d.to === l.name) &&
+  (d.toHost === undefined || d.toHost === cleanName(l.host)) &&
+  (d.toDir === undefined || d.toDir === l.dir) &&
+  (d.toAgent ?? "claude-code") === agentOf(l);
+
 /**
  * Claims the next dispatch for this listener, or null. Only the chosen listener takes it
- * during GRACE_MS; after that, any listener that matches the prefix and the target (to, toHost, toDir).
+ * during GRACE_MS; after that, any listener that matches the prefix and the target (isTarget).
  */
 export async function claimNext(dataDir: string, me: Listener, auth: DispatchAuth | null): Promise<Dispatch | null> {
   if (!auth) return null; // without a key, no dispatch can be verified
@@ -331,22 +346,14 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
     if (await isConsumed(auth.consumedDir, dispatch.id)) continue; // already delivered by this computer: a replayed copy
     // Already claimed (the original is waiting for its receipt): a copy dropped beside it is ignored.
     if ((await readdir(paths.claimed).catch(() => [] as string[])).some((n) => n.startsWith(`${dispatch.id}-`))) continue;
-    // Targeted dispatch: only listeners with this name, even after the grace period.
-    if (dispatch.to !== undefined && dispatch.to !== me.name) continue;
-    if (dispatch.toHost !== undefined && dispatch.toHost !== cleanName(me.host)) continue;
-    if (dispatch.toDir !== undefined && dispatch.toDir !== me.dir) continue;
+    if (!isTarget(dispatch, me)) continue; // even after the grace period
     let age: number;
     try {
       age = now - (await stat(file)).mtimeMs;
     } catch {
       continue;
     }
-    const group = others.filter(
-      (l) =>
-        (dispatch.to === undefined || l.name === dispatch.to) &&
-        (dispatch.toHost === undefined || cleanName(l.host) === dispatch.toHost) &&
-        (dispatch.toDir === undefined || l.dir === dispatch.toDir),
-    );
+    const group = others.filter((l) => isTarget(dispatch, l));
     if (chooseListener([...group, me], dispatch.url)?.id !== me.id && age < GRACE_MS) continue;
     const claimed = join(paths.claimed, `${dispatch.id}-${me.id}.json`);
     try {
@@ -451,6 +458,7 @@ export async function publicListeners(dataDir: string, url: string): Promise<Pub
       ...(l.dir ? { dir: l.dir } : {}),
       ...(l.parent ? { parent: l.parent } : {}),
       ...(l.bypass ? { bypass: true } : {}),
+      ...(l.agent ? { agent: l.agent } : {}),
     }));
 }
 

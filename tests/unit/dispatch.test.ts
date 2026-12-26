@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -277,6 +277,52 @@ test("a dispatch aimed at a folder is never taken by a project of the same name,
   assert.equal(await claimNext(dir, a, AUTH), null, "nor removed");
   await writeFile(file, JSON.stringify(raw));
   assert.equal((await claimNext(dir, b, AUTH))?.toDir, "bbbbbbbbbbbb");
+});
+
+test("two agents in one folder: only the chosen one takes the dispatch, even after the grace period", async () => {
+  const folder = { ...listener("01JD8000000000000000000121", "", "2026-11-12T07:00:00.000Z", "app"), dir: "aaaaaaaaaaaa" };
+  const claude = folder;
+  const codex = { ...folder, id: "01JD8000000000000000000122", agent: "codex" as const };
+  const target = { ids, url: "http://localhost:3000/", to: "app", toHost: "test", toDir: "aaaaaaaaaaaa", hashes: HASHES };
+  for (const [toAgent, mine, other] of [["codex", codex, claude], ["claude-code", claude, codex], [undefined, claude, codex]] as const) {
+    const dir = await dataDir();
+    await beat(dir, claude);
+    await beat(dir, codex);
+    assert.deepEqual((await liveListeners(dir)).map((l) => l.agent).sort(), ["codex", undefined]);
+    const sent = await writeDispatch(dir, KEY, { ...target, ...(toAgent ? { toAgent } : {}) });
+    assert.equal("toAgent" in sent, toAgent !== undefined);
+    const past = new Date(Date.now() - 60_000);
+    await utimes(join(dispatchPaths(dir).dispatch, `${sent.id}.json`), past, past);
+    assert.equal(await claimNext(dir, other, AUTH), null, `for ${toAgent}, not for the other agent`);
+    assert.equal((await claimNext(dir, mine, AUTH))?.id, sent.id);
+  }
+});
+
+test("the target agent is signed: changed, removed, or moved to the folder, the dispatch is refused", async () => {
+  const dir = await dataDir();
+  const claude = { ...listener("01JD8000000000000000000131", "", undefined, "app"), dir: "aaaaaaaaaaaa" };
+  const codex = { ...claude, id: "01JD8000000000000000000132", agent: "codex" as const };
+  await beat(dir, claude);
+  await beat(dir, codex);
+  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "app", toAgent: "codex", hashes: HASHES });
+  const file = join(dispatchPaths(dir).dispatch, `${sent.id}.json`);
+  const raw = JSON.parse(await readFileText(file));
+  const past = new Date(Date.now() - 60_000);
+  for (const change of [{ toAgent: "claude-code" }, { toAgent: undefined }, { toAgent: undefined, toDir: "codex" }, { toDir: null }, { toAgent: "other" }]) {
+    await writeFile(file, JSON.stringify({ ...raw, ...change }));
+    await utimes(file, past, past);
+    for (const who of [claude, codex]) assert.equal(await claimNext(dir, who, AUTH), null, JSON.stringify(change));
+  }
+  await writeFile(file, JSON.stringify(raw));
+  assert.equal((await claimNext(dir, codex, AUTH))?.toAgent, "codex");
+});
+
+test("a dispatch without an agent keeps the signature of the versions before Codex", () => {
+  const key = Buffer.alloc(32, 7);
+  const d = { id: "01JD8000000000000000000141", ids: ["01JD8000000000000000000001"], url: "http://localhost:3000/", at: "2026-12-25T00:00:00.000Z", to: "app", toHost: "test", hashes: ["h"] };
+  const old = (extra: unknown[]) => createHmac("sha256", key).update(JSON.stringify(["markspot-dispatch-v1", d.id, d.ids, d.url, d.at, d.to, d.toHost, d.hashes, ...extra]), "utf8").digest("base64url");
+  assert.equal(signPayload(key, d), old([]));
+  assert.equal(signPayload(key, { ...d, toDir: "aaaaaaaaaaaa" }), old(["aaaaaaaaaaaa"]));
 });
 
 test("a claim of a living listener whose id has dashes is not put back in the queue", async () => {

@@ -74,3 +74,26 @@ test("version and command rules", () => {
   assert.ok(!hostIsRecent("0.5.9", "0.6.0"));
   assert.ok(!installCommand(true).includes("&&"), "Windows PowerShell 5.1 has no &&");
 });
+
+test("the steps name the installed agents: Claude Code alone reads as before", () => {
+  const texts = (agents?: InstallStatus["agents"], sessions = 0) => {
+    const steps = setupSteps({ ...ready, host: { version: "0.6.0", status: { ...status, sessions, ...(agents ? { agents } : {}) } } }, [{ name: "x", ok: false }], false, true);
+    const done = setupSteps({ ...ready, host: { version: "0.6.0", status: { ...status, ...(agents ? { agents } : {}) } } }, allDone, false, true);
+    return [step(done, "claude").title, step(steps, "claude").detail, step(done, "session").title, step(steps, "session").title, step(steps, "session").detail];
+  };
+  assert.deepEqual(texts(), [
+    "Claude Code connected",
+    "Missing: x. Most often Claude Code was installed after Markspot.",
+    "A Claude Code session is listening",
+    "No Claude Code session is listening",
+    "In Claude Code, in your project folder, say:",
+  ]);
+  assert.deepEqual(texts(["claude-code", "codex"]), [
+    "Connected: Claude Code, Codex",
+    "Missing: x. Most often Claude Code or Codex was installed after Markspot.",
+    "A Claude Code or Codex session is listening",
+    "No Claude Code or Codex session is listening",
+    "In Claude Code or Codex, in your project folder, say:",
+  ]);
+  assert.equal(texts(["codex"])[4], "In Codex, in your project folder, say:");
+});
