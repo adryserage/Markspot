@@ -7,6 +7,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ownChrome } from "./own-chrome.ts";
+import { splitProtocolLog } from "./protocol-log.ts";
 
 const AT_ONCE = 3;
 /** Started first: the others then fill the time they take. */
@@ -30,12 +31,21 @@ async function run(name: string): Promise<boolean> {
   try {
     chrome = await ownChrome(root, "extension");
     const { env, cdpUrl } = chrome;
+    let errors = "";
+    let stopped = false;
     code = await new Promise((resolve) => {
-      const child = spawn(process.execPath, [join(import.meta.dirname, `${name}.e2e.ts`)], { env: { ...env, MARKSPOT_CDP: cdpUrl }, timeout: LIMIT_MS });
+      // The protocol log is always on: a hang is too rare to be run again for it (#131).
+      const child = spawn(process.execPath, [join(import.meta.dirname, `${name}.e2e.ts`)], { env: { ...env, MARKSPOT_CDP: cdpUrl, DEBUG: "pw:protocol" }, timeout: LIMIT_MS });
       child.stdout.on("data", (chunk) => (out += chunk));
-      child.stderr.on("data", (chunk) => (out += chunk));
-      child.on("close", resolve);
+      // Decoded by the stream: a character cut between two chunks stays whole.
+      child.stderr.setEncoding("utf8").on("data", (chunk) => (errors += chunk));
+      child.on("close", (status, signal) => {
+        stopped = signal === "SIGTERM";
+        resolve(status);
+      });
     });
+    const { output, summary } = splitProtocolLog(errors);
+    out += stopped ? `${output}\nstopped at the limit\n${summary}` : output;
   } catch (error) {
     out += (error as Error).stack;
   } finally {
