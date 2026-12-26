@@ -192,10 +192,12 @@ try {
         { type: "edit", id: note.id, comment: "forgé" },
         { type: "resolve", id: note.id, reply: "forgé" },
         { type: "reopen", id: note.id },
+        { type: "reply", id: note.id, turnId: "01JD8000000000000000000001", draftId: null, resolvedAt: "2026-11-12T08:15:00.000Z", text: "forgé" },
       ]) assert.equal((await forge(request)).ok, false, `${request.type} on a note of another site must be refused`);
       const kept = await agentStore.get(note.id);
       assert.equal(kept?.annotation.comment, note.comment);
       assert.equal(kept?.resolution, null);
+      assert.deepEqual(kept?.turns, []);
       // Once behind another tab, it does not capture what the other one shows.
       await page.bringToFront();
       const viewport = { width: 100, height: 100, devicePixelRatio: 1, scrollX: 0, scrollY: 0 };
@@ -205,6 +207,24 @@ try {
     } finally {
       await other.close();
       await page.bringToFront();
+    }
+
+    // The export page opens and counts the notes; downloads refused during the test. A note with its comment
+    // alone is not a conversation: the folder already holds all of it. (With an answer: see thread.e2e.ts.)
+    await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
+    try {
+      const exportPage = await context.newPage();
+      await exportPage.goto(`chrome-extension://${EXTENSION_ID}/dist/export.html`);
+      // The waiting text is first the one in the HTML (English), then the one in the chosen language.
+      await exportPage.waitForFunction(() => !/^(Lecture|Reading)/.test(document.getElementById("status")?.textContent ?? ""));
+      const status = await exportPage.locator("#status").textContent();
+      assert.match(status ?? "", /déjà dans le dossier Markspot/);
+      await exportPage.screenshot({ path: join(ARTIFACTS, "6-export.png") });
+      await exportPage.close();
+      await page.bringToFront();
+      console.log(`ok: export page says "${status}"`);
+    } finally {
+      await cdp.send("Browser.setDownloadBehavior", { behavior: "default" });
     }
 
     // Claude resolves the note: the pin turns to "resolved" and the card shows the reply.
@@ -229,21 +249,6 @@ try {
     await page.keyboard.press("Escape");
     console.log("ok: resolution pushed to the page");
 
-    // The export page opens and counts the notes; downloads refused during the test.
-    await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
-    try {
-      const exportPage = await context.newPage();
-      await exportPage.goto(`chrome-extension://${EXTENSION_ID}/dist/export.html`);
-      // The waiting text is first the one in the HTML (English), then the one in the chosen language.
-      await exportPage.waitForFunction(() => !/^(Lecture|Reading)/.test(document.getElementById("status")?.textContent ?? ""));
-      const status = await exportPage.locator("#status").textContent();
-      assert.match(status ?? "", /déjà dans le dossier Markspot/);
-      await exportPage.screenshot({ path: join(ARTIFACTS, "6-export.png") });
-      await exportPage.close();
-      console.log(`ok: export page says "${status}"`);
-    } finally {
-      await cdp.send("Browser.setDownloadBehavior", { behavior: "default" });
-    }
   } finally {
     direct.close();
   }

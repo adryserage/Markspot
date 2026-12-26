@@ -1,14 +1,15 @@
 // Signing of the notes and options in the shared folder, with the key of the person's computers.
 //
 // Anyone who can write to the notes folder can drop or change a file there, but they do not
-// have the key, kept outside the folder. So a note carries an integrity field in annotation.json:
+// have the key, kept outside the folder. So a note carries an integrity field in annotation.json,
+// and each message of its thread in turns/<n>.json:
 // { sig, zone, context }, the signature of all the rest of the file and of the hash of each capture.
 // Versions before 0.6.0 ignore this field, and lose it if they change the note.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { CODEX, type CaptureKind, type Resolution } from "../core/model.ts";
 
-type PngHashes = Partial<Record<CaptureKind, string>>;
+export type PngHashes = Partial<Record<CaptureKind, string>>;
 type Integrity = PngHashes & { sig: string };
 
 export const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");

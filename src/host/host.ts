@@ -6,7 +6,7 @@ import type { Readable, Writable } from "node:stream";
 import { encodeTime } from "ulid";
 import { fromBase64 } from "../core/base64.ts";
 import { canUndo, lastUndo, undoState } from "../core/changes.ts";
-import { LOCAL_SCOPE, LOCAL_USER, isUsersOwn, type AnnotationId, type IsoTime, type NewAnnotation } from "../core/model.ts";
+import { LOCAL_SCOPE, LOCAL_USER, isUsersOwn, type AnnotationId, type IsoTime, type NewAnnotation, type Thread, type Turn } from "../core/model.ts";
 import {
   MAX_CAPTURE_TO_EXTENSION,
   MAX_FRAME_TO_EXTENSION,
@@ -28,6 +28,27 @@ export function encodeFrame(message: HostToExtension): Buffer {
   const header = Buffer.alloc(4);
   header.writeUInt32LE(body.length);
   return Buffer.concat([header, body]);
+}
+
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8") + 1;
+/** Some room for the envelope of the message and for omittedTurns. */
+const TURNS_ROOM = MAX_FRAME_TO_EXTENSION - 1024;
+
+/** The note always reaches the page: a thread too long for one frame loses its oldest messages, and says how many. */
+export function fitThread(thread: Thread): Thread {
+  const turns = thread.turns ?? [];
+  if (turns.length === 0) return thread;
+  let left = TURNS_ROOM - jsonBytes({ ...thread, turns: [] });
+  let first = turns.length;
+  while (first > 0 && (left -= jsonBytes(turns[first - 1])) >= 0) first--;
+  return first === 0 ? thread : { ...thread, turns: turns.slice(first), omittedTurns: first };
+}
+
+/** The first of these messages, as many as fit in a frame. */
+function firstTurns(turns: Turn[]): Turn[] {
+  let left = TURNS_ROOM;
+  const cut = turns.findIndex((turn) => (left -= jsonBytes(turn)) < 0);
+  return cut < 0 ? turns : turns.slice(0, cut);
 }
 
 type Decoded = { ok: true; value: unknown } | { ok: false; error: string };
@@ -202,6 +223,25 @@ async function handle(
         });
       return;
     }
+    case "reply": {
+      const { id, turnId, resolvedAt, text, captures, pngs } = message;
+      // As for resolve, the author is the person at the browser: the store writes it, the message does not say it.
+      const outcome = await store.reply(id, {
+        turnId,
+        resolvedAt,
+        text,
+        ...(captures && pngs ? { captures, pngs: { zone: fromBase64(pngs.zone), context: fromBase64(pngs.context) } } : {}),
+      });
+      // "kept": the message is written too. The thread says the note is resolved again, so the page does not send it.
+      if (outcome.kind === "replied" || outcome.kind === "kept") send({ type: "replied", requestId: message.requestId, thread: outcome.thread });
+      else
+        send({
+          type: "rejected",
+          requestId: message.requestId,
+          reason: outcome.kind === "changed" ? "resolution changed" : outcome.kind === "locked" ? "request to undo" : "note not found",
+        });
+      return;
+    }
     case "send": {
       // Only the known notes that are still open go out.
       const open: typeof message.ids = [];
@@ -254,8 +294,15 @@ async function handle(
     case "setAlwaysListen":
       send({ type: "alwaysListen", requestId: message.requestId, on: await store.setAlwaysListen(message.on) });
       return;
+    case "turns": {
+      const turns = (await store.get(message.id))?.turns ?? [];
+      send({ type: "turns", requestId: message.requestId, turns: firstTurns(turns.filter(({ n }) => n > message.after && n < message.before)) });
+      return;
+    }
     case "capture": {
-      const png = await store.capture(message.id, "zone");
+      // The close-up of the last reply, if there is one: what the element looks like now.
+      const latest = (await store.get(message.id))?.turns?.findLast((turn) => turn.captures?.zone);
+      const png = (latest && (await store.capture(message.id, "zone", latest.verified, latest))) ?? (await store.capture(message.id, "zone"));
       const fits = png !== null && png.length * 1.34 < MAX_CAPTURE_TO_EXTENSION;
       send({ type: "capture", requestId: message.requestId, png: fits ? Buffer.from(png).toString("base64") : null });
       return;
@@ -266,7 +313,8 @@ async function handle(
 /** Ends when the browser closes stdin. Returns the exit code. */
 export async function runHost(options: HostOptions): Promise<number> {
   const { input, output } = options;
-  const send = (message: HostToExtension) => {
+  const send = (raw: HostToExtension) => {
+    const message = "thread" in raw ? { ...raw, thread: fitThread(raw.thread) } : raw;
     try {
       output.write(encodeFrame(message));
     } catch (error) {

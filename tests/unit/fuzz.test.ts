@@ -2,7 +2,7 @@
 // The seed is fixed: a failure comes back at each run. MARKSPOT_FUZZ_SEED tries another one.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -230,11 +230,13 @@ test("a dispatch altered in the shared folder is never taken, and never stops th
     const auth = { key, consumedDir: join(dataDir, "consumed") };
     const listener = (id: string, agent?: "codex"): Listener => ({ id, name: "app", urlPrefix: "", startedAt: "2026-11-12T08:00:00.000Z", pid: 1, host: "h", dir: "aaaaaaaaaaaa", ...(agent ? { agent } : {}) });
     const sessions = [listener("01JD8000000000000000000171"), listener("01JD8000000000000000000172", "codex")];
-    const sent = await writeDispatch(dataDir, key, { ids: [note.id], url: "https://a.test/", to: "app", toHost: "h", toDir: "aaaaaaaaaaaa", toAgent: "codex", hashes: ["h"] });
+    const sent = await writeDispatch(dataDir, key, { ids: [note.id], url: "https://a.test/", to: "app", toHost: "h", toDir: "aaaaaaaaaaaa", toAgent: "codex", hashes: ["h"], threads: ["h"] });
     const file = join(dataDir, ".dispatch", `${sent.id}.json`);
-    const intact = JSON.stringify(sent);
+    // The file, not what writeDispatch returns: it also holds the signature of the threads.
+    const intact = await readFile(file, "utf8");
+    const written = JSON.parse(intact) as typeof sent;
     for (let i = 0; i < 300; i++) {
-      const altered = JSON.stringify(damaged(randomFrom(SEED + i), sent));
+      const altered = JSON.stringify(damaged(randomFrom(SEED + i), written));
       if (altered === intact) continue;
       await writeFile(file, altered);
       for (const me of sessions) assert.equal(await claimNext(dataDir, me, auth), null, `seed ${SEED + i}: ${altered}`);

@@ -59,7 +59,7 @@ This uses Claude Code channels, which are a research preview. For a server that 
 - channels need an interactive session (not `claude -p`) and a claude.ai login or a Console key. In a Team or Enterprise organization, an admin has to turn channels on;
 - `DO_NOT_TRACK` and `DISABLE_TELEMETRY` must be unset, in your shell and in the `env` block of `~/.claude/settings.json`. Either one turns off Claude Code's feature flags, channels included, and the session then starts with "Channels are not currently available". Some plugins suggest `DO_NOT_TRACK=1` to stop their own telemetry, so check there first if notes never arrive.
 
-The message pushed into the session holds only the number, id and comment of each note (the comment only for the notes you wrote yourself). Claude reads the page data and the screenshots with `markspot_get_annotation`, as in listen mode.
+The message pushed into the session holds only the number, id and comment of each note (the comment only for the notes you wrote yourself). For a note with a thread, the last three messages take the place of the comment; the whole thread is in `markspot_get_annotation`. Claude reads the page data and the screenshots with `markspot_get_annotation`, as in listen mode.
 
 Claude Code does not confirm that it received the message, so the dispatch stays pending until Claude opens one of its notes. If nothing happens for 2 minutes (warning declined, channels turned off by an admin, `DO_NOT_TRACK` set), the dispatch goes back in the queue and the session leaves "Send to" until its next tool call. Tell the session "listen to my annotations", and `markspot listen` picks up the dispatch.
 

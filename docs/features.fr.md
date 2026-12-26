@@ -80,6 +80,14 @@ Quand Claude a réglé la note, sa fiche peut aussi montrer :
 
 Une note plus ancienne, ou une session qui ne donne pas ses changements, ne montre que la réponse.
 
+### Répondre à Claude
+
+Une réponse de Claude n'est pas forcément la fin. Dans la fiche d'une note réglée, « Répondre » prend une nouvelle capture de l'élément, avec les mêmes masques que la première, et la montre au-dessus d'un champ. Écris ce qui ne va toujours pas, puis Entrée ou « Renvoyer à Claude » (« Renvoyer à l'agent » quand Codex est installé ou écoute) : la note est de nouveau ouverte avec tout son fil (ton commentaire, les réponses de Claude, les tiennes), et elle part à la session choisie dans « Envoyer à ». Si aucune session n'écoute, la réponse est gardée et le menu le dit : envoie la note plus tard avec « Envoyer à Claude ». « Annuler », Échap ou la fermeture de la fiche jettent la réponse et sa capture. Quand l'élément n'est pas à l'écran, la réponse part sans capture et la fiche le dit. Une demande d'annulation n'accepte pas de réponse : refais la demande depuis la fiche de la correction.
+
+### Poser une question
+
+Une note, ou une réponse, qui commence par `?` est une question : « ? pourquoi ce bloc a-t-il une marge de 37 px ? ». Claude a pour consigne de répondre sur la pastille et de ne changer aucun fichier. C'est une consigne donnée à Claude, pas un verrou sur tes fichiers.
+
 ### Le menu des notes
 
 Si le programme local n'est pas installé sur ce poste, le menu commence par « Installer Markspot sur ce poste » et un bouton qui ouvre la [page d'installation](#page-dinstallation). D'ici là, tes notes restent dans le navigateur, « Envoyer à Claude » est désactivé et « Copier pour Claude » marche.
@@ -132,14 +140,16 @@ Quand un même projet écoute sur deux postes (le même dossier sous Linux et so
 « Copier pour Claude » met des notes dans le presse-papiers, prêtes à coller dans Claude Code, Codex ou un autre outil. Il marche sans le programme local : c'est ce que l'extension offre dès qu'on l'ajoute. Le bouton est dans la boîte « Nouvelle note » (il enregistre aussi la note), dans la fiche d'une note et dans le menu des notes, où « Copier toutes les notes ouvertes » fait un seul bloc numéroté.
 
 - Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles et l'endroit où ils sont écrits, la zone marquée, la taille de l'écran, le composant avec son fichier source quand la page les donne, et les erreurs et requêtes jointes. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
+- Quand une note a un fil, ses messages suivent ton commentaire, dans l'ordre.
 - « JSON », dans le menu, copie les mêmes notes au format de l'export, sans les images.
+- Une copie ou un export contient tout le fil, même très long. Si le programme local ne peut pas donner les messages les plus anciens, la copie dit combien il en manque.
 - « Copier la capture », dans la boîte et dans la fiche, copie le gros plan avec ton dessin. Le navigateur ne le permet que sur une page en `https` ou sur `localhost`.
 
 Une note copiée affiche « Copiée ». La marque reste dans ce navigateur.
 
 ### Exporter les notes
 
-Clic droit sur l'icône Markspot, « Exporter les notes », ou le bouton « Exporter ». Une page de l'extension rassemble les notes que le programme local n'a pas encore reçues, chacune avec ses deux images et son état, dans un fichier JSON (format `markspot-export`), puis le télécharge. Les notes déjà reçues sont dans le dossier des notes. Si le téléchargement est annulé, la page garde un lien pour le refaire.
+Clic droit sur l'icône Markspot, « Exporter les notes », ou le bouton « Exporter ». Une page de l'extension rassemble les notes que le programme local n'a pas encore reçues, chacune avec ses deux images et son état, dans un fichier JSON (format `markspot-export`), puis le télécharge. Les notes qui ont un fil y sont aussi, quel que soit leur site, avec tous leurs messages mais sans leurs captures, qui restent dans le dossier des notes. Les autres notes déjà reçues sont seulement dans ce dossier. Si le téléchargement est annulé, la page garde un lien pour le refaire.
 
 ### Changer la langue
 
@@ -177,7 +187,7 @@ Dis « règle mes annotations ». Le skill `markspot` fait, pour chaque note ouv
 
 1. il lit la note, son élément et ses deux images ;
 2. il trouve le fichier source dans le dépôt ;
-3. il corrige ce que demande le commentaire, et seulement ça ;
+3. il corrige ce que demande le commentaire, ou ta dernière réponse, et seulement ça ;
 4. il vérifie dans le navigateur (MCP `chrome-devtools`) ;
 5. il règle la note avec une réponse courte, que tu lis dans la fiche.
 
@@ -195,8 +205,8 @@ Une session reçoit les envois de « Envoyer à Claude » de deux façons, décr
 Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand « Claude Desktop et Claude Code peuvent envoyer des notes » est coché (voir [Faire auditer un site par Claude](#faire-auditer-un-site-par-claude)) :
 
 - `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
-- `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément, les erreurs et requêtes jointes, et ses images (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
-- `markspot_resolve_annotation` : règle une note avec une réponse et, si des fichiers ont changé, leurs diffs (`changes`). La première réponse gagne, même si deux sessions répondent en même temps ;
+- `markspot_get_annotation` : une note complète, avec son auteur, tout son fil, la page, l'élément, les erreurs et requêtes jointes, et ses images, celles de ta dernière réponse s'il y en a une (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
+- `markspot_resolve_annotation` : règle une note avec une réponse, qui rejoint le fil, et, si des fichiers ont changé, leurs diffs (`changes`). À chaque tour, la première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
 - `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond. Codex écoute avec cet outil.
 

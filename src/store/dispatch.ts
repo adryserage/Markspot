@@ -12,7 +12,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { ulid } from "ulid";
-import { isUsersOwn, underUrl, type AnnotationId, type Thread } from "../core/model.ts";
+import { isWhollyTrusted, underUrl, type AnnotationId, type Thread } from "../core/model.ts";
 import { AGENTS, agentOf, type Agent, type PublicListener } from "../core/protocol.ts";
 import { PROJECT_DIR } from "../core/schema.ts";
 import { DIR_MODE, FILE_MODE, renameRetry, type ThreadReader } from "./store.ts";
@@ -33,6 +33,8 @@ export interface Dispatch {
   toAgent?: Agent;
   /** commentHash of each note's comment, in the order of ids. */
   hashes: string[];
+  /** threadHash of each note, in the order of ids. Absent in a dispatch from before 0.6.1. */
+  threads?: string[];
   /** HMAC-SHA256 of the dispatch with the computer's key (signPayload). */
   sig: string;
 }
@@ -99,6 +101,19 @@ export const newDispatchKey = () => randomBytes(KEY_BYTES).toString("base64");
 
 export const commentHash = (comment: string) => createHash("sha256").update(comment, "utf8").digest("hex");
 
+/** The state of a thread: any message added, changed, lost or no longer signed gives another hash. */
+export const threadHash = ({ turns = [], incompleteTurns }: Pick<Thread, "turns" | "incompleteTurns">) =>
+  createHash("sha256").update(JSON.stringify([incompleteTurns === true, turns.map((t) => [t.n, t.id, t.author.kind, t.text, t.verified === true])]), "utf8").digest("hex");
+
+/**
+ * Versions before 0.6.1 verify sig on a fixed list of fields: the threads have a signature of their own, which they
+ * ignore. The date, which they do verify, then ends with this offset instead of "Z", the same instant for them:
+ * taking threads out of the file is seen, and the dispatch is refused.
+ */
+const BOUND = "+00:00";
+const signThreads = (key: Buffer, id: string, threads: string[]) =>
+  createHmac("sha256", key).update(JSON.stringify(["markspot-dispatch-threads-v1", id, threads]), "utf8").digest("base64url");
+
 /** The signed fields, in a fixed order, as they are written in the file. */
 export function signPayload(key: Buffer, d: { id: string; ids: string[]; url: string; at: string; to?: string; toHost?: string; toDir?: string; toAgent?: Agent; hashes: string[] }): string {
   // toDir and toAgent only if present: a computer still on a version without them can still verify the other dispatches.
@@ -109,12 +124,13 @@ export function signPayload(key: Buffer, d: { id: string; ids: string[]; url: st
   return createHmac("sha256", key).update(payload, "utf8").digest("base64url");
 }
 
-function signedBy(key: Buffer, raw: Partial<Dispatch>): boolean {
-  if (typeof raw.sig !== "string" || !Array.isArray(raw.hashes) || !raw.hashes.every((h) => typeof h === "string")) return false;
-  const expected = Buffer.from(signPayload(key, raw as Dispatch));
-  const given = Buffer.from(raw.sig);
-  return given.length === expected.length && timingSafeEqual(given, expected);
+function sameSig(given: unknown, expected: string): boolean {
+  if (typeof given !== "string") return false;
+  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
+  return a.length === b.length && timingSafeEqual(a, b);
 }
+
+const areStrings = (raw: unknown): raw is string[] => Array.isArray(raw) && raw.every((h) => typeof h === "string");
 
 /** Creates the folder with 0700, and tightens a folder created earlier with 0755 (except on Windows). */
 async function privateDir(dir: string): Promise<void> {
@@ -209,7 +225,10 @@ function asDispatch(raw: unknown, key: Buffer | null): Dispatch | null {
   if (!d.ids.every((id) => typeof id === "string" && ULID.test(id))) return null;
   if (typeof d.at !== "string" || !Array.isArray(d.hashes) || d.hashes.length !== d.ids.length) return null;
   // Verified on the raw fields, before any normalization.
-  if (!key || !signedBy(key, d)) return null;
+  if (!key || !areStrings(d.hashes) || !sameSig(d.sig, signPayload(key, d as Dispatch))) return null;
+  const { threads, threadsSig } = d as { threads?: unknown; threadsSig?: unknown };
+  const bound = d.at.endsWith(BOUND);
+  if (bound && (!areStrings(threads) || threads.length !== d.ids.length || !sameSig(threadsSig, signThreads(key, d.id, threads)))) return null;
   const signedAt = Date.parse(d.at);
   if (!Number.isFinite(signedAt) || Math.abs(Date.now() - signedAt) > MAX_DISPATCH_AGE_MS) return null;
   const to = typeof d.to === "string" && d.to !== "" ? cleanName(d.to) : undefined;
@@ -226,6 +245,7 @@ function asDispatch(raw: unknown, key: Buffer | null): Dispatch | null {
     ...(d.toDir ? { toDir: d.toDir } : {}),
     ...(d.toAgent ? { toAgent: d.toAgent } : {}),
     hashes: d.hashes as string[],
+    ...(bound ? { threads: threads as string[] } : {}),
     sig: d.sig as string,
   };
 }
@@ -262,7 +282,7 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
 export async function writeDispatch(
   dataDir: string,
   key: Buffer,
-  input: { ids: AnnotationId[]; url: string; to: string; toHost?: string; toDir?: string; toAgent?: Agent; hashes: string[] },
+  input: { ids: AnnotationId[]; url: string; to: string; toHost?: string; toDir?: string; toAgent?: Agent; hashes: string[]; threads: string[] },
 ): Promise<Dispatch> {
   const paths = dispatchPaths(dataDir);
   await privateDir(paths.dispatch);
@@ -271,16 +291,16 @@ export async function writeDispatch(
     id: ulid(),
     ids: input.ids,
     url: input.url.slice(0, 2000),
-    at: new Date().toISOString(),
+    at: new Date().toISOString().replace("Z", BOUND),
     to: cleanName(input.to),
     ...(input.toHost ? { toHost: cleanName(input.toHost) } : {}),
     ...(input.toDir ? { toDir: input.toDir } : {}),
     ...(input.toAgent ? { toAgent: input.toAgent } : {}),
     hashes: input.hashes,
   };
-  const dispatch: Dispatch = { ...fields, sig: signPayload(key, fields) };
+  const dispatch: Dispatch = { ...fields, sig: signPayload(key, fields), threads: input.threads };
   const tmp = join(paths.dispatch, `.tmp-${dispatch.id}`);
-  await writeFile(tmp, JSON.stringify(dispatch), { mode: FILE_MODE });
+  await writeFile(tmp, JSON.stringify({ ...dispatch, threadsSig: signThreads(key, dispatch.id, input.threads) }), { mode: FILE_MODE });
   await renameRetry(tmp, join(paths.dispatch, `${dispatch.id}.json`));
   return dispatch;
 }
@@ -418,8 +438,9 @@ async function requeueAbandoned(dataDir: string, now: number, alive: Set<string>
 }
 
 /**
- * The notes of a dispatch to give to the session: still open, with a comment unchanged since the dispatch.
- * A session that acts without asking only gets the person's own notes: store.send already refuses the others,
+ * The notes of a dispatch to give to the session: still open, with a comment and a thread unchanged since the dispatch.
+ * An older version does not say what the thread was: a session that acts without asking then gets no note that has one.
+ * A session that acts without asking only gets the person's own notes, with a thread whose every message is signed: store.send already refuses the others,
  * but a dispatch can wait for the session to start.
  */
 export async function notesToDeliver(store: Pick<ThreadReader, "get">, dispatch: Dispatch, me: Listener): Promise<Thread[]> {
@@ -427,7 +448,8 @@ export async function notesToDeliver(store: Pick<ThreadReader, "get">, dispatch:
   for (const [i, id] of dispatch.ids.entries()) {
     const thread = await store.get(id);
     if (!thread || thread.resolution || commentHash(thread.annotation.comment) !== dispatch.hashes[i]) continue;
-    if (me.bypass && !isUsersOwn(thread)) continue;
+    if (dispatch.threads && threadHash(thread) !== dispatch.threads[i]) continue;
+    if (me.bypass && (!isWhollyTrusted(thread) || (!dispatch.threads && thread.turns?.length))) continue;
     open.push(thread);
   }
   return open;

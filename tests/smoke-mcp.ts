@@ -79,6 +79,28 @@ try {
   assert.match(kept?.changes?.[0]?.after ?? "", /^[0-9a-f]{64}$/, "the session's folder is the server's");
   assert.equal(kept?.project?.name, basename(process.cwd()));
 
+  // The person answers: the note is open again, and the next answer joins the thread instead of taking the place of the first.
+  const seen = (await store.get(note.id))!.resolution!.resolvedAt;
+  const newer = { rect: note.captures.zone!.rect, width: 1, height: 1 };
+  const NEWER_PNG = Buffer.concat([PNG, Buffer.from([0])]); // told apart from the first screenshots
+  const replied = await store.reply(note.id, { turnId: "01JD8000000000000000000003", resolvedAt: seen, text: "? pourquoi 37 px", captures: { zone: newer, context: newer }, pngs: { zone: NEWER_PNG, context: NEWER_PNG } });
+  assert.equal(replied.kind, "replied");
+  const readThread = async () => {
+    const { content: parts } = (await client.callTool({ name: "markspot_get_annotation", arguments: { id: note.id } })) as { content: Array<{ type: string; text?: string; data?: string }> };
+    return { text: parts[0]!.text!, images: parts.slice(1).map((p) => p.data) };
+  };
+  const inOrder = (text: string, parts: string[]) => {
+    const at = parts.map((part) => text.indexOf(part));
+    assert.ok(at.every((place, i) => place > (at[i - 1] ?? 0)), `${parts.join(" > ")}: ${at}`);
+  };
+  const asked = await readThread();
+  inOrder(asked.text, ["Le bouton déborde", "Corrigé.", "? pourquoi 37 px"]);
+  assert.match(asked.text, /change no file/, "the last message is a question");
+  assert.deepEqual(asked.images, [NEWER_PNG, NEWER_PNG].map((png) => png.toString("base64")), "the images are those of the reply");
+  const answered = await client.callTool({ name: "markspot_resolve_annotation", arguments: { id: note.id, reply: "Elle vient de layout.css." } });
+  assert.match(JSON.stringify(answered.content), /Resolved note 1/);
+  inOrder((await readThread()).text, ["Le bouton déborde", "Corrigé.", "? pourquoi 37 px", "Elle vient de layout.css."]);
+
   // Listening mode: a note created during the wait wakes the call.
   const second = { ...note, id: "01JD8000000000000000000002" } as typeof note;
   const waiting = client.callTool({ name: "markspot_wait_for_annotations", arguments: { after_seq: 1, timeout_seconds: 20 } });

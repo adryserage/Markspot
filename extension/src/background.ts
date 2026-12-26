@@ -9,14 +9,18 @@ import { ulid } from "ulid";
 import {
   LOCAL_SCOPE,
   LOCAL_USER,
+  UNSIGNED_ID,
+  messageCount,
   pageKeyOf,
   redactUrl,
   sameSite,
   type Annotation,
   type AnnotationId,
+  type Author,
   type IsoTime,
   type Resolution,
   type Thread,
+  type Turn,
 } from "../../src/core/model.ts";
 import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { maskSecrets } from "../../src/core/secrets.ts";
@@ -50,6 +54,7 @@ import {
   outboxPngs,
   purgeOldDrafts,
   putDraft,
+  readDraft,
   removeFromOutbox,
   withoutAfter,
 } from "./local-store.ts";
@@ -96,30 +101,51 @@ const RATE_AFTER = 3;
 const RATE_KEY = "rateShown";
 let rateShown = true;
 
-/** The notes copied to be pasted elsewhere. Read at startup (see ready). */
-let copied = new Set<string>();
+/** The notes copied to be pasted elsewhere, with their last message at that time. Read at startup (see ready). */
+let copied = new Map<string, string>();
 
 /**
  * An unsigned note does not pass for one written by the person, neither on the page nor once copied.
  * A local program older than 0.6.0 says nothing: the note then keeps its author.
  */
 function hostView(thread: Thread): NoteView {
-  const annotation: Annotation =
-    thread.verified === false
-      ? { ...thread.annotation, author: { kind: "agent", id: "unsigned", name: t("overlay.unsigned") } }
-      : thread.annotation;
-  return { annotation, resolution: thread.resolution, pending: false, copied: copied.has(thread.annotation.id), undoable: canUndo(thread) };
+  const unsigned: Author = { kind: "agent", id: UNSIGNED_ID, name: t("overlay.unsigned") };
+  const annotation: Annotation = thread.verified === false ? { ...thread.annotation, author: unsigned } : thread.annotation;
+  // An answer from Claude can come from a computer without the key: like the resolution, it keeps its author.
+  const turns = (thread.turns ?? []).map((turn) => (turn.verified !== true && turn.author.kind === "user" ? { ...turn, author: unsigned } : turn));
+  // A message written since, here or on another computer, is not in the copied text.
+  const isCopied = copied.get(annotation.id) === (turns.at(-1)?.id ?? "");
+  return { annotation, resolution: thread.resolution, turns, omittedTurns: thread.omittedTurns ?? 0, ...(thread.incompleteTurns ? { incompleteTurns: true as const } : {}), pending: false, copied: isCopied, undoable: canUndo(thread) };
 }
 
 function outboxView(annotation: Annotation, resolution: Resolution | null): NoteView {
-  return { annotation, resolution, pending: true, copied: copied.has(annotation.id), undoable: false };
+  return { annotation, resolution, turns: [], omittedTurns: 0, pending: true, copied: copied.has(annotation.id), undoable: false };
 }
 
-async function markCopied(ids: AnnotationId[], on: boolean): Promise<void> {
-  const changed = ids.filter((id) => copied.has(id) !== on);
-  if (changed.length === 0) return;
-  for (const id of changed) on ? copied.add(id) : copied.delete(id);
-  await setCopied([...copied]);
+/** With the oldest messages, asked for in slices when they did not fit in a frame. omittedTurns says how many are still missing. */
+async function wholeThread(thread: Thread): Promise<Thread> {
+  const { turns = [], omittedTurns = 0 } = thread;
+  const before = turns[0]?.n;
+  const older: Turn[] = [];
+  while (before !== undefined && older.length < omittedTurns) {
+    const reply = await host.request({ type: "turns", id: thread.annotation.id, after: older.at(-1)?.n ?? 0, before }).catch(() => null);
+    if (reply?.type !== "turns" || reply.turns.length === 0) break;
+    older.push(...reply.turns);
+  }
+  // A slice missing in the middle would pass for the start of the thread: all of them, or none.
+  return older.length < omittedTurns ? thread : { ...thread, turns: [...older, ...turns], omittedTurns: 0 };
+}
+
+/** The notes the local program holds that have a thread: the export takes them besides the queue. */
+async function threadsToExport(): Promise<NoteView[]> {
+  const notes: NoteView[] = [];
+  for (const thread of [...threads.values()]) if (messageCount(thread) > 1 || thread.incompleteTurns) notes.push(hostView(await wholeThread(thread)));
+  return notes;
+}
+
+async function forgetCopied(ids: AnnotationId[]): Promise<void> {
+  const had = ids.filter((id) => copied.delete(id));
+  if (had.length > 0) await setCopied(copied);
 }
 
 host.onPush((push) => {
@@ -256,7 +282,7 @@ function clearOnSite(
         if (known) broadcast({ type: "removed", id }, known.annotation.page.url);
       }
     }
-    await markCopied(removed, false);
+    await forgetCopied(removed);
     await dropAfter(removed);
     return { ids: removed };
   });
@@ -359,6 +385,7 @@ async function askUndo(id: AnnotationId, resolvedAt: string, url: string): Promi
 
 // ------------------------------------------------------------------ overlay
 
+const EXPORT_URL = chrome.runtime.getURL("dist/export.html");
 const SETUP_URL = chrome.runtime.getURL("dist/setup.html");
 const OPTIONS_URL = chrome.runtime.getURL("dist/options.html");
 
@@ -445,6 +472,11 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     return { ok: true, type: "setup", state: await setupState(request.full) };
   }
   if (request.type !== "capture" && request.type !== "captureZones") await threadsSync.ready();
+  if (request.type === "exportThreads") {
+    // Every site's notes: for the extension's page only.
+    if (!sender.url?.startsWith(EXPORT_URL)) return { ok: false, error: t("worker.unknownPage") };
+    return { ok: true, type: "notes", notes: await threadsToExport() };
+  }
   if ("url" in request && !fromSite(sender, request.url)) return { ok: false, error: t("worker.unknownPage") };
   if ("id" in request && !fromSite(sender, await pageOf(request.id))) return { ok: false, error: t("worker.noteNotFound") };
   switch (request.type) {
@@ -483,12 +515,11 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "saved", note };
     }
     case "edit": {
-      const wasCopied = copied.has(request.id);
       const queued = await afterFlush(() => editQueued(request.id, request.comment.slice(0, 4000)));
       if (queued === "resolved") return { ok: false, error: t("worker.reopenFirst") };
       // The copied text is no longer the note's text: the note is to be handled again.
       if (queued) {
-        if (wasCopied) await markCopied([request.id], false);
+        await forgetCopied([request.id]);
         const note = outboxView(queued, null);
         broadcast({ type: "note", note }, queued.page.url);
         return { ok: true, type: "edited", note };
@@ -497,7 +528,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (reply.type !== "edited") {
         return { ok: false, error: t(reply.type === "rejected" && reply.reason === "note already resolved" ? "worker.alreadyResolved" : "worker.refused") };
       }
-      if (wasCopied) await markCopied([request.id], false);
+      await forgetCopied([request.id]);
       threads.set(reply.thread.annotation.id, reply.thread);
       broadcast({ type: "note", note: hostView(reply.thread) }, reply.thread.annotation.page.url);
       return { ok: true, type: "edited", note: hostView(reply.thread) };
@@ -528,7 +559,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     }
     case "reopen": {
       await dropAfter([request.id]); // it shows the fix that is taken back
-      await markCopied([request.id], false); // reopened: the fix has to be done again, so copied again
+      await forgetCopied([request.id]); // reopened: the fix has to be done again, so copied again
       if (await afterFlush(() => setQueuedResolution(request.id, null))) {
         return { ok: true, type: "state", note: await queuedView(request.id) };
       }
@@ -536,9 +567,36 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (!known?.resolution) return { ok: false, error: t("worker.alreadyOpen") };
       const answer = await host.request({ type: "reopen", id: request.id, resolvedAt: known.resolution.resolvedAt });
       if (answer.type !== "reopened") {
-        return { ok: false, error: t(answer.type === "rejected" && answer.reason === "resolution changed" ? "worker.claudeReplied" : "worker.noteNotFound") };
+        return { ok: false, error: t(answer.type === "rejected" && answer.reason === "resolution changed" ? "worker.claudeReplied" : answer.type === "rejected" && answer.reason === "thread full" ? "worker.threadFull" : answer.type === "rejected" && answer.reason === "thread busy" ? "worker.threadBusy" : "worker.noteNotFound") };
       }
       threads.set(answer.thread.annotation.id, answer.thread);
+      broadcast({ type: "note", note: hostView(answer.thread) }, answer.thread.annotation.page.url);
+      return { ok: true, type: "state", note: hostView(answer.thread) };
+    }
+    case "reply": {
+      const capture = request.draftId ? await readDraft(request.draftId) : null;
+      if (request.draftId && !capture) return { ok: false, error: t("worker.captureExpired") };
+      const answer = await host.request(
+        {
+          type: "reply",
+          id: request.id,
+          turnId: request.turnId,
+          resolvedAt: request.resolvedAt,
+          text: request.text.slice(0, 4000),
+          ...(capture ? { captures: capture.meta, pngs: capture.png } : {}),
+        },
+        CREATE_TIMEOUT_MS,
+      );
+      if (answer.type !== "replied") {
+        const reason = answer.type === "rejected" ? answer.reason : "";
+        // A local program that does not know threads refuses the message as invalid.
+        return { ok: false, error: t(reason === "resolution changed" ? "worker.claudeReplied" : reason === "thread full" ? "worker.threadFull" : reason === "thread busy" ? "worker.threadBusy" : reason === "note not found" ? "worker.noteNotFound" : reason === "request to undo" ? "worker.refused" : "worker.refusedUpdate") };
+      }
+      if (request.draftId) await discardDraft(request.draftId);
+      // It shows the fix the person just answered. Resolved again meanwhile: the capture of the new fix stays.
+      if (!answer.thread.resolution) await dropAfter([request.id]);
+      await forgetCopied([request.id]); // a new round: the copied text is no longer the whole note
+      threads.set(request.id, answer.thread);
       broadcast({ type: "note", note: hostView(answer.thread) }, answer.thread.annotation.page.url);
       return { ok: true, type: "state", note: hostView(answer.thread) };
     }
@@ -575,8 +633,10 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (!__MARKSPOT_NATIVE__ || !sender.url) return { ok: true, type: "targets", listeners: [], chosen: null, codex: false };
       const reply = await host.request({ type: "listeners", url: sender.url }).catch(() => null);
       const listeners = reply?.type === "listeners" ? reply.listeners : [];
-      const codex = reply?.type === "listeners" && (reply.agents?.includes("codex") === true || reply.listeners.some((l) => l.agent === "codex"));
-      return { ok: true, type: "targets", listeners, chosen: await chosenTarget(sender.url), codex };
+      const chosen = await chosenTarget(sender.url);
+      // The saved choice counts too: a send waits for the Codex session it names, even when it no longer listens.
+      const codex = chosen?.agent === "codex" || (reply?.type === "listeners" && (reply.agents?.includes("codex") === true || reply.listeners.some((l) => l.agent === "codex")));
+      return { ok: true, type: "targets", listeners, chosen, codex };
     }
     case "setTarget":
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
@@ -587,11 +647,24 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "done" };
     case "copied": {
       const ids: AnnotationId[] = [];
-      for (const id of request.ids) if (fromSite(sender, await pageOf(id))) ids.push(id);
-      await markCopied(ids, true);
+      for (const { id, turn } of request.notes) {
+        if (!fromSite(sender, await pageOf(id))) continue;
+        ids.push(id);
+        copied.delete(id); // the newest last
+        copied.set(id, turn);
+      }
+      await setCopied(copied);
       const site = await notesForSite(sender.url!);
       for (const note of site) if (ids.includes(note.annotation.id)) broadcast({ type: "note", note }, note.annotation.page.url);
       return { ok: true, type: "notes", notes: site };
+    }
+    case "wholeNotes": {
+      const notes: NoteView[] = [];
+      for (const id of request.ids) {
+        const thread = threads.get(id);
+        if (thread && fromSite(sender, thread.annotation.page.url)) notes.push(hostView(await wholeThread(thread)));
+      }
+      return { ok: true, type: "notes", notes };
     }
     case "openSetup":
       await openSetupPage(sender.tab);
@@ -716,7 +789,7 @@ async function setHostOption(option: HostOption): Promise<void> {
 /** The language and the copied notes are read when the worker starts: answer() waits for them before producing any text. */
 const ready: Promise<void> = Promise.all([
   readLangChoice().then(applyLangChoice).catch(() => undefined),
-  copiedNotes().then((ids) => (copied = ids), () => undefined),
+  copiedNotes().then((notes) => (copied = notes), () => undefined),
   chrome.storage.local.get(RATE_KEY).then((kept) => void (rateShown = kept[RATE_KEY] === true), () => undefined),
 ]).then(() => undefined);
 
@@ -733,7 +806,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 async function openPage(url: string, nextTo?: chrome.tabs.Tab): Promise<void> {
   await chrome.tabs.create({ url, ...(nextTo?.index !== undefined ? { index: nextTo.index + 1 } : {}) });
 }
-const openExportPage = (nextTo?: chrome.tabs.Tab) => openPage(chrome.runtime.getURL("dist/export.html"), nextTo);
+const openExportPage = (nextTo?: chrome.tabs.Tab) => openPage(EXPORT_URL, nextTo);
 const openSetupPage = (nextTo?: chrome.tabs.Tab) => openPage(SETUP_URL, nextTo);
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -747,7 +820,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 const api = {
   ping: () => host.request({ type: "ping" }),
   status: () => ({ native: __MARKSPOT_NATIVE__, connected: host.connected, lastError: host.lastError }),
-  exportAll: () => exportAll(new Date()),
+  exportAll: async () => exportAll(new Date(), await threadsToExport()),
   threads: () => [...threads.values()],
 };
 

@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import { LOCAL_SCOPE, type Thread } from "../../src/core/model.ts";
+import { LOCAL_SCOPE, type Thread, type Turn } from "../../src/core/model.ts";
 import type { Agent, WakeUp } from "../../src/core/protocol.ts";
-import { FrameDecoder, encodeFrame, runHost } from "../../src/host/host.ts";
-import { openAgentStore, openHostStore, type HostStore, type ThreadChange } from "../../src/store/store.ts";
+import { FrameDecoder, encodeFrame, fitThread, runHost } from "../../src/host/host.ts";
+import { openAgentStore, openHostStore, type HostStore, type Reply, type ThreadChange } from "../../src/store/store.ts";
 import { PNG, sampleNote } from "../fixtures/note.ts";
 
 const ORIGIN = "chrome-extension://alimncmfokmnolijpmaikdbjhgbcblle/";
@@ -47,6 +47,7 @@ function fakeStore(): HostStore & { emit(change: ThreadChange): void; saved: Wak
     clearNotes: async (ids) => ids,
     resolve: async () => ({ kind: "resolved", thread }),
     reopen: async () => ({ kind: "reopened", thread }),
+    reply: async () => ({ kind: "replied", thread }),
     send: async () => ({ kind: "sent", to: "markspot", listening: 1 }),
     listeners: async () => [],
     wakeUp: async () => saved.at(-1) ?? "ask",
@@ -174,6 +175,109 @@ test("host reads and saves the wake-up choice, and refuses any other value witho
   ]);
 });
 
+test("host writes a reply with its two screenshots or none, and passes on a refusal", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const messages = collect(output);
+  const store = fakeStore();
+  const replies: Reply[] = [];
+  store.reply = async (_id, reply) => {
+    replies.push(reply);
+    return reply.text === "tard" ? { kind: "changed", thread } : reply.text === "gardé" ? { kind: "kept", thread } : { kind: "replied", thread };
+  };
+  const done = runHost(options(input, output, store));
+  const meta = { rect: { x: 0, y: 0, width: 1, height: 1 }, width: 1, height: 1 };
+  const base = { type: "reply", id: "01JD8000000000000000000001", turnId: "01JD8000000000000000000002", resolvedAt: "2026-11-12T08:15:00.000Z", text: "Encore" };
+  const captures = { zone: meta, context: meta };
+  const pngs = { zone: "AQ==", context: "Ag==" };
+  input.write(frame({ ...base, requestId: 1, captures, pngs, author: { kind: "agent", id: "x", name: "x" } }));
+  input.write(frame({ ...base, requestId: 2 }));
+  input.write(frame({ ...base, requestId: 3, text: "tard" }));
+  input.write(frame({ ...base, requestId: 4, captures }));
+  input.write(frame({ ...base, requestId: 5, pngs }));
+  input.write(frame({ ...base, requestId: 6, turnId: "../../x" }));
+  input.write(frame({ ...base, requestId: 7, text: "" }));
+  input.write(frame({ ...base, requestId: 8, text: "gardé" }));
+  input.end();
+  await done;
+  // A message written while Claude answered is not announced as refused: the thread it comes with says the note is resolved.
+  assert.deepEqual((messages() as { type: string; reason?: string }[]).map((m) => m.reason ?? m.type), ["replied", "replied", "resolution changed", "invalid message", "invalid message", "invalid message", "invalid message", "replied"]);
+  assert.deepEqual(replies[0]?.pngs, { zone: new Uint8Array([1]), context: new Uint8Array([2]) });
+  assert.ok(!("author" in replies[0]!), "the author never comes from the message");
+  assert.equal(replies[1]?.pngs, undefined);
+});
+
+test("the card gets the close-up of the last reply, and the first one if it is gone", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const messages = collect(output);
+  const store = fakeStore();
+  const shot = (id: string, n: number) => ({ id, n, captures: { zone: {} } }) as unknown as Turn;
+  store.get = async () => ({ ...thread, turns: [shot("a", 1), shot("b", 2), { id: "c", n: 3 } as Turn] });
+  let there = true;
+  store.capture = async (_id, _kind, _signed, turn) => (turn ? (there && turn.id === "b" ? new Uint8Array([2]) : null) : new Uint8Array([1]));
+  const done = runHost(options(input, output, store));
+  input.write(frame({ type: "capture", requestId: 1, id: thread.annotation.id }));
+  await new Promise((r) => setTimeout(r, 50));
+  there = false;
+  input.write(frame({ type: "capture", requestId: 2, id: thread.annotation.id }));
+  input.end();
+  await done;
+  assert.deepEqual((messages() as { png: string }[]).map((m) => m.png), ["Ag==", "AQ=="]);
+});
+
+test("a thread too long for a frame loses its oldest messages, never the note", async () => {
+  const turns = Array.from({ length: 400 }, (_, i) => ({ n: i + 1, text: "é".repeat(4000) }) as Turn);
+  const long = { ...thread, turns };
+  assert.throws(() => encodeFrame({ type: "thread", thread: long }));
+  const fitted = fitThread(long);
+  assert.ok(encodeFrame({ type: "replied", requestId: 2 ** 53, thread: fitted }).length > 1024 * 1024 * 0.95, "only what does not fit is left out");
+  assert.equal(fitted.omittedTurns! + fitted.turns!.length, 400);
+  assert.equal(fitted.turns!.at(-1)?.n, 400);
+  assert.equal(fitted.turns![0]?.n, fitted.omittedTurns! + 1);
+  const short = { ...thread, turns: turns.slice(0, 3) };
+  assert.equal(fitThread(short), short);
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const messages = collect(output);
+  const store = fakeStore();
+  store.list = async () => [long];
+  const done = runHost(options(input, output, store));
+  input.write(frame({ type: "sync", requestId: 1 }));
+  input.end();
+  await done;
+  assert.deepEqual((messages() as { type: string }[]).map((m) => m.type), ["thread", "synced"]);
+});
+
+test("the oldest messages of a thread over 1 MB are read back in slices, none lost and none twice", async () => {
+  const turns = Array.from({ length: 700 }, (_, i) => ({ n: i + 1, text: `${i} ${"é".repeat(3990)}` }) as Turn);
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const messages = collect(output);
+  const store = fakeStore();
+  store.get = async () => ({ ...thread, turns });
+  const done = runHost(options(input, output, store));
+  const { turns: kept, omittedTurns } = fitThread({ ...thread, turns });
+  const older: Turn[] = [];
+  let slices = 0;
+  while (older.length < omittedTurns!) {
+    input.write(frame({ type: "turns", requestId: ++slices, id: thread.annotation.id, after: older.at(-1)?.n ?? 0, before: kept![0]!.n }));
+    while (messages().length < slices) await new Promise((r) => setTimeout(r, 5));
+    const slice = messages().at(-1) as { type: string; turns: Turn[] };
+    assert.equal(slice.type, "turns");
+    assert.ok(slice.turns.length > 0);
+    older.push(...slice.turns);
+  }
+  assert.ok(slices > 1, "more than one frame");
+  assert.deepEqual([...older, ...kept!], turns);
+  input.write(frame({ type: "turns", requestId: 90, id: thread.annotation.id, after: 700, before: 701 }));
+  input.write(frame({ type: "turns", requestId: 91, id: thread.annotation.id, after: -1, before: 701 }));
+  input.end();
+  await done;
+  assert.deepEqual(messages().slice(-2), [{ type: "turns", requestId: 90, turns: [] }, { type: "rejected", requestId: 91, reason: "invalid message" }]);
+});
+
 test("another caller cannot change the wake-up choice", async () => {
   const input = new PassThrough();
   const output = new PassThrough();
@@ -260,13 +364,13 @@ test("undo: one open request per fix, none once it is undone, none for a note th
     const agent = await openAgentStore(cfg);
     const claude = { kind: "agent", id: "claude-code", name: "Claude" } as const;
     const work = { changes: [{ path: "a.css", op: "modified" as const, diff: "@@ -1 +1 @@\n-a\n+b", after: "0".repeat(64) }], project: { name: "site", host: "poste", dir: "0123456789ab" } };
-    const ask = async (id: string, resolvedAt?: string, from = store) => {
+    const ask = async (id: string, resolvedAt?: string, from = store, request: object = { type: "undo", comment: "Annule" }) => {
       const seen = resolvedAt ?? (await store.get(id as never))?.resolution?.resolvedAt ?? "2026-01-01T00:00:00.000Z";
       const input = new PassThrough();
       const output = new PassThrough();
       const received = collect(output);
       const done = runHost({ ...options(input, output), openStore: async () => from });
-      input.write(frame({ type: "undo", requestId: 1, id, resolvedAt: seen, comment: "Annule" }));
+      input.write(frame({ ...request, requestId: 1, id, resolvedAt: seen }));
       input.end();
       await done;
       return received().find((m) => (m as { requestId?: number }).requestId === 1) as { type: string; reason?: string; thread: Thread };
@@ -288,8 +392,10 @@ test("undo: one open request per fix, none once it is undone, none for a note th
     assert.equal((await ask(note.id)).thread.annotation.id, first.annotation.id, "asked twice: one note");
     assert.equal((await store.list()).length, 2);
 
-    // Refused by Claude: the person can ask again.
+    // Refused by Claude: the person can ask again, but not answer the request.
     await agent.resolve(first.annotation.id, "Fichier modifié depuis", claude);
+    const answered = await ask(first.annotation.id, undefined, store, { type: "reply", turnId: "01JD8000000000000000000009", text: "Annule autre chose" });
+    assert.deepEqual([answered.type, answered.reason], ["rejected", "request to undo"]);
     const second = (await ask(note.id)).thread;
     assert.notEqual(second.annotation.id, first.annotation.id);
     await agent.resolve(second.annotation.id, "Annulé", claude, work);

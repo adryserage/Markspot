@@ -275,6 +275,11 @@ export class NotesMenu {
     this.update([], []);
   }
 
+  /** Codex is installed or listens: a text outside the menu says "agent" too. */
+  get codex(): boolean {
+    return this.#codex;
+  }
+
   get #sendKey(): Key {
     return this.#codex ? "menu.sendToAgent" : "menu.sendToClaude";
   }
@@ -338,7 +343,7 @@ export class NotesMenu {
     this.#quickClearAll.disabled = notes.length === 0;
     this.#layoutView();
     if (site.length === 0) this.#setOpen(false);
-    if (this.#open && !this.#editing) this.#render();
+    if (this.#open && !this.#editing) this.#render(true); // a note pushed right after a send does not hide its result
   }
 
   /** What changes with the view. The buttons that affect the whole page exist only in the page view. */
@@ -397,6 +402,11 @@ export class NotesMenu {
   setCanSend(canSend: boolean): void {
     this.#canSend = canSend;
     this.update(this.#notes, this.#site);
+  }
+
+  /** "Send back to Claude", in the card: same session choice and same messages as the menu's button. */
+  send(note: NoteView): void {
+    void this.#send(this.#quickSend, [note]);
   }
 
   async #send(button: HTMLButtonElement, open: NoteView[]): Promise<void> {
@@ -591,8 +601,8 @@ export class NotesMenu {
     if (opening) void this.refreshTargets();
   }
 
-  #render(): void {
-    this.#message.textContent = "";
+  #render(keepMessage = false): void {
+    if (!keepMessage) this.#message.textContent = "";
     if (this.#view === "page") this.#list.replaceChildren(...this.#notes.map((note) => this.#item(note, true)));
     else this.#list.replaceChildren(...byPage(this.#site).map((group) => this.#pageGroup(group)));
     if (this.#list.childElementCount === 0) this.#list.append(el("li", "menu-empty", t("menu.empty")));

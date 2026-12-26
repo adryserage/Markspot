@@ -186,6 +186,19 @@ test("the undo is refused from another folder, for a masked secret, a fix done a
   assert.match(await again.askUndo("2026-01-01T00:00:00.000Z"), /fixed again/);
 });
 
+test("the undo of a fix the person has answered since is refused, before and after the next fix", async () => {
+  const s = await session([{ path: FILE, diff: DIFF }]);
+  const seen = (await s.host.get(ORIGIN))!.resolution!.resolvedAt;
+  assert.equal(refused(await s.askUndo()), false);
+  assert.equal((await s.host.reply(ORIGIN, { turnId: "01JD8000000000000000000003", resolvedAt: seen, text: "Garde le bleu" })).kind, "replied");
+  assert.ok(refused(await s.read()));
+  await new Promise((r) => setTimeout(r, 5)); // dates to the millisecond
+  assert.equal((await s.call("markspot_resolve_annotation", { id: ORIGIN, reply: "Refait.", changes: [{ path: FILE, diff: DIFF }] })).error, false);
+  const text = await s.read();
+  assert.ok(refused(text), text);
+  assert.match(text, /reopened and fixed again since/);
+});
+
 test("a wrong path, a wrong diff or too much text is refused; no changes is fine", async () => {
   const s = await session(undefined);
   assert.equal(s.resolved.error, false);

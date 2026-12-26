@@ -1,11 +1,12 @@
 // Real test of the whole chain, by hand (not in CI, costs a few Claude turns): a real
 // Claude Code session started by `markspot launch`, the dedicated Chrome, a note, "Refresh",
 // choosing the session, "Send to Claude", then the session wakes up and the note gets resolved.
+// Then a note that starts with "?": the session may edit files, answers, and changes none.
 // Run: npm run build && node tests/e2e/real-session.e2e.ts
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawn } from "node:child_process";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type CDPSession, type Page } from "playwright-core";
@@ -32,10 +33,17 @@ async function centerOf(cdp: CDPSession, node: FlatNode | undefined) {
 }
 
 // 1. A real Claude Code session, started as by the shell's `claude` function. The Markspot
-//    tools are allowed in advance: the session does not stop on a permission request.
+//    tools are allowed in advance: the session does not stop on a permission request. So are Edit and
+//    Write: only the note's "?" keeps the session from changing the page's source, a small git repository.
 const projectDir = join(tmpdir(), PROJECT);
 await mkdir(projectDir, { recursive: true });
 await writeFile(join(projectDir, "README.md"), "Projet d'essai de Markspot.\n");
+await copyFile(join(import.meta.dirname, "../fixtures/page.html"), join(projectDir, "page.html"));
+const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=markspot", "-c", "user.email=markspot@example.invalid", ...args], { cwd: projectDir, encoding: "utf8" }).trim();
+git("init", "--quiet");
+git("add", "--all");
+git("commit", "--quiet", "--message", "page");
+const commit = git("rev-parse", "HEAD");
 const stopFile = join(projectDir, ".stop");
 const driver = `
 import os, pty, select, sys, time, re
@@ -43,10 +51,10 @@ pid, fd = pty.fork()
 if pid == 0:
     os.chdir(sys.argv[1])
     os.execv(sys.argv[2], ["markspot", "launch", "--model", "haiku", "--allowedTools",
-        "mcp__markspot__markspot_list_annotations mcp__markspot__markspot_get_annotation mcp__markspot__markspot_resolve_annotation"])
+        "mcp__markspot__markspot_list_annotations mcp__markspot__markspot_get_annotation mcp__markspot__markspot_resolve_annotation Read Grep Glob Edit Write"])
 buf = b""; answered = 0; last = 0
 ansi = re.compile(rb"\\x1b\\[[0-9;?]*[a-zA-Z]|\\x1b\\][^\\x07]*\\x07")
-end = time.time() + 300
+end = time.time() + 600
 while time.time() < end and not os.path.exists(sys.argv[3]):
     r, _, _ = select.select([fd], [], [], 0.5)
     if r:
@@ -95,17 +103,29 @@ try {
   await page.bringToFront();
   await startAnnotating(cdp, page);
   const box = (await page.locator("#acheter").boundingBox())!;
-  await page.mouse.move(box.x + 20, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.up();
-  await page.waitForTimeout(800);
-  await page.keyboard.type("Essai de bout en bout : ne change aucun fichier, résous seulement cette note avec la réponse OK.");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(1500);
-  const mine = (await agent.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment.startsWith("Essai de bout en bout"));
-  assert.ok(mine, "the note was not written");
-  const noteId = mine.annotation.id;
-  log(`note ${mine.annotation.seq} written`);
+  const write = async (dx: number, comment: string) => {
+    await page!.mouse.move(box.x + dx, box.y + box.height / 2);
+    await page!.mouse.down();
+    await page!.mouse.up();
+    await page!.waitForTimeout(800);
+    await page!.keyboard.type(comment);
+    await page!.keyboard.press("Enter");
+    await page!.waitForTimeout(1500);
+    const mine = (await agent.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment === comment);
+    assert.ok(mine, "the note was not written");
+    log(`note ${mine.annotation.seq} written`);
+    return mine.annotation.id;
+  };
+  const replyTo = async (noteId: Awaited<ReturnType<typeof write>>) => {
+    let reply = "";
+    for (let i = 0; i < 360 && !reply; i++) {
+      reply = (await agent.get(noteId))?.resolution?.reply ?? "";
+      if (!reply) await sleep(500);
+    }
+    assert.ok(reply, `the note was not resolved.\n${screen.slice(-2000)}`);
+    log(`note resolved by Claude: "${reply}"`);
+  };
+  const noteId = await write(20, "Essai de bout en bout : ne change aucun fichier, résous seulement cette note avec la réponse OK.");
 
   // 3. The menu, like a person: open, "Refresh", choose the session, "Send to Claude".
   const pageCdp = await context.newCDPSession(page);
@@ -131,7 +151,8 @@ try {
   for (let i = current; i < index; i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Tab"); // leave the list: the menu ignores the send while it has the focus
   await page.waitForTimeout(500);
-  await clickNode((n) => n.nodeName === "BUTTON" && textOf(n) === "Envoyer à Claude" && classes(n).includes("primary"), "Envoyer à Claude");
+  const send = () => clickNode((n) => n.nodeName === "BUTTON" && textOf(n) === "Envoyer à Claude" && classes(n).includes("primary"), "Envoyer à Claude");
+  await send();
   await mkdir(ARTIFACTS, { recursive: true });
   await page.screenshot({ path: join(ARTIFACTS, "real-1-sent.png") });
   log("\"Send to Claude\" clicked");
@@ -144,15 +165,18 @@ try {
   }
   assert.ok(woke, `the session did not wake up.\n${screen.slice(-2000)}`);
   log("the session woke up with the note");
-  let reply = "";
-  for (let i = 0; i < 360 && !reply; i++) {
-    reply = (await agent.get(noteId))?.resolution?.reply ?? "";
-    if (!reply) await sleep(500);
-  }
-  assert.ok(reply, `the note was not resolved.\n${screen.slice(-2000)}`);
-  log(`note resolved by Claude: "${reply}"`);
+  await replyTo(noteId);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: join(ARTIFACTS, "real-2-resolved.png") });
+
+  // 5. A question about the page: an answer, and the repository as it was.
+  const question = await write(150, "? pourquoi ce bouton fait-il 340 px de large, et comment le ramener à la largeur de sa carte ?");
+  await send();
+  await replyTo(question);
+  await sleep(5000); // a session that edits after its answer is caught too
+  assert.equal(git("status", "--porcelain"), "", "a question must not change any file");
+  assert.equal(git("rev-parse", "HEAD"), commit, "nor commit anything");
+  log("the question was answered without changing any file");
   console.log("real session test passed");
 } finally {
   await restoreLang?.().catch((error: Error) => console.error(`warning: language not restored (${error.message})`));

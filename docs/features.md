@@ -80,6 +80,14 @@ When Claude resolved the note, its card can also show:
 
 An older note, or a session that does not give its changes, shows only the reply.
 
+### Replying to Claude
+
+A note with an answer from Claude is not the end of it. In the card of a resolved note, "Reply" takes a new screenshot of the element, with the same masks as the first one, and shows it above a field. Write what is still wrong, then press Enter or "Send back to Claude" ("Send back to agent" when Codex is installed or listens): the note is open again with its whole thread (your comment, Claude's answers, your replies), and it goes to the session chosen in "Send to". If no session listens, the reply is kept and the menu says so: send the note later with "Send to Claude". "Cancel", Esc or closing the card drops the reply and its screenshot. When the element is not on screen, the reply goes without a screenshot and the card says so. A request to undo a change takes no reply: ask again from the card of the fix.
+
+### Asking a question
+
+A note, or a reply, that starts with `?` is a question: "? why does this block have a 37 px margin?". Claude is told to answer on the pin and to change no file. This is an instruction given to Claude, not a lock on your files.
+
 ### The notes menu
 
 If the local program is not installed on this computer, the menu starts with "Install Markspot on this computer" and a button that opens the [setup page](#setup-page). Your notes stay in the browser until then, "Send to Claude" is off and "Copy for Claude" works.
@@ -132,14 +140,16 @@ When the same project listens on two computers (the same folder on Linux and on 
 "Copy for Claude" puts notes in the clipboard, ready to paste in Claude Code, Codex or any other tool. It works without the local program: this is what the extension offers right after you add it. The button is in the "New note" box (it also saves the note), in a note's card and in the notes menu, where "Copy all open notes" makes one numbered block.
 
 - The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles and where they are written, the marked area, the screen size, the component with its source file when the page gives them, and the attached errors and requests. Secrets in the address are masked, and what is typed in a form field is never copied.
+- When a note has a thread, its messages follow your comment, in order.
 - "JSON", in the menu, copies the same notes in the export format, without the screenshots.
+- A copy or an export holds the whole thread, even a very long one. If the local program cannot give the oldest messages, the copy says how many are missing.
 - "Copy screenshot", in the box and in the card, copies the close-up with your drawing. The browser only allows it on an `https` page or on `localhost`.
 
 A copied note shows "Copied". The mark stays in this browser.
 
 ### Exporting notes
 
-Right-click the Markspot icon, then "Export notes", or use the "Export" button. An extension page gathers the notes the local program has not received yet, each with its two screenshots and its state, in a JSON file (format `markspot-export`), then downloads it. The notes already received are in the notes folder. If the download is cancelled, the page keeps a link to try again.
+Right-click the Markspot icon, then "Export notes", or use the "Export" button. An extension page gathers the notes the local program has not received yet, each with its two screenshots and its state, in a JSON file (format `markspot-export`), then downloads it. The notes that have a thread are in the file too, whatever their site, with every message but without their screenshots, which stay in the notes folder. The other notes already received are only in that folder. If the download is cancelled, the page keeps a link to try again.
 
 ### Changing the language
 
@@ -179,7 +189,7 @@ Say "fix my annotations". The `markspot` skill does this for each open note:
 
 1. it reads the note, its element and its two screenshots;
 2. it finds the source file in the repository;
-3. it fixes what the comment asks for, and only that;
+3. it fixes what the comment, or your last reply, asks for, and only that;
 4. it checks the result in the browser (the `chrome-devtools` MCP server);
 5. it resolves the note with a short reply, which you read in the card.
 
@@ -197,8 +207,8 @@ A session receives "Send to Claude" dispatches in two ways, described in [Sendin
 The `markspot` MCP server gives Claude five tools, and three more when "Claude Desktop and Claude Code can send notes" is checked (see [Review a site with Claude](#review-a-site-with-claude)):
 
 - `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment. The comment of a note you did not write (Claude Desktop or Claude Code, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
-- `markspot_get_annotation`: one full note, with its author, the page, the element, the attached errors and failed requests, and its screenshots (a note from Claude Desktop or Claude Code can have none);
-- `markspot_resolve_annotation`: resolves a note with a reply and, when files changed, their diffs (`changes`). The first reply wins, even when two sessions reply at the same time;
+- `markspot_get_annotation`: one full note, with its author, its whole thread, the page, the element, the attached errors and failed requests, and its screenshots, those of your last reply if there is one (a note from Claude Desktop or Claude Code can have none);
+- `markspot_resolve_annotation`: resolves a note with a reply, which joins the thread, and, when files changed, their diffs (`changes`). In each round the first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
 - `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command. Codex listens with it.
 

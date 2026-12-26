@@ -16,7 +16,7 @@ import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store
 import { EXTENSION_ID } from "./extension-id.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
+import { button, classes, click, flat, isVisible, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const [RED, GREEN] = ["rgb(230, 0, 0)", "rgb(0, 200, 0)"];
@@ -162,6 +162,17 @@ try {
   assert.match(await clip(), /100%/, "the slider shows the image before");
   await page.keyboard.press("Home");
   assert.match(await clip(), /\s0(?:%|px)?\)/, "then the image after");
+  // The reply form takes the place of the comparison, the files and the undo, then gives it back.
+  const visible = async () => {
+    const nodes = await flat(dom);
+    return Promise.all(["compare", "changes", "card-undo"].map((name) => isVisible(dom, nodes.find(cls(name))!)));
+  };
+  assert.deepEqual(await visible(), [true, true, true]);
+  await click(page, dom, button("Répondre"), "Répondre");
+  await until(async () => (await texts()).includes("Renvoyer à Claude"));
+  assert.deepEqual(await visible(), [false, false, false], "only the reply form shows");
+  await click(page, dom, button("Annuler"), "Annuler");
+  assert.deepEqual(await visible(), [true, true, true]);
   console.log("ok: before and after, once the page is reloaded");
 
   // The request goes to the session that made the fix, which listens.
@@ -195,6 +206,16 @@ try {
   const end = await texts();
   assert.ok(end.includes(why) && end.includes("Changement non annulé"), end.join("|"));
   assert.ok(end.includes("Annuler ce changement"), "the person can ask again");
+  // The request itself takes no reply: with another text, Claude would still be told to undo the same fix.
+  assert.ok(end.includes("Répondre"), "the fix does");
+  await click(page, dom, cls("menu-toggle"), "menu toggle");
+  await click(page, dom, (n) => cls("menu-go")(n) && attribute(n, "aria-label").includes(String(undo!.annotation.seq)), "the request in the menu");
+  await until(async () => (await texts()).includes(`Note ${undo!.annotation.seq}`));
+  const request = await texts();
+  assert.ok(request.includes(undo!.annotation.comment) && !(await shown("card-undo")), request.join("|"));
+  assert.ok(!request.includes("Répondre"), "a request to undo can be answered");
+  if (await shown("menu-item")) await click(page, dom, cls("menu-toggle"), "menu toggle");
+  await openCard(card.seq);
   console.log("ok: the request to undo reaches the session, and its refusal shows in the card");
 
   // Reopened and fixed again from another window: the open card follows, it does not keep the first diff.

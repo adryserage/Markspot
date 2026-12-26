@@ -35,6 +35,7 @@ npm run build       # dist/cli.js et extension/dist/
 npm run typecheck   # tsc --noEmit
 npm test            # essais unitaires (node --test)
 npm run smoke       # le serveur MCP construit, markspot listen, le parcours d'audit et l'installation
+npm run smoke:old   # markspot 0.5.0 de npm sur le même dossier de notes (demande une connexion réseau)
 npm run e2e         # essais de bout en bout, chacun dans son Chrome et son dossier de notes
 npm run e2e:real    # une vraie session Claude Code de bout en bout (coûte quelques tours)
 npm run e2e:real:codex   # la même chose avec une vraie session Codex, sous Linux ou Windows (coûte quelques tours)

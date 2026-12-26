@@ -5,7 +5,7 @@ import type { Lang } from "../../src/core/i18n.ts";
 import type { Agent, PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import type { PageEvent } from "../../src/core/page-events.ts";
-import type { Annotation, AnnotationId, Mark, Rect, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
+import type { Annotation, AnnotationId, Mark, Rect, Resolution, Turn, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
 
 /** A part of the window to cover in the capture, in CSS px. */
@@ -19,6 +19,12 @@ export interface MaskBox { rect: Rect; reason: MaskReason }
 export interface NoteView {
   annotation: Annotation;
   resolution: Resolution | null;
+  /** The messages after the comment. Empty for a queued note: Claude has not answered it yet. */
+  turns: Turn[];
+  /** Older messages the local program could not send with the note. */
+  omittedTurns: number;
+  /** A message of the thread cannot be read: it may be the last one. */
+  incompleteTurns?: true;
   pending: boolean;
   copied: boolean;
   undoable: boolean;
@@ -52,6 +58,11 @@ export type OverlayRequest =
   /** The person resolves the note by hand, or reopens it. */
   | { type: "resolve"; id: AnnotationId; reply: string }
   | { type: "reopen"; id: AnnotationId }
+  /**
+   * The person answers Claude under a resolved note, which is open again. turnId: the same for a second try with
+   * the same text, which is then written once. draftId: the new screenshot, or null without one.
+   */
+  | { type: "reply"; id: AnnotationId; turnId: string; draftId: string | null; resolvedAt: string; text: string }
   /** Opens the export page in a new tab. */
   | { type: "openExport" }
   /** Opens the "Setup" page in a new tab. */
@@ -70,11 +81,15 @@ export type OverlayRequest =
   | { type: "targets" }
   /** The project that receives this site's sends (null: no saved choice any more). */
   | { type: "setTarget"; target: SendTarget | null }
-  /** These notes have just been copied to the clipboard. */
-  | { type: "copied"; ids: AnnotationId[] }
+  /** These notes have just been copied to the clipboard. turn: the last message copied, "" for a note without a thread. */
+  | { type: "copied"; notes: { id: AnnotationId; turn: string }[] }
   /** A note resolved by Claude has just been opened: should the review link show? True only once. */
   | { type: "rate" }
   | { type: "discard"; draftId: string }
+  /** These notes with their whole thread, for a copy: a long one does not reach the page in one piece. */
+  | { type: "wholeNotes"; ids: AnnotationId[] }
+  /** The notes with a thread, whatever their site, for the "Export" page only. */
+  | { type: "exportThreads" }
   /** All the notes of the site of the page that asks. */
   | { type: "list" }
   | { type: "thumbnail"; id: AnnotationId }

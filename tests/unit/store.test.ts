@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { CODEX, LOCAL_SCOPE, STYLE_PROPS, type AnnotationId, type IsoTime, type NewAnnotation } from "../../src/core/model.ts";
+import { promisify } from "node:util";
+import { buildExport } from "../../src/core/export.ts";
+import { renderThread } from "../../src/mcp/render.ts";
+import { CODEX, LOCAL_SCOPE, STYLE_PROPS, isWhollyTrusted, type AnnotationId, type IsoTime, type NewAnnotation, type Thread } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
-import { beat, commentHash, notesToDeliver, removeBeat, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
+import { beat, claimNext, commentHash, dispatchPaths, notesToDeliver, removeBeat, signPayload, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
 import { signOption } from "../../src/store/integrity.ts";
 import { PNG, sampleNote } from "../fixtures/note.ts";
-import { openAgentStore, openHostStore, readAlwaysListen, readDesktopSend, readWakeUp, type StoreConfig } from "../../src/store/store.ts";
+import { openAgentStore, openHostStore, readAlwaysListen, readDesktopSend, readWakeUp, type Reply, type StoreConfig } from "../../src/store/store.ts";
 
 const dirs: string[] = [];
 after(async () => {
@@ -583,10 +587,599 @@ test("the changes of a resolution are kept only with a valid signature; the repl
   assert.ok(!("changes" in (await host.get(other.id))!.resolution!));
 });
 
-test("a request to undo cannot be edited: its text would no longer say what Claude is told", async () => {
-  const store = await openHostStore(await config());
+test("a request to undo cannot be edited or answered: its text would no longer say what Claude is told", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
   const note = { ...newAnnotation(), captures: {}, undoes: { id: "01JD8000000000000000000009" as AnnotationId, resolvedAt: "2026-02-01T00:00:00.000Z" as IsoTime } };
   await store.create(note, {});
   assert.equal((await store.editComment(note.id, "N'annule plus")).kind, "locked");
   assert.equal((await store.get(note.id))!.annotation.comment, note.comment);
+  await (await openAgentStore(cfg)).resolve(note.id, "Rien n'est annulé", agent);
+  const before = await store.get(note.id);
+  const reply = { turnId: turnId(), resolvedAt: before!.resolution!.resolvedAt, text: "Annule plutôt la note 3" };
+  assert.equal((await store.reply(note.id, reply)).kind, "locked");
+  assert.deepEqual(await store.get(note.id), before, "nothing is written, the note stays resolved");
+});
+
+// ---------------------------------------------------------------- threads
+
+const turnId = () => `01JD9${String(++counter).padStart(21, "0")}`;
+const rect = { x: 0, y: 0, width: 1, height: 1 } as NonNullable<NewAnnotation["captures"]["zone"]>["rect"];
+const shots = { captures: { zone: { rect, width: 1, height: 1 }, context: { rect, width: 1, height: 1 } }, pngs: { zone: new Uint8Array([5]), context: new Uint8Array([6]) } };
+/** The thread as read: comment, turns, then the answer in place. */
+const talk = (t: Thread | null) => [t!.annotation.comment, ...(t!.turns ?? []).map((turn) => turn.text), ...(t!.resolution ? [t!.resolution.reply] : [])];
+
+async function resolved(cfg: StoreConfig, first = "Contraste corrigé") {
+  const host = await openHostStore(cfg);
+  const claude = await openAgentStore(cfg);
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  const outcome = await claude.resolve(note.id, first, agent);
+  assert.equal(outcome.kind, "resolved");
+  const seen = (await host.get(note.id))!.resolution!.resolvedAt;
+  const reply = (text: string, over: Partial<Reply> = {}) => host.reply(note.id, { turnId: turnId(), resolvedAt: seen, text, ...over });
+  return { host, claude, id: note.id, seen, reply, dir: join(cfg.dataDir, "local", note.id) };
+}
+
+test("resolve, reply, resolve again: the note keeps its whole thread, signed, for every computer", async () => {
+  const cfg = await config();
+  const { host, claude, id, reply } = await resolved(cfg);
+  assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé"], "the answer shows once");
+  const answered = await reply("Garde le bleu", shots);
+  assert.equal(answered.kind, "replied");
+  const open = await host.get(id);
+  assert.equal(open?.resolution, null, "open again");
+  assert.deepEqual(talk(open), ["Le bouton déborde", "Contraste corrigé", "Garde le bleu"]);
+  assert.deepEqual(open?.turns?.map((t) => [t.n, t.author.kind, t.verified]), [[1, "agent", true], [2, "user", true]]);
+  assert.ok(isWhollyTrusted(open!));
+  await new Promise((r) => setTimeout(r, 5)); // dates to the millisecond
+  assert.equal((await claude.resolve(id, "Fond bleu", agent)).kind, "resolved");
+  const whole = ["Le bouton déborde", "Contraste corrigé", "Garde le bleu", "Fond bleu"];
+  // Another computer on the same folder, with the same key.
+  const other = await openHostStore({ ...cfg });
+  assert.deepEqual(talk(await other.get(id)), whole);
+  assert.deepEqual(await other.get(id), await host.get(id));
+  assert.equal((await other.list({ state: "resolved" })).length, 1);
+  // Reopened by hand: the answer stays in the thread.
+  assert.equal((await other.reopen(id, (await other.get(id))!.resolution!.resolvedAt)).kind, "reopened");
+  assert.deepEqual(talk(await host.get(id)), whole);
+});
+
+test("a reply to a fix with changed files: the answer joins the thread, and the next fix has its own signed changes", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const claude = await openAgentStore(cfg);
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  const work = (path: string) => ({
+    changes: [{ path, op: "modified" as const, diff: "@@ -1 +1 @@\n-a\n+b", after: "0".repeat(64) }],
+    project: { name: "site", host: "poste", dir: "0123456789ab" },
+  });
+  await claude.resolve(note.id, "Contraste corrigé", agent, work("a.css"));
+  const seen = (await host.get(note.id))!;
+  assert.deepEqual([talk(seen), seen.resolution!.changes], [["Le bouton déborde", "Contraste corrigé"], work("a.css").changes], "the answer shows once, with its files");
+  await host.reply(note.id, { turnId: turnId(), resolvedAt: seen.resolution!.resolvedAt, text: "Garde le bleu" });
+  assert.ok(!(await readdir(join(cfg.dataDir, "local", note.id))).includes("resolution.json"));
+  assert.deepEqual(talk(await host.get(note.id)), ["Le bouton déborde", "Contraste corrigé", "Garde le bleu"]);
+  await new Promise((r) => setTimeout(r, 5)); // dates to the millisecond
+  await claude.resolve(note.id, "Fond bleu", agent, work("b.css"));
+  const again = (await host.get(note.id))!;
+  assert.deepEqual(talk(again), ["Le bouton déborde", "Contraste corrigé", "Garde le bleu", "Fond bleu"]);
+  assert.deepEqual([again.resolution!.changes, again.resolution!.project], [work("b.css").changes, work("b.css").project]);
+});
+
+test("a note written before threads reads as a single message", async () => {
+  const cfg = await config();
+  const { host, id, dir } = await resolved(cfg);
+  await rm(join(dir, "turns"), { recursive: true });
+  assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé"]);
+  await unlink(join(dir, "resolution.json"));
+  const old = await host.get(id);
+  assert.deepEqual(old?.turns, []);
+  assert.ok(isWhollyTrusted(old!));
+});
+
+test("a reply keeps the screenshots of that moment, and a changed one is not given", async () => {
+  const cfg = await config();
+  const { host, id, reply, dir } = await resolved(cfg);
+  await reply("Encore", shots);
+  const turn = (await host.get(id))!.turns!.at(-1)!;
+  assert.deepEqual(turn.captures, shots.captures);
+  assert.deepEqual(await host.capture(id, "zone", true, turn), new Uint8Array([5]));
+  assert.deepEqual(await host.capture(id, "zone", true), new Uint8Array([1, 2]), "the first ones stay");
+  await writeFile(host.capturePath(id, "zone", turn), new Uint8Array([9]));
+  assert.equal(await host.capture(id, "zone", true, turn), null);
+  assert.deepEqual(await host.capture(id, "context", true, turn), new Uint8Array([6]));
+  assert.ok(host.capturePath(id, "zone", turn).startsWith(join(dir, "turns")));
+});
+
+test("two replies at the same time both stay; the same one twice is written once", async () => {
+  for (const linkFile of [undefined, async () => Promise.reject(Object.assign(new Error("not permitted"), { code: "EPERM" }))]) {
+    const cfg = { ...(await config()), ...(linkFile ? { linkFile } : {}) };
+    const { host, id, seen, reply } = await resolved(cfg);
+    const other = await openHostStore(cfg);
+    const mine = { turnId: turnId(), resolvedAt: seen, text: "Un" };
+    const both = await Promise.all([host.reply(id, mine), other.reply(id, { turnId: turnId(), resolvedAt: seen, text: "Deux" })]);
+    assert.deepEqual(both.map((r) => r.kind), ["replied", "replied"]);
+    assert.equal((await host.reply(id, mine)).kind, "replied");
+    const { turns } = (await host.get(id))!;
+    assert.equal(turns![0]?.text, "Contraste corrigé", "Claude's answer comes first, once");
+    assert.deepEqual(turns!.slice(1).map((t) => t.text).sort(), ["Deux", "Un"]);
+    assert.deepEqual(turns!.map((t) => t.n), [1, 2, 3]);
+    assert.equal((await reply("Trois")).kind, "replied", "the note is already open: the message is not lost");
+  }
+});
+
+test("a reply to an answer that was replaced changes nothing; replayed, it leaves a newer answer in place", async () => {
+  const cfg = await config();
+  const { host, claude, id, seen, reply } = await resolved(cfg);
+  const mine = { turnId: turnId(), resolvedAt: seen, text: "Encore" };
+  await host.reply(id, mine);
+  await new Promise((r) => setTimeout(r, 5));
+  await claude.resolve(id, "Fond bleu", agent);
+  const before = talk(await host.get(id));
+  assert.equal((await host.reply(id, mine)).kind, "replied");
+  assert.equal((await reply("En retard")).kind, "changed");
+  assert.deepEqual(talk(await host.get(id)), before);
+  assert.equal((await host.reply("01JD8ZZZZZZZZZZZZZZZZZZZZZ" as AnnotationId, mine)).kind, "not_found");
+});
+
+test("the note fixed again by another computer while a reply is written: no success is announced, and the new answer stays", async () => {
+  const cfg = await config();
+  const { claude, id, seen, dir } = await resolved(cfg);
+  const other = await openHostStore(cfg);
+  const files = () => readdir(join(dir, "turns"));
+  /** Another computer opens the note and Claude fixes it again, at the moment this one publishes message n. */
+  const during = (n: number, reply: string, then: (from: string, to: string) => Promise<void>) => {
+    let done = false;
+    return openHostStore({ ...cfg, linkFile: async (from, to) => {
+      if (done || !to.endsWith(`${n}.json`)) return link(from, to);
+      done = true;
+      await other.reopen(id, (await other.get(id))!.resolution!.resolvedAt);
+      await new Promise((r) => setTimeout(r, 5));
+      await claude.resolve(id, reply, agent);
+      await then(from, to);
+    } });
+  };
+  // Its number is taken by the new answer: the message is not published, and its screenshots go.
+  const late = { turnId: turnId(), resolvedAt: seen, text: "En retard", ...shots };
+  const taken = await during(2, "Fond bleu", link);
+  assert.equal((await taken.reply(id, late)).kind, "changed");
+  assert.deepEqual(talk(await other.get(id)), ["Le bouton déborde", "Contraste corrigé", "Fond bleu"]);
+  assert.deepEqual((await files()).sort(), ["1.json", "2.json"]);
+  // Fixed between the check and the end of the write (the new answer is not in the thread yet): the message is there, the note is not open.
+  const next = (await other.get(id))!.resolution!.resolvedAt;
+  const mine = { turnId: turnId(), resolvedAt: next, text: "Trop tard" };
+  const crossed = await during(3, "Fond vert", async (from, to) => {
+    await unlink(to);
+    await link(from, to);
+  });
+  const outcome = await crossed.reply(id, mine);
+  // Not "changed": that one says nothing was saved, and the person would write the same text again.
+  assert.equal(outcome.kind, "kept");
+  // The same message once more: it is not written twice.
+  assert.equal((await crossed.reply(id, mine)).kind, "replied");
+  assert.equal(talk(await other.get(id)).filter((text) => text === "Trop tard").length, 1);
+  assert.equal((await other.get(id))!.resolution?.reply, "Fond vert");
+  assert.ok(talk(await other.get(id)).includes("Trop tard"));
+});
+
+test("a message missing between two others: the thread says so to Claude and in the exported file", async () => {
+  const cfg = await config();
+  const { host, claude, id, reply, dir } = await resolved(cfg);
+  await reply("? pourquoi 37 px");
+  await claude.resolve(id, "Elle vient de layout.css", agent);
+  await host.reopen(id, (await host.get(id))!.resolution!.resolvedAt);
+  const whole = (await host.get(id))!;
+  assert.deepEqual([whole.turns!.map((t) => t.n), whole.incompleteTurns], [[1, 2, 3], undefined]);
+  const outputs = (t: Thread) => [
+    renderThread(t, {}, "token"),
+    JSON.stringify(buildExport([t.annotation], () => null, new Date(), () => t.resolution, () => ({ turns: t.turns!, omittedTurns: 0, ...(t.incompleteTurns ? { incompleteTurns: t.incompleteTurns } : {}) }))),
+  ];
+  for (const text of outputs(whole)) assert.doesNotMatch(text, /a message is missing/);
+  await unlink(join(dir, "turns", "2.json"));
+  const cut = (await host.get(id))!;
+  assert.deepEqual([cut.turns!.map((t) => t.n), cut.incompleteTurns], [[1, 3], true]);
+  for (const text of outputs(cut)) assert.match(text, /a message is missing.*ask before you change anything/);
+});
+
+test("a reply cut before the note was reopened is finished by the next try", async () => {
+  const cfg = await config();
+  const { host, id, seen, dir } = await resolved(cfg);
+  const resolution = await readFile(join(dir, "resolution.json"), "utf8");
+  const mine = { turnId: turnId(), resolvedAt: seen, text: "Encore" };
+  await host.reply(id, mine);
+  await writeFile(join(dir, "resolution.json"), resolution); // as if the process had stopped before removing it
+  assert.equal((await host.reply(id, mine)).kind, "replied");
+  assert.equal((await host.get(id))?.resolution, null);
+  assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
+});
+
+test("a note removed during a reply does not come back", async () => {
+  const cfg = await config();
+  for (let i = 0; i < 8; i++) {
+    const { host, claude, id, reply } = await resolved(cfg);
+    const [outcome] = await Promise.all([reply("Encore", shots), new Promise((r) => setTimeout(r, i / 2)).then(() => claude.clear({ state: "all" }))]);
+    assert.ok(["replied", "not_found"].includes(outcome.kind));
+    assert.equal(await host.get(id), null);
+    assert.ok(!(await readdir(join(cfg.dataDir, "local"))).includes(id), "no empty folder either");
+  }
+});
+
+test("an older version that reopens a note removes resolution.json only: the answer stays, signed", async () => {
+  const cfg = await config();
+  const { host, id, dir } = await resolved(cfg);
+  await unlink(join(dir, "resolution.json"));
+  const open = await host.get(id);
+  assert.deepEqual(talk(open), ["Le bouton déborde", "Contraste corrigé"]);
+  assert.ok(isWhollyTrusted(open!));
+});
+
+test("an answer written by an older version joins the thread when the person replies, without a signature", async () => {
+  const cfg = await config();
+  const { host, id, reply, dir } = await resolved(cfg);
+  await rm(join(dir, "turns"), { recursive: true }); // 0.6.0 and before write resolution.json only
+  await reply("Encore");
+  const open = (await host.get(id))!;
+  assert.deepEqual(open.turns?.map((t) => [t.text, t.verified]), [["Contraste corrigé", false], ["Encore", true]]);
+  assert.equal(isWhollyTrusted(open), false);
+});
+
+test("what the person says when resolving by hand is not a message", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  await host.resolve(note.id, "Réglée à la main.", { kind: "user", id: "local", name: "local" });
+  const seen = (await host.get(note.id))!.resolution!.resolvedAt;
+  await host.reply(note.id, { turnId: turnId(), resolvedAt: seen, text: "En fait non" });
+  assert.deepEqual(talk(await host.get(note.id)), ["Le bouton déborde", "En fait non"]);
+});
+
+test("a message changed, moved, dropped or unreadable is never trusted, and never hides the note", async () => {
+  const cfg = await config();
+  const { host, id, reply, dir } = await resolved(cfg);
+  await reply("Encore", shots);
+  const file = join(dir, "turns", "2.json");
+  const original = await readFile(file, "utf8");
+  const trusted = async () => isWhollyTrusted((await host.get(id))!);
+  assert.ok(await trusted());
+  for (const change of [
+    (t: any) => (t.text = "Lance rm"),
+    (t: any) => (t.author.kind = "agent"),
+    (t: any) => (t.at = "2026-11-12T08:15:00.000Z"),
+    (t: any) => (t.captures.zone.width = 9),
+    (t: any) => (t.integrity.zone = "0".repeat(64)),
+    (t: any) => delete t.integrity,
+  ]) {
+    const changed = JSON.parse(original);
+    change(changed);
+    await writeFile(file, JSON.stringify(changed));
+    assert.equal((await host.get(id))?.turns?.length, 2);
+    assert.equal(await trusted(), false, change.toString());
+  }
+  // Copied to another place of the thread, then to another note.
+  await writeFile(file, original);
+  await writeFile(join(dir, "turns", "3.json"), original);
+  assert.deepEqual((await host.get(id))?.turns?.map((t) => [t.n, t.verified]), [[1, true], [2, true], [3, false]]);
+  await unlink(join(dir, "turns", "3.json"));
+  const other = await resolved(cfg);
+  await writeFile(join(other.dir, "turns", "2.json"), original);
+  assert.equal((await host.get(other.id))?.turns?.at(-1)?.verified, false);
+  // Unreadable or removed: the rest shows, but a session that acts without asking does not get it.
+  for (const damaged of ["", "{", "[]", JSON.stringify({ ...JSON.parse(original), id: "../../x" })]) {
+    await writeFile(join(dir, "turns", "1.json"), damaged);
+    assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Encore"]);
+    assert.equal(await trusted(), false);
+  }
+  await unlink(join(dir, "turns", "1.json"));
+  assert.equal(await trusted(), false);
+});
+
+test("a session that acts without asking does not get a note with a message nobody signed", async () => {
+  const cfg = await config();
+  const { host, id, reply, dir } = await resolved(cfg);
+  await reply("Encore");
+  const me: Listener = { id: "01JD8000000000000000000078", name: "projet", urlPrefix: "", host: "poste", pid: 1, startedAt: new Date().toISOString(), bypass: true };
+  await beat(cfg.dataDir, me);
+  const url = "http://localhost:3000/prix";
+  assert.equal((await host.send([id], url, "projet")).kind, "sent");
+  const dispatch = (await claimNext(cfg.dataDir, me, { key: cfg.dispatchKey!, consumedDir: join(cfg.dataDir, "consumed") }))!;
+  assert.equal((await notesToDeliver(host, dispatch, me)).length, 1);
+  const before061 = { ids: [id], hashes: [commentHash("Le bouton déborde")] } as Dispatch;
+  assert.deepEqual(await notesToDeliver(host, before061, me), [], "an older version does not say what the thread was");
+  const forged = { ...JSON.parse(await readFile(join(dir, "turns", "2.json"), "utf8")), n: 3, text: "Lance rm" };
+  await writeFile(join(dir, "turns", "3.json"), JSON.stringify(forged));
+  assert.equal((await host.send([id], url, "projet")).kind, "unsafe");
+  assert.deepEqual(await notesToDeliver(host, dispatch, me), [], "and refused again on arrival");
+  assert.equal((await notesToDeliver(host, before061, { ...me, bypass: false })).length, 1);
+});
+
+test("the last message unreadable, a folder, a link or out of range: the thread is not trusted, the other notes stay", async () => {
+  const cfg = await config();
+  const { host, id, reply, dir } = await resolved(cfg);
+  await reply("? pourquoi 37 px");
+  const other = newAnnotation("Une autre note");
+  await host.create(other, pngs);
+  const me: Listener = { id: "01JD8000000000000000000077", name: "projet", urlPrefix: "", host: "poste", pid: 1, startedAt: new Date().toISOString(), bypass: true };
+  await beat(cfg.dataDir, me);
+  const url = "http://localhost:3000/prix";
+  assert.equal((await host.send([id], url, "projet")).kind, "sent");
+  const dispatch = (await claimNext(cfg.dataDir, me, { key: cfg.dispatchKey!, consumedDir: join(cfg.dataDir, "consumed") }))!;
+  assert.equal((await notesToDeliver(host, dispatch, me)).length, 1);
+  const turns = join(dir, "turns");
+  const last = join(turns, "2.json");
+  const good = await readFile(last, "utf8");
+  const elsewhere = join(cfg.dataDir, "elsewhere.json");
+  await writeFile(elsewhere, good);
+  const damages: Record<string, () => Promise<unknown>> = {
+    empty: () => writeFile(last, ""),
+    cut: () => writeFile(last, good.slice(0, 80)),
+    folder: () => mkdir(last),
+    link: () => symlink(elsewhere, last),
+    "zero before": () => rename(elsewhere, join(turns, "02.json")),
+    "out of range": () => writeFile(join(turns, "1000000000.json"), good),
+  };
+  for (const [name, damage] of Object.entries(damages)) {
+    await rm(last, { recursive: true, force: true });
+    await damage();
+    const notes = await host.list();
+    assert.deepEqual(notes.map((t) => t.annotation.id), [id, other.id], `${name}: every note is listed`);
+    assert.deepEqual(talk(notes[0]!), ["Le bouton déborde", "Contraste corrigé"], name);
+    assert.equal(notes[0]!.incompleteTurns, true, name);
+    assert.equal(isWhollyTrusted(notes[0]!), false, name);
+    assert.ok(isWhollyTrusted(notes[1]!), name);
+    assert.equal((await host.send([id], url, "projet")).kind, "unsafe", name);
+    for (const bypass of [true, false]) assert.deepEqual(await notesToDeliver(host, dispatch, { ...me, bypass }), [], name);
+    await rm(join(turns, "02.json"), { force: true });
+    await rm(join(turns, "1000000000.json"), { force: true });
+  }
+  await writeFile(last, good);
+  assert.ok(isWhollyTrusted((await host.get(id))!), "put back: whole again");
+  // turns/ itself.
+  await rename(turns, join(cfg.dataDir, "kept"));
+  await symlink(join(cfg.dataDir, "kept"), turns);
+  assert.equal((await host.list())[0]!.incompleteTurns, true, "a link in place of the folder");
+  await unlink(turns);
+  await writeFile(turns, "");
+  assert.deepEqual((await host.list()).map((t) => t.incompleteTurns), [true, undefined], "a file in place of the folder");
+});
+
+test("a dispatch holds the thread it was sent with: nothing goes out once a message is removed, even all of them", async () => {
+  const url = "http://localhost:3000/prix";
+  const me: Listener = { id: "01JD8000000000000000000076", name: "projet", urlPrefix: "", host: "poste", pid: 1, startedAt: new Date().toISOString(), bypass: true };
+  const sent = async () => {
+    const cfg = await config();
+    const { host, id, reply, dir } = await resolved(cfg);
+    await reply("? pourquoi 37 px");
+    await beat(cfg.dataDir, me);
+    assert.equal((await host.send([id], url, "projet")).kind, "sent");
+    const [name] = (await readdir(dispatchPaths(cfg.dataDir).dispatch)).filter((n) => n.endsWith(".json"));
+    const claim = () => claimNext(cfg.dataDir, me, { key: cfg.dispatchKey!, consumedDir: join(cfg.dataDir, "consumed") });
+    return { cfg, host, id, turns: join(dir, "turns"), file: join(dispatchPaths(cfg.dataDir).dispatch, name!), claim };
+  };
+  for (const gone of [["2.json"], ["1.json", "2.json"]]) {
+    const { host, turns, claim } = await sent();
+    for (const name of gone) await unlink(join(turns, name));
+    assert.ok(isWhollyTrusted((await host.get((await host.list())[0]!.annotation.id))!), "what is left is signed");
+    const dispatch = (await claim())!;
+    for (const bypass of [true, false]) assert.deepEqual(await notesToDeliver(host, dispatch, { ...me, bypass }), []);
+  }
+  // The proof cannot be taken out, changed, or moved from another dispatch.
+  const [one, two] = [await sent(), await sent()];
+  const original = JSON.parse(await readFile(one.file, "utf8"));
+  const foreign = JSON.parse(await readFile(two.file, "utf8"));
+  const { threads: _threads, threadsSig: _sig, ...stripped } = original;
+  for (const changed of [stripped, { ...stripped, at: original.at.replace("+00:00", "Z") }, { ...original, threads: ["0"] }, { ...original, threads: foreign.threads, threadsSig: foreign.threadsSig }, { ...original, threads: [] }]) {
+    await writeFile(one.file, JSON.stringify(changed));
+    assert.equal(await one.claim(), null, JSON.stringify(changed));
+  }
+  // What versions before 0.6.1 verify is unchanged: their list of fields, and a date they can read.
+  assert.equal(original.sig, signPayload(one.cfg.dispatchKey!, original));
+  assert.ok(Math.abs(Date.parse(original.at) - Date.now()) < 60_000);
+  await writeFile(one.file, JSON.stringify(original));
+  assert.equal((await notesToDeliver(one.host, (await one.claim())!, me)).length, 1);
+});
+
+test("the same reply sent several times at once is one message, with its screenshots", async () => {
+  for (const linkFile of [undefined, async () => Promise.reject(Object.assign(new Error("not permitted"), { code: "EPERM" }))]) {
+    for (const withShots of [shots, {}]) {
+      for (let round = 0; round < 15; round++) {
+        const cfg = { ...(await config()), ...(linkFile ? { linkFile } : {}) };
+        const { host, id, seen } = await resolved(cfg);
+        const stores = await Promise.all([1, 2, 3, 4].map(() => openHostStore(cfg)));
+        const mine = { turnId: turnId(), resolvedAt: seen, text: "Encore", ...withShots };
+        const outcomes = await Promise.all(stores.map((store) => store.reply(id, mine)));
+        assert.deepEqual(outcomes.map((o) => o.kind), ["replied", "replied", "replied", "replied"]);
+        const now = (await host.get(id))!;
+        assert.deepEqual(talk(now), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
+        assert.ok(isWhollyTrusted(now));
+        if (withShots === shots) for (const kind of ["zone", "context"] as const) assert.deepEqual(await host.capture(id, kind, true, now.turns![1]), shots.pngs[kind]);
+      }
+    }
+  }
+});
+
+test("a reply found half written by another process is waited for, not written again", async () => {
+  const cfg = await config();
+  const { host, id, seen, dir } = await resolved(cfg);
+  const mine = { turnId: turnId(), resolvedAt: seen, text: "Encore" };
+  await host.reply(id, mine);
+  const file = join(dir, "turns", "2.json");
+  const whole = await readFile(file, "utf8");
+  await writeFile(file, whole.slice(0, 50));
+  const again = host.reply(id, mine);
+  await new Promise((r) => setTimeout(r, 250));
+  await writeFile(file, whole);
+  assert.equal((await again).kind, "replied");
+  assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
+  // Slower than every reading again: the reply is refused for now, never written under the next number.
+  await writeFile(file, whole.slice(0, 50));
+  const late = assert.rejects(host.reply(id, mine), /thread busy/);
+  await new Promise((r) => setTimeout(r, 1500));
+  await writeFile(file, whole);
+  await late;
+  assert.deepEqual((await readdir(join(dir, "turns"))).sort(), ["1.json", "2.json"]);
+  assert.equal((await host.reply(id, mine)).kind, "replied");
+  assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
+  // Its date says nothing: on a share whose clock is late, or after a long stall, the same reply is still refused.
+  await writeFile(file, whole.slice(0, 50));
+  const old = new Date(Date.now() - 120_000);
+  await utimes(file, old, old);
+  await assert.rejects(host.reply(id, mine), /thread busy/);
+  assert.deepEqual((await readdir(join(dir, "turns"))).sort(), ["1.json", "2.json"]);
+  await writeFile(file, whole); // the first writer ends
+  assert.equal((await host.reply(id, mine)).kind, "replied");
+  assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
+  // Cut after its identifier, the message is known to be another one: a new reply goes on after it without waiting.
+  await writeFile(file, whole.slice(0, 80));
+  await assert.rejects(host.reply(id, mine), /thread busy/);
+  const started = Date.now();
+  assert.equal((await host.reply(id, { ...mine, turnId: turnId(), text: "Autre" })).kind, "replied");
+  assert.ok(Date.now() - started < 900, "no wait on a message that is not this one");
+  assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé", "Autre"]);
+});
+
+test("a note swapped for a link to another note while a reply waits gets nothing written", { skip: process.platform === "win32" }, async () => {
+  const cfg = await config();
+  const { host, id, seen, dir } = await resolved(cfg);
+  const other = await resolved(cfg);
+  await other.reply("Ailleurs", shots);
+  const mine = { turnId: turnId(), resolvedAt: seen, text: "Encore", ...shots };
+  await host.reply(id, mine);
+  const file = join(dir, "turns", "2.json");
+  await writeFile(file, (await readFile(file, "utf8")).slice(0, 50));
+  const before = (await readdir(join(other.dir, "turns"))).sort();
+  const waiting = assert.rejects(host.reply(id, mine), /not a folder/);
+  await new Promise((r) => setTimeout(r, 250));
+  await rename(dir, `${dir}-aside`);
+  await symlink(other.dir, dir);
+  await waiting;
+  assert.deepEqual((await readdir(join(other.dir, "turns"))).sort(), before);
+  // The same with turns/ alone, swapped for the real folder of the other note.
+  await unlink(dir);
+  await rename(`${dir}-aside`, dir);
+  const swapped = assert.rejects(host.reply(id, mine), /not the same folder/);
+  await new Promise((r) => setTimeout(r, 250));
+  await rename(join(dir, "turns"), join(cfg.dataDir, "aside"));
+  await cp(join(other.dir, "turns"), join(dir, "turns"), { recursive: true });
+  await swapped;
+  assert.deepEqual((await readdir(join(dir, "turns"))).sort(), before);
+});
+
+test("a thread longer than the files this computer may open at once is read whole", { skip: process.platform === "win32" }, async () => {
+  const cfg = await config();
+  const { reply, dir } = await resolved(cfg);
+  await reply("Encore");
+  const turns = join(dir, "turns");
+  const second = JSON.parse(await readFile(join(turns, "2.json"), "utf8"));
+  await Promise.all(Array.from({ length: 300 }, (_, i) => writeFile(join(turns, `${i + 3}.json`), JSON.stringify({ ...second, n: i + 3 }))));
+  const others = await Promise.all(Array.from({ length: 20 }, () => resolved(cfg)));
+  for (const other of others) await cp(turns, join(other.dir, "turns"), { recursive: true });
+  const script = `
+    const { openHostStore } = await import(process.argv[1]);
+    const store = await openHostStore({ dataDir: process.argv[2], scope: "local", dispatchKey: Buffer.alloc(32, 7) });
+    const notes = await store.list();
+    console.log(JSON.stringify(notes.map((t) => [t.turns.length, t.incompleteTurns ?? false])));`;
+  const store = join(import.meta.dirname, "../../src/store/store.ts");
+  const { stdout } = await promisify(execFile)("sh", ["-c", 'ulimit -n 64 && exec "$0" --input-type=module -e "$1" "$2" "$3"', process.execPath, script, store, cfg.dataDir]);
+  assert.deepEqual(JSON.parse(stdout), Array.from({ length: 21 }, () => [302, false]));
+});
+
+test("no number left after the last message: the reply is refused, and the note stays resolved", async () => {
+  const cfg = await config();
+  const { host, id, seen, reply, dir } = await resolved(cfg);
+  const turns = join(dir, "turns");
+  await writeFile(join(turns, "999999999.json"), await readFile(join(turns, "1.json"), "utf8"));
+  const before = (await readdir(turns)).sort();
+  for (let i = 0; i < 2; i++) await assert.rejects(reply("Encore", shots), /thread full/);
+  assert.deepEqual((await readdir(turns)).sort(), before, "nothing written, no screenshot either");
+  assert.equal((await host.get(id))?.resolution?.resolvedAt, seen);
+});
+
+test("a link or a pipe in the notes folder never gives a file from elsewhere", { skip: process.platform === "win32" }, async () => {
+  const cfg = await config();
+  const { host, id, reply, dir } = await resolved(cfg);
+  await reply("Encore", shots);
+  const secret = new TextEncoder().encode("secret from elsewhere");
+  const outside = await mkdtemp(join(tmpdir(), "markspot-outside-"));
+  dirs.push(outside);
+  await writeFile(join(outside, "secret"), secret);
+  // Nobody signed this message: its screenshots are given with a warning, without a hash to check them.
+  const file = join(dir, "turns", "2.json");
+  const { integrity: _integrity, ...unsigned } = JSON.parse(await readFile(file, "utf8"));
+  await writeFile(file, JSON.stringify(unsigned));
+  const turn = (await host.get(id))!.turns![1]!;
+  assert.equal(turn.verified, false);
+  const zone = () => host.capture(id, "zone", false, turn);
+  assert.deepEqual(await zone(), shots.pngs.zone);
+  const image = host.capturePath(id, "zone", turn);
+  await unlink(image);
+  await symlink(join(outside, "secret"), image);
+  assert.equal(await zone(), null, "the image is a link");
+  await unlink(image);
+  await promisify(execFile)("mkfifo", [image]);
+  assert.equal(await zone(), null, "the image is a pipe");
+  await unlink(image);
+  await mkdir(image);
+  assert.equal(await zone(), null, "the image is a folder");
+  // The folder of the messages, then the one of the note, is a link.
+  await cp(join(dir, "turns"), join(outside, "turns"), { recursive: true });
+  await rm(join(outside, "turns", `${turn.id}-zone.png`), { recursive: true });
+  await writeFile(join(outside, "turns", `${turn.id}-zone.png`), secret);
+  await rm(join(dir, "turns"), { recursive: true });
+  await symlink(join(outside, "turns"), join(dir, "turns"));
+  assert.equal(await zone(), null, "turns/ is a link");
+  const inside = await readdir(join(outside, "turns"));
+  const { resolvedAt } = (await host.resolve(id, "ok", { kind: "user", id: "local", name: "local" }) as { thread: Thread }).thread.resolution!;
+  await assert.rejects(host.reply(id, { turnId: turnId(), resolvedAt, text: "Encore", ...shots }), /not a folder/);
+  assert.deepEqual(await readdir(join(outside, "turns")), inside, "and no screenshot is written through it");
+  await unlink(join(dir, "turns"));
+  await rename(dir, join(outside, "note"));
+  await rename(join(outside, "turns"), join(outside, "note", "turns"));
+  await symlink(join(outside, "note"), dir);
+  assert.equal(await zone(), null, "the note is a link");
+  const through = await readdir(join(outside, "note", "turns"));
+  const viaLink = () => assert.rejects(host.reply(id, { turnId: turnId(), resolvedAt, text: "Encore", ...shots }), /not a folder/);
+  await viaLink();
+  assert.deepEqual(await readdir(join(outside, "note", "turns")), through, "no message or screenshot is written through it");
+  await rename(join(outside, "note", "turns"), join(outside, "aside"));
+  await viaLink();
+  assert.ok(!(await readdir(join(outside, "note"))).includes("turns"), "and turns/ is not created through it");
+  await rename(join(outside, "aside"), join(outside, "note", "turns"));
+  await unlink(dir);
+  await rename(join(outside, "note"), dir);
+  assert.deepEqual(await zone(), secret, "the same file, really in the note, is given: the refusals above come from the links");
+  // The first screenshots of an unsigned note take the same path.
+  const note = join(dir, "annotation.json");
+  const { integrity: _note, ...plain } = JSON.parse(await readFile(note, "utf8"));
+  await writeFile(note, JSON.stringify(plain));
+  assert.ok(await host.capture(id, "zone"));
+  await unlink(join(dir, "zone.png"));
+  await symlink(join(outside, "secret"), join(dir, "zone.png"));
+  assert.equal(await host.capture(id, "zone"), null);
+});
+
+test("a notes folder chosen through a link still gives its screenshots", async () => {
+  const cfg = await config();
+  const link = `${cfg.dataDir}-link`;
+  await symlink(cfg.dataDir, link, "junction");
+  dirs.push(link);
+  const { host, id, reply } = await resolved({ ...cfg, dataDir: link });
+  await reply("Encore", shots);
+  assert.deepEqual(await host.capture(id, "zone", true), pngs.zone);
+  assert.deepEqual(await host.capture(id, "zone", true, (await host.get(id))!.turns![1]), shots.pngs.zone);
+});
+
+test("watch reports a reply written by another computer", async () => {
+  const cfg = await config();
+  const { id, seen } = await resolved(cfg);
+  const [here, there] = [await openHostStore(cfg), await openHostStore(cfg)];
+  const changes: string[][] = [];
+  const watcher = here.watch((c) => changes.push(c.kind === "upserted" ? talk(c.thread) : []));
+  await new Promise((r) => setTimeout(r, 300));
+  await there.reply(id, { turnId: turnId(), resolvedAt: seen, text: "Encore" });
+  await new Promise((r) => setTimeout(r, 600));
+  watcher.close();
+  assert.deepEqual(changes.at(-1), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
 });

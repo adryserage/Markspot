@@ -31,9 +31,11 @@ markspot install --data-dir \\server\markspot-notes
 
 The launchers and the host manifest stay on each computer, outside the notes folder, next to the key. Up to version 0.5.0 the launchers were in the `bin` folder of the notes folder: anyone who could write to the share could change a program this computer runs. Run `markspot install` after the update to move them, then restart your Claude Code sessions. Only the notes, the dispatches, the listening sessions (project name, folder path, computer name) and the three options kept in the notes folder go through the share.
 
-Both computers sign their "Send to Claude" dispatches with the same key. A session only accepts dispatches that are signed, less than 25 hours old and never seen before, so a file dropped or copied on the share cannot wake it up.
+Both computers sign their "Send to Claude" dispatches with the same key. A session only accepts dispatches that are signed, less than 25 hours old and never seen before, so a file dropped or copied on the share cannot wake it up. A dispatch also holds the comment and the thread of each note as they were when you sent it: if a message is changed or removed before the session takes it, the note does not go out.
 
 The key also signs each note, with its screenshots, and the options "Automatic wake-up" and "Claude Desktop and Claude Code can send notes". When a note is not signed, or was changed in the folder, Claude is told that its author is unknown and that it must ask you before acting. That is also the case of the notes written before version 0.6.0, and of the notes of a computer that has another key. An option that is not signed is ignored.
+
+Each message of a note's thread is a file of its own, signed the same way, so both computers read the same thread. A computer with an older version still reads, resolves and reopens the note without touching the thread, but it does not see it: to read a thread and continue it, both need version 0.6.1 or later. An answer resolved by an older version joins the thread without a signature. A session that acts without asking then refuses the note. It also refuses a note with a thread sent from an older version, which does not say what the thread was.
 
 `install` creates the key on the first computer. Copy it once to the second:
 

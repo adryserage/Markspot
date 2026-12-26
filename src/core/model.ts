@@ -141,9 +141,35 @@ export interface Resolution {
   project?: ProjectRef;
 }
 
+/** A message after the original comment, one file each: an answer from Claude, then a reply from the person, and so on. */
+export interface Turn {
+  schemaVersion: 1;
+  /** ULID: names the screenshots of the message, and lets a replayed reply be recognized. */
+  id: string;
+  annotationId: AnnotationId;
+  /** Place in the thread, from 1: the name of the file. */
+  n: number;
+  at: IsoTime;
+  author: Author;
+  text: string;
+  /** What the element looked like when the person replied. */
+  captures?: Partial<Record<CaptureKind, CaptureMeta>>;
+  /** As in Thread. */
+  verified?: boolean;
+}
+
 export interface Thread {
   annotation: Annotation;
   resolution: Resolution | null;
+  /**
+   * The messages after the comment, oldest first, without the copy of the answer still in resolution: the thread
+   * reads comment, turns, resolution. Absent: from a local program that does not know threads.
+   */
+  turns?: Turn[];
+  /** The oldest messages left out because the thread did not fit in a frame to the extension. */
+  omittedTurns?: number;
+  /** A file of the thread is there but could not be read: a message is missing, and it may be the last one. */
+  incompleteTurns?: true;
   /**
    * true: the note carries the signature of one of the person's computers (src/store/integrity.ts). Absent or
    * false: written before 0.6.0, or dropped or changed in the notes folder.
@@ -152,6 +178,18 @@ export interface Thread {
 }
 /** Is the comment the person's own? No for an agent (Claude Desktop, Claude Code, Codex) and for an unsigned note. */
 export const isUsersOwn = (thread: Thread): boolean => thread.verified === true && thread.annotation.author.kind === "user";
+/** Is every message the person's own, or Claude's as this person's computers wrote it, with none missing? What a session that acts without asking needs. */
+export const isWhollyTrusted = (thread: Thread): boolean =>
+  isUsersOwn(thread) && !thread.incompleteTurns && (thread.turns ?? []).every((turn, i) => turn.verified === true && turn.n === i + 1);
+/** The comment, the thread, and Claude's answer still in place. What the person says when resolving by hand is not a message. */
+export const messageCount = ({ turns = [], resolution }: Thread): number => 1 + turns.length + (resolution?.author.kind === "agent" ? 1 : 0);
+/** Id of the author the extension shows for an unsigned message of a person: it is still the last word of the thread. */
+export const UNSIGNED_ID = "unsigned";
+/** The person's last message starts with "?": Claude answers it and changes no file. */
+export function isQuestion({ annotation, turns = [] }: Pick<Thread, "annotation" | "turns">): boolean {
+  const last = turns.findLast(({ author }) => author.kind === "user" || author.id === UNSIGNED_ID)?.text ?? annotation.comment;
+  return last.trimStart().startsWith("?");
+}
 export type ThreadState = "open" | "resolved";
 export const stateOf = (thread: Thread): ThreadState => (thread.resolution ? "resolved" : "open");
 

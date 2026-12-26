@@ -141,6 +141,23 @@ export const ResolutionSchema = z.object({
   project: z.object({ name: z.string().min(1).max(80), host: z.string().min(1).max(80), dir: z.string().regex(PROJECT_DIR) }).optional().catch(undefined),
 });
 
+/** Highest number a message can have: nine digits, as the reader of turns/ accepts. */
+export const TURNS_MAX = 999_999_999;
+
+const UlidSchema = z.string().regex(ULID);
+
+/** turns/<n>.json. The id names files: nothing else than a ULID gets through. */
+export const TurnSchema = z.object({
+  schemaVersion: z.literal(1),
+  id: UlidSchema,
+  annotationId: AnnotationIdSchema,
+  n: z.number().int().positive().max(TURNS_MAX),
+  at: z.iso.datetime(),
+  author: AuthorSchema,
+  text: z.string().min(1).max(COMMENT_MAX),
+  captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }).optional(),
+});
+
 const Base64Schema = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/).max(40 * 1024 * 1024);
 
 export const ExtensionToHostSchema = z.discriminatedUnion("type", [
@@ -153,6 +170,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     annotation: NewAnnotationSchema,
     pngs: z.object({ zone: Base64Schema, context: Base64Schema }),
   }),
+  z.object({ type: z.literal("turns"), requestId: z.number().int(), id: AnnotationIdSchema, after: z.number().int().nonnegative(), before: z.number().int().positive() }),
   z.object({ type: z.literal("capture"), requestId: z.number().int(), id: AnnotationIdSchema }),
   z.object({
     type: z.literal("edit"),
@@ -174,6 +192,18 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("undo"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime(), comment: z.string().min(1).max(COMMENT_MAX) }),
   z.object({ type: z.literal("reopen"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime() }),
+  z
+    .object({
+      type: z.literal("reply"),
+      requestId: z.number().int(),
+      id: AnnotationIdSchema,
+      turnId: UlidSchema,
+      resolvedAt: z.iso.datetime(),
+      text: z.string().min(1).max(COMMENT_MAX),
+      captures: z.object({ zone: CaptureMetaSchema, context: CaptureMetaSchema }).optional(),
+      pngs: z.object({ zone: Base64Schema, context: Base64Schema }).optional(),
+    })
+    .refine((m) => (m.captures === undefined) === (m.pngs === undefined), "captures and pngs come together"),
   z.object({
     type: z.literal("send"),
     requestId: z.number().int(),
