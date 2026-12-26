@@ -417,7 +417,7 @@ function withoutSecrets(selector: string): string {
     } else if (ident) {
       const name = unescape(ident); // .data-\[token\=…\], .bg-\[url\(/img\?signature\=…\)\]
       const open = withoutUrls(name).replace(/(\?|:\/\/)[^\s)\]]+/g, "$1…");
-      if (redactAttribute("class", name) !== name || [...name.matchAll(/([\w-]+)\s*[~|^$*]?=/g)].some(([, inner]) => announcesSecret(inner!))) part = MASK;
+      if (redactAttribute("class", name) !== name || [...name.matchAll(/(?<![\w-])([\w-]+)\s*[~|^$*]?=/g)].some(([, inner]) => announcesSecret(inner!))) part = MASK;
       else if (open !== name) part = open.replace(/^\d/, "\\3$& ").replace(/[^\w\u0080-\uffff -]/g, "\\$&").replace(/(?<!\\3\d) /g, "\\ ");
     }
     out += part;
@@ -475,6 +475,8 @@ function cleanFile(raw: unknown): string | null {
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value, null, 2)).length;
 /** What this list adds to the file, its indentation included. */
 const addedBytes = (styleOrigins: StyleOrigin[]) => bytes({ mark: { anchor: { tag: "", styleOrigins } } }) - bytes({ mark: { anchor: { tag: "" } } });
+/** What the list adds around its origins, however many they are: each one can then be counted alone. */
+const AROUND = 2 * addedBytes([{} as StyleOrigin]) - addedBytes([{} as StyleOrigin, {} as StyleOrigin]);
 
 /** Keeps the well-formed origins that fit in the budget, first those with a variable. Undefined when there are none. */
 export function cleanStyleOrigins(raw: unknown): StyleOrigin[] | undefined {
@@ -491,9 +493,12 @@ export function cleanStyleOrigins(raw: unknown): StyleOrigin[] | undefined {
     return [{ property, name, value, selector, file: cleanFile(r.file), chain }];
   });
   const kept = new Set<StyleOrigin>();
+  let used = AROUND;
   for (const origin of [...all.filter((o) => o.chain.length > 0), ...all.filter((o) => o.chain.length === 0)]) {
+    const more = addedBytes([origin]) - AROUND;
+    if (used + more > ORIGINS_BUDGET) continue;
     kept.add(origin);
-    if (addedBytes([...kept]) > ORIGINS_BUDGET) kept.delete(origin);
+    used += more;
   }
   return kept.size > 0 ? all.filter((origin) => kept.has(origin)) : undefined;
 }

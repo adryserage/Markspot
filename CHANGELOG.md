@@ -22,7 +22,7 @@ After the update, run `markspot install`.
 
 - The README is shorter, starts with what Markspot does and shows its features in short animations. The details moved to guides in `docs/`, in English and in French: installation and troubleshooting, sending notes, another computer, privacy and security. ([#99](https://github.com/adryserage/Markspot/issues/99))
 - English is the default language of the documentation, and each document has a French version next to it, named `.fr.md`: the privacy policy, the security policy, the contribution guide and the design notes now have both. ([#105](https://github.com/adryserage/Markspot/issues/105))
-- The local program is half its former size, and the extension's code is a quarter smaller. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- The local program is a third of its former size, and the extension's code is almost half smaller. ([#115](https://github.com/adryserage/Markspot/issues/115), [#130](https://github.com/adryserage/Markspot/issues/130))
 
 ### Fixed
 

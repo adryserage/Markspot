@@ -11,9 +11,9 @@
 
 import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { extensionIdFromKey } from "./src/cli/extension-id.ts";
 
 const manifest = JSON.parse(await readFile("extension/manifest.json", "utf8"));
@@ -64,17 +64,37 @@ if (!trial && !store) {
     target: "node20",
     minify: true,
     banner: { js: "#!/usr/bin/env node" },
+    alias: { "@modelcontextprotocol/server/_shims": "./src/mcp/sdk-shims.ts" },
     define,
   });
 }
 
 const dist = join(extensionRoot, "dist");
-const browser = { bundle: true, minify: true, platform: "browser", target: "chrome130", define, loader: { ".css": "text" } };
-await build({ ...browser, entryPoints: ["extension/src/background.ts"], outfile: join(dist, "background.js"), format: "esm" });
+/** A style sheet imported by a script is its minified text. */
+const cssText = {
+  name: "css-text",
+  setup(build) {
+    build.onLoad({ filter: /\.css$/ }, async ({ path }) => ({
+      contents: (await transform(await readFile(path, "utf8"), { loader: "css", minify: true, target: "chrome130" })).code,
+      loader: "text",
+    }));
+  },
+};
+const browser = { bundle: true, minify: true, platform: "browser", target: "chrome130", define, plugins: [cssText] };
+// The pages and the background share their common code.
+const { metafile } = await build({
+  ...browser,
+  entryPoints: ["background", "export", "setup", "options"].map((name) => `extension/src/${name}.ts`),
+  outdir: dist,
+  format: "esm",
+  splitting: true,
+  chunkNames: "shared-[hash]",
+  metafile: true,
+});
+// A shared file whose content changed has a new name: the old one goes, once the new one is there.
+const written = new Set(Object.keys(metafile.outputs).map((path) => basename(path)));
+for (const file of await readdir(dist)) if (/^shared-[A-Z\d]{8}\.js$/.test(file) && !written.has(file)) await rm(join(dist, file));
 await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], outfile: join(dist, "overlay.js"), format: "iife" });
-await build({ ...browser, entryPoints: ["extension/src/export.ts"], outfile: join(dist, "export.js"), format: "esm" });
-await build({ ...browser, entryPoints: ["extension/src/setup.ts"], outfile: join(dist, "setup.js"), format: "esm" });
-await build({ ...browser, entryPoints: ["extension/src/options.ts"], outfile: join(dist, "options.js"), format: "esm" });
 await build({ ...browser, entryPoints: ["extension/src/compose-frame.ts"], outfile: join(dist, "compose-frame.js"), format: "iife" });
 for (const page of ["export.html", "export.css", "setup.html", "setup.css", "options.html", "options.css", "compose-frame.html", "compose-frame.css"]) await copyFile(join("extension/src", page), join(dist, page));
 

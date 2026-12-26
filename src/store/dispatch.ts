@@ -171,7 +171,7 @@ export function dispatchPaths(dataDir: string) {
   return { dispatch, claimed: join(dispatch, ".claimed"), listeners: join(dataDir, ".listeners") };
 }
 
-export const matches = (prefix: string, url: string) => prefix === "" || underUrl(prefix, url);
+const matches = (prefix: string, url: string) => prefix === "" || underUrl(prefix, url);
 
 /** The listener that must take a dispatch: longest prefix, then the oldest, then the id. */
 export function chooseListener(listeners: Listener[], url: string): Listener | undefined {
