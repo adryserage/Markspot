@@ -33,6 +33,7 @@ const held: ServerResponse[] = [];
 const server = createServer((request, response) => {
   const { pathname: path, search } = new URL(request.url!, "http://x");
   if (path === "/cut") return void request.socket.destroy();
+  if (path === "/moved") return void response.writeHead(302, { location: "/ok" }).end();
   if (path === "/broken") return void setTimeout(() => request.socket.destroy(), 300);
   if (path === "/slow") return; // until the page gives up
   if (path === "/held") return void held.push(response);
@@ -336,12 +337,23 @@ try {
     const getter = [await viaGetter("/cut?getter", false), await viaGetter("/slow?getter-abort", true)];
     // The abort() of another request, while this one goes on to fail, hides nothing. A page busy after its own abort() changes nothing.
     getter.push(await viaGetter("/broken?getter-other", true, new AbortController(), new AbortController()), await viaGetter("/slow?getter-busy", true, undefined, undefined, 200));
+    // abort() called to tidy up, once the request failed by itself; a redirection that the page did not follow; the signal of a frame.
+    const tidy = new AbortController();
+    try { await fetch("/cut?tidy", { signal: tidy.signal }); } catch { /* expected */ } finally { tidy.abort(); }
+    opaque.push((await fetch("/moved?manual", { redirect: "manual" })).type, (await fetch(new Request("/moved?manual-request", { redirect: "manual" }))).type);
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const theirs = new (frame.contentWindow as unknown as typeof globalThis).AbortController();
+    const framed = fetch("/slow?frame", { signal: theirs.signal }).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    theirs.abort();
+    await framed;
+    frame.remove();
     await fetch(Object.assign(() => 0, { toString: () => "/missing?function" }) as unknown as string);
     void fetch("/cut?alone");
     await new Promise((r) => setTimeout(r, 800));
     return { same, cancel, opaque, getter, handled: w.handled };
   });
-  assert.deepEqual(kept2, { same: true, cancel: "cancelled", opaque: ["opaque", "opaque"], getter: [["TypeError", 1], ["AbortError", 1], ["TypeError", 1], ["AbortError", 1]], handled: ["TypeError: Failed to fetch"] });
+  assert.deepEqual(kept2, { same: true, cancel: "cancelled", opaque: ["opaque", "opaque", "opaqueredirect", "opaqueredirect"], getter: [["TypeError", 1], ["AbortError", 1], ["TypeError", 1], ["AbortError", 1]], handled: ["TypeError: Failed to fetch"] });
   await openBox(custom.page, custom.dom);
   const there = `http://127.0.0.1:${port}`;
   const lines = (await rows(custom.dom)).map((text) => text.replace(/ \(\d+ ms\)$|\n[^]*/, ""));
@@ -350,7 +362,7 @@ try {
   assert.ok(together.length === 2 && together.some((line) => /^(POST|UNKNOWN) \/both\?together → 500$/.test(line)) && together.some((line) => /^(GET|UNKNOWN) \/late\?together → 500$/.test(line)), JSON.stringify(together));
   // A no-cors failure on another site is not there: the browser's timing is the same as for a reply that the page may not read.
   assert.deepEqual(lines.filter((line) => !together.includes(line)).sort(), [
-    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /broken?getter-other → failed", "GET /missing?function → 404", "GET /missing?object → 404",
+    "DELETE /missing → 404", "GET /cut → failed", "GET /cut?alone → failed", "GET /cut?getter → failed", "GET /broken?getter-other → failed", "GET /cut?tidy → failed", "GET /missing?function → 404", "GET /missing?object → 404",
     `GET ${there}/cut?cross → failed`, `GET ${there}/missing?cors → 404`, `GET ${there}/ok?blocked → failed`, "POST /both?apart → 500",
     "UNKNOWN /both?defer → 500", "UNKNOWN /late?defer → 500", "Unhandled rejection: TypeError: Failed to fetch",
   ].sort());

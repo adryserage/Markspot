@@ -42,6 +42,8 @@ const requestMethod = native(Request.prototype, "method");
 const requestUrl = native(Request.prototype, "url");
 const requestSignal = native(Request.prototype, "signal");
 const requestMode = native(Request.prototype, "mode");
+const requestRedirect = native(Request.prototype, "redirect");
+const controlled = native(AbortController.prototype, "signal");
 const responseStatus = native(Response.prototype, "status");
 const responseUrl = native(Response.prototype, "url");
 const xhrUrl = native(XMLHttpRequest.prototype, "responseURL");
@@ -137,7 +139,10 @@ function fetchCall([input, init]: unknown[]): Sent | null {
     const value = peek(init, name);
     return value === undefined ? ofRequest(input) ?? byDefault : value;
   };
-  return sent("fetch", own("method", requestMethod, "GET"), input, own("signal", requestSignal), own("mode", requestMode, "cors"));
+  // With redirect: "manual", a redirection is a reply that the page may not read, on its own site too.
+  const redirect = own("redirect", requestRedirect);
+  const mode = redirect === "manual" || redirect === UNREAD ? redirect : own("mode", requestMode, "cors");
+  return sent("fetch", own("method", requestMethod, "GET"), input, own("signal", requestSignal), mode);
 }
 
 /** The browser's own fetch: nobody else holds its promise, so the page can get the one that follows it. */
@@ -168,9 +173,10 @@ function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
  * A timing has no method: it belongs to the call that was running when it started. When several
  * could be, they stay a group for good: the method is UNKNOWN unless they all share it.
  * A timing without a status is a failure, a cancellation or a reply that the page may not read
- * (no-cors, on another site). The signal tells a cancellation; when it could not be read, a call of
- * abort() at the moment the request ended does. Nothing tells the unreadable reply from a failure:
- * a no-cors request to another site is left out.
+ * (no-cors on another site, a redirection that the page asked not to follow). A cancellation is a call
+ * of abort() at the moment the request ended, on its signal, or on any when its signal could not be read.
+ * Nothing tells the unreadable reply from a failure: a no-cors request to another site and a request
+ * with redirect: "manual" are left out.
  */
 function watchTimings(native: boolean): (request: Sent) => void {
   const calls = new Map<Sent, Group<Sent>>();
@@ -182,9 +188,9 @@ function watchTimings(native: boolean): (request: Sent) => void {
     port1.onmessage = () => {
       for (const abort of aborts) abort.freed = Math.min(abort.freed, performance.now());
     };
-    wrap(AbortController.prototype as unknown as Record<"abort", Function>, "abort", (call) => {
+    wrap(AbortController.prototype as unknown as Record<"abort", Function>, "abort", (call, self) => {
       quietly(() => {
-        aborts.push({ at: performance.now(), freed: Infinity });
+        aborts.push({ signal: controlled(self), at: performance.now(), freed: Infinity });
         if (aborts.length > EVENTS_MAX) aborts.shift();
         port2.postMessage(0);
       });
@@ -230,9 +236,14 @@ function watchTimings(native: boolean): (request: Sent) => void {
       const request: Sent = { type: "fetch", method: group?.method ?? "UNKNOWN", url: web(entry.name), start: 0, end: 0, signal: null, mode: group ? group.mode : UNREAD };
       if (status >= 400) keepRequest(request, status, entry.duration);
       if (status !== 0 || !group || request.url === null) continue;
-      const states = group.calls.map(cancelled);
-      const stopped = states.includes(true) || (states.includes(undefined) && aborts.some((abort) => abort.at >= entry.startTime && endedBy(abort, entry.startTime + entry.duration)));
-      const readable = new URL(request.url).origin === location.origin || (typeof request.mode === "string" && request.mode !== "no-cors");
+      const stopped = group.calls.some((one) => {
+        const state = cancelled(one);
+        const own = state ? aborts.filter((abort) => abort.signal === one.signal) : aborts;
+        // Stopped by a controller that is not watched, of a frame for example: only the signal says so.
+        if (state && own.length === 0) return true;
+        return state !== false && own.some((abort) => abort.at >= entry.startTime && endedBy(abort, entry.startTime + entry.duration));
+      });
+      const readable = request.mode !== "manual" && (new URL(request.url).origin === location.origin || (typeof request.mode === "string" && request.mode !== "no-cors"));
       if (!stopped && readable) keepRequest(request, null, entry.duration);
     }
   })).observe({ type: "resource" });

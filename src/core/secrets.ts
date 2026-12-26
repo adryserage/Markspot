@@ -58,8 +58,8 @@ export function findJoinedSecrets(text: string, starts: number[]): Array<{ start
 
 export const maskSecrets = (text: string, mask = MASK): string => text.replace(SHAPES, () => mask);
 
-/** `name: value` or `"name":"value"` in an attribute (data-config in JSON), when the name announces a secret. */
-const NAMED_VALUE = /((?:token|secret|passw(?:or)?d|pwd|jwt|csrf|api[-_]?key|private[-_]?key)[\w-]{0,100}["']?\s*[:=]\s*["']?)([^"'\s,;&{}[\]]{6,})/gi;
+/** `name: value` or `"name":"value"` in an attribute (data-config in JSON, or JSON inside JSON: \"name\":\"value\"), when the name announces a secret. */
+const NAMED_VALUE = /((?:token|secret|passw(?:or)?d|pwd|jwt|csrf|api[-_]?key|private[-_]?key)[\w-]{0,100}\\{0,8}["']?\s*[:=]\s*\\{0,8}["']?)([^"'\s,;&{}[\]]{6,})/gi;
 export const maskNamedValues = (text: string): string => text.replace(NAMED_VALUE, (_all, name: string) => `${name}${MASK}`);
 
 const ONE_TIME_WORD = "(?:reset|verify|verification|confirm|confirmation|activate|activation|invites?|invitations?|magic|unsubscribe)";

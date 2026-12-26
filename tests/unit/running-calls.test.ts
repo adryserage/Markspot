@@ -35,9 +35,8 @@ test("a group takes in the groups of its calls, and leaves the other calls alone
 
 test("an abort() ends a request at once, or when the page lets the browser work", () => {
   assert.ok(endedBy({ at: 100, freed: 100.2 }, 101));
-  assert.ok(endedBy({ at: 100, freed: 100.2 }, 99.9), "clocks are rounded");
   assert.ok(endedBy({ at: 100, freed: 400 }, 410), "the page was busy after it");
   assert.ok(endedBy({ at: 100, freed: Infinity }, 200), "the page is still busy");
   assert.ok(!endedBy({ at: 100, freed: 100.2 }, 350), "the request went on: it was for another one");
-  assert.ok(!endedBy({ at: 500, freed: 500.2 }, 350), "after the end");
+  assert.ok(!endedBy({ at: 350.4, freed: 350.6 }, 350), "after the end: finally { controller.abort() }");
 });

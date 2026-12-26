@@ -24,7 +24,7 @@ export function confuse<C extends Call>(running: Map<C, Group<C>>, found: C[]): 
 
 /** Between a call of abort() and the end of the request in its timing: 1 ms, once the page lets the browser work. */
 const SLACK_MS = 50;
-/** A call of abort(). freed: when the page was done with the task that made it, Infinity until then. */
-export interface Abort { at: number; freed: number }
-/** An abort() ends its request at once: one from the middle of the request was for another. */
-export const endedBy = ({ at, freed }: Abort, end: number): boolean => at <= end + 1 && end <= freed + SLACK_MS;
+/** A call of abort() and the signal it stops. freed: when the page was done with the task that made it, Infinity until then. */
+export interface Abort { signal: unknown; at: number; freed: number }
+/** An abort() ends its request at once: one from the middle of the request was for another, one from after it only tidies up. */
+export const endedBy = ({ at, freed }: Pick<Abort, "at" | "freed">, end: number): boolean => at <= end + 0.01 && end <= freed + SLACK_MS;

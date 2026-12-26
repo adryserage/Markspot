@@ -197,6 +197,21 @@ test("malformed events are dropped, a bad status or duration is not kept", () =>
   assert.equal(long.url, "http://a.test/graphql");
 });
 
+test("a sign escaped as in JSON, a nested JSON text or an invisible character does not let a secret out", () => {
+  const r = String.raw;
+  for (const text of [
+    r`GET /cb?code\u003ddemo42 failed`, r`{"url":"https://e.test/cb?token\u003ddemo42\u0026a\u003d1"}`, r`{"url":"/cb?a=1\u0026code\u003Ddemo42"}`, r`/cb\u003fcode=demo42`, r`/cb?a=1\u003bpin=demo42`,
+    r`{"m":"{\"u\":\"/cb?code\\u003ddemo42\"}"}`, r`/cb?a=1\x26code\x3ddemo42`, r`/cb?code=\u0022ab demo42\u0022`, r`/cb?code=\u0027ab demo42\u0027`,
+    r`{"config":{"data":"{\"password\":\"demo42-x\"}"}}`, "/cb?to\u200bken=demo42", "/cb?co\u00adde=demo42", "/cb?p\u{e0061}in=demo42",
+  ]) {
+    const once = textOf(text);
+    assert.ok(once && !once.includes("demo"), `${text} -> ${once}`);
+    assert.equal(textOf(once), once);
+  }
+  assert.equal(textOf("a\u200b\u{e0068}\u{e0069}b"), "ab", "Claude reads what the person sees");
+  assert.equal(textOf(String.raw`C:\users\x3 \u0041 {"a":"\u003cb\u003e"}`), String.raw`C:\users\x3 \u0041 {"a":"\u003cb\u003e"}`);
+});
+
 test("an address whose site no longer reads once masked leaves alone, without the other events", () => {
   for (const url of ["http://a;pin=1/", "http://a&token=abc.test/", "http://a.test&code=1/x"]) assert.deepEqual(cleanPageEvents([log("before"), request(url), log("after")]), [log("before"), log("after")], url);
 });

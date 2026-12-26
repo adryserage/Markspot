@@ -27,9 +27,15 @@ export function cutText(text: string, max: number): string {
   return `${text.slice(0, end).trimEnd()} …`;
 }
 
+/** Zero-width characters, soft hyphens and "tags": Claude would read a text that the person does not see. */
+const INVISIBLE = /\p{Cf}/gu;
+/** \u003d, \x3d: the signs of an address (" # & ' ; = ?), as some servers write them in JSON. A quote stays escaped. */
+const ESCAPED_SIGN = /\\{1,8}(?:u00|x)(2[2367]|3[bdf])/gi;
+const unescapeSign = (_all: string, code: string): string => (code === "22" ? '\\"' : String.fromCharCode(parseInt(code, 16)));
+
 function cleanText(raw: string): string {
-  // Before the masking: a control character inside a secret would hide it.
-  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => line.replace(UNSAFE, "").trimEnd());
+  // Before the masking: a character that nobody sees inside a name, or a sign escaped as in JSON, would hide a secret.
+  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => line.replace(UNSAFE, "").replace(INVISIBLE, "").replace(ESCAPED_SIGN, unescapeSign).trimEnd());
   return cutText(redactText(lines.filter(Boolean).join("\n")), TEXT_MAX).trim();
 }
 
