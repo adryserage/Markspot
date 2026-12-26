@@ -3,6 +3,8 @@
 //   <dataDir>/<scope>/<id>/annotation.json   created once, replaced when the comment is edited
 //                         /zone.png, context.png
 //                         /resolution.json   created once (exclusive link)
+//                         /turns/<n>.json    one message of the thread, created once (exclusive link)
+//                         /turns/<id>-zone.png, <id>-context.png   screenshots of a reply
 //   <dataDir>/<scope>/.seq/<n>               reserved pin number (exclusive creation)
 //   <dataDir>/.staging/<pid>-<id>-<r>/           note being written, invisible to readers
 //   <dataDir>/.trash/                        notes being deleted
@@ -15,34 +17,38 @@
 //
 // resolution.json has two possible writers, an MCP server (Claude) or the host (the person
 // resolves the note by hand): it is created by exclusive link, the first one wins. For the rest,
-// no file has two kinds of writers: no lock. Two hosts (Brave and Chrome open together)
+// no file has two kinds of writers: no lock. A thread is a file per message for the same reason: a message is
+// added, never rewritten, and versions before 0.6.1 ignore the folder instead of losing it. Two hosts (Brave and Chrome open together)
 // can create at the same time: the number is reserved with an exclusive file.
 // Removing a note (MCP server or host) goes through an atomic rename
 // of the folder to .trash: of two concurrent deletions, the second finds nothing left.
 
 import { randomBytes } from "node:crypto";
-import { watch as fsWatch } from "node:fs";
-import { link, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { constants, watch as fsWatch } from "node:fs";
+import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
+import { ulid } from "ulid";
 import type {
   Annotation,
   AnnotationId,
   Author,
   CaptureKind,
+  CaptureMeta,
   IsoTime,
   NewAnnotation,
   Resolution,
   ScopeId,
   Thread,
   ThreadState,
+  Turn,
 } from "../core/model.ts";
-import { CAPTURE_KINDS, LOCAL_SCOPE, isUsersOwn, redactUrl, stateOf, underUrl } from "../core/model.ts";
+import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
-import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
+import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
-import { optionSigned, resolutionSigned, sha256, signNote, signOption, signResolution, verifyNote } from "./integrity.ts";
+import { optionSigned, resolutionSigned, sha256, signNote, signOption, signResolution, verifyNote, type PngHashes } from "./integrity.ts";
 
 export interface StoreConfig {
   dataDir: string;
@@ -79,9 +85,9 @@ export interface ThreadReader {
   list(filter?: ThreadFilter): Promise<Thread[]>;
   get(id: AnnotationId): Promise<Thread | null>;
   /** null if it is missing, or if it changed since the note was signed. mustBeSigned: the note was already verified, it must still be. */
-  capture(id: AnnotationId, kind: CaptureKind, mustBeSigned?: boolean): Promise<Uint8Array | null>;
-  /** Path of the capture file, to give it to Claude. */
-  capturePath(id: AnnotationId, kind: CaptureKind): string;
+  capture(id: AnnotationId, kind: CaptureKind, mustBeSigned?: boolean, turn?: Turn): Promise<Uint8Array | null>;
+  /** Path of the capture file, to give it to Claude. turn: a message of the thread instead of the comment. */
+  capturePath(id: AnnotationId, kind: CaptureKind, turn?: Turn): string;
 }
 
 export type ThreadChange = { kind: "upserted"; thread: Thread } | { kind: "removed"; id: AnnotationId };
@@ -95,6 +101,17 @@ type EditOutcome =
 
 /** One image per capture described in annotation.captures, no more and no less. */
 export type CapturePngs = Partial<Record<CaptureKind, Uint8Array>>;
+
+/** What the person writes under an answer from Claude. */
+export interface Reply {
+  /** ULID of the message: the same one twice writes one message. */
+  turnId: string;
+  /** The answer the person saw. */
+  resolvedAt: string;
+  text: string;
+  captures?: Partial<Record<CaptureKind, CaptureMeta>>;
+  pngs?: CapturePngs;
+}
 
 /** What the host (the page) and the MCP server (Claude Desktop, Claude Code) write the same way. */
 interface NoteWriter {
@@ -131,6 +148,8 @@ export interface HostStore extends ThreadReader, NoteWriter {
    * replaced it in the meantime, nothing is removed (changed).
    */
   reopen(id: AnnotationId, resolvedAt: string): Promise<ReopenOutcome>;
+  /** The person answers a resolved note: their message joins the thread and the note is open again. Same rule as reopen for resolvedAt. */
+  reply(id: AnnotationId, reply: Reply): Promise<ReplyOutcome>;
   /** Calls onChange for each note created, edited, resolved, reopened or removed, by this process or another. */
   watch(onChange: (change: ThreadChange) => void): { close(): void };
   wakeUp(): Promise<WakeUp>;
@@ -148,12 +167,22 @@ type SendOutcome =
   | { kind: "nobody" }
   /** No key on this computer: markspot install creates it. */
   | { kind: "nokey" }
-  /** The session acts without asking, and one of the notes is not from the person. */
+  /** The session acts without asking, and one of the notes, or a message of its thread, is not from the person. */
   | { kind: "unsafe" };
 
 type ReopenOutcome =
   | { kind: "reopened"; thread: Thread }
   | { kind: "changed"; thread: Thread }
+  | { kind: "not_found" };
+
+type ReplyOutcome =
+  | { kind: "replied"; thread: Thread }
+  /** Claude answered before the message was published: nothing is written. */
+  | { kind: "changed"; thread: Thread }
+  /** Claude answered while the message was published: it is in the thread, and the note is not open for it. */
+  | { kind: "kept"; thread: Thread }
+  /** As in EditOutcome: a reply would open a request to undo again with another text. */
+  | { kind: "locked"; thread: Thread }
   | { kind: "not_found" };
 
 type ResolveOutcome =
@@ -187,6 +216,7 @@ function layout(config: StoreConfig) {
     staging: join(config.dataDir, ".staging"),
     trash: join(config.dataDir, ".trash"),
     note: (id: AnnotationId) => join(scope, id),
+    turns: (id: AnnotationId) => join(scope, id, "turns"),
   };
 }
 
@@ -202,6 +232,92 @@ async function readJson(path: string): Promise<unknown | undefined> {
   }
 }
 
+/** No link followed, and no wait on a pipe. Both are 0 on Windows, which does not have them. */
+const OPEN_PLAIN = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
+/**
+ * An ordinary file of the notes folder. Throws for a folder, a pipe or a link: someone who can only write to the share
+ * must not have this computer read a file from elsewhere. inside: the folder it must really be in, links resolved.
+ */
+async function readPlain(path: string, inside?: { root: string; at: string[] }): Promise<Buffer> {
+  const file = await open(path, OPEN_PLAIN);
+  try {
+    const opened = await file.stat({ bigint: true });
+    if (!opened.isFile()) throw new Error(`${path} is not a file`);
+    if (inside) {
+      // After opening, and on the file that was opened: a folder swapped for a link in between is seen.
+      const real = join(await realpath(inside.root), ...inside.at);
+      const there = await lstat(real, { bigint: true });
+      if ((await realpath(path)) !== real || there.dev !== opened.dev || there.ino !== opened.ino) throw new Error(`${path} is a link`);
+    }
+    return await file.readFile();
+  } finally {
+    await file.close();
+  }
+}
+
+/** Is this message the copy of the answer in resolution.json? */
+const isCopyOf = (turn: Turn, resolution: Resolution | null): boolean =>
+  turn.author.kind === "agent" && turn.at === resolution?.resolvedAt && turn.text === resolution.reply;
+
+/** The numbers of the messages. stray: a file is named like a message, with a number none can have. Throws if turns/ is not a real folder. */
+async function turnNumbers(paths: Layout, id: AnnotationId): Promise<{ numbers: number[]; stray: boolean }> {
+  const dir = paths.turns(id);
+  try {
+    if (!(await lstat(dir)).isDirectory()) throw new Error(`${dir} is not a folder`);
+    const names = (await readdir(dir)).flatMap((name) => /^(\d+)\.json$/.exec(name)?.[1] ?? []);
+    const numbers = names.filter((name) => /^[1-9]\d{0,8}$/.test(name)).map(Number).sort((a, b) => a - b);
+    return { numbers, stray: numbers.length < names.length };
+  } catch (error) {
+    if (code(error) === "ENOENT") return { numbers: [], stray: false }; // no reply yet
+    throw error;
+  }
+}
+
+/** Message files open at once, over all the notes being read: past the limit of the computer, a whole message would pass for a damaged one. */
+let turnReadsFree = READS_AT_ONCE;
+const turnReadsWaiting: (() => void)[] = [];
+async function readTurnFile(path: string): Promise<Buffer> {
+  if (turnReadsFree > 0) turnReadsFree--;
+  else await new Promise<void>((go) => turnReadsWaiting.push(go));
+  try {
+    return await readPlain(path);
+  } finally {
+    const next = turnReadsWaiting.shift();
+    if (next) next();
+    else turnReadsFree++;
+  }
+}
+
+/** One message, or null if it is unreadable: the note and the rest of the thread still show. */
+async function readTurn(paths: Layout, id: AnnotationId, n: number, key: Buffer | null | undefined): Promise<{ turn: Turn; hashes: PngHashes | null } | null> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse((await readTurnFile(join(paths.turns(id), `${n}.json`))).toString("utf8"));
+  } catch {
+    // damaged, being written, a folder, a link, no access: the same as another shape
+  }
+  const parsed = TurnSchema.safeParse(raw);
+  if (!parsed.success) {
+    process.stderr.write(`markspot: skipped unreadable message ${n} of note ${id}\n`);
+    return null;
+  }
+  const { data } = parsed;
+  // Signed for this note and this place: a message copied elsewhere is not one of the person's.
+  const hashes = data.annotationId === id && data.n === n ? verifyNote(key, raw, data.id) : null;
+  return { turn: { ...(data as unknown as Turn), annotationId: id, n, verified: hashes !== null }, hashes };
+}
+
+/** One reading of the folder. incomplete: a message is missing, or cannot be read. last: the highest number taken, readable or not. unreadable: the numbers of the messages skipped. */
+async function readTurns(paths: Layout, id: AnnotationId, key: Buffer | null | undefined): Promise<{ turns: Turn[]; incomplete: boolean; last: number; unreadable: number[] }> {
+  const { numbers, stray } = await turnNumbers(paths, id);
+  const read = await Promise.all(numbers.map((n) => readTurn(paths, id, n, key)));
+  const turns = read.flatMap((found) => (found ? [found.turn] : []));
+  const unreadable = numbers.filter((_, i) => !read[i]);
+  const last = numbers.at(-1) ?? 0;
+  return { turns, incomplete: stray || unreadable.length > 0 || numbers.length < last, last, unreadable };
+}
+
 async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | undefined): Promise<Thread | null> {
   const rawAnnotation = await readJson(join(paths.note(id), "annotation.json"));
   if (rawAnnotation === undefined) return null;
@@ -211,10 +327,15 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
     return null;
   }
   const rawResolution = await readJson(join(paths.note(id), "resolution.json"));
-  const resolution = rawResolution === undefined ? null : ResolutionSchema.safeParse(rawResolution);
+  const parsed = rawResolution === undefined ? null : ResolutionSchema.safeParse(rawResolution);
+  const resolution = parsed?.success ? (parsed.data as unknown as Resolution) : null;
+  // A thread that cannot be read hides neither its note nor the others.
+  const { turns, incomplete } = await readTurns(paths, id, key).catch(() => ({ turns: [], incomplete: true }));
   return {
     annotation: annotation.data as unknown as Annotation,
-    resolution: resolution?.success ? resolutionOf(resolution.data as unknown as Resolution, resolutionSigned(key, id, rawResolution)) : null,
+    resolution: resolution && resolutionOf(resolution, resolutionSigned(key, id, rawResolution)),
+    turns: turns.filter((turn) => !isCopyOf(turn, resolution)),
+    ...(incomplete ? { incompleteTurns: true as const } : {}),
     verified: verifyNote(key, rawAnnotation, id) !== null,
   };
 }
@@ -225,6 +346,8 @@ function resolutionOf({ changes, project, ...reply }: Resolution, signed: boolea
 }
 
 function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
+  const capturePath = (id: AnnotationId, kind: CaptureKind, turn?: Turn) =>
+    turn ? join(paths.turns(id), `${turn.id}-${kind}.png`) : join(paths.note(id), `${kind}.png`);
   return {
     async list(filter = {}) {
       let names: string[];
@@ -248,18 +371,17 @@ function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
       return threads.sort((a, b) => a.annotation.seq - b.annotation.seq);
     },
     get: (id) => readThread(paths, id, key),
-    async capture(id, kind, mustBeSigned) {
-      try {
-        const png = new Uint8Array(await readFile(join(paths.note(id), `${kind}.png`)));
-        const signed = verifyNote(key, await readJson(join(paths.note(id), "annotation.json")), id);
-        if (!signed) return mustBeSigned ? null : png;
-        return signed[kind] === sha256(png) ? png : null;
-      } catch (error) {
-        if (code(error) === "ENOENT") return null;
-        throw error;
-      }
+    async capture(id, kind, mustBeSigned, turn) {
+      const path = capturePath(id, kind, turn);
+      const png = await readPlain(path, { root: paths.scope, at: relative(paths.scope, path).split(sep) }).catch(() => null);
+      if (!png) return null;
+      const signed = turn
+        ? (await readTurn(paths, id, turn.n, key))?.hashes
+        : verifyNote(key, await readJson(join(paths.note(id), "annotation.json")), id);
+      if (!signed) return mustBeSigned ? null : new Uint8Array(png);
+      return signed[kind] === sha256(png) ? new Uint8Array(png) : null;
     },
-    capturePath: (id, kind) => join(paths.note(id), `${kind}.png`),
+    capturePath,
   };
 }
 
@@ -319,19 +441,168 @@ async function dropStaleResolution(file: string): Promise<void> {
   }
 }
 
+type LinkFile = (existing: string, target: string) => Promise<void>;
+
 /**
- * Writes the resolution of a note exclusively: the first reply wins.
+ * Creates target only if it does not exist yet. "gone": the folder of the note was removed.
  * First by link (atomic, complete content). If the file system refuses it
  * (SMB share seen from Windows), falls back to an exclusive creation (wx).
  */
+async function writeOnce(tmp: string, target: string, body: string, linkFile: LinkFile): Promise<"written" | "taken" | "gone"> {
+  try {
+    await writeFile(tmp, body, { mode: FILE_MODE });
+    try {
+      await linkFile(tmp, target);
+    } catch (error) {
+      if (["EEXIST", "ENOENT"].includes(code(error) ?? "")) throw error;
+      // link refused (EPERM, ENOTSUP, EISDIR, UNKNOWN… depending on the system): exclusive creation.
+      await writeFile(target, body, { flag: "wx", mode: FILE_MODE });
+    }
+    return "written";
+  } catch (error) {
+    if (code(error) === "EEXIST") return "taken";
+    if (code(error) === "ENOENT") return "gone";
+    throw error;
+  } finally {
+    await unlink(tmp).catch(() => undefined);
+  }
+}
+
+const tmpName = (what: string) => `.${what}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+
+/** Another writer may be in the middle of a message (wx fallback): how many times it is read again, 100 ms apart. */
+const REREADS = 10;
+/**
+ * In a message cut while being written, is this field already whole, with another value? Then the message is another one.
+ * Not told from the date of the file: a slow share or another clock makes a write in progress look old.
+ */
+const hasOther = (cut: string, field: "id" | "at", value: string): boolean => {
+  const found = new RegExp(`"${field}"\\s*:\\s*"([^"]*)"`).exec(cut);
+  return found !== null && found[1] !== value;
+};
+
+/** May one of these unreadable messages, once its writer is done, be the one to add? */
+async function mayBeThere(dir: string, numbers: number[], isOther: (cut: string) => boolean): Promise<boolean> {
+  for (const n of numbers) {
+    const file = join(dir, `${n}.json`);
+    // A folder or a link never becomes a message.
+    if (!(await lstat(file).catch(() => null))?.isFile()) continue;
+    const cut = await readTurnFile(file).then((bytes) => bytes.toString("utf8"), () => "");
+    if (!isOther(cut)) return true;
+  }
+  return false;
+}
+
+/** turns/ and its note are real folders, not links out of the notes folder. Which folder turns/ is, or null: the note was removed. */
+async function turnsFolder(paths: Layout, id: AnnotationId): Promise<string | null> {
+  try {
+    for (const dir of [paths.note(id), paths.turns(id)]) if (!(await lstat(dir)).isDirectory()) throw new Error(`${dir} is not a folder`);
+    const { dev, ino } = await lstat(paths.turns(id), { bigint: true });
+    return `${dev}:${ino}`;
+  } catch (error) {
+    if (code(error) === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/**
+ * Adds a message at the end of the thread, unless isThere finds it already. key: signs it; null leaves it unsigned.
+ * "gone": the note was removed. "changed": isCurrent, asked just before the message is published, said no; nothing is
+ * left of it. Throws "thread full" when no number is left after the last one, and "thread busy"
+ * as long as a message cut in its writing may be this one (isOther cannot tell): writing it again would show it twice.
+ */
+async function appendTurn(
+  paths: Layout,
+  id: AnnotationId,
+  message: Omit<Turn, "schemaVersion" | "annotationId" | "n" | "verified">,
+  isThere: (turn: Turn) => boolean,
+  isOther: (cut: string) => boolean,
+  key: Buffer | null | undefined,
+  linkFile: LinkFile,
+  pngs: CapturePngs = {},
+  isCurrent: () => Promise<boolean> = async () => true,
+): Promise<"written" | "gone" | "changed"> {
+  const dir = paths.turns(id);
+  try {
+    // A note that is a link leads out of the notes folder: nothing is created or written through it.
+    if (!(await lstat(paths.note(id))).isDirectory()) throw new Error(`${paths.note(id)} is not a folder`);
+    // Not recursive: a note removed at this moment must not come back as an empty folder.
+    await mkdir(dir, { mode: DIR_MODE });
+  } catch (error) {
+    if (code(error) === "ENOENT") return "gone";
+    if (code(error) !== "EEXIST") throw error;
+  }
+  const folder = await turnsFolder(paths, id);
+  if (folder === null) return "gone";
+  // Before each reading and each write: someone who writes to the share may swap a folder for a link during a wait.
+  const stillThere = async (): Promise<boolean> => {
+    const now = await turnsFolder(paths, id);
+    if (now !== null && now !== folder) throw new Error(`${dir} is not the same folder`);
+    return now !== null;
+  };
+  const hashes: PngHashes = {};
+  let imagesWritten = false;
+  for (let rereads = 0; ; ) {
+    if (!(await stillThere())) return "gone";
+    // The search and the number come from one reading: a message written since then has taken this number.
+    const { turns, last, unreadable } = await readTurns(paths, id, key);
+    if (turns.some(isThere)) return "written";
+    if (await mayBeThere(dir, unreadable, isOther)) {
+      if (rereads++ >= REREADS) throw new Error("thread busy");
+      await sleep(100); // the unreadable message may be this one
+      continue;
+    }
+    if (last >= TURNS_MAX) throw new Error("thread full");
+    if (!imagesWritten) {
+      for (const kind of CAPTURE_KINDS) {
+        const png = pngs[kind];
+        if (!png) continue;
+        hashes[kind] = sha256(png);
+        if (!(await stillThere())) return "gone";
+        try {
+          // By rename: the same reply sent twice at once never leaves half an image, and no link is followed.
+          const tmp = join(dir, tmpName(kind));
+          await writeFile(tmp, png, { mode: FILE_MODE });
+          await renameRetry(tmp, join(dir, `${message.id}-${kind}.png`));
+        } catch (error) {
+          if (code(error) === "ENOENT") return "gone";
+          throw error;
+        }
+      }
+      imagesWritten = true;
+    }
+    if (!(await isCurrent())) {
+      if (!(await stillThere())) return "gone";
+      if ((await readTurns(paths, id, key)).turns.some(isThere)) return "written"; // sent twice at once: the other one went through
+      for (const kind of CAPTURE_KINDS) if (pngs[kind]) await unlink(join(dir, `${message.id}-${kind}.png`)).catch(() => undefined);
+      return "changed";
+    }
+    const n = last + 1;
+    const { id: turnId, ...rest } = message;
+    const turn = { schemaVersion: 1, id: turnId, annotationId: id, n, ...rest };
+    if (!(await stillThere())) return "gone";
+    const outcome = await writeOnce(join(dir, tmpName("turn")), join(dir, `${n}.json`), JSON.stringify(key ? signNote(key, turn, hashes) : turn, null, 2), linkFile);
+    if (outcome !== "taken") return outcome;
+    rereads = 0; // taken: another message has this number, all is read again
+  }
+}
+
+/** Keeps Claude's answer in the thread. What the person says when resolving by hand is not a message. */
+async function keepAnswer(paths: Layout, id: AnnotationId, answer: Resolution, key: Buffer | null | undefined, linkFile: LinkFile): Promise<boolean> {
+  if (answer.author.kind !== "agent") return true;
+  const message = { id: ulid(), at: answer.resolvedAt, author: answer.author, text: answer.reply };
+  return (await appendTurn(paths, id, message, (turn) => isCopyOf(turn, answer), (cut) => hasOther(cut, "at", answer.resolvedAt), key, linkFile)) !== "gone";
+}
+
+/** Writes the resolution of a note exclusively: the first reply wins. */
 async function writeResolution(
   paths: Layout,
   read: ThreadReader,
+  key: Buffer | null | undefined,
   id: AnnotationId,
   reply: string,
   by: Author,
-  linkFile: (existing: string, target: string) => Promise<void>,
-  key?: Buffer | null,
+  linkFile: LinkFile,
   work: Work = {},
 ): Promise<ResolveOutcome> {
   const target = join(paths.note(id), "resolution.json");
@@ -360,29 +631,12 @@ async function writeResolution(
     }
     return now ? (now.resolution ? decide(now) : { kind: "already_resolved", thread: now }) : { kind: "not_found" };
   };
-  const tmp = join(paths.note(id), `.resolution.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
-  try {
-    await writeFile(tmp, body, { mode: FILE_MODE });
-    try {
-      await linkFile(tmp, target);
-    } catch (error) {
-      if (code(error) === "EEXIST") return await lost();
-      if (code(error) === "ENOENT") return { kind: "not_found" };
-      // link refused (EPERM, ENOTSUP, EISDIR, UNKNOWN… depending on the system): exclusive creation.
-      try {
-        await writeFile(target, body, { flag: "wx", mode: FILE_MODE });
-      } catch (fallback) {
-        if (code(fallback) === "EEXIST") return await lost();
-        if (code(fallback) === "ENOENT") return { kind: "not_found" };
-        throw fallback;
-      }
-    }
-  } catch (error) {
-    if (code(error) === "ENOENT") return { kind: "not_found" };
-    throw error;
-  } finally {
-    await unlink(tmp).catch(() => undefined);
-  }
+  const outcome = await writeOnce(join(paths.note(id), tmpName("resolution")), target, body, linkFile);
+  if (outcome === "taken") return lost();
+  if (outcome === "gone") return { kind: "not_found" };
+  // Now, and not when the note is reopened: only this process knows the answer is really Claude's, and a
+  // version before 0.6.1 reopens a note without keeping it. The note is resolved even if this fails: reopen copies it.
+  await keepAnswer(paths, id, resolution, key, linkFile).catch(() => undefined);
   const done = await read.get(id);
   return done ? { kind: "resolved", thread: done } : { kind: "not_found" };
 }
@@ -493,7 +747,7 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
     async send(ids, rawUrl, to, host, dir, agent) {
       // The address comes from the tab as is: its secrets do not go in the folder, which can be shared.
       const url = redactUrl(rawUrl);
-      const { cleanName, commentHash, publicListeners, purgeDispatch, writeDispatch } = await import("./dispatch.ts");
+      const { cleanName, commentHash, publicListeners, purgeDispatch, threadHash, writeDispatch } = await import("./dispatch.ts");
       const key = config.dispatchKey;
       if (!key) return { kind: "nokey" };
       await purgeDispatch(config.dataDir);
@@ -512,12 +766,10 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
       if (new Set(targets.map(folderOf)).size > 1 || (targets.length === 0 && named.length > 0 && !waits)) {
         return { kind: "choose", listeners: live };
       }
-      if (targets.some((l) => l.bypass)) {
-        for (const id of ids) {
-          const thread = await read.get(id);
-          if (thread && !isUsersOwn(thread)) return { kind: "unsafe" };
-        }
-      }
+      // Read once: what is checked is what is signed.
+      const threads: (Thread | null)[] = [];
+      for (const id of ids) threads.push(await read.get(id));
+      if (targets.some((l) => l.bypass) && threads.some((thread) => thread && !isWhollyTrusted(thread))) return { kind: "unsafe" };
       // The dispatch names the computer and the folder: neither a copy nor a project with the same name can take it.
       const target = targets[0];
       const chosen = target ? agentOf(target) : (agent ?? "claude-code");
@@ -529,9 +781,6 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
         ...(target?.dir || dir ? { dir: (target?.dir || dir)! } : {}),
         ...(chosen === "codex" || isShared ? { agent: chosen } : {}),
       };
-      // Each note's comment is signed with the dispatch: if it is changed later on the share, the note does not go out.
-      const hashes: string[] = [];
-      for (const id of ids) hashes.push(commentHash((await read.get(id))?.annotation.comment ?? ""));
       await writeDispatch(config.dataDir, key, {
         ids,
         url,
@@ -540,7 +789,9 @@ function noteWriter(config: StoreConfig, paths: Layout, read: ThreadReader): Not
         ...(aimed.dir ? { toDir: aimed.dir } : {}),
         // Without it, a dispatch is for Claude Code: a session still on a version that does not know Codex takes it too.
         ...(chosen === "codex" ? { toAgent: chosen } : {}),
-        hashes,
+        // Each note's comment and thread are signed with the dispatch: if they change later on the share, the note does not go out.
+        hashes: threads.map((thread) => commentHash(thread?.annotation.comment ?? "")),
+        threads: threads.map((thread) => threadHash(thread ?? {})),
       });
       return { kind: "sent", ...aimed, listening: targets.length };
     },
@@ -574,24 +825,56 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
   await purgeStale(paths.trash);
   const read = reader(paths, config.dispatchKey);
 
+  /**
+   * Opens the note again, with Claude's answer kept in the thread. That copy is not signed: resolution.json is not
+   * either. The answer the person saw is checked again just before the file goes. false: another one took its place.
+   */
+  const dropResolution = async (id: AnnotationId, seen: Resolution): Promise<boolean> => {
+    if (!(await keepAnswer(paths, id, seen, null, linkFile))) return true; // note removed: nothing to reopen
+    const now = (await read.get(id))?.resolution;
+    if (now?.resolvedAt !== seen.resolvedAt) return !now;
+    await unlink(join(paths.note(id), "resolution.json")).catch((error) => {
+      if (code(error) !== "ENOENT") throw error;
+    });
+    return true;
+  };
+
   return {
     ...read,
     ...noteWriter(config, paths, read),
 
-    resolve: (id, reply, by) => writeResolution(paths, read, id, reply, by, linkFile),
+    resolve: (id, reply, by) => writeResolution(paths, read, config.dispatchKey, id, reply, by, linkFile),
 
     async reopen(id, resolvedAt) {
       const thread = await read.get(id);
       if (!thread) return { kind: "not_found" };
       if (!thread.resolution) return { kind: "reopened", thread };
       if (thread.resolution.resolvedAt !== resolvedAt) return { kind: "changed", thread };
-      try {
-        await unlink(join(paths.note(id), "resolution.json"));
-      } catch (error) {
-        if (code(error) !== "ENOENT") throw error;
-      }
+      const dropped = await dropResolution(id, thread.resolution);
       const now = await read.get(id);
-      return now ? { kind: "reopened", thread: now } : { kind: "not_found" };
+      return now ? { kind: dropped ? "reopened" : "changed", thread: now } : { kind: "not_found" };
+    },
+
+    async reply(id, { turnId, resolvedAt, text, captures, pngs = {} }) {
+      const thread = await read.get(id);
+      if (!thread) return { kind: "not_found" };
+      if (thread.annotation.undoes) return { kind: "locked", thread };
+      const { resolution } = thread;
+      // Replayed after a lost connection: the message is there, and a newer answer from Claude stays.
+      const sent = thread.turns?.some((turn) => turn.id === turnId);
+      if (resolution && resolution.resolvedAt !== resolvedAt) return { kind: sent ? "replied" : "changed", thread };
+      // Claude's answer comes before the person's in the thread.
+      if (resolution && !(await keepAnswer(paths, id, resolution, null, linkFile))) return { kind: "not_found" };
+      const message = { id: turnId, at: new Date().toISOString() as IsoTime, author: LOCAL_USER, text, ...(captures ? { captures } : {}) };
+      // Another computer can open the note and have it fixed again while this one writes.
+      const isCurrent = async () => [undefined, resolvedAt].includes((await read.get(id))?.resolution?.resolvedAt);
+      const outcome = await appendTurn(paths, id, message, (turn) => turn.id === turnId, (cut) => hasOther(cut, "id", turnId), config.dispatchKey, linkFile, pngs, isCurrent);
+      if (outcome === "written" && resolution) await dropResolution(id, resolution);
+      const now = await read.get(id);
+      if (outcome === "gone" || !now) return { kind: "not_found" };
+      if (outcome === "changed") return { kind: "changed", thread: now };
+      // Fixed again just after isCurrent: the message is in the thread, but the note is not open for it.
+      return { kind: now.resolution ? "kept" : "replied", thread: now };
     },
 
     async clearNotes(ids, { includeOpen }) {
@@ -651,7 +934,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
     watch(onChange) {
       const known = new Map<string, string>();
       const fingerprint = (t: Thread) =>
-        `${t.annotation.seq}|${t.annotation.revision ?? 0}|${t.resolution?.resolvedAt ?? ""}|${t.resolution?.reply ?? ""}`;
+        JSON.stringify([t.annotation.seq, t.annotation.revision, t.resolution?.resolvedAt, t.resolution?.reply, t.incompleteTurns, t.turns?.map((turn) => [turn.n, turn.id, turn.verified])]);
       let timer: NodeJS.Timeout | null = null;
       let running = Promise.resolve();
       const rescan = () =>
@@ -706,7 +989,7 @@ export async function openAgentStore(config: StoreConfig): Promise<AgentStore> {
   return {
     ...read,
     ...noteWriter(config, paths, read),
-    resolve: (id, reply, by, work) => writeResolution(paths, read, id, reply, by, linkFile, config.dispatchKey, work),
+    resolve: (id, reply, by, work) => writeResolution(paths, read, config.dispatchKey, id, reply, by, linkFile, work),
 
     async clear(filter) {
       const threads = await read.list({

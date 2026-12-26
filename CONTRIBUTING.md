@@ -35,6 +35,7 @@ npm run build       # dist/cli.js and extension/dist/
 npm run typecheck   # tsc --noEmit
 npm test            # unit tests (node --test)
 npm run smoke       # the built MCP server, markspot listen, the review flow and the install
+npm run smoke:old   # markspot 0.5.0 from npm on the same notes folder (needs a network connection)
 npm run e2e         # end-to-end tests, each in its own Chrome and notes folder
 npm run e2e:real    # a real Claude Code session end to end (costs a few turns)
 npm run e2e:real:codex   # the same with a real Codex session, on Linux or Windows (costs a few turns)

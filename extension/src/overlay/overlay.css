@@ -338,6 +338,26 @@ button:focus-visible,
   overflow-wrap: anywhere;
 }
 
+/* What the person said next: on paper, next to Claude's answers on green. */
+.card-reply.mine {
+  background: #f3f4f7;
+}
+
+.card-reply.mine strong {
+  color: var(--ink);
+}
+
+/* A long thread scrolls: the buttons stay on screen. */
+.card-thread {
+  max-height: 38vh;
+  margin: 0 0 10px;
+  overflow: auto;
+}
+
+.card-thread > :last-child {
+  margin-bottom: 0;
+}
+
 .card-undo {
   margin: 0 0 10px;
 }

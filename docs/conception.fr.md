@@ -4,12 +4,13 @@ English: [conception.md](conception.md) · [Retour au README](../README.fr.md)
 
 Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé depuis : pour les types, le protocole et le stockage actuels, lis `src/core/model.ts`, `src/core/protocol.ts` et `src/store/store.ts`.
 
-## Ce qui a changé depuis la phase 1 (état à la 0.6.0)
+## Ce qui a changé depuis la phase 1 (état à la 0.6.1)
 
 | Sujet | Conception de la phase 1 | Aujourd'hui |
 |---|---|---|
 | Transitions | ouverte vers réglée | la personne peut aussi régler, rouvrir, modifier et supprimer une note depuis la page |
 | Outils MCP | 4 | 5 (`markspot_wait_for_annotations` en plus), et 3 de plus pour Claude Desktop et Claude Code quand l'option est cochée (`src/mcp/desktop.ts`) |
+| Fil | une réponse par note | la personne peut répondre à Claude et la note repart pour un tour : un fichier signé par message, `turns/<n>.json`. `annotation.json` et `resolution.json` gardent leur forme et `schemaVersion: 1`, donc une version plus ancienne lit encore la note, sans le fil. Un envoi porte une empreinte de chaque fil avec sa propre signature (`threads`, `threadsSig`), que les versions plus anciennes ignorent |
 | Envoi à une session | aucun, la personne demande à Claude | « Envoyer à Claude » : envois signés (`src/store/dispatch.ts`), reçus par `markspot listen` ou par un canal de Claude Code (`src/mcp/channel.ts`) |
 | Confiance | `source.trust` | chaque note et chaque option sont signées avec une clé gardée hors du dossier des notes (`src/store/integrity.ts`) ; une note non signée a un auteur inconnu |
 | Transport | native messaging seulement | aussi `markspot link` : le même protocole en HTTP sur `127.0.0.1`, pour un autre ordinateur (`src/host/link-server.ts`) |

@@ -4,12 +4,13 @@ Français : [conception.fr.md](conception.fr.md) · [Back to the README](../READ
 
 This document keeps the phase 1 design and the reasons for it. The code has moved on since: for the current types, protocol and storage, read `src/core/model.ts`, `src/core/protocol.ts` and `src/store/store.ts`.
 
-## What has changed since phase 1 (as of 0.6.0)
+## What has changed since phase 1 (as of 0.6.1)
 
 | Topic | Phase 1 design | Today |
 |---|---|---|
 | Transitions | open to resolved | the person can also resolve, reopen, edit and delete a note from the page |
 | MCP tools | 4 | 5 (`markspot_wait_for_annotations` added), and 3 more for Claude Desktop and Claude Code when the option is checked (`src/mcp/desktop.ts`) |
+| Thread | one reply per note | the person can answer Claude and the note goes for another round: one signed file per message, `turns/<n>.json`. `annotation.json` and `resolution.json` keep their shape and `schemaVersion: 1`, so an older version still reads the note, without the thread. A dispatch carries a hash of each thread with its own signature (`threads`, `threadsSig`), which older versions ignore |
 | Sending to a session | none, the person asks Claude | "Send to Claude": signed dispatches (`src/store/dispatch.ts`), received by `markspot listen` or by a Claude Code channel (`src/mcp/channel.ts`) |
 | Trust | `source.trust` | each note and each option is signed with a key kept outside the notes folder (`src/store/integrity.ts`); an unsigned note has an unknown author |
 | Transport | native messaging only | also `markspot link`: the same protocol over HTTP on `127.0.0.1`, for another computer (`src/host/link-server.ts`) |

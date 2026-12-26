@@ -20,6 +20,8 @@ After the update, run `markspot install`.
 - A Claude Code plugin brings the MCP server, the skill and the `/markspot:install` command. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - `markspot install` opens the Chrome Web Store page of the extension and says when the extension connects. `--no-open` keeps the "to do" line. ([#65](https://github.com/adryserage/Markspot/issues/65))
 - A note says where each style is written: the CSS declaration, its `var()` chain down to the final value, the selector or the Tailwind class, and the file when the page gives it. Claude changes the token instead of writing a fixed value. Style sheets from another origin cannot be read: the note then keeps the computed value alone. ([#69](https://github.com/adryserage/Markspot/issues/69), [#127](https://github.com/adryserage/Markspot/issues/127))
+- Reply on the pin. In the card of a resolved note, "Reply" takes a new screenshot and "Send back to Claude" opens the note again with its whole thread, which Claude reads before fixing. The thread is in the card, the copies and the JSON export. ([#66](https://github.com/adryserage/Markspot/issues/66))
+- A note or a reply that starts with `?` is a question: Claude is told to answer on the pin and to change no file. ([#66](https://github.com/adryserage/Markspot/issues/66))
 
 ### Changed
 

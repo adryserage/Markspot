@@ -4,7 +4,7 @@
 //
 // Keys: ann:<id> -> Annotation; png:<id>:<kind> -> PNG in base64;
 //       res:<id> -> Resolution, when the person resolves a note still queued;
-//       copied -> ids of the notes copied to be pasted elsewhere;
+//       copied -> notes copied to be pasted elsewhere, with their last message then: <id> or <id>:<turn id>;
 //       after:<id>:<resolvedAt> -> PNG of the element after the fix, taken once the page is reloaded;
 //       draft:<id> -> screenshots waiting for the comment (the worker can stop in the meantime).
 
@@ -20,6 +20,7 @@ import {
 import { decodeTime } from "ulid";
 import { buildExport, type ExportFile } from "../../src/core/export.ts";
 import type { CaptureResult } from "./capture.ts";
+import type { NoteView } from "./messages.ts";
 
 const ANN = "ann:";
 const RES = "res:";
@@ -36,6 +37,11 @@ export async function allAnnotations(): Promise<Annotation[]> {
 
 export async function putDraft(id: string, capture: CaptureResult): Promise<void> {
   await chrome.storage.local.set({ [DRAFT + id]: capture });
+}
+
+/** The screenshots of a draft, or null once it is gone. */
+export async function readDraft(id: string): Promise<CaptureResult | null> {
+  return ((await chrome.storage.local.get(DRAFT + id))[DRAFT + id] as CaptureResult | undefined) ?? null;
 }
 
 export async function discardDraft(id: string): Promise<void> {
@@ -66,7 +72,7 @@ export async function createFromDraft(
 ): Promise<Annotation> {
   const existing = (await chrome.storage.local.get(ANN + draftId))[ANN + draftId] as Annotation | undefined;
   if (existing) return existing;
-  const capture = (await chrome.storage.local.get(DRAFT + draftId))[DRAFT + draftId] as CaptureResult | undefined;
+  const capture = await readDraft(draftId);
   if (!capture) throw new Error("Capture expired. Mark the spot again.");
   const seq = 1 + Math.max(0, ...(await allAnnotations()).map((a) => a.seq));
   if (retouchZone) capture.png.zone = await retouchZone(capture.png.zone);
@@ -78,13 +84,17 @@ export async function createFromDraft(
   return annotation;
 }
 
-/** All notes and their screenshots, without the drafts. */
-export async function exportAll(now: Date): Promise<ExportFile> {
-  const annotations = await allAnnotations();
+/**
+ * The queued notes with their screenshots, without the drafts, and the notes with a thread, which the local program
+ * holds (their screenshots stay in its folder). A note in both, on its way out of the queue, is there once.
+ */
+export async function exportAll(now: Date, withThread: NoteView[]): Promise<ExportFile> {
+  const threads = new Map(withThread.map((note) => [note.annotation.id, note]));
+  const annotations = [...(await allAnnotations()).filter((a) => !threads.has(a.id)), ...withThread.map((note) => note.annotation)];
   const keys = annotations.flatMap((a) => CAPTURE_KINDS.map((kind) => pngKey(a.id, kind)));
   const pngs = keys.length > 0 ? ((await chrome.storage.local.get(keys)) as Record<string, string>) : {};
   const resolutions = await queuedResolutions();
-  return buildExport(annotations, (a, kind) => pngs[pngKey(a.id, kind)] ?? null, now, (a) => resolutions.get(a.id) ?? null);
+  return buildExport(annotations, (a, kind) => pngs[pngKey(a.id, kind)] ?? null, now, (a) => (threads.get(a.id) ?? { resolution: resolutions.get(a.id) }).resolution ?? null, (a) => threads.get(a.id));
 }
 
 /** The two images of a queued note, or null if one is missing. */
@@ -124,15 +134,18 @@ export async function editQueued(id: AnnotationId, comment: string): Promise<Ann
 
 const COPIED = "copied";
 
-/** The notes copied to the clipboard, queued or already with the host. */
-export async function copiedNotes(): Promise<Set<string>> {
+/** The notes copied to the clipboard, queued or already with the host, and the id of the last message copied ("": no thread). */
+export async function copiedNotes(): Promise<Map<string, string>> {
   const saved: unknown = (await chrome.storage.local.get(COPIED))[COPIED];
-  return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []);
+  return new Map((Array.isArray(saved) ? saved : []).filter((entry) => typeof entry === "string").map((entry: string) => {
+    const [id = "", turn = ""] = entry.split(":");
+    return [id, turn];
+  }));
 }
 
 /** The oldest ones leave the list: it does not grow forever. */
-export async function setCopied(ids: string[]): Promise<void> {
-  await chrome.storage.local.set({ [COPIED]: ids.slice(-2000) });
+export async function setCopied(copied: Map<string, string>): Promise<void> {
+  await chrome.storage.local.set({ [COPIED]: [...copied].slice(-2000).map(([id, turn]) => (turn ? `${id}:${turn}` : id)) });
 }
 
 /** Removes a note from the queue once the host has written it. */

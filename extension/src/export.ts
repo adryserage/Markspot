@@ -24,7 +24,9 @@ async function main(): Promise<void> {
   await translatePage();
   if (!status || !link) return;
   const now = new Date();
-  const file = await exportAll(now);
+  const threads = await ask({ type: "exportThreads" });
+  if (!threads.ok) throw new Error(threads.error);
+  const file = await exportAll(now, threads.type === "notes" ? threads.notes : []);
   const count = file.annotations.length;
   if (count === 0) {
     const state = await ask({ type: "status" });

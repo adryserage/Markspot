@@ -2,10 +2,11 @@
 // Pure, tested in tests/unit/markdown.test.ts.
 //
 // Only the request is written by the person. The rest comes from the page: each value fits on
-// one line, between backticks, so that a site cannot add its own lines to it.
+// one line, between backticks, so that a site cannot add its own lines to it. An answer from an
+// agent fits on one line too.
 
 import { t } from "./i18n.ts";
-import type { Annotation } from "./model.ts";
+import { isQuestion, type Annotation, type Author, type Resolution, type Turn } from "./model.ts";
 import { describePageEvent } from "./page-events.ts";
 import { describeStyleOrigin } from "./style-origin.ts";
 
@@ -19,7 +20,15 @@ export function nonEmptyStyles(styles: Record<string, string>): Record<string, s
 const flat = (text: string) => text.replaceAll("`", "'").replace(/\s+/g, " ").trim();
 const code = (text: string) => `\`${flat(text)}\``;
 
-function renderNote({ seq, author, page, comment, mark, viewport, events = [] }: Annotation): string {
+/** What a note needs to be copied: its thread too, when it has one. */
+export interface CopiedNote { annotation: Annotation; resolution?: Resolution | null; turns?: Turn[]; omittedTurns?: number; incompleteTurns?: true }
+
+function renderMessage({ author, text }: { author: Author; text: string }): string {
+  return author.kind === "user" ? `**${t("copy.followUp")}** ${text.trim()}` : `**${t("copy.answer", { name: flat(author.name) })}** ${flat(text)}`;
+}
+
+function renderNote({ annotation, resolution, turns = [], omittedTurns = 0, incompleteTurns }: CopiedNote): string {
+  const { seq, author, page, comment, mark, viewport, events = [] } = annotation;
   const { selector, text, tag, attributes, styles, sourceHint, styleOrigins } = mark.anchor;
   const attributeList = Object.entries(attributes).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(" ");
   const styleList = Object.entries(nonEmptyStyles(styles)).map(([name, value]) => `${name}: ${value}`).join("; ");
@@ -43,9 +52,15 @@ function renderNote({ seq, author, page, comment, mark, viewport, events = [] }:
   // Its text fits on one line: it cannot imitate another note.
   const byAgent = author.kind === "agent";
   const label = byAgent ? t("copy.suggestion", { name: flat(author.name) }) : t("copy.request");
-  return [`## ${t("overlay.note", { seq })} — ${flat(page.url)}`, "", `**${label}** ${byAgent ? flat(comment) : comment.trim()}`, "", ...lines].join("\n");
+  const messages = [
+    ...turns,
+    // Resolved by hand: the text only says so, it is not a message.
+    ...(resolution?.author.kind === "agent" ? [{ author: resolution.author, text: resolution.reply }] : []),
+  ].flatMap((message) => [renderMessage(message), ""]);
+  const question = isQuestion({ annotation, turns }) ? [t("copy.question"), ""] : [];
+  return [`## ${t("overlay.note", { seq })} — ${flat(page.url)}`, "", `**${label}** ${byAgent ? flat(comment) : comment.trim()}`, "", ...(omittedTurns > 0 ? [t("copy.omitted", { count: omittedTurns }), ""] : []), ...messages, ...(incompleteTurns ? [t("copy.incomplete"), ""] : []), ...question, ...lines].join("\n");
 }
 
-export function renderMarkdown(annotations: Annotation[]): string {
-  return `${[t("copy.intro"), ...annotations.map(renderNote)].join("\n\n")}\n`;
+export function renderMarkdown(notes: CopiedNote[]): string {
+  return `${[t("copy.intro"), ...notes.map(renderNote)].join("\n\n")}\n`;
 }

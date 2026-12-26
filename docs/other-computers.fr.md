@@ -31,9 +31,11 @@ markspot install --data-dir \\serveur\markspot-notes
 
 Les lanceurs et la déclaration du programme local restent sur chaque poste, hors du dossier des notes, à côté de la clé. Jusqu'à la version 0.5.0, les lanceurs étaient dans le dossier `bin` du dossier des notes : une personne qui pouvait écrire dans le partage pouvait changer un programme que ce poste exécute. Lance `markspot install` après la mise à jour pour les déplacer, puis relance tes sessions Claude Code. Seuls les notes, les envois, les sessions qui écoutent (nom du projet, chemin du dossier, nom du poste) et les trois options gardées dans le dossier des notes passent par le partage.
 
-Les deux postes signent leurs envois « Envoyer à Claude » avec la même clé. Une session n'accepte que les envois signés, datés de moins de 25 heures et jamais vus, pour qu'un fichier déposé ou recopié sur le partage ne puisse pas la réveiller.
+Les deux postes signent leurs envois « Envoyer à Claude » avec la même clé. Une session n'accepte que les envois signés, datés de moins de 25 heures et jamais vus, pour qu'un fichier déposé ou recopié sur le partage ne puisse pas la réveiller. Un envoi garde aussi le commentaire et le fil de chaque note tels qu'ils étaient à l'envoi : si un message est changé ou retiré avant que la session le prenne, la note ne part pas.
 
 La clé signe aussi chaque note, avec ses captures, et les options « Réveil automatique » et « Claude Desktop et Claude Code peuvent envoyer des notes ». Quand une note n'est pas signée, ou a été changée dans le dossier, Claude apprend que son auteur est inconnu et qu'il doit te demander avant d'agir. C'est aussi le cas des notes écrites avant la version 0.6.0, et des notes d'un poste qui a une autre clé. Une option non signée est ignorée.
+
+Chaque message du fil d'une note est un fichier à part, signé de la même façon : les deux postes lisent donc le même fil. Un poste avec une version plus ancienne lit, règle et rouvre encore la note sans toucher au fil, mais il ne le voit pas : pour lire un fil et le continuer, il faut la version 0.6.1 ou plus récente sur les deux. Une réponse écrite par une version plus ancienne rejoint le fil sans signature. Une session qui agit sans demander refuse alors la note. Elle refuse aussi une note avec un fil envoyée depuis une version plus ancienne, qui ne dit pas ce qu'était le fil.
 
 `install` crée la clé sur le premier poste. Recopie-la une fois sur le second :
 

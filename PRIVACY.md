@@ -15,6 +15,7 @@ When you annotate a page, Markspot records:
 - the size of the browser window;
 - two screenshots of the visible tab: a close-up of the area and the whole screen with the area framed;
 - your comment, and any drawing you add to the screenshot;
+- when you reply to an answer from Claude: your reply and two new screenshots of the same kind, taken when you click "Reply", if the element is on screen. Claude's answers are kept with the note;
 - on a site in development, the component name and source file path that the build tool exposes;
 - if you leave "Attach to the note" checked, the page's console errors and failed requests listed in the comment box.
 
@@ -25,7 +26,7 @@ When Claude resolves a note, Markspot also keeps:
 
 Markspot does not record text typed in form fields in the note itself, but a screenshot shows the ordinary fields as they are on screen (a name, an email). It does not read pages you have not annotated, and it does not track your browsing.
 
-Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop or Claude Code adds to the notes it writes are not covered.
+Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box, or the reply form, shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop or Claude Code adds to the notes it writes are not covered.
 
 ### Console errors and failed requests
 

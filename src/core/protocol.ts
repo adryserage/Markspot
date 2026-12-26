@@ -4,7 +4,7 @@
 // one by one, and a screenshot is sent back only if it fits within the limit.
 // Each request carries a requestId that its reply repeats; pushes have none.
 
-import type { AnnotationId, CaptureKind, NewAnnotation, Thread } from "./model.ts";
+import type { AnnotationId, CaptureKind, CaptureMeta, NewAnnotation, Thread, Turn } from "./model.ts";
 
 /** The coding agents that can listen. Absent wherever it is optional: Claude Code. */
 export const AGENTS = ["claude-code", "codex"] as const;
@@ -70,6 +70,8 @@ export type ExtensionToHost =
   /** Idempotent on annotation.id. The PNGs are in base64. */
   | { type: "create"; requestId: number; annotation: NewAnnotation; pngs: Record<CaptureKind, string> }
   | { type: "capture"; requestId: number; id: AnnotationId }
+  /** The messages of a thread numbered between after and before, both excluded: as many as fit in a frame, oldest first. */
+  | { type: "turns"; requestId: number; id: AnnotationId; after: number; before: number }
   /** New comment; refused if the note is already resolved, or asks to undo a fix. */
   | { type: "edit"; requestId: number; id: AnnotationId; comment: string }
   /** Removes these notes: only the resolved ones, or all with includeOpen. */
@@ -80,6 +82,20 @@ export type ExtensionToHost =
   | { type: "undo"; requestId: number; id: AnnotationId; resolvedAt: string; comment: string }
   /** Reopens the note if its resolution is still the one from resolvedAt. */
   | { type: "reopen"; requestId: number; id: AnnotationId; resolvedAt: string }
+  /**
+   * The person answers Claude under the resolution from resolvedAt: the note is open again, with its thread.
+   * Idempotent on turnId. captures and pngs come together, or not at all when the element is not on screen.
+   */
+  | {
+      type: "reply";
+      requestId: number;
+      id: AnnotationId;
+      turnId: string;
+      resolvedAt: string;
+      text: string;
+      captures?: Record<CaptureKind, CaptureMeta>;
+      pngs?: Record<CaptureKind, string>;
+    }
   /** "Send to Claude": these notes, from this page, to the project `to` (or to the only one that listens). */
   | { type: "send"; requestId: number; ids: AnnotationId[]; url: string; to?: string; host?: string; dir?: string; agent?: Agent }
   /** The sessions that listen to this address. */
@@ -100,10 +116,12 @@ export type HostReply =
   | { type: "synced"; requestId: number }
   | { type: "created"; requestId: number; thread: Thread }
   | { type: "capture"; requestId: number; png: string | null }
+  | { type: "turns"; requestId: number; turns: Turn[] }
   | { type: "edited"; requestId: number; thread: Thread }
   | { type: "cleared"; requestId: number; ids: AnnotationId[] }
   | { type: "resolved"; requestId: number; thread: Thread }
   | { type: "reopened"; requestId: number; thread: Thread }
+  | { type: "replied"; requestId: number; thread: Thread }
   | { type: "sent"; requestId: number; to: string; host?: string; dir?: string; agent?: Agent; listening: number }
   /** Several projects listen and none is chosen; or the requested list. */
   | { type: "choose"; requestId: number; listeners: PublicListener[] }

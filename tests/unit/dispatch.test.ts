@@ -64,7 +64,7 @@ test("two listeners claiming at once: exactly one gets the dispatch", async () =
   const b = listener("b");
   await beat(dir, a);
   await beat(dir, b);
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES, threads: HASHES });
   // After the grace period, both can take it: the rename lets only one through.
   const file = (await readdir(dispatchPaths(dir).dispatch)).find((n) => n.endsWith(".json"))!;
   const old = new Date(Date.now() - 60_000);
@@ -80,7 +80,7 @@ test("a fresh dispatch waits for the chosen listener; one that does not match ne
   const site = listener("site", "http://localhost:3000", "2026-11-12T09:00:00.000Z");
   const other = listener("other", "https://autre.test");
   for (const l of [general, site, other]) await beat(dir, l);
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES, threads: HASHES });
   assert.equal(await claimNext(dir, other, AUTH), null);
   assert.equal(await claimNext(dir, general, AUTH), null, "inside the grace period, only the chosen listener takes it");
   assert.ok(await claimNext(dir, site, AUTH));
@@ -88,7 +88,7 @@ test("a fresh dispatch waits for the chosen listener; one that does not match ne
 
 test("a dispatch sent while nobody listens waits for the next listener", async () => {
   const dir = await dataDir();
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES, threads: HASHES });
   const late = listener("late");
   await beat(dir, late);
   assert.ok(await claimNext(dir, late, AUTH));
@@ -104,7 +104,7 @@ test("a malformed dispatch on a shared folder is ignored, a claim left by a dead
   assert.equal(await claimNext(dir, me, AUTH), null);
   // Dispatch claimed by a listener that died two minutes ago: taken over by the next one.
   await mkdir(paths.claimed, { recursive: true });
-  const lost = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
+  const lost = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES, threads: HASHES });
   const claimedFile = join(paths.claimed, `${lost.id}-01JD8000000000000000000066.json`);
   await rename(join(paths.dispatch, `${lost.id}.json`), claimedFile);
   const old = new Date(Date.now() - 120_000);
@@ -119,7 +119,7 @@ test("a delivered dispatch never comes back, a fresh claim of a dead listener wa
   const dir = await dataDir();
   const a = listener("01JD8000000000000000000011");
   await beat(dir, a);
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/prix", to: "projet", hashes: HASHES, threads: HASHES });
   const old = new Date(Date.now() - 120_000);
   for (const n of await readdir(dispatchPaths(dir).dispatch)) {
     if (n.endsWith(".json")) await utimes(join(dispatchPaths(dir).dispatch, n), old, old);
@@ -141,7 +141,7 @@ test("a dispatch aimed at a project is taken only by that project, even after th
   const subv = listener("01JD8000000000000000000032", "", "2026-11-12T07:00:00.000Z", "Subvention.app");
   await beat(dir, markspot);
   await beat(dir, subv);
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "Markspot", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "Markspot", hashes: HASHES, threads: HASHES });
   const old = new Date(Date.now() - 60_000);
   for (const n of await readdir(dispatchPaths(dir).dispatch)) {
     if (n.endsWith(".json")) await utimes(join(dispatchPaths(dir).dispatch, n), old, old);
@@ -152,7 +152,7 @@ test("a dispatch aimed at a project is taken only by that project, even after th
 
 test("an aimed dispatch waits while its project restarts, then the new listener of that name takes it", async () => {
   const dir = await dataDir();
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "Markspot", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "Markspot", hashes: HASHES, threads: HASHES });
   const restarted = listener("01JD8000000000000000000041", "", "2026-11-12T10:00:00.000Z", "Markspot");
   await beat(dir, restarted);
   assert.equal((await claimNext(dir, restarted, AUTH))?.to, "Markspot");
@@ -164,7 +164,7 @@ test("pendingWork sees a waiting dispatch and a claimed one, nothing else", asyn
   const me = listener("01JD8000000000000000000052");
   await beat(dir, me);
   assert.equal(await pendingWork(dir), "", "a heartbeat is not work");
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES, threads: HASHES });
   assert.notEqual(await pendingWork(dir), "");
   assert.ok(await claimNext(dir, me, AUTH));
   assert.notEqual(await pendingWork(dir), "", "a claim may come back if its listener dies");
@@ -187,7 +187,7 @@ test("a dispatch aimed at a project on one machine is never taken by the same na
   const windows = { ...listener("01JD8000000000000000000062", "", "2026-11-12T08:00:00.000Z", "site"), host: "AEGISZ2" };
   await beat(dir, linux);
   await beat(dir, windows);
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "site", toHost: "AEGISZ2", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "site", toHost: "AEGISZ2", hashes: HASHES, threads: HASHES });
   const old = new Date(Date.now() - 60_000);
   for (const n of await readdir(dispatchPaths(dir).dispatch)) {
     if (n.endsWith(".json")) await utimes(join(dispatchPaths(dir).dispatch, n), old, old);
@@ -200,7 +200,7 @@ test("only a dispatch signed with this key is taken: none without key, a forged 
   const dir = await dataDir();
   const me = listener("01JD8000000000000000000091");
   await beat(dir, me);
-  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
+  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES, threads: HASHES });
   assert.equal(await claimNext(dir, me, null), null, "no key on this machine: nothing is taken");
   assert.equal(await claimNext(dir, me, { key: randomBytes(32), consumedDir: AUTH.consumedDir }), null, "another key: nothing is taken");
   // Someone who can write to the share changes the address of a signed dispatch, or drops one without a signature.
@@ -221,7 +221,7 @@ test("a delivered dispatch copied back later is refused, and so is one signed to
   const dir = await dataDir();
   const me = listener("01JD8000000000000000000093");
   await beat(dir, me);
-  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
+  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES, threads: HASHES });
   const copy = await readFileText(join(dispatchPaths(dir).dispatch, `${sent.id}.json`));
   const got = await claimNext(dir, me, AUTH);
   assert.equal(got?.id, sent.id);
@@ -239,7 +239,7 @@ test("a copy dropped next to a dispatch still waiting for its acknowledgement is
   const dir = await dataDir();
   const me = listener("01JD8000000000000000000095");
   await beat(dir, me);
-  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
+  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES, threads: HASHES });
   const copy = await readFileText(join(dispatchPaths(dir).dispatch, `${sent.id}.json`));
   assert.equal((await claimNext(dir, me, AUTH))?.id, sent.id); // pushed, not yet delivered
   await writeFile(join(dispatchPaths(dir).dispatch, `${sent.id}.json`), copy);
@@ -264,7 +264,7 @@ test("a dispatch aimed at a folder is never taken by a project of the same name,
   const b = { ...listener("01JD8000000000000000000112", "", "2026-11-12T08:00:00.000Z", "app"), dir: "bbbbbbbbbbbb" };
   const old = listener("01JD8000000000000000000113", "", "2026-11-12T06:00:00.000Z", "app");
   for (const l of [a, b, old]) await beat(dir, l);
-  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "app", toHost: "test", toDir: "bbbbbbbbbbbb", hashes: HASHES });
+  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "app", toHost: "test", toDir: "bbbbbbbbbbbb", hashes: HASHES, threads: HASHES });
   const file = join(dispatchPaths(dir).dispatch, `${sent.id}.json`);
   const past = new Date(Date.now() - 60_000);
   await utimes(file, past, past);
@@ -283,7 +283,7 @@ test("two agents in one folder: only the chosen one takes the dispatch, even aft
   const folder = { ...listener("01JD8000000000000000000121", "", "2026-11-12T07:00:00.000Z", "app"), dir: "aaaaaaaaaaaa" };
   const claude = folder;
   const codex = { ...folder, id: "01JD8000000000000000000122", agent: "codex" as const };
-  const target = { ids, url: "http://localhost:3000/", to: "app", toHost: "test", toDir: "aaaaaaaaaaaa", hashes: HASHES };
+  const target = { ids, url: "http://localhost:3000/", to: "app", toHost: "test", toDir: "aaaaaaaaaaaa", hashes: HASHES, threads: HASHES };
   for (const [toAgent, mine, other] of [["codex", codex, claude], ["claude-code", claude, codex], [undefined, claude, codex]] as const) {
     const dir = await dataDir();
     await beat(dir, claude);
@@ -304,7 +304,7 @@ test("the target agent is signed: changed, removed, or moved to the folder, the 
   const codex = { ...claude, id: "01JD8000000000000000000132", agent: "codex" as const };
   await beat(dir, claude);
   await beat(dir, codex);
-  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "app", toAgent: "codex", hashes: HASHES });
+  const sent = await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "app", toAgent: "codex", hashes: HASHES, threads: HASHES });
   const file = join(dispatchPaths(dir).dispatch, `${sent.id}.json`);
   const raw = JSON.parse(await readFileText(file));
   const past = new Date(Date.now() - 60_000);
@@ -329,7 +329,7 @@ test("a claim of a living listener whose id has dashes is not put back in the qu
   const dir = await dataDir();
   const relay = listener("t3-03ce6d51-cce5");
   await beat(dir, relay);
-  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES });
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES, threads: HASHES });
   assert.ok(await claimNext(dir, relay, AUTH));
   const [name] = (await readdir(dispatchPaths(dir).claimed)).filter((n) => n.endsWith(".json"));
   const past = new Date(Date.now() - 120_000);

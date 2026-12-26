@@ -41,6 +41,8 @@ export async function click(page: Page, cdp: CDPSession, pick: (n: FlatNode, tex
   }
   assert.fail(`${what} not found`);
 }
+/** Does this node take room on the page? */
+export const isVisible = (cdp: CDPSession, { nodeId }: FlatNode) => cdp.send("DOM.getBoxModel", { nodeId }).then(() => true, () => false);
 export const button = (label: string) => (n: FlatNode, text: string) => n.nodeName === "BUTTON" && text === label;
 /** The host element's two attributes are there when a field is open, and only then. */
 export async function assertModal(page: Page, open: boolean, when: string) {

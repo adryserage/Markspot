@@ -134,6 +134,8 @@ class Overlay {
   #dragStart: { x: number; y: number } | null = null;
   #dragging = false;
   #draftId: string | null = null;
+  /** The screenshot of the reply being written in the card: thrown away when the card closes. */
+  #replyDraft: string | null = null;
   #frame = 0;
 
   constructor() {
@@ -464,11 +466,7 @@ class Overlay {
     const pageZone = { ...zone, x: zone.x + viewport.scrollX, y: zone.y + viewport.scrollY } as PageRect;
     const mark: Mark = { kind, anchor: describeElement(element), rect: pageZone, rectInAnchor };
 
-    this.#host.style.setProperty("visibility", "hidden", "important");
-    await nextFrame();
-    await nextFrame();
-    const reply = await this.#capture(zone, pageZone, viewport).catch((error: Error): OverlayReply => ({ ok: false, error: error.message }));
-    this.#host.style.setProperty("visibility", "visible", "important");
+    const reply = await this.#shoot(zone, pageZone, viewport);
 
     // Escape during the screenshot: the person has left, the draft is thrown away.
     if (this.#mode !== "composing") {
@@ -484,6 +482,16 @@ class Overlay {
     this.#draftId = reply.draftId;
     this.#bar.hidden = true;
     await this.#openComposer(mark, viewport, reply.png, reply.masked);
+  }
+
+  /** The screenshot of a zone, without Markspot on it. */
+  async #shoot(zone: Rect, pageZone: PageRect, viewport: Viewport): Promise<OverlayReply> {
+    this.#host.style.setProperty("visibility", "hidden", "important");
+    await nextFrame();
+    await nextFrame();
+    const reply = await this.#capture(zone, pageZone, viewport).catch((error: Error): OverlayReply => ({ ok: false, error: error.message }));
+    this.#host.style.setProperty("visibility", "visible", "important");
+    return reply;
   }
 
   /** A screenshot where everything sensitive is covered, or none. */
@@ -508,14 +516,20 @@ class Overlay {
     return reply;
   }
 
-  /** Where the element of a note is now, if it shows as much as the window allows. null: nothing to compare. */
-  #afterZone({ mark }: Annotation): Rect | null {
+  /** Where the element of a note is now in the window. null: gone or hidden, what is there now is something else. */
+  #anchorZone({ mark }: Annotation): Rect | null {
     const found = this.#anchorOf(mark);
     if (!found?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null;
     const box = toRect(found.getBoundingClientRect());
     const { x, y, width, height } = mark.rectInAnchor;
     // The element may have changed size; a drawn region keeps its own.
-    const zone = mark.kind === "element" ? box : { x: box.x + x, y: box.y + y, width, height };
+    return mark.kind === "element" ? box : { x: box.x + x, y: box.y + y, width, height };
+  }
+
+  /** The same, if it shows as much as the window allows. null: nothing to compare. */
+  #afterZone(annotation: Annotation): Rect | null {
+    const zone = this.#anchorZone(annotation);
+    if (!zone) return null;
     const seen = visiblePart(zone, innerWidth, innerHeight);
     const whole = (size: number, shown: number, room: number) => shown >= Math.min(size, room) - 1;
     return seen && whole(zone.width, seen.width, innerWidth) && whole(zone.height, seen.height, innerHeight) ? seen : null;
@@ -682,6 +696,11 @@ class Overlay {
     this.#draftId = null;
   }
 
+  #discardReply(): void {
+    if (this.#replyDraft) void ask({ type: "discard", draftId: this.#replyDraft });
+    this.#replyDraft = null;
+  }
+
   // ------------------------------------------------------------ panels
 
   /**
@@ -766,6 +785,7 @@ class Overlay {
   }
 
   #closePanel(): void {
+    this.#discardReply();
     this.#cardCancel = null;
     this.#cardNote = null;
     this.#showUndo = null;
@@ -890,17 +910,21 @@ class Overlay {
   }
 
   /** "Copy for Claude": works without the local program. The copied notes change state. */
-  async #copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }> {
+  async #copy(shown: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }> {
+    const cut = shown.filter((n) => n.omittedTurns > 0).map((n) => n.annotation.id);
+    const whole = cut.length > 0 ? await ask({ type: "wholeNotes", ids: cut }) : null;
+    const wholeById = new Map(whole?.ok && whole.type === "notes" ? whole.notes.map((n) => [n.annotation.id, n]) : []);
+    const notes = shown.map((n) => wholeById.get(n.annotation.id) ?? n);
     const annotations = notes.map((n) => n.annotation);
-    const resolutions = new Map(notes.map((n) => [n.annotation.id, n.resolution]));
+    const byId = new Map(notes.map((n) => [n.annotation.id, n]));
     const text =
       format === "markdown"
-        ? renderMarkdown(annotations)
+        ? renderMarkdown(notes)
         : // Without the images: too heavy for a paste.
-          JSON.stringify(buildExport(annotations, () => null, new Date(), (a) => resolutions.get(a.id) ?? null), null, 2);
+          JSON.stringify(buildExport(annotations, () => null, new Date(), (a) => byId.get(a.id)?.resolution ?? null, (a) => byId.get(a.id)), null, 2);
     const error = await copyText(text);
     if (error) return { text: t("copy.failed", { error }), error: true };
-    const reply = await ask({ type: "copied", ids: annotations.map((a) => a.id) });
+    const reply = await ask({ type: "copied", notes: notes.map((n) => ({ id: n.annotation.id, turn: n.turns.at(-1)?.id ?? "" })) });
     if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
     return { text: t("copy.done", { count: notes.length }), error: false };
   }
@@ -963,6 +987,97 @@ class Overlay {
     });
   }
 
+  /**
+   * "Reply", in the card of a resolved note: a new screenshot of the element, shown before anything leaves, and a field.
+   * parts: what the form replaces in the card.
+   */
+  async #startReply(note: NoteView, panel: HTMLElement, parts: HTMLElement[]): Promise<void> {
+    const { annotation, resolution } = note;
+    if (!resolution) return;
+    const form = el("form", "card-answer");
+    const restore = () => {
+      this.#cardCancel = null;
+      this.#discardReply();
+      form.remove();
+      for (const part of parts) part.hidden = false;
+      // Answered again meanwhile: the card shows an answer that is no longer the last one.
+      const fresh = this.#site.find((n) => n.annotation.id === annotation.id);
+      if (fresh && fresh.resolution?.resolvedAt !== resolution.resolvedAt) void this.#openCard(fresh);
+    };
+    for (const part of parts) part.hidden = true;
+    this.#cardCancel = restore; // Escape during the screenshot too
+    await this.#afterShots; // two captures at once would show the overlay in one another's image
+    if (this.#panel !== panel || this.#cardCancel !== restore) return;
+    const viewport = currentViewport();
+    const now = this.#anchorZone(annotation);
+    const zone = now && visiblePart(now, innerWidth, innerHeight);
+    const shot = zone && (await this.#shoot(zone, { ...zone, x: zone.x + scrollX, y: zone.y + scrollY } as PageRect, viewport));
+    const captured = shot?.ok && shot.type === "captured" ? shot : null;
+    if (this.#panel !== panel || this.#cardCancel !== restore) {
+      if (captured) void ask({ type: "discard", draftId: captured.draftId });
+      return;
+    }
+    this.#replyDraft = captured?.draftId ?? null;
+    // Without a screenshot, an id of the same shape as a draft's.
+    const turnId = captured?.draftId ?? Array.from(crypto.getRandomValues(new Uint8Array(26)), (b) => "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[b % 32]).join("");
+
+    const field = new CommentField({
+      value: "",
+      label: t("overlay.replyLabel", { seq: annotation.seq }),
+      placeholder: t("overlay.replyPlaceholder"),
+      onEnter: () => void submit(),
+      onEscape: () => this.#escape(),
+    });
+    const about = captured
+      ? captured.masked > 0 ? [t("overlay.masked")] : []
+      : shot ? [t("overlay.captureFailed", { error: shot.ok ? t("common.unexpected") : shot.error }), t("overlay.replyNoImage")] : [t("overlay.replyNotVisible")];
+    const hint = el("p", "hint", [...about, t("overlay.enterHint")].join(" "));
+    const actions = el("div", "actions");
+    const cancel = el("button", "ghost", t("common.cancel"));
+    cancel.type = "button";
+    cancel.addEventListener("click", (e) => {
+      if (e.isTrusted) restore();
+    });
+    const send = el("button", "primary", t("overlay.sendBack"));
+    send.type = "submit";
+    actions.append(cancel, send);
+    if (captured) {
+      const preview = el("canvas", "preview");
+      void drawPng(preview, captured.png, 316, 160).catch(() => preview.remove());
+      form.append(preview);
+    }
+    form.append(field.element, hint, actions);
+    const submit = async () => {
+      if (send.disabled) return;
+      const text = field.value.trim();
+      if (!text) return field.focus();
+      send.disabled = true;
+      const reply = await ask({ type: "reply", id: annotation.id, turnId, captured: captured !== null, resolvedAt: resolution.resolvedAt, text });
+      send.disabled = false;
+      if (!reply.ok || reply.type !== "state") {
+        const message = t("common.notSaved", { error: reply.ok ? t("common.unexpected") : reply.error });
+        if (!form.isConnected) return this.#menu.notify(message);
+        hint.textContent = message;
+        hint.classList.add("error");
+        return;
+      }
+      this.#upsert(reply.note);
+      if (this.#panel === panel) this.#closePanel();
+      // Answered while the reply was written, or sent twice after a lost connection: the reply is in the thread, and
+      // it is not sent again. The person reads the new answer first.
+      if (reply.note.resolution) return this.#menu.notify(t("overlay.replyKept"));
+      // The reply is kept in the note even if no session takes it: the menu says so and can send it later.
+      this.#menu.send(reply.note);
+    };
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void submit();
+    });
+    panel.append(form);
+    await field.ready;
+    if (form.isConnected) field.focus();
+  }
+
   async #openCard(note: NoteView): Promise<void> {
     const { annotation, resolution } = note;
     const panel = el("div", "panel card");
@@ -982,9 +1097,22 @@ class Overlay {
         el("p", "", resolution.reply),
       );
     }
+    // The thread, between the comment and the last answer. It opens on its end.
+    const thread = note.turns.length > 0 ? el("div", "card-thread") : null;
+    if (thread) {
+      if (note.omittedTurns > 0) thread.append(el("p", "hint", t("overlay.omittedTurns", { count: note.omittedTurns })));
+      for (const { author: by, text } of note.turns) {
+        const message = el("div", by.kind === "user" ? "card-reply mine" : "card-reply");
+        message.append(el("strong", "", by.kind === "user" ? t("overlay.you") : by.name), el("p", "", text));
+        thread.append(message);
+      }
+      if (answer) thread.append(answer);
+    }
     const changes = resolution?.changes ? changesView(resolution.changes) : null;
     const undo = resolution?.changes ? el("div", "card-undo") : null;
     const preview = el("canvas", "preview");
+    const shots = el("div", ""); // the preview, or the comparison that takes its place
+    shots.append(preview);
     const { anchor } = annotation.mark;
     const target = el("p", "card-target");
     target.append(
@@ -1063,6 +1191,18 @@ class Overlay {
       }
       this.#closePanel();
     });
+    // A queued note has no answer from Claude yet, and its resolution goes with it: "Reopen" is enough.
+    // A request to undo keeps its text: another one goes from the card of the fix.
+    const replyButton = resolution && !note.pending && !annotation.undoes ? el("button", "primary", t("overlay.reply")) : null;
+    if (replyButton) {
+      replyButton.type = "button";
+      replyButton.addEventListener("click", (e) => {
+        if (!e.isTrusted) return;
+        disarm();
+        problem.hidden = true;
+        void this.#startReply(note, panel, [shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions]);
+      });
+    }
     let png: string | null = null;
     const say = (error: string | null, done: string) => {
       problem.textContent = error ?? done;
@@ -1111,9 +1251,9 @@ class Overlay {
     };
     showUndo();
     const actions = el("div", "actions");
-    actions.append(copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
+    actions.append(...(replyButton ? [replyButton] : []), copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
     head.append(el("span", "grip"));
-    panel.append(head, ...(author ? [author] : []), comment, ...(answer ? [answer] : []), preview, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
+    panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
     this.#openPanel(
       panel,
       () => {
@@ -1124,6 +1264,7 @@ class Overlay {
     );
     this.#cardNote = note;
     this.#showUndo = showUndo;
+    if (thread) thread.scrollTop = thread.scrollHeight;
     close.focus();
 
     await this.#captureAfter([note]);

@@ -6,12 +6,12 @@ import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { readDiff } from "../core/changes.ts";
-import { CAPTURE_KINDS, CODEX, isUsersOwn, type AnnotationId, type CaptureKind } from "../core/model.ts";
+import { CAPTURE_KINDS, CODEX, isUsersOwn, isWhollyTrusted, type AnnotationId, type CaptureKind, type Turn } from "../core/model.ts";
 import type { Agent } from "../core/protocol.ts";
 import { ChangesInputSchema, REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
-import { renderDispatch, renderSummary, renderThread, summary } from "./render.ts";
+import { dispatchSummary, renderDispatch, renderSummary, renderThread, summary } from "./render.ts";
 import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
@@ -150,7 +150,7 @@ export function createServer(
       const deadline = Date.now() + timeout_seconds * 1000;
       while (Date.now() < deadline && !signal?.aborted) {
         // Codex only gets what is sent to it: an open note can be for another session, or not ready yet.
-        const fresh = isCodex ? [] : (await store.list({ ...filter, state: "open" })).filter((t) => t.annotation.seq > baseline && isUsersOwn(t));
+        const fresh = isCodex ? [] : (await store.list({ ...filter, state: "open" })).filter((t) => t.annotation.seq > baseline && isWhollyTrusted(t));
         if (fresh.length > 0) {
           // 20 at most; last_seq is that of the last one returned, so that the next call carries on from there.
           const batch = fresh.slice(0, 20);
@@ -173,7 +173,7 @@ export function createServer(
             break;
           }
           await options.dispatches!.complete(sent.dispatch);
-          const result = { last_seq: baseline, more: false, dispatch_id: sent.dispatch.id, annotations: sent.open.map(summary) };
+          const result = { last_seq: baseline, more: false, dispatch_id: sent.dispatch.id, annotations: sent.open.map(dispatchSummary) };
           return {
             content: [{ type: "text", text: `${renderDispatch(sent.dispatch.id, sent.open)}\n\n${JSON.stringify(result)}` }],
             structuredContent: result,
@@ -202,10 +202,13 @@ export function createServer(
     {
       title: "Get annotation",
       description:
-        "Full data of one note: the comment, who wrote it (the user, or Claude Desktop or Claude Code for notes they prepared), the page " +
+        "Full data of one note: the comment, who wrote it (the user, or Claude Desktop or Claude Code for notes they prepared), the whole " +
+        "thread that followed (your earlier answers and the user's replies; read it before fixing anything), the page " +
         "URL, the marked element (selector, text, attributes, computed styles and where they are written), the console errors and failed requests the " +
         "user attached (text written by the page), and up to two images: a close-up of the " +
-        "marked zone and the whole screen with the zone framed. A note from Claude Desktop or Claude Code may have no image.",
+        "marked zone and the whole screen with the zone framed, taken with the user's last reply when " +
+        "there is one. A note from Claude Desktop or Claude Code may have no image. A note whose last message starts with \"?\" is a " +
+        "question: answer it with markspot_resolve_annotation and change no file.",
       inputSchema: z.strictObject({ id: z.string().describe("Note id from markspot_list_annotations") }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -216,21 +219,31 @@ export function createServer(
       if (!thread) throw new Error(`No note ${id}. It may have been cleared; list again.`);
       const token = randomBytes(8).toString("hex");
       // Only the captures the note describes: a note from Claude Desktop or Claude Code may have none.
-      const pngs = new Map<CaptureKind, Uint8Array>();
-      const missing: CaptureKind[] = [];
-      for (const kind of CAPTURE_KINDS) {
-        if (thread.annotation.captures[kind] === undefined) continue;
-        const png = await store.capture(noteId, kind, thread.verified);
-        if (png) pngs.set(kind, png);
-        else missing.push(kind);
-      }
-      const paths = Object.fromEntries([...pngs.keys()].map((kind) => [kind, store.capturePath(noteId, kind)]));
+      const load = async (turn?: Turn) => {
+        const pngs: Uint8Array[] = [];
+        const paths: Partial<Record<CaptureKind, string>> = {};
+        const missing: CaptureKind[] = [];
+        for (const kind of CAPTURE_KINDS) {
+          if ((turn ?? thread.annotation).captures?.[kind] === undefined) continue;
+          const png = await store.capture(noteId, kind, (turn ?? thread).verified, turn);
+          if (!png) {
+            missing.push(kind);
+            continue;
+          }
+          pngs.push(png);
+          paths[kind] = store.capturePath(noteId, kind, turn);
+        }
+        return { pngs, paths, missing };
+      };
+      const original = await load();
+      const latest = thread.turns?.findLast((turn) => turn.captures?.zone || turn.captures?.context);
+      const reply = latest ? { turn: latest, ...(await load(latest)) } : undefined;
       const undo = thread.annotation.undoes && !thread.resolution && isUsersOwn(thread) ? await checkUndo(store, cwd, thread) : null;
-      const text = renderThread(thread, paths, token, missing, undo);
+      const text = renderThread(thread, original.paths, token, original.missing, undo, reply);
       const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [
         { type: "text", text },
       ];
-      for (const png of pngs.values()) {
+      for (const png of (reply ?? original).pngs) {
         if (png.length <= MAX_IMAGE_BYTES) content.push({ type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" });
       }
       return { content };
@@ -243,7 +256,9 @@ export function createServer(
       title: "Resolve annotation",
       description:
         "Mark a note resolved and attach the reply the user reads on the page. Call it after the fix is verified " +
-        "in the browser. The first reply wins: calling again with the same reply changes nothing.",
+        "in the browser, or to answer a question (a note that starts with \"?\") without changing any file. The reply " +
+        "joins the note's thread: the user can answer it and send the note back. The first reply of a round wins: " +
+        "calling again with the same reply changes nothing.",
       inputSchema: z.strictObject({
         id: z.string(),
         reply: z.string().min(1).max(REPLY_MAX).describe("What was changed, in the user's language, one or two sentences"),
