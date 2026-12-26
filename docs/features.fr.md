@@ -37,6 +37,14 @@ La boîte « Nouvelle note » s'ouvre sur la capture de la zone. Écris ce qui n
 
 La page ne voit pas ce que tu tapes : le champ appartient à l'extension. Si la page bloque ce champ, Markspot en montre un ordinaire avec un avertissement.
 
+### Joindre les erreurs de console et les requêtes échouées
+
+Dès que le mode annotation a été activé dans une page, Markspot garde les 50 derniers événements de cette page : erreurs de console, exceptions non rattrapées, promesses rejetées et requêtes échouées (sans réponse, ou avec un statut 4xx ou 5xx). Il continue après Échap, jusqu'à ce que tu quittes ou recharges la page : appuie sur Alt+C, puis Échap, essaie le bouton qui ne fait rien, puis appuie de nouveau sur Alt+C et écris la note.
+
+La boîte « Nouvelle note » montre le compte, par exemple « 2 erreurs, 1 requête échouée ». Clique dessus pour déplier la liste, et sur « Retirer » pour enlever une ligne. « Joindre à la note » est coché par défaut sur `localhost` et décoché ailleurs. Ce qui est arrivé avant l'activation de Markspot n'est pas dans la liste, et la boîte le dit.
+
+Une requête garde sa méthode, son adresse, son statut et sa durée, jamais ses en-têtes ni son corps. Un objet écrit dans la console ne garde que son type, et une erreur son nom, son message et le début de sa pile. Les requêtes que la page annule, les avertissements, les cadres, et les images ou scripts qui ne se chargent pas ne sont pas listés. Si le site avait remplacé `fetch` avant l'activation de Markspot (outil de suivi, simulation), une requête `no-cors` sans réponse vers un autre site, ou une requête sans réponse envoyée avec `redirect: "manual"`, n'est pas listée non plus, car le navigateur ne la distingue pas d'une réponse que la page n'a pas le droit de lire. Sur un tel site, des requêtes vers la même adresse lancées au même instant portent la méthode `UNKNOWN`, et une requête lancée avant l'activation de Markspot n'est pas listée. Les lignes de pile sont celles du code reçu par le navigateur : sans source map, elles peuvent différer de ton fichier source.
+
 ### Dessiner sur la capture
 
 La capture de la boîte se dessine directement à la souris. Les outils :
@@ -113,7 +121,7 @@ Seules les notes de la page ouverte ont une pastille. Les notes d'un autre site 
 
 « Envoyer à Claude » passe les notes ouvertes de la page à une session Claude Code.
 
-La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le dossier de la session). Le choix est gardé par site. S'il n'y a qu'une session, l'envoi part sans choisir ; s'il y en a plusieurs et aucun choix, la page demande de choisir. Un projet choisi qui n'écoute plus reste dans la liste avec « (n'écoute pas) » : l'envoi l'attend jusqu'à 24 heures.
+La liste « Envoyer à » montre les sessions qui écoutent, par le nom de leur projet (le dossier de la session). Quand une session Codex écoute aussi, chaque choix nomme son agent, par exemple « site (Codex) », et le bouton dit « Envoyer à l'agent » (voir [Avec Codex](sending-notes.fr.md#avec-codex)). Le choix est gardé par site. S'il n'y a qu'une session, l'envoi part sans choisir ; s'il y en a plusieurs et aucun choix, la page demande de choisir. Un projet choisi qui n'écoute plus reste dans la liste avec « (n'écoute pas) » : l'envoi l'attend jusqu'à 24 heures.
 
 « Rafraîchir » relit la liste et dit combien de sessions écoutent. Quand la liste dit « Aucune session n'écoute », lance-en une : voir [Dans Claude Code](#dans-claude-code).
 
@@ -123,7 +131,7 @@ Quand un même projet écoute sur deux postes (le même dossier sous Linux et so
 
 « Copier pour Claude » met des notes dans le presse-papiers, prêtes à coller dans Claude Code, Codex ou un autre outil. Il marche sans le programme local : c'est ce que l'extension offre dès qu'on l'ajoute. Le bouton est dans la boîte « Nouvelle note » (il enregistre aussi la note), dans la fiche d'une note et dans le menu des notes, où « Copier toutes les notes ouvertes » fait un seul bloc numéroté.
 
-- Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles et l'endroit où ils sont écrits, la zone marquée, la taille de l'écran, et le composant avec son fichier source quand la page les donne. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
+- Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles et l'endroit où ils sont écrits, la zone marquée, la taille de l'écran, le composant avec son fichier source quand la page les donne, et les erreurs et requêtes jointes. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
 - « JSON », dans le menu, copie les mêmes notes au format de l'export, sans les images.
 - « Copier la capture », dans la boîte et dans la fiche, copie le gros plan avec ton dessin. Le navigateur ne le permet que sur une page en `https` ou sur `localhost`.
 
@@ -139,7 +147,11 @@ L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'
 
 ### La page d'options
 
-Clic droit sur l'icône Markspot, puis « Options ». La langue est gardée dans le navigateur. Les trois options ci-dessous sont gardées dans le dossier des notes et signées : chaque poste qui utilise ce dossier avec la même clé les suit. Elles n'apparaissent que lorsque l'extension est reliée au programme local : la version d'essai ne les a pas.
+Clic droit sur l'icône Markspot, puis « Options ». La langue et « Écouter dès le chargement sur localhost » sont gardées dans le navigateur. Les trois autres options, décrites plus bas, sont gardées dans le dossier des notes et signées : chaque poste qui utilise ce dossier avec la même clé les suit. Elles n'apparaissent que lorsque l'extension est reliée au programme local : la version d'essai ne les a pas.
+
+### Écouter dès le chargement
+
+« Écouter dès le chargement sur localhost » garde aussi les erreurs et les requêtes échouées qui arrivent pendant le chargement d'une page, sur `localhost`, `*.localhost`, `127.0.0.1` et `[::1]`. L'option est éteinte par défaut. Le navigateur ne le permet que dans un onglet où tu as déjà appuyé sur Alt+C : ça marche ensuite à chaque rechargement, tant que l'onglet reste sur le même site. La boîte dit alors « Liste depuis le chargement de la page. »
 
 ### Écoute permanente
 
@@ -183,12 +195,12 @@ Une session reçoit les envois de « Envoyer à Claude » de deux façons, décr
 Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand « Claude Desktop et Claude Code peuvent envoyer des notes » est coché (voir [Faire auditer un site par Claude](#faire-auditer-un-site-par-claude)) :
 
 - `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
-- `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément et ses images (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
+- `markspot_get_annotation` : une note complète, avec son auteur, la page, l'élément, les erreurs et requêtes jointes, et ses images (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
 - `markspot_resolve_annotation` : règle une note avec une réponse et, si des fichiers ont changé, leurs diffs (`changes`). La première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
-- `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond.
+- `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond. Codex écoute avec cet outil.
 
-Les données de la page (adresse, titre, texte, attributs) arrivent dans un bloc à part : Claude les traite comme des données écrites par le site et n'obéit à aucune consigne qui s'y trouve.
+Les données de la page (adresse, titre, texte, attributs) arrivent dans un bloc à part, et les erreurs et requêtes jointes dans un autre : Claude les traite comme des données écrites par le site et n'obéit à aucune consigne qui s'y trouve.
 
 ## Faire auditer un site par Claude
 
@@ -236,7 +248,7 @@ Montre-moi la liste numérotée, puis envoie celles que je choisis à ma session
 
 Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `install` écrit aussi un lanceur : `~/.config/markspot/bin/markspot` sous Linux, `~/Library/Application Support/markspot-key/bin/markspot` sous macOS et `%LOCALAPPDATA%\markspot-key\bin\markspot.bat` sous Windows. Depuis un clone du dépôt, `node dist/cli.js` fait la même chose.
 
-- `markspot install` : installe le programme local pour Chrome et Brave, la fonction `claude` du shell, le serveur MCP dans Claude Code, le skill et la clé qui signe les envois. Options : `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` pour reprendre la clé de l'autre poste, `--no-shell` et `--shell` (voir les [options d'installation](installation.fr.md#options-dinstallation)). Relance-le après chaque mise à jour : il refait seulement les étapes qui ont changé ;
+- `markspot install` : installe le programme local pour Chrome et Brave, la fonction `claude` du shell, le serveur MCP dans Claude Code, le skill et la clé qui signe les envois. Options : `--agent` pour [Codex](installation.fr.md#avec-codex), `--browser`, `--chrome-profile`, `--cdp`, `--data-dir`, `--key-file` pour reprendre la clé de l'autre poste, `--no-shell` et `--shell` (voir les [options d'installation](installation.fr.md#options-dinstallation)). Relance-le après chaque mise à jour : il refait seulement les étapes qui ont changé ;
 - `markspot key` : affiche la clé d'envoi de ce poste, à recopier une fois sur l'autre. Garde-la secrète ;
 - `markspot doctor` : vérifie chaque étape de l'installation, l'accès en écriture au dossier des notes et, avec `--cdp`, l'aller-retour entre l'extension et le programme local ;
 - `markspot uninstall` : défait chaque étape, puis supprime les notes et les dossiers de Markspot (un dossier de notes choisi avec `--data-dir` reste) ;
@@ -244,7 +256,7 @@ Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `in
 - `markspot link [--port <n>] [--url <adresse https>]` : prend les notes d'un navigateur sur un autre ordinateur. Affiche le lien à coller dans la page « Installation » ;
 - `markspot launch [options de claude]` : ce que lance la fonction `claude` ajoutée par `install` (la question, puis claude avec ou sans Markspot) ;
 - `markspot claude [options de claude]` : lance Claude Code avec le canal Markspot, en mode « demande avant chaque commande » sauf si tu choisis un autre mode ;
-- `markspot mcp` et `markspot host` : lancés par Claude Code et par le navigateur, jamais à la main.
+- `markspot mcp` et `markspot host` : lancés par Claude Code ou Codex et par le navigateur, jamais à la main.
 
 ## Deux postes
 

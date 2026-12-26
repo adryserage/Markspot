@@ -3,6 +3,7 @@
 // an old note (trial version, without bounds) still gets through.
 // Not imported by the extension: zod stays out of its bundle.
 
+import { cleanPageEvents } from "./page-events.ts";
 import { MAX_CHANGES, MAX_DIFF_CHARS, isProjectPath, readDiff } from "./changes.ts";
 import { cleanSourceHint } from "./source-hint.ts";
 import { cleanStyleOrigins } from "./style-origin.ts";
@@ -10,7 +11,7 @@ import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
 import { MAX_STROKES, sanitizeStrokes } from "./drawing.ts";
 import { COMMENT_MAX, STYLE_PROPS } from "./model.ts";
-import { WAKE_UPS } from "./protocol.ts";
+import { AGENTS, WAKE_UPS } from "./protocol.ts";
 import { MASK_REASONS } from "./secrets.ts";
 
 const MAX_ATTRIBUTES = 40;
@@ -98,6 +99,11 @@ export const NewAnnotationSchema = z.object({
   viewport: z.object({ width: finite, height: finite, devicePixelRatio: finite, scrollX: finite, scrollY: finite }).optional(),
   comment: z.string().min(1).max(COMMENT_MAX),
   captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }),
+  // Malformed events never refuse the note: they are dropped.
+  events: z.unknown().optional().transform((raw) => {
+    const events = cleanPageEvents(raw);
+    return events.length > 0 ? events : undefined;
+  }),
   undoes: z.object({ id: AnnotationIdSchema, resolvedAt: z.iso.datetime() }).optional(),
 });
 
@@ -178,6 +184,8 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     host: z.string().min(1).max(80).optional(),
     /** Target folder: two projects with the same name on one computer stay two choices. */
     dir: z.string().regex(PROJECT_DIR).optional(),
+    /** Target agent: Claude Code and Codex in the same folder stay two choices. */
+    agent: z.enum(AGENTS).optional(),
   }),
   z.object({ type: z.literal("listeners"), requestId: z.number().int(), url: z.string().max(2000) }),
   z.object({ type: z.literal("getWakeUp"), requestId: z.number().int() }),

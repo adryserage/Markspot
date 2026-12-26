@@ -1,6 +1,7 @@
 // Test on the dedicated Chrome (CDP 127.0.0.1:9223): two projects with the same name listen. "Send to"
 // shows two choices, told apart by their parent folder, and the dispatch goes only to the chosen one. One
-// acts without asking: the page says so, and refuses to send it a note that is not the person's.
+// acts without asking: the page says so, and refuses to send it a note that is not the person's. Then a Codex
+// session listens too: each choice says its agent, the button says "agent", and only Codex receives the send.
 // Run: npm run build && node tests/e2e/send-target.e2e.ts
 
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { classes, click, flat, textOf, until } from "./ui.ts";
+import { button, classes, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const NAME = `app-${process.pid}`;
@@ -32,13 +33,14 @@ let page: Page | undefined;
 let restoreLang: (() => Promise<void>) | undefined;
 
 /** A session that listens in <client>/<NAME>, and what it received. */
-async function session(client: string, bypass = false): Promise<() => string> {
+async function session(client: string, bypass = false, codex = false): Promise<() => string> {
   const cwd = join(root, client, NAME);
   await mkdir(cwd, { recursive: true });
-  const child = spawn(process.execPath, [resolve("dist/cli.js"), "listen", "--name", NAME, "--timeout", "60"], {
+  const { CODEX_THREAD_ID: _mine, ...env } = process.env;
+  const child = spawn(process.execPath, [resolve("dist/cli.js"), "listen", "--name", NAME, "--timeout", "90"], {
     cwd,
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, MARKSPOT_BYPASS: bypass ? "1" : "0" },
+    env: { ...env, MARKSPOT_BYPASS: bypass ? "1" : "0", ...(codex ? { CODEX_THREAD_ID: "e2e" } : {}) },
   });
   sessions.push(child);
   let output = "";
@@ -104,6 +106,29 @@ try {
   assert.match(clientB(), /Pour le client B/, "the chosen folder receives the note");
   await page.waitForTimeout(6000); // longer than the grace period: the other folder never takes it
   assert.equal(clientA(), "", "the project of the same name receives nothing");
+
+  // A Codex session in the folder where Claude Code already listens.
+  const codex = await session("client-a", false, true);
+  await until(async () => (await agent.listeners(site.url)).some((l) => l.name === NAME && l.agent === "codex"));
+  await click(page, dom, button("Rafraîchir"), "Rafraîchir");
+  const [claudeA, codexA] = [`${NAME} (Claude Code)`, `${NAME} (Codex)`];
+  await until(async () => (await options()).includes(codexA));
+  const both = await options();
+  assert.ok(both.includes(claudeA) && both.includes(codexA), `one choice per agent: ${both.join(" | ")}`);
+  const claudeOnly = (await flat(dom)).filter((n) => n.nodeName === "BUTTON").map(textOf).filter((text) => text === "Envoyer à Claude");
+  assert.deepEqual(claudeOnly, [], "the send buttons say agent");
+  const list = (await flat(dom)).find((n) => n.nodeName === "SELECT")!;
+  await dom.send("DOM.focus", { nodeId: list.nodeId });
+  await page.keyboard.press("Home");
+  for (let i = 0; i < both.indexOf(codexA); i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(400);
+  if (process.env.MARKSPOT_ARTIFACTS) await page.screenshot({ path: join(process.env.MARKSPOT_ARTIFACTS, "send-target-codex.png") });
+  await click(page, dom, button("Envoyer à l'agent"), "Envoyer à l'agent");
+  await until(async () => codex().includes("Pour le client B"));
+  assert.match(codex(), /Pour le client B/, "Codex receives the note");
+  await page.waitForTimeout(6000);
+  assert.equal(clientA(), "", "Claude Code in the same folder receives nothing");
   console.log("send target test passed");
 } finally {
   for (const child of sessions) child.kill();

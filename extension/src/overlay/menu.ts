@@ -4,7 +4,7 @@
 // and "Clear resolved notes" removes those Claude has already resolved.
 
 import { t, type Key } from "../../../src/core/i18n.ts";
-import type { PublicListener, SendTarget } from "../../../src/core/protocol.ts";
+import { AGENT_NAMES, agentOf, type PublicListener, type SendTarget } from "../../../src/core/protocol.ts";
 import { pageKeyOf } from "../../../src/core/model.ts";
 import type { NoteView } from "../messages.ts";
 import { CommentField } from "./comment-field.ts";
@@ -28,8 +28,8 @@ interface MenuActions {
   sendToClaude(notes: NoteView[]): Promise<{ text: string; error: boolean; choose?: boolean }>;
   /** Copies these notes to the clipboard; returns the message to show. */
   copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }>;
-  /** The sessions listening to this page, and the project chosen for this site. */
-  loadTargets(): Promise<{ listeners: PublicListener[]; chosen: SendTarget | null }>;
+  /** The sessions listening to this page, the project chosen for this site, and whether Codex is installed or listens. */
+  loadTargets(): Promise<{ listeners: PublicListener[]; chosen: SendTarget | null; codex: boolean }>;
   setTarget(target: SendTarget | null): Promise<void>;
 }
 
@@ -134,6 +134,8 @@ export class NotesMenu {
   /** The session of each option, by position: no real option has the value "", which is the empty choice. */
   #targetOptions: SendTarget[] = [];
   #canSend = true;
+  /** Codex is installed or listens: the buttons say "agent" and not "Claude". */
+  #codex = false;
   /** Replaces "Send to Claude" in the quick buttons when the local program is missing. */
   readonly #quickCopy = el("button", "quick-button send");
   readonly #copyRow = el("div", "menu-copy-row");
@@ -210,7 +212,7 @@ export class NotesMenu {
     this.#target.append(this.#targetLabel, this.#targetSelect);
     this.#refresh.type = "button";
     this.#refresh.addEventListener("click", (e) => {
-      if (e.isTrusted) void this.#refreshTargets(true);
+      if (e.isTrusted) void this.refreshTargets(true);
     });
     this.#targetRow.append(this.#target, this.#refresh);
     this.#targetSelect.addEventListener("focus", () => (this.#targetFocused = true));
@@ -273,10 +275,14 @@ export class NotesMenu {
     this.update([], []);
   }
 
+  get #sendKey(): Key {
+    return this.#codex ? "menu.sendToAgent" : "menu.sendToClaude";
+  }
+
   /** The texts of the buttons placed once and for all in the constructor. */
   #labelFixed(): void {
     const labels: Array<[HTMLElement, Key]> = [
-      [this.#quickSend, "menu.sendToClaude"],
+      [this.#quickSend, this.#sendKey],
       [this.#quickCopy, "copy.button"],
       [this.#copyJson, "copy.json"],
       [this.#refresh, "menu.refresh"],
@@ -309,7 +315,7 @@ export class NotesMenu {
     const confirming = !this.#confirm.hidden;
     this.update(this.#notes, this.#site);
     if (confirming) this.#askClearAll();
-    if (this.#open) void this.#refreshTargets();
+    if (this.#open) void this.refreshTargets();
   }
 
   /** An edit, a confirmation or the session list is in progress: Escape stops there. */
@@ -351,7 +357,7 @@ export class NotesMenu {
     this.#sendInPanel.title = this.#hostMissing ? t("menu.sendNeedsHost") : "";
     this.#copyAll.textContent = t(onPage ? "copy.all" : "copy.site", { count: open });
     this.#copyAll.disabled = this.#copyJson.disabled = open === 0;
-    this.#sendInPanel.textContent = onPage ? t("menu.sendToClaude") : t("menu.sendSite", { count: open });
+    this.#sendInPanel.textContent = onPage ? t(this.#sendKey) : t("menu.sendSite", { count: open });
   }
 
   /** The open notes of the view on screen: what the panel button sends. */
@@ -400,7 +406,7 @@ export class NotesMenu {
     button.disabled = false;
     this.#say(text, error);
     if (choose) {
-      await this.#refreshTargets();
+      await this.refreshTargets();
       this.#targetSelect.focus();
     }
   }
@@ -412,7 +418,7 @@ export class NotesMenu {
   }
 
   /** Fills "Send to": the projects that are listening, plus the saved choice if it is not listening. */
-  async #refreshTargets(byHand = false): Promise<void> {
+  async refreshTargets(byHand = false): Promise<void> {
     if (!this.#canSend || this.#hostMissing || this.#targetFocused || this.#refreshing) return;
     this.#refreshing = true;
     this.#refresh.disabled = true;
@@ -423,23 +429,34 @@ export class NotesMenu {
       this.#refreshing = false;
       this.#refresh.disabled = false;
     }
+    const { listeners, chosen, codex } = loaded;
+    if (codex !== this.#codex) {
+      this.#codex = codex;
+      this.#quickSend.textContent = t(this.#sendKey);
+      if (this.#view === "page") this.#sendInPanel.textContent = t(this.#sendKey);
+    }
     // The select may have been opened during the read: do not rebuild it under the mouse.
     if (this.#targetFocused) return;
-    const { listeners, chosen } = loaded;
-    // One option per folder and per computer. The computer shows only if the name exists on two computers, the
-    // parent folder only if two folders on one computer have that name (followed by the hash if that is not enough).
+    // One option per folder, per computer and per agent. The agent shows only if Codex is one of them, the computer
+    // only if the name exists on two computers, the parent folder only if two folders on one computer have that name
+    // (followed by the hash if that is not enough).
     const groups = new Map<string, { target: SendTarget; parent: string; count: number; bypass: boolean }>();
     for (const l of listeners) {
-      const key = `${l.name}\n${l.host}\n${l.dir ?? ""}`;
+      const key = `${l.name}\n${l.host}\n${l.dir ?? ""}\n${agentOf(l)}`;
       const group = groups.get(key);
       if (group) {
         group.count++;
         group.bypass ||= l.bypass === true;
       }
-      else groups.set(key, { target: { name: l.name, host: l.host, ...(l.dir ? { dir: l.dir } : {}) }, parent: l.parent ?? "", count: 1, bypass: l.bypass === true });
+      else groups.set(key, { target: { name: l.name, host: l.host, ...(l.dir ? { dir: l.dir } : {}), ...(l.agent ? { agent: l.agent } : {}) }, parent: l.parent ?? "", count: 1, bypass: l.bypass === true });
     }
     const hostsOf = (name: string) => new Set([...groups.values()].filter((g) => g.target.name === name).map((g) => g.target.host));
-    const twinsOf = (t: SendTarget) => [...groups.values()].filter((g) => g.target.name === t.name && g.target.host === t.host);
+    /** The folders with this name on this computer: two agents in one folder are not twins. */
+    const twinsOf = (t: SendTarget) => [
+      ...new Map([...groups.values()].filter((g) => g.target.name === t.name && g.target.host === t.host).map((g) => [g.target.dir, g])).values(),
+    ];
+    const showAgent = [...listeners, ...(chosen ? [chosen] : [])].some((t) => agentOf(t) === "codex");
+    const agentName = (t: SendTarget) => (showAgent ? [AGENT_NAMES[agentOf(t)]] : []);
     const label = (t: SendTarget) => {
       const twins = twinsOf(t);
       const parent = twins.find((g) => g.target.dir === t.dir)?.parent ?? "";
@@ -447,12 +464,14 @@ export class NotesMenu {
       const where = [
         ...(twins.length > 1 ? [`${parent}${unclear && t.dir ? ` ${t.dir.slice(0, 4)}` : ""}`.trim()] : []),
         ...(t.host && hostsOf(t.name).size > 1 ? [t.host] : []),
+        ...agentName(t),
       ].filter(Boolean);
       return where.length > 0 ? `${t.name} (${where.join(", ")})` : t.name;
     };
     const isChosen = (t: SendTarget) =>
       chosen !== null &&
       chosen.name === t.name &&
+      agentOf(chosen) === agentOf(t) &&
       (chosen.host ? chosen.host === t.host : hostsOf(t.name).size === 1) &&
       (chosen.dir ? chosen.dir === t.dir : twinsOf(t).length === 1);
     const options: HTMLOptionElement[] = [new Option(groups.size === 0 ? t("menu.noListener") : t("menu.chooseSession"), "")];
@@ -472,9 +491,10 @@ export class NotesMenu {
       if (isChosen(target)) selected = value;
     }
     const projects = this.#targetOptions.length;
-    if (chosen && !listeners.some((l) => l.name === chosen.name && (!chosen.host || l.host === chosen.host) && (!chosen.dir || l.dir === chosen.dir))) {
+    if (chosen && !listeners.some((l) => l.name === chosen.name && (!chosen.host || l.host === chosen.host) && (!chosen.dir || l.dir === chosen.dir) && agentOf(l) === agentOf(chosen))) {
       const value = String(this.#targetOptions.push(chosen) - 1);
-      options.push(new Option(t("menu.notListening", { label: chosen.host ? `${chosen.name} (${chosen.host})` : chosen.name }), value));
+      const where = [...(chosen.host ? [chosen.host] : []), ...agentName(chosen)].join(", ");
+      options.push(new Option(t("menu.notListening", { label: where ? `${chosen.name} (${where})` : chosen.name }), value));
       selected = value;
     }
     if (!chosen && projects === 1) selected = "0";
@@ -568,7 +588,7 @@ export class NotesMenu {
       this.#layoutView();
     }
     if (open) this.#render();
-    if (opening) void this.#refreshTargets();
+    if (opening) void this.refreshTargets();
   }
 
   #render(): void {
@@ -622,7 +642,7 @@ export class NotesMenu {
     if (!here && this.#canSend && !this.#hostMissing && state !== "resolved") {
       const send = el("button", "ghost small", t("menu.sendOne"));
       send.type = "button";
-      send.setAttribute("aria-label", t("menu.sendOneLabel", { seq: note.annotation.seq }));
+      send.setAttribute("aria-label", t(this.#codex ? "menu.sendOneAgentLabel" : "menu.sendOneLabel", { seq: note.annotation.seq }));
       send.addEventListener("click", (e) => {
         if (e.isTrusted) void this.#send(send, [note]);
       });

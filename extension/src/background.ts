@@ -18,15 +18,17 @@ import {
   type Resolution,
   type Thread,
 } from "../../src/core/model.ts";
+import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { maskSecrets } from "../../src/core/secrets.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type LangChoice } from "../../src/core/i18n.ts";
-import type { SendTarget } from "../../src/core/protocol.ts";
+import { agentOf, type SendTarget } from "../../src/core/protocol.ts";
 import { canUndo } from "../../src/core/changes.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab, captureZones } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { sourceHintFor } from "./source-hint.ts";
+import { FROM_LOAD_KEY, HOOK_FILE, followFromLoad, readPageEvents } from "./page-events.ts";
 import { createHostLink, nativePort } from "./link.ts";
 import { forgetRemote, redeemLink, remotePort, savedRemote } from "./remote.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
@@ -283,18 +285,19 @@ async function notesForSite(url: string): Promise<NoteView[]> {
 /** The project that receives a site's sends, kept per origin (never a value from the page). */
 const targetKey = (url: string) => `target:${new URL(url).origin}`;
 
-/** The saved choice: { name, host }, or a plain string (name only) from before the choice per computer. */
+/** The saved choice: { name, host, dir, agent }, or a plain string (name only) from before the choice per computer. */
 async function chosenTarget(url: string): Promise<SendTarget | null> {
   const key = targetKey(url);
   const saved: unknown = (await chrome.storage.local.get(key))[key];
   if (typeof saved === "string" && saved) return { name: saved.slice(0, 80) };
   if (!saved || typeof saved !== "object") return null;
-  const { name, host, dir } = saved as { name?: unknown; host?: unknown; dir?: unknown };
+  const { name, host, dir, agent } = saved as { name?: unknown; host?: unknown; dir?: unknown; agent?: unknown };
   if (typeof name !== "string" || !name) return null;
   return {
     name: name.slice(0, 80),
     ...(typeof host === "string" && host ? { host: host.slice(0, 80) } : {}),
     ...(typeof dir === "string" && dir ? { dir } : {}),
+    ...(agent === "codex" ? { agent } : {}),
   };
 }
 
@@ -304,6 +307,7 @@ async function saveTarget(url: string, target: SendTarget | null): Promise<void>
       name: target.name.slice(0, 80),
       ...(target.host ? { host: target.host.slice(0, 80) } : {}),
       ...(target.dir ? { dir: target.dir } : {}),
+      ...(target.agent ? { agent: target.agent } : {}),
     };
     await chrome.storage.local.set({ [targetKey(url)]: value });
   } else await chrome.storage.local.remove(targetKey(url));
@@ -315,7 +319,8 @@ async function sendNotes(ids: AnnotationId[], url: string, to: SendTarget | null
     type: "send",
     ids,
     url,
-    ...(to ? { to: to.name, ...(to.host ? { host: to.host } : {}), ...(to.dir ? { dir: to.dir } : {}) } : {}),
+    // A choice without an agent is Claude Code: say it, or Codex could take its place in the same folder.
+    ...(to ? { to: to.name, ...(to.host ? { host: to.host } : {}), ...(to.dir ? { dir: to.dir } : {}), agent: agentOf(to) } : {}),
   });
   if (reply.type === "choose" || reply.type === "sent") return reply;
   const reason = reply.type === "rejected" ? reply.reason : "";
@@ -327,7 +332,7 @@ async function sendNotes(ids: AnnotationId[], url: string, to: SendTarget | null
   return { type: "error" as const, error };
 }
 
-/** Writes the note that asks to undo a fix, then sends it to the session's project that made it, whatever the site's choice in "Send to". */
+/** Writes the note that asks to undo a fix, then sends it to the project and the agent that made it, whatever the site's choice in "Send to". */
 async function askUndo(id: AnnotationId, resolvedAt: string, url: string): Promise<OverlayReply> {
   const origin = threads.get(id);
   const project = origin?.resolution?.project;
@@ -339,10 +344,12 @@ async function askUndo(id: AnnotationId, resolvedAt: string, url: string): Promi
   broadcast({ type: "note", note: hostView(thread) }, thread.annotation.page.url);
   const { seq } = thread.annotation;
   try {
+    // Signed with the project: a changed author leaves neither a project nor changes to undo.
+    const agent = origin.resolution.author.id === "codex" ? "codex" : "claude-code";
     // A session can listen under another name than its folder's.
     const live = await host.request({ type: "listeners", url });
-    const same = live.type === "listeners" ? live.listeners.find((l) => l.host === project.host && l.dir === project.dir) : undefined;
-    const sent = await sendNotes([thread.annotation.id], url, { ...project, name: same?.name || project.name });
+    const same = live.type === "listeners" ? live.listeners.find((l) => l.host === project.host && l.dir === project.dir && agentOf(l) === agent) : undefined;
+    const sent = await sendNotes([thread.annotation.id], url, { ...project, name: same?.name || project.name, agent });
     if (sent.type === "sent") return { ok: true, type: "undo", seq, to: sent.to, listening: sent.listening };
     return { ok: true, type: "undo", seq, to: project.name, listening: 0, error: sent.type === "error" ? sent.error : t("worker.nobodyListens") };
   } catch (error) {
@@ -357,6 +364,8 @@ const OPTIONS_URL = chrome.runtime.getURL("dist/options.html");
 
 async function injectOverlay(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (tab?.id === undefined) return;
+  // First: the overlay may ask for the events at once. Without the hook, notes work without them.
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", files: [HOOK_FILE] }).catch(() => undefined);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["dist/overlay.js"] });
     await chrome.action.setBadgeText({ tabId: tab.id, text: "" });
@@ -446,7 +455,12 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       await putDraft(draftId, capture);
       return { ok: true, type: "captured", draftId, png: capture.png.zone, masked: capture.meta.zone.redactions?.length ?? 0 };
     }
+    case "events": {
+      const read = await readPageEvents(sender.tab?.id);
+      return read ? { ok: true, type: "events", ...read } : { ok: false, error: t("overlay.eventsUnread") };
+    }
     case "save": {
+      const events = cleanPageEvents(request.events);
       const strokes = sanitizeStrokes(request.strokes);
       const sourceHint = await sourceHintFor(sender.tab?.id, request.mark.anchor.selector);
       const mark = sourceHint ? { ...request.mark, anchor: { ...request.mark.anchor, sourceHint } } : request.mark;
@@ -461,6 +475,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         viewport: request.viewport,
         comment: request.comment.slice(0, 4000),
         captures: capture.meta,
+        ...(events.length > 0 ? { events } : {}),
       }), strokes.length > 0 ? (png) => burnStrokes(png, strokes) : undefined);
       await flushOutbox();
       const written = threads.get(annotation.id);
@@ -537,6 +552,11 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       }).slice(0, 500); // beyond that, asDispatch refuses the whole dispatch
       if (ids.length === 0) return { ok: false, error: t("worker.noOpenNote") };
       const to = await chosenTarget(sender.url);
+      if (!to) {
+        // Without a choice, the local program would prefer Claude Code: with both agents, the person chooses.
+        const live = await host.request({ type: "listeners", url: sender.url });
+        if (live.type === "listeners" && new Set(live.listeners.map(agentOf)).size > 1) return { ok: true, type: "choose", listeners: live.listeners };
+      }
       const reply = await sendNotes(ids, sender.url, to);
       if (reply.type === "choose") return { ok: true, type: "choose", listeners: reply.listeners };
       if (reply.type === "error") return { ok: false, error: reply.error };
@@ -544,17 +564,19 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         name: reply.to,
         ...(reply.host ? { host: reply.host } : {}),
         ...(reply.dir ? { dir: reply.dir } : {}),
+        ...(reply.agent ? { agent: reply.agent } : {}),
       });
-      return { ok: true, type: "sent", count: ids.length, to: reply.to, ...(reply.host ? { host: reply.host } : {}), listening: reply.listening };
+      return { ok: true, type: "sent", count: ids.length, to: reply.to, ...(reply.host ? { host: reply.host } : {}), ...(reply.agent ? { agent: reply.agent } : {}), listening: reply.listening };
     }
     case "undo":
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
       return askUndo(request.id, request.resolvedAt, sender.url);
     case "targets": {
-      if (!__MARKSPOT_NATIVE__ || !sender.url) return { ok: true, type: "targets", listeners: [], chosen: null };
+      if (!__MARKSPOT_NATIVE__ || !sender.url) return { ok: true, type: "targets", listeners: [], chosen: null, codex: false };
       const reply = await host.request({ type: "listeners", url: sender.url }).catch(() => null);
       const listeners = reply?.type === "listeners" ? reply.listeners : [];
-      return { ok: true, type: "targets", listeners, chosen: await chosenTarget(sender.url) };
+      const codex = reply?.type === "listeners" && (reply.agents?.includes("codex") === true || reply.listeners.some((l) => l.agent === "codex"));
+      return { ok: true, type: "targets", listeners, chosen: await chosenTarget(sender.url), codex };
     }
     case "setTarget":
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
@@ -700,8 +722,10 @@ const ready: Promise<void> = Promise.all([
 
 // Changed elsewhere (another worker, a test over CDP): we follow the storage.
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (changes[FROM_LOAD_KEY]) void followFromLoad();
   const change = changes[LANG_KEY];
-  if (area !== "local" || !change) return;
+  if (!change) return;
   const choice = parseLangChoice(change.newValue);
   if (choice !== langChoice) void ready.then(() => applyLangChoice(choice));
 });
@@ -743,3 +767,4 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 if (__MARKSPOT_NATIVE__) threadsSync.expect();
 host.connect();
 void purgeOldDrafts(Date.now());
+void followFromLoad();

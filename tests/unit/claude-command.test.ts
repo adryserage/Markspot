@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { actsWithoutAsking, bypassesPermissions, claudeCommand, cmdQuote, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
+import { actsWithoutAsking, bypassesPermissions, claudeCommand, cmdQuote, codexActsFreely, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
 
 const win = (files: string[], env: Probe["env"]): Probe => {
   const set = new Set(files.map((f) => f.toLowerCase()));
@@ -24,6 +24,15 @@ test("findClaude falls back to the native install, then gives null", () => {
   const native = "C:\\Users\\Jean Dupont\\.local\\bin\\claude.exe";
   assert.equal(findClaude(win([native], { PATH: "C:\\Windows", USERPROFILE: "C:\\Users\\Jean Dupont" })), native);
   assert.equal(findClaude(win([], { PATH: "C:\\Windows", USERPROFILE: "C:\\Users\\x" })), null);
+});
+
+test("codex is found the same way, but never in the native folder of claude", () => {
+  const shim = "C:\\npm\\codex.cmd";
+  const probe = win([shim, "C:\\npm\\claude.exe"], { PATH: "C:\\npm", USERPROFILE: "C:\\Users\\x" });
+  assert.equal(findClaude(probe, "codex"), shim);
+  assert.match(claudeCommand(["mcp", "list"], probe, "codex")!.args.at(-1)!, /codex\.cmd" "mcp" "list"/);
+  assert.equal(findClaude(win(["C:\\Users\\x\\.local\\bin\\claude.exe"], { USERPROFILE: "C:\\Users\\x" }), "codex"), null);
+  assert.equal(claudeCommand(["mcp"], { platform: "linux", env: {}, isFile: () => false }, "codex")?.file, "codex");
 });
 
 test("an .exe keeps its argv untouched, even with spaces", () => {
@@ -100,6 +109,62 @@ test("a program started by a shell of the session sees that the session acts wit
     assert.equal(run("--dangerously-skip-permissions"), "true");
     // The session that runs these tests may itself act without asking.
     assert.equal(run("--permission-mode", "default"), String(actsWithoutAsking({})));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Codex: every option and setting that removes the questions counts, the others do not", () => {
+  for (const options of [
+    "--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me",
+    "-s danger-full-access", "--sandbox danger-full-access", "--sandbox=danger-full-access",
+    "-a never", "--ask-for-approval never", "--ask-for-approval=never",
+    '-c sandbox_mode="danger-full-access"', "-c approval_policy=never", "-capproval_policy=never", "-csandbox_mode=danger-full-access", "--config approval_policy='never'", '-c default_permissions=":danger-full-access"',
+    '-c approval_policy="""never"""', '-c approval_policy="n\\u0065ver"', "-c approval_policy.granular.rules=false", "-c default_permissions=mine", // read as is, or not understood
+    "exec fix it", "e fix it", "-m gpt exec", "app-server", // no one to ask, or options that the command line does not show
+  ]) assert.equal(codexActsFreely(`/usr/bin/codex ${options}`, []), true, options);
+  for (const options of ["", "-a on-request", "-s workspace-write", "--sandbox read-only", "-m gpt-5", "-c model=never", '-c approval_policy="on-request"', "-c sandbox_mode=read-only", "resume --last", "--dangerously-bypass-hook-trust"]) {
+    assert.equal(codexActsFreely(`/usr/bin/codex ${options}`, []), false, options);
+  }
+  for (const toml of ['approval_policy = "never"', 'model = "x"\r\n"sandbox_mode" = \'danger-full-access\'\r\n', 'notify = [\n  "a"\n]\napproval_policy="never"', 'developer_instructions = """\n[Rules]\n"""\napproval_policy = "never"']) {
+    assert.equal(codexActsFreely("codex", ["", toml]), true, toml);
+  }
+  // Every way to write a text in TOML, and what the check does not understand.
+  for (const toml of [
+    'approval_policy = """never"""', 'approval_policy = """\nnever"""', "approval_policy = '''never'''", 'sandbox_mode = """\r\ndanger-full-access"""',
+    'approval_policy = "n\\u0065ver"', '"approval\\u005fpolicy" = "never"', "'approval_policy' = 'never'", 'approval_policy = "never" # "on-request"', '\uFEFFapproval_policy = "never"',
+    'approval_policy = { granular = { rules = false } }', "approval_policy.granular.rules = false", "[approval_policy.granular]\nrules = false", 'x = [\n "]", # ]\n]\napproval_policy = "never"',
+    'default_permissions = "mine"', 'approvals_reviewer = "auto_review"', "?",
+  ]) assert.equal(codexActsFreely("codex", [toml]), true, toml);
+  for (const toml of ['approval_policy = """on-request"""', "sandbox_mode = '''\nworkspace-write'''", 'approvals_reviewer = "user" # never', 'model = "x"\n\n[mcp_servers.a]\nargs = [\n  "[approval_policy.granular]",\n]\n', '"a b" = 1\ntui.theme = "x"\n']) {
+    assert.equal(codexActsFreely("codex", [toml]), false, toml);
+  }
+  for (const toml of ['# approval_policy = "never"', 'approval_policy = "on-request"', '[profiles.x]\napproval_policy = "never"', 'developer_instructions = """\napproval_policy = "never"\n"""']) {
+    assert.equal(codexActsFreely("codex", [toml]), false, toml);
+  }
+});
+
+test("a server started by Codex reads its options and its config.toml; without a readable command line, it acts without asking", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "markspot-codex-"));
+  try {
+    const codex = join(dir, "codex");
+    symlinkSync(process.execPath, codex);
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const program = `import(${JSON.stringify(resolve("src/cli/claude-command.ts"))}).then((m) => console.log(m.actsWithoutAsking({ CODEX_HOME: ${JSON.stringify(home)} }, process.ppid, process.env.AGENT)))`;
+    const start = `require("node:child_process").spawnSync(process.env.NODE, ["-e", process.env.PROGRAM], { stdio: "inherit" })`;
+    const run = (agent: string, ...options: string[]) =>
+      spawnSync(codex, ["-e", start, "--", ...options], { cwd: dir, encoding: "utf8", env: { ...process.env, NODE: process.execPath, PROGRAM: program, AGENT: agent } }).stdout.trim();
+    // The session that runs these tests may itself act without asking.
+    const outside = String(actsWithoutAsking({}));
+    assert.equal(run("codex", "-a", "never"), "true");
+    assert.equal(run("codex", "-a", "on-request"), outside);
+    assert.equal(run("claude-code", "-a", "never"), outside, "the options of Codex change nothing for Claude Code");
+    writeFileSync(join(home, "config.toml"), 'approval_policy = "never"\n');
+    assert.equal(run("codex"), "true");
+    assert.equal(actsWithoutAsking({}, 1, "codex"), true, "no parent to read, as on Windows");
+    assert.equal(actsWithoutAsking({}, 1), false);
+    assert.equal(actsWithoutAsking({ MARKSPOT_BYPASS: "0" }, 1, "codex"), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

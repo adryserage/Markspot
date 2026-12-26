@@ -11,6 +11,7 @@ import {
   MAX_CAPTURE_TO_EXTENSION,
   MAX_FRAME_TO_EXTENSION,
   MAX_FRAME_TO_HOST,
+  type Agent,
   type ExtensionToHost,
   type HostToExtension,
   type InstallStatus,
@@ -90,6 +91,8 @@ export interface HostOptions {
   openStore: () => Promise<HostStore>;
   /** The state of the installation, with the doctor steps when full is true. */
   status: (full: boolean) => Promise<InstallStatus>;
+  /** The agents Markspot is installed for, read at each request; undefined: Claude Code only. */
+  agents?: () => Promise<Agent[] | undefined>;
 }
 
 function requestIdOf(raw: unknown): number | null {
@@ -112,6 +115,7 @@ async function handle(
   store: HostStore,
   version: string,
   send: (m: HostToExtension) => void,
+  agents: HostOptions["agents"],
 ): Promise<void> {
   switch (message.type) {
     case "ping":
@@ -209,7 +213,7 @@ async function handle(
         send({ type: "rejected", requestId: message.requestId, reason: "no open note" });
         return;
       }
-      const outcome = await store.send(open, message.url, message.to, message.host, message.dir);
+      const outcome = await store.send(open, message.url, message.to, message.host, message.dir, message.agent);
       if (outcome.kind === "sent") {
         send({
           type: "sent",
@@ -217,6 +221,7 @@ async function handle(
           to: outcome.to,
           ...(outcome.host ? { host: outcome.host } : {}),
           ...(outcome.dir ? { dir: outcome.dir } : {}),
+          ...(outcome.agent ? { agent: outcome.agent } : {}),
           listening: outcome.listening,
         });
       }
@@ -226,9 +231,11 @@ async function handle(
       else send({ type: "rejected", requestId: message.requestId, reason: "nobody listens" });
       return;
     }
-    case "listeners":
-      send({ type: "listeners", requestId: message.requestId, listeners: await store.listeners(message.url) });
+    case "listeners": {
+      const [listeners, installed] = await Promise.all([store.listeners(message.url), agents?.()]);
+      send({ type: "listeners", requestId: message.requestId, listeners, ...(installed ? { agents: installed } : {}) });
       return;
+    }
     case "getWakeUp":
       send({ type: "wakeUp", requestId: message.requestId, wakeUp: await store.wakeUp() });
       return;
@@ -304,7 +311,7 @@ export async function runHost(options: HostOptions): Promise<number> {
             return;
           }
           try {
-            await handle(message, store, options.version, send);
+            await handle(message, store, options.version, send, options.agents);
           } catch (error) {
             send({ type: "rejected", requestId: parsed.data.requestId, reason: (error as Error).message });
           }

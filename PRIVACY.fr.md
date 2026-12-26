@@ -4,7 +4,7 @@ English: [PRIVACY.md](PRIVACY.md)
 
 Date d'entrée en vigueur : 25 décembre 2026.
 
-Markspot est une extension Chrome et un programme local. Tu t'en sers pour laisser des notes sur des pages web, à l'intention de ta propre session Claude Code. Cette politique couvre l'extension publiée sur le Chrome Web Store et le paquet npm `markspot`.
+Markspot est une extension Chrome et un programme local. Tu t'en sers pour laisser des notes sur des pages web, à l'intention de ta propre session Claude Code ou Codex. Cette politique couvre l'extension publiée sur le Chrome Web Store et le paquet npm `markspot`.
 
 ## Ce que Markspot traite
 
@@ -15,7 +15,8 @@ Quand tu annotes une page, Markspot enregistre :
 - la taille de la fenêtre du navigateur ;
 - deux captures de l'onglet visible : un gros plan de la zone, et l'écran entier avec la zone encadrée ;
 - ton commentaire, et le dessin que tu ajoutes à la capture s'il y en a un ;
-- sur un site en développement, le nom du composant et le chemin du fichier source que l'outil de build expose.
+- sur un site en développement, le nom du composant et le chemin du fichier source que l'outil de build expose ;
+- si tu laisses « Joindre à la note » coché, les erreurs de console et les requêtes échouées de la page, listées dans la boîte de commentaire.
 
 Quand Claude règle une note, Markspot garde aussi :
 
@@ -26,11 +27,19 @@ Markspot n'enregistre pas dans la note le texte tapé dans les champs de formula
 
 Avant de garder une capture, Markspot couvre de rectangles pleins ce qui semble sensible : les champs remplis de mot de passe, de code à usage unique et de carte bancaire, les champs nommés comme un secret, les jetons et les clés de forme connue, et les cadres d'un autre site. L'image non couverte n'est jamais gardée. Markspot ne peut pas tout reconnaître : une capture peut encore montrer quelque chose de sensible. La boîte de commentaire montre le gros plan avant l'enregistrement, pour que tu puisses annuler. Les captures que Claude Desktop ou Claude Code joint aux notes qu'il écrit ne sont pas couvertes.
 
+### Erreurs de console et requêtes échouées
+
+À partir du moment où tu actives le mode annotation dans une page, et jusqu'à ce que tu la quittes ou la recharges, même après Échap, Markspot garde les 50 derniers de ces événements dans la mémoire de la page elle-même : messages `console.error`, exceptions non rattrapées, promesses rejetées, et requêtes en échec ou avec un statut 4xx ou 5xx. D'une requête, il garde la méthode, l'adresse, le statut et la durée. Il ne lit jamais les en-têtes ni le corps d'une requête ou d'une réponse. D'un objet écrit dans la console, il ne garde que le type, car l'objet pourrait en contenir ; d'une erreur, il garde le nom, le message et les cinq premières lignes de la pile. Un message que le site écrit lui-même en texte est gardé comme texte, quoi que le site y ait mis.
+
+Rien n'est gardé avant que tu actives le mode annotation, sauf si tu le choisis : l'option « Écouter dès le chargement sur localhost » est éteinte par défaut. Allumée, elle écoute dès le début les pages de `localhost` et de l'adresse propre à cet ordinateur, dans les onglets où tu as déjà activé le mode annotation.
+
+Ces événements ne sortent de la page que lorsque tu ouvres la boîte de commentaire, qui les liste. Tu peux retirer chacun d'eux. « Joindre à la note » est coché par défaut sur `localhost` et décoché partout ailleurs ; décoché, aucun ne va dans la note. Les valeurs des paramètres d'adresse nommés comme un secret (`token`, `key`, `password`, `code`…) et les jetons de forme connue sont masqués. Markspot ne peut pas reconnaître tous les secrets : lis la liste avant d'enregistrer.
+
 ## Où vont les données
 
 - L'extension garde une note dans le stockage local du navigateur jusqu'à ce que le programme local la reçoive.
 - Le programme local, lancé par le navigateur par native messaging, écrit les notes en fichiers JSON et PNG dans un dossier de ton ordinateur : `~/.local/share/markspot` sous Linux, `~/Library/Application Support/markspot` sous macOS, `%LOCALAPPDATA%\markspot` sous Windows, ou le dossier choisi avec `--data-dir`.
-- Ta session Claude Code lit les notes quand tu le lui demandes. Ce que Claude Code envoie ensuite à Anthropic dépend de ton compte Claude Code et des conditions d'Anthropic, pas de Markspot. Si tu relies Claude Desktop, il peut lire les notes aussi, dans les mêmes conditions.
+- Ta session Claude Code lit les notes quand tu le lui demandes. Ce que Claude Code envoie ensuite à Anthropic dépend de ton compte Claude Code et des conditions d'Anthropic, pas de Markspot. Si tu relies Claude Desktop, il peut lire les notes aussi, dans les mêmes conditions. Si tu as installé Markspot pour Codex, ta session Codex les lit de la même façon, et ce que Codex envoie à OpenAI dépend de ton compte Codex et des conditions d'OpenAI.
 
 - Si tu colles un lien de `markspot link` dans la page « Installation », l'extension envoie plutôt tes notes et tes captures à ton autre ordinateur, à l'adresse du lien. Elle n'accepte que les adresses HTTPS et les adresses de cet ordinateur, comme l'entrée d'un tunnel SSH. Tu peux l'annuler sur la même page.
 
@@ -38,7 +47,7 @@ Markspot n'envoie rien au développeur ni à aucun autre serveur. Il n'a ni tél
 
 ## Partage et vente
 
-Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code, et à Claude Desktop si tu le relies.
+Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, et à Claude Desktop si tu le relies.
 
 ## Garder et supprimer les données
 

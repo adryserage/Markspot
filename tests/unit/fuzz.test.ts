@@ -2,16 +2,21 @@
 // The seed is fixed: a failure comes back at each run. MARKSPOT_FUZZ_SEED tries another one.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
-import { pageKeyOf, redactAttribute, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
+import { pageKeyOf, redactAttribute, redactText, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
+import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
 import { AnnotationSchema, ExtensionToHostSchema } from "../../src/core/schema.ts";
 import { findSecrets, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 import { cleanSourceHint } from "../../src/core/source-hint.ts";
 import { ORIGINS_BUDGET, cleanStyleOrigins, describeStyleOrigin, nestSelector, resolveChain, specificity, type Lookup } from "../../src/core/style-origin.ts";
 import { FrameDecoder, runHost } from "../../src/host/host.ts";
+import { claimNext, writeDispatch, type Listener } from "../../src/store/dispatch.ts";
 import type { HostStore } from "../../src/store/store.ts";
 import { sampleNote } from "../fixtures/note.ts";
 
@@ -76,6 +81,11 @@ note.mark = {
   anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 }, styleOrigins: [{ property: "color", name: "color", value: "var(--a)", selector: ".a", file: "a.css", chain: ["--a → red"] }] },
 };
 
+note.events = [
+  { kind: "console", text: "TypeError: x\n    at a (http://a.test/b.ts:1:2)" },
+  { kind: "request", method: "GET", url: "http://a.test/x?a=1", status: 500, ms: 3 },
+];
+
 test("a damaged note is refused or repaired, never an exception", () => {
   assert.ok(AnnotationSchema.safeParse(note).success, "the starting note is valid");
   fuzz(5000, (r) => {
@@ -83,6 +93,11 @@ test("a damaged note is refused or repaired, never an exception", () => {
     const strokes = sanitizeStrokes([value(r), ...note.mark.drawing!, value(r)]);
     assert.deepEqual(sanitizeStrokes(strokes), strokes, "clean strokes do not change");
     cleanSourceHint(value(r));
+    const events = cleanPageEvents([value(r), ...(damaged(r, note.events!) as unknown[])]);
+    assert.deepEqual(cleanPageEvents(events), events, "clean events do not change");
+    const console = { kind: "console", text: Array.from({ length: 8 }, () => r.pick(["/a", "?", "&", "x=", "code=", "\ud800", "\udc00", "'", '"', " ", "%3D", "http://a.test/"])).join("") };
+    const site = { ...note.events![1], url: `http://${Array.from({ length: 4 }, () => r.pick(["a", ".test", ";", "&", "pin=", "code=", "%3D", "/", "?", ":80"])).join("")}` };
+    assert.equal(cleanPageEvents([console, site, note.events![1]]).at(-1)?.kind, "request", "an event never takes the others away");
     cleanSourceHint(damaged(r, note.mark.anchor.sourceHint!));
   });
 });
@@ -112,7 +127,7 @@ test("any CSS text is read without an exception, and the style origins keep to t
 test("any text is accepted by the masking and address functions", () => {
   fuzz(5000, (r) => {
     const raw = text(r);
-    for (const mask of [maskSecrets, maskNamedValues, maskPath]) {
+    for (const mask of [maskSecrets, maskNamedValues, maskPath, redactText]) {
       const once = mask(raw);
       assert.equal(mask(once), once, "masking twice changes nothing");
     }
@@ -137,6 +152,9 @@ test("a secret in an address never goes through, whatever surrounds it", () => {
     if (r.int(2)) address = `https://a.test/?next=${r.int(2) ? encodeURIComponent(address).replaceAll("%25E9", "%E9") : address}${noise()}`;
     else address = `https://a.test/${noise()}${r.pick(["?", "#", "#/p?"])}${name}=${secret}${noise()}`;
     assert.ok(!redactUrl(address).includes(secret), `${address} -> ${redactUrl(address)}`);
+    const quote = r.pick(["", "'", '"']);
+    const message = `failed (${address}) at ${address}:3:4 /cb?${name}=${quote}${secret}${quote}`;
+    assert.ok(!redactText(message).includes(secret), `${message} -> ${redactText(message)}`);
   });
   for (const levels of [1, 9, 10, 11, 1500, 50_000]) {
     const nested = redactUrl(`https://a.test/cb?code=${secret}&x=${"?=".repeat(levels)}token=${secret}`);
@@ -176,6 +194,7 @@ test("the host answers every damaged message and keeps running", async () => {
     { type: "edit", requestId: 1, id, comment: "x" },
     { type: "clear", requestId: 1, ids: [id], includeOpen: true },
     { type: "send", requestId: 1, ids: [id], url: "https://a.test/" },
+    { type: "send", requestId: 1, ids: [id], url: "https://a.test/", to: "app", host: "h", dir: "aaaaaaaaaaaa", agent: "codex" },
     { type: "resolve", requestId: 1, id, reply: "x" },
   ];
   for (const message of valid) assert.ok(ExtensionToHostSchema.safeParse(message).success, message.type);
@@ -204,6 +223,30 @@ test("the host answers every damaged message and keeps running", async () => {
   assert.equal(replies, runs + 1);
 });
 
+test("a dispatch altered in the shared folder is never taken, and never stops the listener", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "markspot-fuzz-"));
+  try {
+    const key = Buffer.alloc(32, 7);
+    const auth = { key, consumedDir: join(dataDir, "consumed") };
+    const listener = (id: string, agent?: "codex"): Listener => ({ id, name: "app", urlPrefix: "", startedAt: "2026-11-12T08:00:00.000Z", pid: 1, host: "h", dir: "aaaaaaaaaaaa", ...(agent ? { agent } : {}) });
+    const sessions = [listener("01JD8000000000000000000171"), listener("01JD8000000000000000000172", "codex")];
+    const sent = await writeDispatch(dataDir, key, { ids: [note.id], url: "https://a.test/", to: "app", toHost: "h", toDir: "aaaaaaaaaaaa", toAgent: "codex", hashes: ["h"] });
+    const file = join(dataDir, ".dispatch", `${sent.id}.json`);
+    const intact = JSON.stringify(sent);
+    for (let i = 0; i < 300; i++) {
+      const altered = JSON.stringify(damaged(randomFrom(SEED + i), sent));
+      if (altered === intact) continue;
+      await writeFile(file, altered);
+      for (const me of sessions) assert.equal(await claimNext(dataDir, me, auth), null, `seed ${SEED + i}: ${altered}`);
+    }
+    await writeFile(file, intact);
+    assert.equal(await claimNext(dataDir, sessions[0]!, auth), null, "meant for Codex");
+    assert.equal((await claimNext(dataDir, sessions[1]!, auth))?.id, sent.id);
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
 test("crafted text and large frames stay fast", () => {
   // Quadratic before: 4 to 8 s for each text, 5 s for the frame. The limit is wide for a busy computer.
   const quick = (what: string, run: () => void) => {
@@ -213,9 +256,9 @@ test("crafted text and large frames stay fast", () => {
     const ms = (used.user + used.system) / 1000;
     assert.ok(ms < 2000, `${what}: ${Math.round(ms)} ms`);
   };
-  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- "]) {
+  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- ", "Bearer ", "://", "?a=", "a&", "=&", "?a='", "?code='x ", ";a=", "%3Fcode%3D", ")", ":1", "//", "?a?"]) {
     const long = piece.repeat(100_000 / piece.length);
-    quick(piece, () => void (findSecrets(long), maskNamedValues(long)));
+    quick(piece, () => void (findSecrets(long), maskNamedValues(long), redactText(long)));
   }
   for (const piece of ["a-", "x ", "var(", "var(--a,", "--a:var(--a)", "url(\"", ":is(", "[", "\\", "(", "/*", ".a,"]) {
     const long = piece.repeat(100_000 / piece.length);

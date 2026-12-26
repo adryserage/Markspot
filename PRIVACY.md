@@ -4,7 +4,7 @@ Français : [PRIVACY.fr.md](PRIVACY.fr.md)
 
 Effective date: December 25, 2026.
 
-Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
+Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code or Codex session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
 
 ## What Markspot handles
 
@@ -15,7 +15,8 @@ When you annotate a page, Markspot records:
 - the size of the browser window;
 - two screenshots of the visible tab: a close-up of the area and the whole screen with the area framed;
 - your comment, and any drawing you add to the screenshot;
-- on a site in development, the component name and source file path that the build tool exposes.
+- on a site in development, the component name and source file path that the build tool exposes;
+- if you leave "Attach to the note" checked, the page's console errors and failed requests listed in the comment box.
 
 When Claude resolves a note, Markspot also keeps:
 
@@ -26,11 +27,19 @@ Markspot does not record text typed in form fields in the note itself, but a scr
 
 Before it keeps a screenshot, Markspot covers what looks sensitive with solid rectangles: filled password, one-time code and payment card fields, fields named like a secret, tokens and keys of a known shape, and frames from another site. The uncovered image is never stored. Markspot cannot recognize everything, so a screenshot can still show something sensitive. The comment box shows the close-up before you save, so you can cancel. Screenshots that Claude Desktop or Claude Code adds to the notes it writes are not covered.
 
+### Console errors and failed requests
+
+From the first time you turn annotation mode on in a page, and until you leave or reload that page, even after Esc, Markspot keeps the last 50 of these events in the page's own memory: `console.error` messages, uncaught exceptions, rejected promises, and requests that fail or get a 4xx or 5xx status. For a request, it keeps the method, the address, the status and the duration. It never reads the headers or the body of a request or a response. For an object written to the console, it keeps only its type, because it could hold them; for an error, it keeps the name, the message and the first five lines of the stack. A message that the site itself writes as text is kept as text, whatever the site put in it.
+
+Nothing is kept before you turn annotation mode on, with one exception that you choose: "Listen from page load on localhost", in the options, is off by default. When it is on, pages of `localhost` and of this computer's own address are listened to from the start, in the tabs where you already turned annotation mode on.
+
+These events leave the page only when you open the comment box, which lists them. You can remove each one. "Attach to the note" is checked by default on `localhost` and unchecked everywhere else; unchecked, none of them goes into the note. Values of address parameters named like a secret (`token`, `key`, `password`, `code`…) and tokens of a known shape are masked. Markspot cannot recognize every secret: read the list before you save.
+
 ## Where the data goes
 
 - The extension keeps a note in the browser's local extension storage until the local program receives it.
 - The local program, started by the browser through native messaging, writes notes as JSON and PNG files in a folder on your computer: `~/.local/share/markspot` on Linux, `~/Library/Application Support/markspot` on macOS, `%LOCALAPPDATA%\markspot` on Windows, or the folder you chose with `--data-dir`.
-- Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot. If you connect Claude Desktop, it can read the notes too, under the same terms.
+- Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot. If you connect Claude Desktop, it can read the notes too, under the same terms. If you installed Markspot for Codex, your Codex session reads them the same way, and what Codex sends to OpenAI is governed by your Codex account and OpenAI's terms.
 
 - If you paste a link from `markspot link` in the Setup page, the extension sends your notes and screenshots to that other computer of yours instead, at the address in the link. It accepts only HTTPS addresses and addresses of this computer, such as the entry of an SSH tunnel. You can undo it on the same page.
 
@@ -38,7 +47,7 @@ Markspot sends nothing to the developer or to any other server. It has no teleme
 
 ## Sharing and sale
 
-The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code session, and to Claude Desktop if you connect it.
+The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code or Codex session, and to Claude Desktop if you connect it.
 
 ## Keeping and deleting data
 

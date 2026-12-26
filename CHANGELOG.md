@@ -8,8 +8,11 @@ After the update, run `markspot install`.
 
 ### Added
 
+- Codex CLI works with Markspot: `markspot install --agent codex`, or `--agent claude,codex` for both. Tell Codex "listen to my Markspot annotations", then choose "site (Codex)" in "Send to". Without `--agent`, nothing changes. ([#71](https://github.com/adryserage/Markspot/issues/71))
 - The options have their own page: right-click the Markspot icon, then "Options". The language, the automatic wake-up and "Claude Desktop can send notes" moved there from the right-click menu, which keeps "Setup" and "Export notes". ([#113](https://github.com/adryserage/Markspot/issues/113))
 - New option "Permanent listening": a session that listens stays available for as long as it is open, instead of stopping after an hour without notes. Off by default. ([#113](https://github.com/adryserage/Markspot/issues/113))
+- A note can carry the page's console errors and failed requests since you turned Markspot on. The comment box counts and lists them, lets you remove each one, and attaches them by default on `localhost` only. Headers and bodies are never kept, and secrets in addresses are masked. ([#68](https://github.com/adryserage/Markspot/issues/68))
+- New option "Listen from page load on localhost", off by default: it also catches what fails while the page loads, once you pressed Alt+C in the tab. ([#68](https://github.com/adryserage/Markspot/issues/68))
 - The card of a note Claude resolved shows the element before and after the fix, with a slider, and the files changed with their diff. The capture "after" is taken when you open Markspot on the page once it is reloaded. ([#67](https://github.com/adryserage/Markspot/issues/67))
 - "Undo this change", in that card, asks the session that made the fix to undo it. If a file changed since, nothing is undone and the card says why. ([#67](https://github.com/adryserage/Markspot/issues/67))
 - Review: a Claude Code session with a browser tool can review a site and send its notes to another session, with the same rules as Claude Desktop. Its notes show "From Claude Code". The option, now under "Review", is called "Claude Desktop and Claude Code can send notes": if you had turned it on, it stays on. Read each note before you send it, above all on a site that is not yours. The feature guide has three prompts to copy. ([#70](https://github.com/adryserage/Markspot/issues/70))
@@ -31,6 +34,7 @@ After the update, run `markspot install`.
 - The texts for Claude, the help of `markspot listen` and the block added to the shell startup files no longer mix French into English. Run `markspot install` after the update: `markspot doctor` reports the `claude` function as missing until then. ([#106](https://github.com/adryserage/Markspot/issues/106))
 - One damaged note no longer hides all the others or stops the local program. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - A token or a password in an address inside another address is masked even when that address is badly written. ([#115](https://github.com/adryserage/Markspot/issues/115))
+- The value of an address parameter named `pin` or `credential`, or placed after a `;`, is masked in the page address too, even when its name is encoded (`%63ode`) or when it holds an encoded `&`. ([#68](https://github.com/adryserage/Markspot/issues/68))
 - A page with unusual text can no longer freeze Markspot for several seconds while it looks for secrets, and a note with large screenshots reaches the local program faster. ([#115](https://github.com/adryserage/Markspot/issues/115))
 - `markspot install` registers the local program with a browser started for the first time while it waits for the extension. ([#119](https://github.com/adryserage/Markspot/issues/119))
 - Run again after the extension was removed, `markspot install` shows the store address. ([#119](https://github.com/adryserage/Markspot/issues/119))

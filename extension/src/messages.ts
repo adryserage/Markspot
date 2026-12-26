@@ -2,8 +2,9 @@
 
 import type { Stroke } from "../../src/core/drawing.ts";
 import type { Lang } from "../../src/core/i18n.ts";
-import type { PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
+import type { Agent, PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
+import type { PageEvent } from "../../src/core/page-events.ts";
 import type { Annotation, AnnotationId, Mark, Rect, Resolution, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
 
@@ -40,7 +41,11 @@ export type OverlayRequest =
       comment: string;
       /** Strokes drawn on the close-up, burned in by the service worker. */
       strokes: Stroke[];
+      /** The page's errors and failed requests that the person leaves attached. */
+      events: PageEvent[];
     }
+  /** The errors and failed requests kept in the page that asks. */
+  | { type: "events" }
   | { type: "edit"; id: AnnotationId; comment: string }
   /** Removes these notes from this site: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; ids: AnnotationId[]; includeOpen: boolean }
@@ -85,14 +90,17 @@ export type OverlayRequest =
 export type OverlayReply =
   | { ok: true; type: "captured"; draftId: string; png: string; masked: number }
   | { ok: true; type: "saved"; note: NoteView }
+  /** fromLoad: kept since the page started to load, not only since Alt+C. */
+  | { ok: true; type: "events"; events: PageEvent[]; fromLoad: boolean }
   | { ok: true; type: "edited"; note: NoteView }
   /** error: only some were cleared (ids says which). */
   | { ok: true; type: "cleared"; ids: AnnotationId[]; error?: string }
   | { ok: true; type: "state"; note: NoteView }
-  | { ok: true; type: "sent"; count: number; to: string; host?: string; listening: number }
+  | { ok: true; type: "sent"; count: number; to: string; host?: string; agent?: Agent; listening: number }
   /** Several projects listen and none is chosen for this site. */
   | { ok: true; type: "choose"; listeners: PublicListener[] }
-  | { ok: true; type: "targets"; listeners: PublicListener[]; chosen: SendTarget | null }
+  /** codex: Markspot is installed for Codex on this computer, or a Codex session listens. */
+  | { ok: true; type: "targets"; listeners: PublicListener[]; chosen: SendTarget | null; codex: boolean }
   | { ok: true; type: "notes"; notes: NoteView[] }
   /** after: the same element once the note was resolved and the page reloaded. */
   | { ok: true; type: "thumbnail"; png: string | null; after: string | null }
