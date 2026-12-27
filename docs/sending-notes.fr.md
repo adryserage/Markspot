@@ -10,7 +10,7 @@ Une session Claude Code écoute de deux façons. Codex a [la sienne](#avec-codex
 
 ## Mode écoute (par défaut)
 
-Dis « écoute mes annotations » à la session. Claude lance `markspot listen --name <projet>` en tâche de fond. La commande n'use aucun jeton pendant l'attente et se termine quand des notes arrivent. Claude les règle, puis relance l'écoute. Redis-le dans chaque nouvelle session.
+Dis « écoute mes annotations » à la session. Claude lance `markspot listen --name <projet>` en tâche de fond. La commande ne consomme aucun jeton pendant l'attente et se termine quand des notes arrivent. Claude les règle, puis relance l'écoute. Redis-le dans chaque nouvelle session.
 
 Si Claude attend avec l'outil `markspot_wait_for_annotations` plutôt qu'avec la commande, la session apparaît aussi dans « Envoyer à », pendant l'attente et 10 minutes après.
 

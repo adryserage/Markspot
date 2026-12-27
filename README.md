@@ -12,9 +12,9 @@ Click what is wrong on a web page and write a note. Claude Code, or Codex, finds
 
 Describing a visual problem in a terminal takes longer than pointing at it. With Markspot, you point:
 
-- **Claude sees what you see.** Each note carries the element (selector, text, styles), a close-up and the whole screen. On a Vue, Svelte or React site in development, it also carries the component, and its source file when the page gives it.
-- **The answer comes back on the page.** The pin turns to "Resolved" and shows what Claude changed.
-- **Your notes stay with you.** They are files on your computer. No account, no telemetry. Passwords, card fields and known tokens are covered in the screenshots the extension takes.
+- Claude sees what you see. Each note carries the element (selector, text, styles), a close-up and the whole screen. On a Vue, Svelte or React site in development, it also carries the component, and its source file when the page gives it.
+- The answer comes back on the page. The pin turns to "Resolved" and shows what Claude changed.
+- Your notes stay with you. They are files on your computer. No account, no telemetry. Passwords, card fields and known tokens are covered in the screenshots the extension takes.
 
 | What sets it apart | How it works |
 | --- | --- |
@@ -60,7 +60,7 @@ Then:
 
 Markspot is tested on Linux and Windows. The install on macOS has not been tried on a real machine yet.
 
-Want to try it first? Add only the extension: "Copy for Claude" copies a note as text, to paste in Claude Code or any other agent.
+To try it first, add only the extension: "Copy for Claude" copies a note as text, to paste in Claude Code or any other agent.
 
 To update, run the two terminal commands again. Do not run `markspot uninstall` to update: it deletes your notes. Options, details and [troubleshooting](docs/installation.md#troubleshooting) are in the [installation guide](docs/installation.md).
 

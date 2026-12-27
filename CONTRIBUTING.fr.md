@@ -47,7 +47,7 @@ npm run site        # le site, dans site/dist/
 
 npm sert une nouvelle version avant que Google ait examiné son extension : le programme local doit donc continuer à marcher avec l'extension servie par la boutique. `npm run e2e:store` le vérifie dans son propre Chrome et son propre dossier de notes, et `npm publish` s'arrête en cas d'échec. Il lui faut `google-chrome` (ou `MARKSPOT_CHROME`), `unzip` et une connexion réseau.
 
-`npm run e2e:real` et `npm run e2e:real:codex` prennent ton compte, ton Markspot installé et le Chrome de `MARKSPOT_CDP` (par défaut `http://127.0.0.1:9223`). Pour Codex, lance d'abord `codex login` et `node dist/cli.js install --agent claude,codex`.
+`npm run e2e:real` et `npm run e2e:real:codex` utilisent ton compte, ton Markspot installé et le Chrome de `MARKSPOT_CDP` (par défaut `http://127.0.0.1:9223`). Pour Codex, lance d'abord `codex login` et `node dist/cli.js install --agent claude,codex`.
 
 Avant d'ouvrir une pull request, lance `npm run typecheck`, `npm test` et `npm run smoke`. Lance aussi `npm run e2e` quand tu changes l'extension ou l'overlay de la page.
 

@@ -384,8 +384,8 @@ export const fr = {
   "menu.listening": { one: "{count} session à l'écoute.", other: "{count} sessions à l'écoute." },
   "menu.resolvedUndo": { one: "{count} note réglée.", other: "{count} notes réglées." },
   "menu.notReopened": {
-    one: "{count} note(s) non rouverte(s) : une réponse est peut-être arrivée entre-temps.",
-    other: "{count} note(s) non rouverte(s) : une réponse est peut-être arrivée entre-temps.",
+    one: "{count} note non rouverte : une réponse est peut-être arrivée entre-temps.",
+    other: "{count} notes non rouvertes : une réponse est peut-être arrivée entre-temps.",
   },
   "menu.confirmClearAll": {
     one: "Effacer la note de cette page ? Elle disparaît pour de bon.",
@@ -399,7 +399,7 @@ export const fr = {
   "overlay.chooseSession": "Plusieurs sessions écoutent : choisis-en une dans « Envoyer à », puis renvoie.",
   "overlay.sent": { one: "{count} note envoyée à {to}.", other: "{count} notes envoyées à {to}." },
   "overlay.sentNotListening": {
-    one: "{count} note envoyée à {to}, qui n'écoute pas en ce moment : la session les prendra dès qu'elle écoutera.",
+    one: "{count} note envoyée à {to}, qui n'écoute pas en ce moment : la session la prendra dès qu'elle écoutera.",
     other: "{count} notes envoyées à {to}, qui n'écoute pas en ce moment : la session les prendra dès qu'elle écoutera.",
   },
   "overlay.pickHint": "Clique sur un élément ou trace une zone.",
@@ -591,7 +591,7 @@ export const fr = {
   "setup.notesOk": "Markspot peut y écrire.",
   "setup.notesSilent": "Le dossier des notes ne répond pas",
   "setup.notesMissing": "Dossier des notes fermé en écriture",
-  "setup.notesCause": "Le plus souvent un partage réseau pas monté, ou un disque plein. Cette commande montre le dossier.",
+  "setup.notesCause": "Le plus souvent un partage réseau non monté, ou un disque plein. Cette commande montre le dossier.",
   "setup.claude": "Claude Code relié",
   "setup.agents": "Reliés à Markspot : {agents}",
   "setup.claudeOk": "Le serveur MCP, le skill et les autres étapes de l'installation sont en place.",

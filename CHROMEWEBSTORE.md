@@ -78,7 +78,7 @@ WHAT CLAUDE RECEIVES
 - With a note from a review, the screenshots Claude took, if any. Screenshots that Claude Desktop or Claude Code adds to its own notes are not covered.
 - If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
 
-PRIVATE BY DESIGN
+PRIVACY
 Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it.
 
 SETUP
@@ -121,7 +121,7 @@ CE QUE CLAUDE REÇOIT
 - Avec une note d'audit, les captures que Claude a prises, s'il y en a. Les captures que Claude Desktop ou Claude Code joint à ses propres notes ne sont pas couvertes.
 - Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
 
-PRIVÉ PAR CONCEPTION
+CONFIDENTIALITÉ
 Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies.
 
 INSTALLATION
@@ -132,7 +132,7 @@ markspot install
 Avec Codex CLI, lance : markspot install --agent codex
 Il faut Node.js 20 ou plus récent, et Claude Code ou Codex. Une page d'installation s'ouvre avec l'extension et vérifie chaque étape.
 
-Code ouvert sous licence Apache 2.0. Code source, documentation et problèmes : https://github.com/adryserage/Markspot
+Code ouvert sous licence Apache 2.0. Code source, documentation et signalement de bogues : https://github.com/adryserage/Markspot
 Les nouveautés de chaque version : https://github.com/adryserage/Markspot/releases
 
 Markspot est un outil indépendant. Il n'est ni affilié à Anthropic ou à OpenAI, ni approuvé ni parrainé par Anthropic ou OpenAI. « Claude » et « Claude Code » sont des marques d'Anthropic, PBC. « Codex » est un produit d'OpenAI.

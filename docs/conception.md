@@ -256,11 +256,11 @@ Outside the repository, written by `markspot install` and removed by `uninstall`
 
 ## Accepted trade-offs
 
-- We accept that the capture "after" waits for the person to open Markspot on the reloaded page: taking it alone would need access to every site, and the extension only has `activeTab`.
-- We accept a node process that lives as long as Chrome is open, in exchange for resolutions pushed to the page at once.
-- We accept a list in O(n) files read, with no index, in exchange for no shared file to lock.
+- The capture "after" waits for the person to open Markspot on the reloaded page: taking it alone would need access to every site, and the extension only has `activeTab`.
+- A node process lives as long as Chrome is open, in exchange for resolutions pushed to the page at once.
+- Listing the notes reads O(n) files, with no index, in exchange for no shared file to lock.
 - The sensitive parts are covered before the crop (issue #22): the overlay gives the rectangles (`masks.ts`), `capture.ts` paints them on the whole capture, and the note keeps the list of them (`redactions`). A secret with no known shape gets through: the thumbnail before sending lets you cancel.
-- We accept that the tests read the overlay through `self.markspot.inspect(tabId)` in the service worker, since the shadow root is closed.
+- The tests read the overlay through `self.markspot.inspect(tabId)` in the service worker, since the shadow root is closed.
 
 ## Risks and first step
 
@@ -274,10 +274,10 @@ Outside the repository, written by `markspot install` and removed by `uninstall`
 
 Chrome can offer an extension at its next start when a program leaves a file (Linux, macOS) or a registry key (Windows) with its id and `external_update_url`. Decision: `markspot install` does not use it, and opens the store page instead. Sources: the Chrome documentation and the current Chromium code. Nothing was tried in a real browser.
 
-- **Linux, Chrome**: only `/opt/google/chrome/extensions` and `/usr/share/google-chrome/extensions`, so root is needed, and Markspot never asks for sudo. Chrome then installs without asking.
-- **macOS**: a folder of the user works. Chrome asks for a confirmation.
-- **Windows**: the documentation gives `HKLM`, and the code also reads `HKCU`. Chrome asks for a confirmation.
-- **Brave**: no documented path. The files read in its code do not replace those of Chromium. Its real behavior is not checked.
+- Linux, Chrome: only `/opt/google/chrome/extensions` and `/usr/share/google-chrome/extensions`, so root is needed, and Markspot never asks for sudo. Chrome then installs without asking.
+- macOS: a folder of the user works. Chrome asks for a confirmation.
+- Windows: the documentation gives `HKLM`, and the code also reads `HKCU`. Chrome asks for a confirmation.
+- Brave: no documented path. The files read in its code do not replace those of Chromium. Its real behavior is not checked.
 - An extension that the person removed is blocked, and does not come back this way.
 
 The store page takes the same single click, without a restart or root, and in the same way on every system.
