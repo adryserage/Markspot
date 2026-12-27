@@ -32,7 +32,8 @@ const SECRET_NAME =
   "(?:token|jeton|secret|passw(?:or)?d|pwd|mdp|mot de passe|passphrase|passcode|(?<=[_-])pass|pass(?=[\"'`]?\\s*=)|jwt|csrf|(?<![a-z])otp|credential|authorization|session[-_]?id|(?:api|private|access)[-_ ]?key|cl[eé] (?:d['’])?(?:api|priv[eé]e|secr[eè]te))";
 /** The whole value: up to the quote that ends it, or that ends the pair ("password=a b"), or the line when none does; without a quote, up to a space. */
 const SECRET_VALUE = [
-  "(?:(?:bearer|basic|digest|negotiate|token|apikey)\\s+)?(?:",
+  // Already hidden by AUTHORIZATION.
+  `(?!\\s*${MASK.replace(/[[\]]/g, "\\$&")})(?:(?:bearer|basic|digest|negotiate|token|apikey)\\s+)?(?:`,
   "(?<quote>\\\\{0,8}[\"'`]{1,3})[^]{0,4000}?(?<!\\\\)\\k<quote>(?![\\p{L}\\p{N}])|«[^»]*»|“[^”]*”|‘[^’]*’|",
   "(?:(?!\\k<around>)[^\\n])+(?=\\k<around>)|",
   "\\\\{0,8}[\"'`«“‘][^\\n]*|",
@@ -42,7 +43,14 @@ const NAMED_SECRET = new RegExp(
   `(?:(?<=(?<around>["'\`])[\\w-]{0,50})|)(?<name>(?:${SECRET_NAME}[\\w-]{0,100}[\\\\"'\`*]{0,10}\\s*[:=]=?=?>?\\*{0,2}\\s*|(?<=(?<![\\w-])--[\\w-]{0,50})${SECRET_NAME}\\s+(?!-)|\\bbearer(?:\\s+|\\s*[:=]\\s*)(?!(?:tokens?|jetons?)(?:[\\s.,;:!?)]|$))))${SECRET_VALUE}`,
   "giu",
 );
-const hideNamedSecrets = (text: string): string => text.replace(NAMED_SECRET, `$<name>${MASK}`);
+/** A parameter of a header: username="jane doe", Signature=abc. */
+const PARAMETER = "[\\w-]+=(?:\"[^\"\\n]*\"|[^\\s,]*)";
+/** The Authorization header is hidden whole, whatever its scheme (Bot, Digest, AWS4-HMAC-SHA256) and its parameters. Between quotes, NAMED_SECRET reads it. */
+const AUTHORIZATION = new RegExp(
+  `(?<name>authorization[\\\\"'\`*]{0,10}\\s*[:=]\\*{0,2}\\s*)(?![\\\\"'\`«“‘])(?:[a-z][\\w-]*[^\\S\\n]+)?(?:${PARAMETER}|"[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|«[^»\\n]*»|“[^”\\n]*”|‘[^’\\n]*’|["'\`«“‘][^\\n]*|\\S+?(?=[\`*)\\]}»”"'.,;:>]{0,8}(?:\\s|$)))(?:(?:[^\\S\\n]*,[^\\S\\n]*|[^\\S\\n]+)${PARAMETER})*`,
+  "giu",
+);
+const hideNamedSecrets = (text: string): string => text.replace(AUTHORIZATION, `$<name>${MASK}`).replace(NAMED_SECRET, `$<name>${MASK}`);
 
 const PRIVATE_IP = "(?:(?:127|10)(?:\\.\\d{1,3}){3}|0\\.0\\.0\\.0|192\\.168(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2})";
 const LOCAL_NAME = "(?:[\\p{L}\\p{N}_-]+\\.)*(?:localhost|[\\p{L}\\p{N}_-]+\\.(?:local|lan|internal|home\\.arpa))";
@@ -56,15 +64,15 @@ const BARE_ADDRESS = new RegExp(
   `(?<![\\p{L}\\p{N}_.-])(?:[\\w.+-]{1,64}@)?(?:(?:${LOCAL_NAME}|${PRIVATE_IP})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])(?::\\d+)?|${LOCAL_ENDING}(?::\\d+|(?=/))|\\[[\\da-f.]*:[\\da-f.]*:[\\da-f:.]*(?:%\\w+)?\\](?::\\d+)?|(?:f[cd][\\da-f]{2}|fe[89ab][\\da-f]):[\\da-f:]*:[\\da-f:.]*(?:%\\w+)?|::(?:1|ffff:[\\da-f.:]+)(?![\\p{L}\\p{N}:])|(?<![/:])(?!${NOT_A_HOST}:)[a-z][a-z\\d_-]{0,62}:\\d{1,5}(?![\\p{L}\\p{N}_-]|[.,]\\d)|(?<=@)[a-z][a-z\\d_-]{0,62}:(?=[~/\\\\]))(?:[/?#\\\\]${REST})?`,
   "giu",
 );
-/** 127.1:3000, 0x7f000001:80, 10.1/admin: the browser reads a shortened address too. 10.5:1 is a contrast, 127.1 px a length. */
+/** 127.1:3000, 0x7f000001:80, 10.1/admin: the browser reads a shortened address too. 10.5:1 is a contrast, 127.1 px a length; 127.2:9/x has a path, so it is an address. */
 const NUMBER = "(?:0x[\\da-f]+|\\d+)";
 const SHORT_IP = new RegExp(
-  `(?<![\\p{L}\\p{N}_.,-])(?:(${NUMBER}(?:\\.${NUMBER}){1,3}|0x[\\da-f]{8}|\\d{8,11})(?::\\d{2,5}(?![\\p{L}\\p{N}_.,-]*\\d)|(?=[/?#][a-z_~]))|(0):(?:80|443|\\d{4,5})(?!\\d)|(127(?:\\.0{1,3}){0,2}\\.0{0,2}1)(?![\\p{L}\\p{N}_]|[.,]\\d|:\\d(?!\\d)|\\s?(?:px|r?em|%|m?s|v[hw])(?![\\p{L}])))(?:[/?#]${REST})?`,
+  `(?<![\\p{L}\\p{N}_.,-])(?:(${NUMBER}(?:\\.${NUMBER}){1,3}|0x[\\da-f]{8}|\\d{8,11})(?::\\d{2,5}(?![\\p{L}\\p{N}_.,-]*\\d)|(?::\\d)?(?=[/?#][a-z_~]))|(0):(?:80|443|\\d{4,5})(?!\\d)|(127(?:\\.0{1,3}){0,2}\\.0{0,2}1)(?![\\p{L}\\p{N}_]|[.,]\\d|:\\d(?!\\d)|\\s?(?:px|r?em|%|m?s|v[hw])(?![\\p{L}])))(?:[/?#]${REST})?`,
   "giu",
 );
 const FULL_ADDRESS = /[a-z][a-z\d+.-]{0,30}:\/\/[^\s"'`<>]*/gi;
-/** A file, on this computer or on another one, is never public. Between quotes, its address can hold spaces. */
-const FILE_ADDRESS = /(?<![\p{L}\p{N}_])(?:(?<=(["'`]))file:[\\/](?:(?!\1).)*(?=\1)|file:[\\/][^\s"'`<>]*)/giu;
+/** A file, on this computer or on another one, is never public, relative or not (file:report.html). Between quotes, its address can hold spaces. */
+const FILE_ADDRESS = /(?<![\p{L}\p{N}_/])(?:(?<=(["'`]))file:(?!\s|\1)(?:(?!\1).)*(?=\1)|file:[^\s"'`<>]+)/giu;
 const WHOLLY_LOCAL = new RegExp(`^(?:${LOCAL_NAME}|${LOCAL_ENDING}|${PRIVATE_IP}|\\[.*)$`, "iu");
 
 function isShortLocal(host: string): boolean {
@@ -102,7 +110,14 @@ function isPublic(raw: string, depth: number): boolean {
   // A local address in this one, or a path in its parameters or its fragment: ?next=http%3A%2F%2Flocalhost%3A3000, #/home/jane/a
   const address = (text: string) => hideAddresses(text, depth + 1) !== text;
   const inside = (text: string) => address(text) || hidePaths(text, depth + 1) !== text;
-  return !hides(url.pathname, (path) => address(path) || path.split("/").some(address)) && !hides(url.search.slice(1), inside) && !hides(url.hash.slice(1), inside);
+  return !hides(url.pathname, (path) => address(path) || nested(path, address)) && !hides(url.search.slice(1), inside) && !hides(url.hash.slice(1), inside);
+}
+
+/** A name and a number at the end of a public address is one of its pages (/guide/part:2), not a machine and its port: that needs a path after it (/go/devbox:3000/a). */
+const PAGE = /^[a-z][a-z\d_-]*:\d+$/i;
+function nested(path: string, address: (text: string) => boolean): boolean {
+  const segments = path.replace(/\/+$/, "").split("/");
+  return segments.some((segment, at) => address(segment) && !(at === segments.length - 1 && PAGE.test(segment)));
 }
 
 /** Folders of a computer: after "@", "#" or a word between brackets, the path is absolute too (@/home/jane/a.tsx). */
