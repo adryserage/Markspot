@@ -9,18 +9,26 @@ import {
   type ComputedStyles,
   type ElementAnchor,
 } from "../../../src/core/model.ts";
-import { MASK, findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
-import { pageSecrets } from "./page-text.ts";
+import { findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
+import { accessibilityOf } from "./accessibility.ts";
+import { shownText } from "./page-text.ts";
 import { styleOriginsOf } from "./style-origin.ts";
 import { uniqueSelector } from "../../../src/core/selector.ts";
 
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
-const FORM_FIELDS = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION"]);
+/** What a person set in a slider or a field made by the page. */
+const VALUES = new Set(["aria-valuetext", "aria-valuenow"]);
 const MAX_ATTRIBUTE = 200;
 
+/** [name="value"] in a selector, the value as CSS.escape wrote it. */
+const QUOTED = /\[([\w-]+)="((?:[^"\\]|\\.)*)"\]/g;
+
 function isUnique(selector: string, element: Element): boolean {
-  // A secret in an attribute (aria-label="Copy ghp_…") is not used as a landmark: the selector is stored as is.
-  if (findSecrets(selector.replaceAll("\\", "")).length > 0) return false;
+  // A secret in an attribute (aria-label="Copy ghp_…", or "Password: …") is not used as a landmark: the selector is stored as is.
+  // What CSS.escape wrote is read back: a tab is "\9 ", a colon "\:".
+  const plain = (text: string) => text.replace(/\\(?:([\da-f]{1,6}) ?|([^]))/gi, (_all, code: string | undefined, char: string) => (code ? String.fromCodePoint(Number.parseInt(code, 16)) : char));
+  if (findSecrets(plain(selector)).length > 0) return false;
+  for (const [, name, value] of selector.matchAll(QUOTED)) if (redactAttribute(name!, plain(value!)) !== plain(value!)) return false;
   try {
     const found = element.ownerDocument.querySelectorAll(selector);
     return found.length === 1 && found[0] === element;
@@ -29,24 +37,15 @@ function isUnique(selector: string, element: Element): boolean {
   }
 }
 
-function visibleText(element: Element): string {
-  if (FORM_FIELDS.has(element.tagName)) return "";
-  let text = (element as HTMLElement).innerText ?? element.textContent ?? "";
-  const nodes: Text[] = [];
-  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-  // Longest first: a token can contain another one. Case-insensitive: text-transform changes innerText.
-  const secrets = pageSecrets(nodes).map((secret) => secret.text).sort((x, y) => y.length - x.length);
-  for (const secret of secrets) text = text.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), () => MASK);
-  // Masked before the cut: a cut token no longer has its shape.
-  return maskSecrets(text.replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
-}
+// Masked before the cut: a cut token no longer has its shape.
+const visibleText = (element: Element): string => maskSecrets(shownText(element).replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
 
 function attributesOf(element: Element): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const attribute of element.attributes) {
     const name = attribute.name;
     if (!KEPT_ATTRIBUTES.includes(name) && !name.startsWith("data-") && !name.startsWith("aria-")) continue;
+    if (VALUES.has(name)) continue;
     let value = redactAttribute(name, attribute.value);
     if (name === "href" || name === "src") {
       try {
@@ -68,6 +67,7 @@ function stylesOf(element: Element): ComputedStyles {
 export function describeElement(element: Element): ElementAnchor {
   const styles = stylesOf(element);
   const styleOrigins = styleOriginsOf(element, styles);
+  const accessibility = accessibilityOf(element);
   return {
     selector: uniqueSelector(element, (selector) => isUnique(selector, element), CSS.escape),
     tag: element.localName,
@@ -76,5 +76,6 @@ export function describeElement(element: Element): ElementAnchor {
     attributes: attributesOf(element),
     styles,
     ...(styleOrigins ? { styleOrigins } : {}),
+    ...(accessibility ? { accessibility } : {}),
   };
 }

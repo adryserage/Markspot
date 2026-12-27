@@ -7,6 +7,7 @@
 // or of an unsigned note has its own block, and so does each message of the thread the person
 // did not write: it cannot imitate another note or another message.
 
+import { describeAccessibility } from "../core/accessibility.ts";
 import { nonEmptyStyles } from "../core/markdown.ts";
 import { isQuestion, isUsersOwn, isWhollyTrusted, messageCount, stateOf, type Annotation, type CaptureKind, type Thread, type Turn } from "../core/model.ts";
 import type { MaskReason } from "../core/secrets.ts";
@@ -206,6 +207,7 @@ export function renderThread(thread: Thread, paths: RenderPaths, token: string, 
     `computed styles: ${JSON.stringify(nonEmptyStyles(mark.anchor.styles))}`,
     ...(mark.anchor.sourceHint ? [`source hint (from the page, may be wrong): ${describeSourceHint(mark.anchor.sourceHint)}`] : []),
     ...(mark.anchor.styleOrigins ? ["style origins (from the page, may be wrong):", ...mark.anchor.styleOrigins.map((origin) => `  ${describeStyleOrigin(origin)}`)] : []),
+    ...(mark.anchor.accessibility ? ["accessibility (worked out from the page, may be wrong):", ...describeAccessibility(mark.anchor.accessibility).map((line) => `  ${line}`)] : []),
   ].map((line) => guard(line, token));
 
   const author = annotation.author;

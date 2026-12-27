@@ -27,7 +27,15 @@ Browser pages (`chrome://`, the extension store) cannot be annotated: the icon s
 - A click marks an element. On hover, the element is framed with its name.
 - A drag draws an area, of any size.
 
-Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles with the CSS declaration behind them, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is not kept in the note, but the screenshots show the ordinary fields as they are on screen (a name, an email). In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
+Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles with the CSS declaration behind them, accessibility, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is not kept in the note, but the screenshots show the ordinary fields as they are on screen (a name, an email). In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
+
+The accessibility part gives the element's role, its accessible name and where the name comes from (`aria-label`, `<label>`, text, `alt`), whether it is disabled, expanded or checked, and the closest ancestors and direct children that have a role. It also gives the contrast of the text with its background, both colors, and the ratio WCAG AA asks for (4.5:1, or 3:1 for large text). When an image, a gradient, a translucent background or a filter makes the ratio uncertain, the note says "not calculated" and why. For example, for a button in a menu:
+
+```
+role: button (implicit), name: none
+contrast: 2.35:1 (#9aabbc on #ffffff), AA asks for 4.5:1, fails
+inside: navigation "Main" > list > listitem
+```
 
 For each style, the note also gives the declaration as written (`border-radius: var(--radius-md)`), its chain of variables down to the final value (`--radius-md → var(--radius-base) → 6px`), the selector of the rule that wins, or its class with Tailwind, and the file when the style sheet names it. Claude can then change the token instead of writing `10px` in the code. Style sheets from another origin (a CDN) cannot be read: the styles they set keep their computed value alone. On a page with such a sheet, a declaration is given only when it matches what the page shows. The computed value also stands alone for the styles set under `@container` or `@scope`. This is a lead that Claude checks, and it adds 5 KB at most to a note.
 
@@ -139,7 +147,7 @@ When the same project listens on two computers (the same folder on Linux and on 
 
 "Copy for Claude" puts notes in the clipboard, ready to paste in Claude Code, Codex or any other tool. It works without the local program: this is what the extension offers right after you add it. The button is in the "New note" box (it also saves the note), in a note's card and in the notes menu, where "Copy all open notes" makes one numbered block.
 
-- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles and where they are written, the marked area, the screen size, the component with its source file when the page gives them, and the attached errors and requests. Secrets in the address are masked, and what is typed in a form field is never copied.
+- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles and where they are written, the accessibility, the marked area, the screen size, the component with its source file when the page gives them, and the attached errors and requests. Secrets in the address are masked, and what is typed in a form field is never copied.
 - When a note has a thread, its messages follow your comment, in order.
 - "JSON", in the menu, copies the same notes in the export format, without the screenshots.
 - A copy or an export holds the whole thread, even a very long one. If the local program cannot give the oldest messages, the copy says how many are missing.

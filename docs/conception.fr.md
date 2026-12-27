@@ -77,6 +77,7 @@ export interface ElementAnchor {
   styles: ComputedStyles;              // vraies valeurs, pour les problèmes visuels
   sourceHint: SourceHint | null;       // fichier source si le framework l'expose, sinon null
   styleOrigins?: StyleOrigin[];        // où les styles sont écrits, 5 Ko au plus (src/core/style-origin.ts)
+  accessibility?: Accessibility;       // rôle, nom, états, contraste, voisins, 2 Ko au plus (src/core/accessibility.ts)
 }
 
 /** Sous-ensemble fixe de getComputedStyle, une seule liste (STYLE_PROPS) dont le type est dérivé. */
@@ -203,7 +204,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 | Outil | Entrée | Sortie | Indices |
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open par défaut, resolved, all), `url` (préfixe), `limit`, `offset` | liste paginée : id, seq, état, origine du site, commentaire (rien d'autre venu de la page) | lecture seule, idempotent |
-| `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés et où ils sont écrits, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
+| `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés et où ils sont écrits, accessibilité, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
 | `markspot_resolve_annotation` | `id`, `reply` (1 à 4000), `changes` (facultatif : `path`, `diff`) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
 | `markspot_clear_annotations` | `state` (obligatoire), `url` | nombre supprimé | destructif, idempotent |
 
@@ -244,7 +245,7 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 
 1. Chrome démarre. Le service worker ouvre `connectNative` ; Chrome lance `markspot host`, qui vérifie l'origine, ouvre le stockage et répond au `sync` avec toutes les annotations.
 2. Alt+C : le service worker injecte l'overlay dans l'onglet. Surbrillance au survol ; clic = élément, glissé = zone. Seuls les événements `isTrusted` comptent.
-3. L'overlay relève l'ancre, les styles calculés et leurs déclarations d'origine ; le service worker lit l'indice de fichier source dans le monde MAIN. L'overlay se cache et demande la capture. Le service worker fait un seul `captureVisibleTab` et en tire le gros plan et le contexte encadré.
+3. L'overlay relève l'ancre, les styles calculés, leurs déclarations d'origine et l'accessibilité, calculée dans la page car l'arbre du navigateur demande la permission `debugger` ; le service worker lit l'indice de fichier source dans le monde MAIN. L'overlay se cache et demande la capture. Le service worker fait un seul `captureVisibleTab` et en tire le gros plan et le contexte encadré.
 4. La boîte de commentaire montre la vignette (ce que Claude recevra). L'utilisateur écrit et valide.
 5. Service worker -> hôte : `create`. L'hôte écrit dans `.staging/<id>/` puis renomme en `local/<id>/`, et répond `created` avec le numéro. La pastille apparaît, état ouvert.
 6. Dans Claude Code : « règle mes annotations ». Le skill appelle `markspot_list_annotations`, puis `markspot_get_annotation` (texte + image) pour chacune.

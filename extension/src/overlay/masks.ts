@@ -42,7 +42,7 @@ function reasonOf(field: HTMLInputElement): MaskReason | null {
   return fieldReason(field.type, field.getAttribute("autocomplete") ?? "", names) ?? (findSecrets(field.value).length > 0 ? "secret" : null);
 }
 
-function shadowOf(element: Element): ShadowRoot | null {
+export function shadowOf(element: Element): ShadowRoot | null {
   try {
     return chrome.dom.openOrClosedShadowRoot(element as HTMLElement);
   } catch {
