@@ -11,6 +11,8 @@ export function landing(c: Context): string {
   const lang = t("", ".fr");
   /** Marks what the published version does not have yet. It disappears by itself at the release. */
   const since = (version: string) => (pending === version ? ` <span class="soon">${t(`Coming in ${version}`, `Arrive avec la ${version}`)}</span>` : "");
+  /** Codex comes with 0.6.1: until then, the page promises Claude Code only. */
+  const agent = pending === "0.6.1" ? "Claude Code" : t("Claude Code or Codex", "Claude Code ou Codex");
   const guide = (name: string, text: string) => `<a href="${home}docs/${name}">${text}</a>`;
   const clip = (name: string, alt: string, width = 1100, height = 688) =>
     `<figure class="clip"><img src="${root}assets/${name}${lang}.gif" width="${width}" height="${height}" loading="lazy" alt="${escape(alt)}"><button type="button" class="pause" hidden data-play="${t("Play", "Lire")}">${t("Pause", "Pause")}</button></figure>`;
@@ -74,8 +76,8 @@ export function landing(c: Context): string {
 <div class="field">
 <h1 id="title">${t('Click what is <span data-mistake="typo" data-bad="worng">wrong</span>.', 'Clique sur ce qui <span data-mistake="typo" data-bad="colche">cloche</span>.')}</h1>
 <p class="lede">${t(
-    "Markspot is a browser extension. You mark a spot on a web page and write a note. Claude Code, or Codex, finds the source file, fixes it and answers on the page.",
-    "Markspot est une extension de navigateur. Tu marques un endroit d’une page et tu écris une note. Claude Code, ou Codex, trouve le fichier source, le corrige et répond dans la page.",
+    `Markspot is a browser extension. You mark a spot on a web page and write a note. ${agent} finds the source file, fixes it and answers on the page.`,
+    `Markspot est une extension de navigateur. Tu marques un endroit d’une page et tu écris une note. ${agent} trouve le fichier source, le corrige et répond dans la page.`,
   )}</p>
 <p class="actions"><a class="button" href="#install">${t("Install Markspot", "Installer Markspot")}</a><a class="button plain docs-link" data-mistake="tilt" href="${home}docs/installation/">${t("Read the guides", "Lire les guides")}</a></p>
 <p class="free"><span data-mistake="faint">${t("Free and open source. No account, no telemetry.", "Libre et gratuit. Aucun compte, aucune télémétrie.")}</span></p>
@@ -158,7 +160,7 @@ ${[
   ),
   feature(
     t("Brings the errors along", "Apporte les erreurs avec la note") + since("0.6.1"),
-    `<p>${t("A button that does nothing often left an error in the console. The note lists the console errors and failed requests since you turned Markspot on, and you remove the ones you do not want. Headers and bodies are never kept.", "Un bouton qui ne fait rien a souvent laissé une erreur dans la console. La note liste les erreurs de console et les requêtes en échec depuis l’ouverture de Markspot, et tu retires celles que tu ne veux pas. Les en-têtes et les contenus ne sont jamais gardés.")}</p>`,
+    `<p>${t("A button that does nothing often left an error in the console. The note lists the console errors and failed requests since you turned Markspot on, and you remove the ones you do not want. They are attached by default on <code>localhost</code> only. Headers and bodies are never kept.", "Un bouton qui ne fait rien a souvent laissé une erreur dans la console. La note liste les erreurs de console et les requêtes en échec depuis l’ouverture de Markspot, et tu retires celles que tu ne veux pas. Elles ne sont jointes par défaut que sur <code>localhost</code>. Les en-têtes et les contenus ne sont jamais gardés.")}</p>`,
     `<pre class="mock" tabindex="0"><code>${t("1 error, 1 failed request", "1 erreur, 1 requête en échec")}\nTypeError: plan is undefined\nPOST /api/checkout 500 (212 ms)</code></pre>`,
   ),
   feature(
@@ -168,7 +170,7 @@ ${[
   ),
   feature(
     t("Covers what is private", "Couvre ce qui est privé"),
-    `<p>${t("Filled password, code and card fields, tokens of a known shape and frames from another site are painted over in both screenshots, before they are kept. A secret with no known shape stays visible: look at the preview before you save.", "Les champs remplis de mot de passe, de code et de carte, les jetons de forme connue et les cadres d’un autre site sont recouverts dans les deux images avant d’être gardés. Un secret sans forme connue reste visible : regarde l’aperçu avant d’enregistrer.")}</p>`,
+    `<p>${t("Filled password, code and card fields, tokens of a known shape and frames from another site are painted over in both screenshots, before they are kept. A secret with no known shape stays visible: look at the preview before you save. Images that an AI adds to its own notes are not covered.", "Les champs remplis de mot de passe, de code et de carte, les jetons de forme connue et les cadres d’un autre site sont recouverts dans les deux images avant d’être gardés. Un secret sans forme connue reste visible : regarde l’aperçu avant d’enregistrer. Les images qu’une IA ajoute à ses propres notes ne sont pas couvertes.")}</p>`,
     clip("masks", t("Password, card and token fields covered by dark rectangles in the note", "Champs de mot de passe, de carte et de jeton couverts par des rectangles sombres dans la note")),
   ),
   feature(
@@ -191,11 +193,11 @@ ${[
 <ol>
 <li><h3>${t("The extension", "L’extension")}</h3><p>${t("Marks the page and takes the screenshots, in Chrome or Brave.", "Marque la page et prend les captures, dans Chrome ou Brave.")}</p></li>
 <li><h3>${t("The local program", "Le programme local")}</h3><p>${t("The browser starts it. It writes each note in a folder, as JSON and PNG files. It opens no network port.", "Le navigateur le lance. Il écrit chaque note dans un dossier, en fichiers JSON et PNG. Il n’ouvre aucun port réseau.")}</p></li>
-<li><h3>${t("The MCP server", "Le serveur MCP")}</h3><p>${t("Claude Code or Codex starts it. It reads the notes and writes the answers.", "Claude Code ou Codex le lance. Il lit les notes et écrit les réponses.")}</p></li>
-<li class="agent"><h3>Claude Code, Codex</h3><p>${t("Your own session, with your own permissions. It fixes the code of your project.", "Ta propre session, avec tes propres permissions. Elle corrige le code de ton projet.")}</p></li>
+<li><h3>${t("The MCP server", "Le serveur MCP")}</h3><p>${t(`${agent} starts it. It reads the notes and writes the answers.`, `${agent} le lance. Il lit les notes et écrit les réponses.`)}</p></li>
+<li class="agent"><h3>Claude Code, Codex${since("0.6.1")}</h3><p>${t("Your own session, with your own permissions. It fixes the code of your project.", "Ta propre session, avec tes propres permissions. Elle corrige le code de ton projet.")}</p></li>
 </ol>
 </div>
-<p class="outside">${t("What leaves this frame: what your session sends to its model when it reads a note, under your own Claude or OpenAI account. Nothing goes to the developer of Markspot.", "Ce qui sort de ce cadre : ce que ta session envoie à son modèle quand elle lit une note, avec ton propre compte Claude ou OpenAI. Rien ne va au développeur de Markspot.")}</p>
+<p class="outside">${t("What leaves this frame: what your session sends to its model when it reads a note, under your own Claude or OpenAI account, and your notes if you connect Claude Desktop or another computer of yours. Nothing goes to the developer of Markspot.", "Ce qui sort de ce cadre : ce que ta session envoie à son modèle quand elle lit une note, avec ton propre compte Claude ou OpenAI, et tes notes si tu relies Claude Desktop ou un autre de tes ordinateurs. Rien ne va au développeur de Markspot.")}</p>
 </section>
 
 <section class="limits" aria-labelledby="limits">

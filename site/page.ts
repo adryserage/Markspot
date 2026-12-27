@@ -116,6 +116,8 @@ function simulate(texts: Texts, field: HTMLElement, inspector: HTMLElement): voi
   type Spot = (typeof spots)[number];
   let open: { card: HTMLElement; spot: Spot } | null = null;
   let busy = false;
+  /** "Fix them for me" runs: until it ends, the pins and the cards wait. */
+  let auto = false;
 
   const place = (box: HTMLElement, target: Element, margin: number) => {
     const from = field.getBoundingClientRect();
@@ -185,6 +187,7 @@ function simulate(texts: Texts, field: HTMLElement, inspector: HTMLElement): voi
     const cancel = make("button", "", spot.fixed ? "OK" : texts.cancel);
     cancel.addEventListener("click", () => close());
     actions.append(cancel);
+    actions.hidden = auto;
     if (spot.fixed) card.append(make("b", "", texts.reply), make("p", "", mistake.reply));
     else {
       const send = make("button", "send", texts.send);
@@ -241,7 +244,7 @@ function simulate(texts: Texts, field: HTMLElement, inspector: HTMLElement): voi
     const left = spots.filter((s) => !s.fixed).length;
     showCount(left);
     busy = false;
-    fixAll.disabled = false;
+    fixAll.disabled = auto;
     layout();
     if (card.isConnected) await openCard(spot, card.contains(document.activeElement) || document.activeElement === document.body);
     else inspect(spot.element);
@@ -279,20 +282,25 @@ function simulate(texts: Texts, field: HTMLElement, inspector: HTMLElement): voi
   };
 
   for (const spot of spots) {
-    const start = () => !busy && void openCard(spot, true);
+    const start = () => !busy && !auto && void openCard(spot, true);
     spot.pin.addEventListener("click", start);
     // The link keeps its job: only its pin opens a note.
     if (spot.element.tagName !== "A") spot.element.addEventListener("click", start);
   }
-  field.addEventListener("keydown", (event) => event.key === "Escape" && !busy && close());
+  field.addEventListener("keydown", (event) => event.key === "Escape" && !busy && !auto && close());
   fixAll.addEventListener("click", async () => {
+    if (auto || busy) return;
+    auto = fixAll.disabled = true;
     for (const spot of spots.filter((s) => !s.fixed)) {
       await openCard(spot, false);
       await wait(350);
-      if (open?.spot === spot) await work(spot, open.card, open.card.querySelector<HTMLElement>(".comment")!);
+      if (open) await work(spot, open.card, open.card.querySelector<HTMLElement>(".comment")!);
       await wait(700);
     }
+    auto = false;
     close(false);
+    // The button that had the focus is gone: the link in its place takes it.
+    if (document.activeElement === document.body) inspector.querySelector<HTMLElement>(".count .button")?.focus({ preventScroll: true });
   });
   field.addEventListener("pointermove", ({ target }) => {
     const element = target instanceof HTMLElement && !layer.contains(target) ? target.closest<HTMLElement>("[data-mistake], h1, p, a") : null;

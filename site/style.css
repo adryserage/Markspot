@@ -89,6 +89,7 @@ code, pre, kbd { font-family: "Atkinson Mono", ui-monospace, Menlo, Consolas, mo
 .card .rest { visibility: hidden; }
 .card.ok > strong { color: var(--done); }
 .card.ok .comment { border: 0; padding: 0; color: var(--muted); }
+.card .actions[hidden] { display: none; }
 .card .actions { justify-content: flex-end; gap: 8px; }
 .card button { padding: 10px 14px; border: 2px solid var(--mist); border-radius: 9px; background: var(--paper); font-weight: 700; line-height: 1.1; }
 .card button:hover { border-color: var(--ink); }

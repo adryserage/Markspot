@@ -191,8 +191,8 @@ export async function buildSite(out: string): Promise<void> {
         "home",
         t("Markspot: click what is wrong on a page, Claude Code fixes it", "Markspot : clique sur ce qui cloche, Claude Code le corrige"),
         t(
-          "A free, open source browser extension. Mark a spot on a web page and leave a note: Claude Code or Codex finds the source file, fixes it and answers on the page.",
-          "Une extension de navigateur libre et gratuite. Marque un endroit d’une page et laisse une note : Claude Code ou Codex trouve le fichier source, le corrige et répond dans la page.",
+          "A free, open source browser extension. Mark a spot on a web page and leave a note: Claude Code finds the source file, fixes it and answers on the page.",
+          "Une extension de navigateur libre et gratuite. Marque un endroit d’une page et laisse une note : Claude Code trouve le fichier source, le corrige et répond dans la page.",
         ),
         landing(c),
       ),
