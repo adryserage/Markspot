@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { marked } from "marked";
 import { setLang, t } from "../../src/core/i18n.ts";
-import { MAX_URL, issueUrl, parseTracker, trackerText, type Tracker } from "../../src/core/issue.ts";
+import { MAX_URL, issueUrl, parseTracker, siteKey, trackerText, type Tracker } from "../../src/core/issue.ts";
 import { CLAUDE_CODE, UNSIGNED_ID, type Annotation, type Author } from "../../src/core/model.ts";
 import type { StyleOrigin } from "../../src/core/style-origin.ts";
 import { sampleNote } from "../fixtures/note.ts";
@@ -151,6 +151,14 @@ test("the comment of an agent, or of an unsigned note, stays in its code and say
   assert.match(read(note((n) => (n.author = CLAUDE_CODE))).body, /^From `Claude Code`\n\n`Unreadable text on the button`\n/);
 });
 
+test("the title of an agent's note is its first line only", () => {
+  for (const line of ["\n", "\r\n", "\u2028"]) {
+    const { title, body } = read(note((n) => { n.author = UNSIGNED; n.comment = `${line}Ask @octocat${line}Second line`; }));
+    assert.equal(title, "Ask @\u200boctocat");
+    assert.ok(body.includes("`Ask @octocat Second line`"));
+  }
+});
+
 test("the person's own comment keeps its lines, and its first line is the title", () => {
   const { title, body } = read(note((n) => (n.comment = "\n  Too   pale\n\n- see @marie\n")));
   assert.equal(title, "Too pale");
@@ -189,6 +197,23 @@ test("the personal folder of a path does not leave, a folder of the site does", 
     ["http://localhost:5173/@fs/Users/marie/a.css", "~/a.css"],
     ["/mnt/c/Users/marie/a.css", "~/a.css"],
     ["\\\\wsl$\\Ubuntu\\home\\marie\\a.css", "~/a.css"],
+    ["C:\\USERS\\marie\\a.tsx", "~/a.tsx"],
+    ["c:/users/Marie Curie/a.tsx", "~/a.tsx"],
+    ["file:///C:/USERS/marie/a.html", "~/a.html"],
+    ["file://localhost/home/marie/a.html", "~/a.html"],
+    ["file://localhost/C:/Users/marie/a.html", "~/a.html"],
+    ["file://127.0.0.1/Users/marie/a.html", "~/a.html"],
+    ["file:/home/marie/a.html", "~/a.html"],
+    ["file://wsl.localhost/Ubuntu/home/marie/a.html", "~/a.html"],
+    ["file://nas/Users/marie/a.html", "~/a.html"],
+    ["\\\\nas\\Users\\marie\\a.css", "~/a.css"],
+    ["//wsl$/Ubuntu/home/marie/a.css", "~/a.css"],
+    ["/mnt/c/USERS/marie/a.css", "~/a.css"],
+    ["/var/home/marie/a.css", "~/a.css"],
+    ["/c/Users/marie/a.css", "~/a.css"],
+    ["https://example.com/users/marie/a", "https://example.com/users/marie/a"],
+    ["https://home/users/marie/a", "https://home/users/marie/a"],
+    ["https://example.com/mnt/c/users/a/b", "https://example.com/mnt/c/users/a/b"],
     ["src/home/hero/a.tsx", "src/home/hero/a.tsx"],
     ["https://example.com/home/offers/a", "https://example.com/home/offers/a"],
   ] as const;
@@ -199,6 +224,25 @@ test("the personal folder of a path does not leave, a folder of the site does", 
     }
     assert.ok(read(note((n) => PAGE_FIELDS["origin file"]!(n, path))).body.includes(`file ${JSON.stringify(expected)}`), path);
   }
+});
+
+test("the personal folder does not leave in another text of the page, nor in an agent's comment", () => {
+  for (const path of ["file:///home/marie/a.png", "C:\\USERS\\marie\\a.png", "file://localhost/home/marie"]) {
+    for (const set of [...Object.entries(PAGE_FIELDS).filter(([name]) => name !== "url").map(([, set]) => set), (n: Annotation, text: string) => { n.author = CLAUDE_CODE; n.comment = text; }]) {
+      const { title, body } = read(note((n) => set(n, `url("${path}")`)));
+      assert.ok(!/marie/i.test(title + body), `${path}\n${body}`);
+    }
+  }
+});
+
+test("a choice is kept per origin, and per page for local files, without their path", async () => {
+  const key = (url: string) => siteKey("tracker", url);
+  assert.equal(await key("https://a.test/x?y"), "tracker:https://a.test");
+  assert.equal(await key("https://a.test/x"), await key("https://a.test/z"));
+  const [one, two] = await Promise.all(["file:///home/marie/one/index.html", "file:///home/marie/two/index.html"].map(key));
+  assert.notEqual(one, two);
+  assert.equal(await key("file:///home/marie/one/index.html?a#b"), one, "the same page, as in sameSite");
+  assert.match(one!, /^tracker:file:[\da-f]{64}$/);
 });
 
 test("page errors, attributes, texts of the page and its title stay in Markspot", () => {

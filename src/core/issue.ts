@@ -32,6 +32,17 @@ export function parseTracker(raw: unknown): Tracker | null {
 export const trackerText = (tracker: Tracker): string =>
   tracker.kind === "github" ? tracker.repo : `https://linear.app/team/${tracker.team}`;
 
+/**
+ * The storage key of a choice kept for a site, as sameSite sees it: an origin or, for a page without one (file:),
+ * the page itself, by a fingerprint: its path can hold the user name.
+ */
+export async function siteKey(name: string, url: string): Promise<string> {
+  const { origin, protocol, host, pathname } = new URL(url);
+  if (origin !== "null") return `${name}:${origin}`;
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${protocol}//${host}${pathname}`));
+  return `${name}:${protocol}${Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** The whole address, encoded. Measured on GitHub: 6000 characters of body pass, 7000 fail. Linear gives no limit. */
 export const MAX_URL = 6000;
 /** Encoded lengths: together with the labels, they leave room for a comment. */
@@ -51,12 +62,28 @@ function clip(text: string, max: number): string {
   return `${kept.trimEnd()}…`;
 }
 
-/** A value written by the page or by an agent, without its secrets, on one line. */
-const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " "));
+const NAME = String.raw`[^\\/:"'\x60<>|\r\n]{1,64}`;
+/**
+ * A personal folder, which holds the user name, in a full path: behind file:, a Windows drive or share, Vite's /@fs
+ * or WSL. Whatever the case: Windows ignores it.
+ */
+const HOME = new RegExp(
+  `(?:${[
+    String.raw`file:(?://[^/\s]*(?:/[^/\s:]+(?=/+home/))?)?(?:/*[a-z]:)?`,
+    String.raw`(?:[\w-]{1,30}://[^/\s]*)?/@fs(?:/+[a-z]:)?`,
+    String.raw`(?<![a-z\d])[a-z]:`,
+    String.raw`(?<![\w.%-])/(?:mnt|cygdrive)/[a-z]`,
+    String.raw`\\\\[^\\/\s]+(?:\\[^\\/\s]+)??`,
+    String.raw`(?<![\w:/])//wsl[^/\s]*/[^/\s]+`,
+  ].join("|")})${String.raw`[\\/]+(?:home|users)[\\/]+`}(?:${NAME}[\\\\/]+|${NAME.replace("\\r\\n", "\\s")})`,
+  "gi",
+);
+/** The same at the start of a path, without what tells it from a folder of the site: only for a file. */
+const HOME_START = new RegExp(`^/+(?:(?:var|usr|export|[a-z])/)?(?:home|Users)/+${NAME}/+`);
 
-/** The personal folder at the start of a path, which holds the user name: also behind file://, Vite's /@fs, and WSL. */
-const HOME = /^(?:(?:[\w-]+:\/\/[^/]*)?\/@fs|[\w-]+:\/\/|\/mnt\/[a-z]|[\\/]{2}wsl[^\\/]*[\\/]+[^\\/]+)?(?:\/?[A-Za-z]:[\\/]+[Uu]sers|[\\/]+(?:home|Users))[\\/]+[^\\/]+[\\/]+/;
-const cleanPath = (path: string): string => clean(path.replace(HOME, "~/"));
+/** A value written by the page or by an agent, on one line, without its secrets nor the user name. */
+const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " ").replace(HOME, "~/"));
+const cleanPath = (path: string): string => clean(path.replace(HOME_START, "~/"));
 
 /** image: the close-up is in the clipboard, and the ticket says to paste it. */
 export function issueUrl(tracker: Tracker, { author, page, comment, mark }: Annotation, { image }: { image: boolean }): string {
@@ -69,8 +96,9 @@ export function issueUrl(tracker: Tracker, { author, page, comment, mark }: Anno
     return kept;
   };
 
-  const raw = own ? maskSecrets(comment).trim() : clean(comment);
-  const firstLine = flat(raw.split("\n")[0]!);
+  const masked = maskSecrets(comment).trim();
+  const raw = own ? masked : clean(masked);
+  const firstLine = (own ? flat : clean)(masked.split(/[\r\n\u2028\u2029]/)[0]!);
   // The whole comment is in the body: a shorter title loses nothing.
   const title = clip(own ? firstLine : firstLine.replaceAll("@", "@\u200b"), MAX.title);
   // An open <pre> or <!-- would let what the page wrote, further down, out of its backticks.

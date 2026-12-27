@@ -85,15 +85,15 @@ export function commentForm(
 export interface IssueDraft {
   /** The repository or the team kept for this site, "" when there is none. */
   tracker: string;
-  /** Copies the close-up, then opens the ticket, unless the form is gone meanwhile (wanted). Returns the message to show. */
-  open(tracker: string, wanted: () => boolean): Promise<{ text: string; error: boolean }>;
+  /** Copies the close-up, then opens the ticket, unless the form is gone meanwhile (wanted). Returns the message to show; changed: the note is to be read again first. */
+  open(tracker: string, wanted: () => boolean): Promise<{ text: string; error: boolean; changed?: NoteView }>;
 }
 
 /** The button follows the choice kept for the site; the field takes both. */
 export const issueLabel = (tracker: string): string => t(parseTracker(tracker)?.kind === "linear" ? "issue.linear" : "issue.github");
 
 /** The form that opens a ticket, both in the menu and in a note's card. It says what leaves, each time. */
-export function issueForm(draft: IssueDraft, handlers: { done(text: string): void; cancel(): void }): HTMLFormElement {
+export function issueForm(draft: IssueDraft, handlers: { done(text: string, changed?: NoteView): void; cancel(): void }): HTMLFormElement {
   const form = el("form", "menu-edit issue-form");
   const open = el("button", "primary", t("issue.open"));
   const field = new CommentField({
@@ -122,11 +122,11 @@ export function issueForm(draft: IssueDraft, handlers: { done(text: string): voi
       return field.focus();
     }
     open.disabled = true;
-    const { text, error } = await draft.open(field.value, () => form.isConnected);
+    const { text, error, changed } = await draft.open(field.value, () => form.isConnected);
     open.disabled = false;
     if (!form.isConnected) return;
-    if (error) message.textContent = text;
-    else handlers.done(text);
+    if (error && !changed) message.textContent = text;
+    else handlers.done(text, changed);
   });
   return form;
 }
@@ -780,9 +780,9 @@ export class NotesMenu {
     this.#message.textContent = ""; // the one of the ticket before
     item.replaceChildren(
       issueForm(this.actions.issue(note), {
-        done: (text) => {
+        done: (text, changed) => {
           this.cancelEdit();
-          this.#say(text, false);
+          this.#say(text, changed !== undefined);
         },
         cancel: () => this.cancelEdit(),
       }),

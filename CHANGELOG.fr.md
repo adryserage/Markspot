@@ -8,6 +8,10 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 - « Créer une issue GitHub », dans la fiche d'une note ouverte et dans le menu, ouvre un onglet avec l'issue déjà remplie : ton commentaire, l'adresse de la page, l'élément, son composant et ses styles. Tu la relis là-bas et tu la valides toi-même. Le gros plan masqué va dans le presse-papiers, prêt à coller. Linear marche aussi : colle l'adresse d'une équipe. Le choix est gardé pour chaque site. Le texte part chez GitHub ou Linear dès l'ouverture de l'onglet, et le formulaire le dit. Aucune permission nouvelle, aucun jeton. ([#145](https://github.com/adryserage/Markspot/issues/145))
 
+### Corrections
+
+- Les fichiers locaux (`file://`) ne partagent plus un seul choix « Envoyer à » : chaque page garde le sien. Choisis de nouveau la session, une fois, pour ces pages. ([#145](https://github.com/adryserage/Markspot/issues/145))
+
 ## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.

@@ -1,11 +1,16 @@
 // Test on the dedicated Chrome (CDP 127.0.0.1:9223): "Create a GitHub issue". Opens a ticket from the card,
 // then from the menu, and reads the address of the tab and the clipboard. github.com and linear.app are
-// answered here: nothing leaves the computer.
+// answered here: nothing leaves the computer. Then the note changes in the notes folder: another comment, a reply
+// with a screenshot nobody signed, no signature at all.
 // Run: npm run build && npm run e2e issue
 
 import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { chromium, type CDPSession, type Page } from "playwright-core";
 import { fr } from "../../src/core/i18n.ts";
+import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store.ts";
+import { PNG, sampleNote } from "../fixtures/note.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
@@ -27,7 +32,14 @@ const shows = async (text: string) => (await flat(dom)).some((n) => textOf(n) ==
 const cls = (name: string) => (n: FlatNode) => n.nodeName === "BUTTON" && classes(n).includes(name);
 /** The button of a row of the menu, not the one of the card. */
 const inRow = (label: string) => (n: FlatNode, text: string) => button(label)(n, text) && classes(n).includes("small");
-const imageCopied = () => page!.evaluate(async () => (await navigator.clipboard.read())[0]?.types.includes("image/png") ?? false);
+/** The button of the card, whatever it names. */
+const inCard = (label: string) => (n: FlatNode, text: string) => button(label)(n, text) && !classes(n).includes("small");
+const hasButton = async (pick: (n: FlatNode, text: string) => boolean) => (await flat(dom)).some((n) => pick(n, textOf(n)));
+/** The width of the image in the clipboard, 0 without one. */
+const copiedWidth = () => page!.evaluate(async () => {
+  const [item] = await navigator.clipboard.read();
+  return item?.types.includes("image/png") ? (await createImageBitmap(await item.getType("image/png"))).width : 0;
+});
 const tickets = () => context.pages().filter((p) => /^https:\/\/(github\.com|linear\.app)\//.test(p.url()));
 
 /** Replaces what the field holds, then goes to "Open" with Enter, which opens nothing by itself. */
@@ -40,7 +52,7 @@ async function chooseTracker(text: string): Promise<void> {
   await page!.waitForTimeout(500);
   assert.equal(tickets().length, 0, "Enter in the field opens nothing");
 }
-async function openTicket(press: () => Promise<void>): Promise<URL> {
+async function openTicket(press: () => Promise<void>, covered = true): Promise<URL> {
   const opening = context.waitForEvent("page", { timeout: 15_000 });
   await press();
   const tab = await opening;
@@ -48,7 +60,8 @@ async function openTicket(press: () => Promise<void>): Promise<URL> {
   const address = new URL(tab.url());
   await tab.close();
   await page!.bringToFront();
-  assert.ok(await imageCopied(), "the close-up is in the clipboard");
+  const width = await copiedWidth();
+  assert.ok(covered ? width > 300 : width === 0, `the clipboard has ${covered ? "the covered close-up" : "no image"} (${width})`);
   await page!.evaluate(() => navigator.clipboard.writeText("empty"));
   return address;
 }
@@ -114,9 +127,75 @@ try {
   assert.equal(linear.origin + linear.pathname, "https://linear.app/team/ENG/new");
   assert.ok(linear.searchParams.get("description")!.includes("- Élément : `#acheter`"));
   await until(async () => (await flat(dom)).some((n) => inRow("Créer un ticket Linear")(n, textOf(n))));
+  assert.ok(await hasButton(inCard("Créer un ticket Linear")), "the card that stayed open names Linear too");
   await click(page, dom, inRow("Créer un ticket Linear"), "Créer un ticket Linear in the menu");
-  await page.keyboard.press("Escape");
+  await chooseTracker("acme/site");
+  await openTicket(() => click(page!, dom, button("Ouvrir"), "Ouvrir"));
+  await until(() => hasButton(inCard("Créer une issue GitHub")));
+  assert.ok(await hasButton(inCard("Créer une issue GitHub")), "and GitHub again");
   console.log("ok: opened from the menu, on GitHub then on Linear");
+
+  // Edited elsewhere while the form is open: the new comment does not leave before the person has read it.
+  const config = await loadConfig();
+  const [store, agent] = [await openHostStore(config), await openAgentStore(config)];
+  const current = async () => (await store.list({ urlPrefix: url }))[0]!;
+  const { id } = (await current()).annotation;
+  const openForm = async () => {
+    await click(page!, dom, inCard("Créer une issue GitHub"), "Créer une issue GitHub in the card");
+    await assertTyping(page!, "the field of the ticket takes the typing");
+  };
+  await click(page, dom, cls("menu-toggle"), "menu toggle"); // closes the menu
+  await openForm();
+  assert.equal((await store.editComment(id, "Texte écrit ailleurs")).kind, "edited");
+  await page.waitForTimeout(1500);
+  await click(page, dom, button("Ouvrir"), "Ouvrir");
+  await until(() => shows(fr["issue.changed"]));
+  assert.ok(await shows(fr["issue.changed"]), "the person is asked to read the note again");
+  assert.ok((await flat(dom)).some((n) => classes(n).includes("card-comment") && textOf(n) === "Texte écrit ailleurs"), "the card shows the new comment");
+  assert.equal(tickets().length, 0, "nothing left");
+  await openForm();
+  const edited = await openTicket(() => click(page!, dom, button("Ouvrir"), "Ouvrir"));
+  assert.equal(edited.searchParams.get("title"), "Texte écrit ailleurs");
+  // The same without a form: the open card follows.
+  await store.editComment(id, "Encore changé");
+  await until(() => shows("Encore changé"));
+  assert.ok(await shows("Encore changé"), "the open card shows the comment written elsewhere");
+  console.log("ok: a comment changed elsewhere is read again before it leaves");
+
+  // A signed note, then a reply that nobody signed: only the close-up of the note is copied.
+  const folder = dirname(store.capturePath(id, "zone"));
+  const unsign = async (file: string, change = {}) => {
+    const { integrity: _integrity, ...rest } = JSON.parse(await readFile(file, "utf8"));
+    await writeFile(file, JSON.stringify({ ...rest, ...change }));
+  };
+  await agent.resolve(id, "Corrigé", { kind: "agent", id: "claude-code", name: "Claude" });
+  const reply = { turnId: "01JD8000000000000000000009", resolvedAt: (await current()).resolution!.resolvedAt, text: "Encore", captures: sampleNote(id).captures, pngs: { zone: PNG, context: PNG } };
+  assert.equal((await store.reply(id, reply)).kind, "replied");
+  await unsign(join(folder, "turns", "2.json"));
+  assert.deepEqual([(await current()).verified, (await current()).turns?.at(-1)?.verified], [true, false]);
+  const reopenCard = async () => {
+    await page!.reload();
+    await page!.bringToFront();
+    await startAnnotating(cdp, page!);
+    await until(() => hasButton(cls("pin")));
+    await page!.waitForTimeout(500);
+    await click(page!, dom, cls("pin"), "pin");
+  };
+  await reopenCard();
+  await openForm();
+  const mixed = await openTicket(() => click(page!, dom, button("Ouvrir"), "Ouvrir"));
+  assert.ok(mixed.searchParams.get("body")!.includes(fr["issue.paste"]));
+  // Not signed any more: no image, and the ticket does not ask for it.
+  await unsign(join(folder, "annotation.json"), { comment: "Demande à @octocat", revision: 99 });
+  await until(async () => (await inExtension<boolean>(CDP_URL, `markspot.threads().some((t) => t.verified === false)`)));
+  await reopenCard();
+  await openForm();
+  const unsigned = await openTicket(() => click(page!, dom, button("Ouvrir"), "Ouvrir"), false);
+  assert.ok(!unsigned.searchParams.get("body")!.includes(fr["issue.paste"]));
+  assert.ok(unsigned.searchParams.get("body")!.includes("`Demande à @octocat`"), "the text nobody signed stays in its code");
+  await until(() => shows(fr["issue.openedNoImage"].replace("{error}", fr["issue.uncovered"])));
+  assert.ok(await shows(fr["issue.openedNoImage"].replace("{error}", fr["issue.uncovered"])), "the card says why");
+  console.log("ok: only the close-up signed with the note is copied");
   console.log("issue test passed");
 } finally {
   if (page) {

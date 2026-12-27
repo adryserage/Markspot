@@ -152,7 +152,7 @@ A copied note shows "Copied". The mark stays in this browser.
 
 "Create a GitHub issue", in the card of an open note and on its row in the notes menu, turns the note into a ticket for someone else. It works without the local program, and without a token.
 
-1. Write the repository as `owner/name`, or paste its address. For Linear, paste the address of a team, such as `https://linear.app/acme/team/ENG/active`. The choice is kept for the site, and the button then says "Create a Linear ticket" for a team.
+1. Write the repository as `owner/name`, or paste its address. For Linear, paste the address of a team, such as `https://linear.app/acme/team/ENG/active`. The choice is kept for the site (for a local file, for that file only), and the button then says "Create a Linear ticket" for a team.
 2. Click "Open". Markspot copies the close-up, then opens a new tab with the title and the text already filled in. From the field, Enter goes to that button.
 3. Paste the screenshot in the ticket, read it again and submit it yourself.
 
@@ -161,7 +161,8 @@ The text goes to GitHub or Linear as soon as the tab opens, before you submit. I
 - The ticket holds your comment, the page address, the selector, the component with its source file, the styles and where they are written. Known secrets are masked, and your personal folder in a path becomes `~/`.
 - Page errors, the element's text and attributes, the page title and the thread are left out.
 - An address has a maximum length. A note that is too long loses first where its styles are written, then the styles, then the end of the comment, and the ticket says it was shortened.
-- The screenshot of a note written by an agent, or not signed, is not copied: Markspot did not cover it. The browser only copies an image on an `https` page or on `localhost`; otherwise the message says that the screenshot was not copied.
+- If the comment changed elsewhere since you opened the note, nothing opens: Markspot shows the new one, to read first.
+- Only the close-up taken with the note is copied, not the one of a later reply. For a note written by an agent, or not signed, none is copied, and none with a local program older than the extension: Markspot cannot confirm that it covered it. The browser only copies an image on an `https` page or on `localhost`; otherwise the message says that the screenshot was not copied.
 - GitHub Enterprise is not supported.
 
 ### Exporting notes

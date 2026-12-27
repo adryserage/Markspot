@@ -132,6 +132,8 @@ class Overlay {
   #page = "";
   /** The repository or the team kept for this site, "" when there is none. */
   #tracker = "";
+  /** The button of the open card that names it. */
+  #cardIssue: HTMLButtonElement | null = null;
   #port: chrome.runtime.Port | null = null;
   #target: Element | null = null;
   #dragStart: { x: number; y: number } | null = null;
@@ -831,10 +833,10 @@ class Overlay {
     this.#notes = site.filter((n) => pageKeyOf(n.annotation.page.url) === this.#page);
     this.#renderPins();
     this.#menu.update(this.#notes, this.#site);
-    // Reopened or fixed again elsewhere: the card would show the diff of an earlier fix.
+    // Reopened or fixed again elsewhere: the card would show the diff of an earlier fix. Edited elsewhere: an earlier comment.
     const card = this.#cardNote;
     const fresh = card && this.#site.find((n) => n.annotation.id === card.annotation.id);
-    if (fresh && !this.#cardCancel && fresh.resolution?.resolvedAt !== card.resolution?.resolvedAt) void this.#openCard(fresh);
+    if (fresh && !this.#cardCancel && (fresh.resolution?.resolvedAt !== card.resolution?.resolvedAt || fresh.annotation.comment !== card.annotation.comment)) void this.#openCard(fresh);
     else this.#showUndo?.();
   }
 
@@ -937,18 +939,19 @@ class Overlay {
   #setTracker(tracker: string): void {
     this.#tracker = tracker;
     this.#menu.setTracker(tracker);
+    if (this.#cardIssue) this.#cardIssue.textContent = issueLabel(tracker);
   }
 
   /** "Create a GitHub issue": the close-up goes to the clipboard, the text to the address of a new tab. */
   #issue({ annotation }: NoteView): IssueDraft {
-    // Only a capture taken by the extension went through the masks.
+    // Only a capture taken by the extension went through the masks, and only the signature of the note proves it.
     const covered = annotation.author.kind === "user" && annotation.source.kind === "extension";
-    const reading = covered ? ask({ type: "thumbnail", id: annotation.id }) : null;
+    const reading = covered ? ask({ type: "thumbnail", id: annotation.id, original: true }) : null;
     const copyShot = async (): Promise<string | null> => {
       if (!reading) return t("issue.uncovered");
       const shot = await reading;
       if (!shot.ok) return shot.error;
-      if (shot.type !== "thumbnail" || !shot.png) return t("issue.noImage");
+      if (shot.type !== "thumbnail" || !shot.png) return t("issue.uncovered");
       return copyPng(new Blob([fromBase64(shot.png)], { type: "image/png" }));
     };
     return {
@@ -957,8 +960,12 @@ class Overlay {
         // Before the tab opens: the browser refuses the clipboard to a page behind another.
         const missing = await copyShot();
         if (!wanted()) return { text: "", error: true };
-        const reply = await ask({ type: "openIssue", id: annotation.id, tracker, image: missing === null });
+        const reply = await ask({ type: "openIssue", id: annotation.id, tracker, comment: annotation.comment, image: missing === null });
         if (!reply.ok) return { text: t("issue.notOpened", { error: reply.error }), error: true };
+        if (reply.type === "changed") {
+          this.#upsert(reply.note);
+          return { text: t("issue.changed"), error: true, changed: reply.note };
+        }
         this.#setTracker(trackerText(parseTracker(tracker)!));
         return { text: missing === null ? t("issue.opened") : t("issue.openedNoImage", { error: missing }), error: false };
       },
@@ -1120,7 +1127,8 @@ class Overlay {
     if (form.isConnected) field.focus();
   }
 
-  async #openCard(note: NoteView): Promise<void> {
+  /** problemText: why the card opens again. */
+  async #openCard(note: NoteView, problemText = ""): Promise<void> {
     const { annotation, resolution } = note;
     const panel = el("div", "panel card");
     panel.setAttribute("role", "dialog");
@@ -1195,7 +1203,8 @@ class Overlay {
     const remove = el("button", "ghost danger-text", t("common.delete"));
     remove.type = "button";
     const problem = el("p", "hint error");
-    problem.hidden = true;
+    problem.textContent = problemText;
+    problem.hidden = !problemText;
     let disarmTimer = 0;
     const disarm = () => {
       clearTimeout(disarmTimer);
@@ -1269,7 +1278,7 @@ class Overlay {
       const error = await copyPng(new Blob([fromBase64(png)], { type: "image/png" }));
       say(error && t("copy.failed", { error }), t("copy.imageDone"));
     });
-    const issue = resolution || annotation.undoes ? null : el("button", "ghost", issueLabel(this.#tracker));
+    const issue = this.#cardIssue = resolution || annotation.undoes ? null : el("button", "ghost", issueLabel(this.#tracker));
     if (issue) {
       issue.type = "button";
       issue.addEventListener("click", (e) => {
@@ -1282,10 +1291,10 @@ class Overlay {
           actions.hidden = false;
         };
         const form = issueForm(this.#issue(note), {
-          done: (text) => {
+          done: (text, changed) => {
             restore();
-            issue.textContent = issueLabel(this.#tracker);
-            say(null, text);
+            if (changed) void this.#openCard(changed, text);
+            else say(null, text);
           },
           cancel: restore,
         });

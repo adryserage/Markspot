@@ -171,7 +171,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     pngs: z.object({ zone: Base64Schema, context: Base64Schema }),
   }),
   z.object({ type: z.literal("turns"), requestId: z.number().int(), id: AnnotationIdSchema, after: z.number().int().nonnegative(), before: z.number().int().positive() }),
-  z.object({ type: z.literal("capture"), requestId: z.number().int(), id: AnnotationIdSchema }),
+  z.object({ type: z.literal("capture"), requestId: z.number().int(), id: AnnotationIdSchema, original: z.boolean().optional() }),
   z.object({
     type: z.literal("edit"),
     requestId: z.number().int(),
