@@ -97,6 +97,7 @@ export function ticketView({ id, seq }: Annotation, card: Card): HTMLElement {
       for (const { author, text } of ticket.comments) comments.append(el("p", "", t("ticket.comment", { author, text })));
       box.append(comments);
     }
+    if (!link.here) box.append(el("p", "hint", t("ticket.elsewhere")));
     // A page without a site (file:) has no choice to keep.
     if (location.origin !== "null") {
       const choice = el("label", "ticket-sync");
@@ -111,6 +112,7 @@ export function ticketView({ id, seq }: Annotation, card: Card): HTMLElement {
       box.append(choice, el("p", "hint", t("ticket.warning")));
     }
     const actions = el("div", "actions");
+    if (!link.here) actions.append(button(t("ticket.here"), "ghost", () => void change({ type: "linkTicket", id, address: link.url }, () => show(ticket))));
     actions.append(button(t("ticket.unlink"), "ghost", () => void change({ type: "linkTicket", id, address: null }, () => show(ticket))));
     box.append(actions);
   }

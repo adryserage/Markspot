@@ -30,9 +30,9 @@ if (state.offline) {
   process.stderr.write("error connecting to api.github.com");
   process.exitCode = 1;
 } else if (query.startsWith("mutation")) {
-  state.comments.push({ id: "c" + state.calls, body: variables.body, createdAt: new Date().toISOString(), viewerDidAuthor: true, author: { login: "ada" } });
+  state.comments.push({ id: "c" + state.calls, body: variables.body, createdAt: new Date().toISOString(), viewerDidAuthor: true, author: { login: "ada", id: "U_ada" } });
   say({ addComment: { subject: { id: "I" } } });
-} else say({ repository: { issue: { id: "I", closed: state.closed, comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: state.comments } } } });
+} else say({ viewer: { id: "U_ada" }, repository: { issue: { id: "I", closed: state.closed, comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: state.comments } } } });
 fs.writeFileSync(${JSON.stringify(STATE)} + ".tmp", JSON.stringify(state));
 fs.renameSync(${JSON.stringify(STATE)} + ".tmp", ${JSON.stringify(STATE)});
 `;

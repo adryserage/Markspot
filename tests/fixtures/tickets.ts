@@ -3,7 +3,7 @@
 import type { Keychain } from "../../src/host/keychain.ts";
 import type { Ran, RunProgram } from "../../src/host/program.ts";
 
-export interface FakeComment { id: string; body: string; at: string; author: string; mine: boolean }
+export interface FakeComment { id: string; body: string; at: string; author: string; /** Added by the local program. */ added: boolean }
 interface Issue { closed: boolean; comments: FakeComment[] }
 
 /** What goes wrong at the next calls. lost: the request is done, and its reply never arrives. */
@@ -11,6 +11,8 @@ export type Trouble = "offline" | "denied" | "unauthorized" | "notFound" | "limi
 
 export class FakeService {
   issue: Issue = { closed: false, comments: [] };
+  /** The account of gh, or of the Linear key. */
+  account = "ada";
   /** Each request that got to the program or to the network. */
   calls: { kind: "read" | "add" | "find"; body: string; extra: unknown }[] = [];
   trouble: Trouble = null;
@@ -24,11 +26,11 @@ export class FakeService {
   delay: () => Promise<void> = async () => undefined;
 
   get added() {
-    return this.issue.comments.filter(({ mine }) => mine);
+    return this.issue.comments.filter(({ added }) => added);
   }
 
-  write(author: string, body: string, mine = false, at = Date.now()): FakeComment {
-    const comment = { id: `c${this.issue.comments.length}`, body, at: new Date(at).toISOString(), author, mine };
+  write(author: string, body: string, at = Date.now(), added = false): FakeComment {
+    const comment = { id: `c${this.issue.comments.length}`, body, at: new Date(at).toISOString(), author, added };
     this.issue.comments.push(comment);
     return comment;
   }
@@ -55,15 +57,15 @@ export class FakeService {
     if (trouble === "limited") return say(403, { message: `You have exceeded a secondary rate limit ${this.leak}` }, "Retry-After: 300\r\n");
     if (trouble === "broken") return { ...say(502, null), stdout: `HTTP/2.0 502 Bad Gateway\nContent-Type: text/html\r\n\r\n<html>${this.leak}` };
     if (kind === "add") {
-      this.write("ada", variables.body!, true);
+      this.write(this.account, variables.body!, Date.now(), true);
       if (trouble === "lost") return { code: null, stdout: "", stderr: this.leak, timedOut: true };
       return say(200, { data: { addComment: { subject: { id: "I_1" } } } });
     }
     const all = this.issue.comments;
     const end = variables.before ? Number(variables.before) : all.length;
     const start = Math.max(0, end - this.pageSize);
-    const nodes = all.slice(start, end).map(({ id, body, at, author, mine }) => ({ id, body, createdAt: at, viewerDidAuthor: mine, author: { login: author } }));
-    return say(200, { data: { repository: { issue: { id: "I_1", closed: this.issue.closed, comments: { pageInfo: { hasPreviousPage: start > 0, startCursor: String(start) }, nodes } } } } });
+    const nodes = all.slice(start, end).map(({ id, body, at, author }) => ({ id, body, createdAt: at, viewerDidAuthor: author === this.account, author: { login: author, id: `U_${author}` } }));
+    return say(200, { data: { viewer: { id: `U_${this.account}` }, repository: { issue: { id: "I_1", closed: this.issue.closed, comments: { pageInfo: { hasPreviousPage: start > 0, startCursor: String(start) }, nodes } } } } });
   };
 
   /** Linear's address, as src/host/tickets.ts asks it. */
@@ -84,15 +86,15 @@ export class FakeService {
     if (kind === "find") return all.some(({ id }) => id === variables.id) ? say(200, { data: { comment: { id: variables.id } } }) : error(400, "Entity not found: Comment", "INPUT_ERROR");
     if (kind === "add") {
       if (all.some(({ id }) => id === variables.id)) return error(400, "id already used", "INVALID_INPUT");
-      this.write("ada", variables.body!, true).id = variables.id!;
+      this.write(this.account, variables.body!, Date.now(), true).id = variables.id!;
       if (trouble === "lost") throw new DOMException(`timeout ${this.leak}`, "TimeoutError");
       return say(200, { data: { commentCreate: { success: true } } });
     }
     const newest = [...all].reverse();
     const start = Number(variables.after ?? 0);
-    const nodes = newest.slice(start, start + this.pageSize).map(({ id, body, at, author, mine }) => ({ id, body, createdAt: at, user: { displayName: author, isMe: mine }, externalUser: null, botActor: null }));
+    const nodes = newest.slice(start, start + this.pageSize).map(({ id, body, at, author }) => ({ id, body, createdAt: at, user: { displayName: author, id: `u-${author}` }, externalUser: null, botActor: null }));
     const ended = this.issue.closed ? new Date().toISOString() : null;
-    return say(200, { data: { issue: { id: "i1", url: `https://linear.app/${this.workspace}/issue/WEB-7/titre`, completedAt: ended, canceledAt: null, state: { type: ended ? "completed" : "started" }, comments: { pageInfo: { hasNextPage: start + this.pageSize < all.length, endCursor: String(start + this.pageSize) }, nodes } } } });
+    return say(200, { data: { viewer: { id: `u-${this.account}` }, issue: { id: "i1", url: `https://linear.app/${this.workspace}/issue/WEB-7/titre`, completedAt: ended, canceledAt: null, state: { type: ended ? "completed" : "started" }, comments: { pageInfo: { hasNextPage: start + this.pageSize < all.length, endCursor: String(start + this.pageSize) }, nodes } } } });
   };
 }
 

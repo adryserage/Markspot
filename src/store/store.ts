@@ -29,7 +29,7 @@ import { randomBytes } from "node:crypto";
 import { constants, watch as fsWatch } from "node:fs";
 import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { ulid } from "ulid";
 import type {
   Annotation,
@@ -48,9 +48,9 @@ import type {
 import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
-import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TicketClaimSchema, TicketLinkSchema, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
+import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TicketClaimSchema, TicketConsentSchema, TicketLinkSchema, TicketTrySchema, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
-import { optionSigned, replySigned, resolutionSigned, sha256, signNote, signOption, signReply, signResolution, signTicketLink, signTicketSent, ticketLinkSigned, ticketMark, ticketSent, verifyNote, type PngHashes } from "./integrity.ts";
+import { isTicketMark, optionSigned, replySigned, resolutionSigned, sha256, signNote, signOption, signReply, signResolution, signTicketAccount, signTicketLink, signTicketSent, ticketLinkSigned, ticketMark, ticketSent, verifyNote, type PngHashes } from "./integrity.ts";
 
 export interface StoreConfig {
   dataDir: string;
@@ -1008,10 +1008,25 @@ export async function openAgentStore(config: StoreConfig): Promise<AgentStore> {
   };
 }
 
-export interface TicketLink { url: string; /** The site of the note when it was linked. */ origin: string; at: string }
+export interface TicketLink {
+  url: string;
+  /** The site of the note when it was linked. */
+  origin: string;
+  at: string;
+  /** The person made this link on this computer. Otherwise it is only shown: a file of the share cannot say which link is the last one. */
+  here: boolean;
+}
 
 /** One try to add an answer to a ticket. Until release, or for 10 minutes, no other browser or computer tries. */
 export interface TicketClaim {
+  /** From now on, this account may have added the answer. */
+  startAs(account: string): Promise<void>;
+  /** An earlier try, whose end is unknown, was made with this account. */
+  triedAs(account: string): boolean;
+  /** The same, with another account. */
+  triedAsOther(account: string): boolean;
+  /** Nobody took over since. */
+  holds(): Promise<boolean>;
   /** The answer is on the ticket: nobody adds it again. */
   sent(): Promise<void>;
   /** The answer is surely not on the ticket: anyone may try again. */
@@ -1022,59 +1037,99 @@ export interface TicketClaim {
 export interface TicketFiles {
   /** null: no link, or one that this person's computers did not sign. */
   link(id: AnnotationId): Promise<TicketLink | null>;
-  setLink(id: AnnotationId, link: TicketLink | null): Promise<"written" | "gone" | "nokey">;
+  setLink(id: AnnotationId, link: Omit<TicketLink, "here"> | null): Promise<"written" | "gone" | "nokey">;
   /** The answer in place. signed: written by one of the person's computers. mark: names it on this ticket. */
   answer(id: AnnotationId, url: string): Promise<{ resolution: Resolution; signed: boolean; mark: string } | null>;
   isSent(id: AnnotationId, mark: string): Promise<boolean>;
   claim(id: AnnotationId, mark: string, now: number): Promise<TicketClaim | "sent" | "busy">;
-  /** The marks of all the answers of this note that left for a ticket. */
-  marks(id: AnnotationId): Promise<string[]>;
+  /** Does this mark name an answer of one of the notes, deleted ones included? */
+  isMark(mark: string): boolean;
+  /** Forgets what this computer kept about the notes that are deleted. */
+  prune(now: number): Promise<void>;
 }
 
 /** A try that did not end: its computer stopped, or the network did in the middle. Longer than any try. */
 export const STALE_CLAIM_MS = 10 * 60_000;
+const OLD_TRY_MS = 24 * 60 * 60_000;
 
-export function openTicketFiles(config: StoreConfig): TicketFiles {
+/** Whole or not at all, even if the program stops. */
+export async function replaceJson(file: string, value: object): Promise<void> {
+  const tmp = join(dirname(file), tmpName("ticket"));
+  await writeFile(tmp, JSON.stringify(value, null, 2), { mode: FILE_MODE });
+  await renameRetry(tmp, file).catch(async (error) => {
+    await unlink(tmp).catch(() => undefined);
+    throw error;
+  });
+}
+
+/** ticketsDir: tickets/ next to the key (ticketsDirOf), on this computer only. */
+export function openTicketFiles(config: StoreConfig, ticketsDir: string): TicketFiles {
   const paths = layout(config);
   const key = config.dispatchKey;
   const linkFile = config.linkFile ?? link;
   /** Never through a link out of the notes folder, and never waiting on a pipe. */
-  const read = (id: AnnotationId, name: string): Promise<unknown> =>
-    readPlain(join(paths.note(id), name), { root: paths.scope, at: [id, name] }).then((bytes) => JSON.parse(bytes.toString("utf8")) as unknown).catch(() => undefined);
+  const readBytes = (id: AnnotationId, name: string) => readPlain(join(paths.note(id), name), { root: paths.scope, at: [id, name] });
+  const parse = (bytes: Buffer): unknown => {
+    try {
+      return JSON.parse(bytes.toString("utf8"));
+    } catch {
+      return undefined;
+    }
+  };
+  const read = (id: AnnotationId, name: string): Promise<unknown> => readBytes(id, name).then(parse, () => undefined);
   const isNote = (id: AnnotationId) => lstat(paths.note(id)).then((found) => found.isDirectory(), () => false);
-  async function replace(id: AnnotationId, name: string, value: object): Promise<void> {
-    const tmp = join(paths.note(id), tmpName("ticket"));
-    await writeFile(tmp, JSON.stringify(value, null, 2), { mode: FILE_MODE });
-    await renameRetry(tmp, join(paths.note(id), name)).catch(async (error) => {
-      await unlink(tmp).catch(() => undefined);
-      throw error;
-    });
+  const replace = (id: AnnotationId, name: string, value: object) => replaceJson(join(paths.note(id), name), value);
+
+  const consentFile = (id: string) => join(ticketsDir, "links", `${id}.json`);
+  const tryFile = (mark: string) => join(ticketsDir, "tries", `${mark}.json`);
+  const readLocal = (file: string): Promise<unknown> => readFile(file).then(parse, () => undefined);
+  const consentOf = async (id: string) => TicketConsentSchema.safeParse(await readLocal(consentFile(id))).data ?? null;
+  async function writeLocal(file: string, value: object): Promise<void> {
+    await mkdir(dirname(file), { recursive: true, mode: DIR_MODE });
+    await replaceJson(file, { schemaVersion: 1, ...value });
   }
-  /** [mark, n] of each ticket-<mark>.<n>.json of the note. */
-  const claimNames = async (id: AnnotationId): Promise<[string, number][]> =>
-    (await readdir(paths.note(id)).catch(() => [])).flatMap((name) => {
-      const found = /^ticket-([0-9a-f]{32})\.([1-9]\d{0,8})\.json$/.exec(name);
-      return found ? [[found[1]!, Number(found[2])] as [string, number]] : [];
-    });
-  const tries = async (id: AnnotationId, mark: string) => (await claimNames(id)).flatMap(([of, n]) => (of === mark ? [n] : [])).sort((a, b) => a - b);
+
+  /** The number of each ticket-<mark>.<n>.json of the note. */
+  const tries = async (id: AnnotationId, mark: string) =>
+    (await readdir(paths.note(id)).catch(() => []))
+      .flatMap((name) => {
+        const found = /^ticket-([0-9a-f]{32})\.([1-9]\d{0,8})\.json$/.exec(name);
+        return found?.[1] === mark ? [Number(found[2])] : [];
+      })
+      .sort((a, b) => a - b);
   const nameOf = (mark: string, n: number) => `ticket-${mark}.${n}.json`;
   const readClaim = async (id: AnnotationId, mark: string, n: number) => TicketClaimSchema.safeParse(await read(id, nameOf(mark, n))).data;
-  const hasSent = async (id: AnnotationId, mark: string, numbers: number[]) =>
-    (await Promise.all(numbers.map((n) => readClaim(id, mark, n)))).some((claim) => ticketSent(key, mark, claim?.sent));
 
   return {
     async link(id) {
-      const parsed = TicketLinkSchema.safeParse(await read(id, "ticket.json"));
-      if (!parsed.success || !ticketLinkSigned(key, id, parsed.data)) return null;
-      const { url, origin, at } = parsed.data;
-      return { url, origin, at };
+      const consent = await consentOf(id);
+      let raw: unknown;
+      try {
+        raw = parse(await readBytes(id, "ticket.json"));
+      } catch (error) {
+        // Taken away by the person's other computer. A share that does not answer takes nothing away.
+        if (consent && code(error) === "ENOENT" && (await isNote(id))) await rm(consentFile(id), { force: true });
+        return null;
+      }
+      const parsed = TicketLinkSchema.safeParse(raw);
+      const found = parsed.success && ticketLinkSigned(key, id, parsed.data) ? parsed.data : null;
+      const here = consent !== null && found?.url === consent.url && found.origin === consent.origin;
+      // Another link took its place: put back later, the old one does not count as chosen.
+      if (consent && !here && (await consentOf(id))?.at === consent.at) await rm(consentFile(id), { force: true });
+      return found && { url: found.url, origin: found.origin, at: here ? consent!.at : found.at, here };
     },
 
     async setLink(id, wanted) {
       if (!key) return "nokey";
       if (!(await isNote(id))) return "gone";
-      if (wanted) await replace(id, "ticket.json", { schemaVersion: 1, ...wanted, sig: signTicketLink(key, id, wanted) });
-      else await rm(join(paths.note(id), "ticket.json"), { force: true });
+      if (wanted) {
+        const { url, origin, at } = wanted;
+        await replace(id, "ticket.json", { schemaVersion: 1, url, origin, at, sig: signTicketLink(key, id, wanted) });
+        await writeLocal(consentFile(id), { url, origin, at });
+      } else {
+        await rm(consentFile(id), { force: true });
+        await rm(join(paths.note(id), "ticket.json"), { force: true });
+      }
       return "written";
     },
 
@@ -1087,28 +1142,65 @@ export function openTicketFiles(config: StoreConfig): TicketFiles {
       return { resolution, signed: replySigned(key, id, raw), mark: ticketMark(key, id, resolution.resolvedAt, url) };
     },
 
-    isSent: async (id, mark) => hasSent(id, mark, await tries(id, mark)),
+    async isSent(id, mark) {
+      const claims = await Promise.all((await tries(id, mark)).map((n) => readClaim(id, mark, n)));
+      return claims.some((claim) => ticketSent(key, mark, claim?.sent));
+    },
 
     async claim(id, mark, now) {
       if (!key || !(await isNote(id))) return "busy";
       const numbers = await tries(id, mark);
-      if (await hasSent(id, mark, numbers)) return "sent";
+      const claims = await Promise.all(numbers.map((n) => readClaim(id, mark, n)));
+      if (claims.some((claim) => ticketSent(key, mark, claim?.sent))) return "sent";
       const last = numbers.at(-1) ?? 0;
+      const seen = TicketTrySchema.safeParse(await readLocal(tryFile(mark))).data;
       if (last > 0) {
-        // Unreadable: being written, or left by a computer that stopped then. Its date says which.
-        const at = (await readClaim(id, mark, last))?.at ?? (await stat(join(paths.note(id), nameOf(mark, last))).then((file) => file.mtimeMs, () => now));
-        if (Math.abs(now - at) < STALE_CLAIM_MS) return "busy";
+        // Timed here since this computer first saw it: the clock of the one that wrote it may be wrong.
+        const of = claims.at(-1)?.id ?? "";
+        if (!seen || seen.n !== last || seen.id !== of || seen.at > now) {
+          await writeLocal(tryFile(mark), { n: last, id: of, at: now });
+          return "busy";
+        }
+        if (now - seen.at < STALE_CLAIM_MS) return "busy";
       }
       // A stale try is not taken away but followed by the next number: of two that see it, only one creates that file.
-      const name = nameOf(mark, last + 1);
-      const claim = { schemaVersion: 1, at: now };
+      const n = last + 1;
+      const name = nameOf(mark, n);
+      let claim: { schemaVersion: 1; id: string; by?: string; sent?: string } = { schemaVersion: 1, id: randomBytes(16).toString("hex") };
       if ((await writeOnce(join(paths.note(id), tmpName("ticket")), join(paths.note(id), name), JSON.stringify(claim), linkFile)) !== "written") return "busy";
+      // Without this file, the wait only starts at the next look.
+      await writeLocal(tryFile(mark), { n, id: claim.id, at: now }).catch(() => undefined);
+      const accounts = claims.flatMap((earlier) => (earlier?.by === undefined ? [] : [earlier.by]));
+      const change = (more: object) => replace(id, name, (claim = { ...claim, ...more }));
       return {
-        sent: () => replace(id, name, { ...claim, sent: signTicketSent(key, mark) }),
-        release: () => rm(join(paths.note(id), name), { force: true }),
+        startAs: (account) => change({ by: signTicketAccount(key, mark, account) }),
+        triedAs: (account) => accounts.includes(signTicketAccount(key, mark, account)),
+        triedAsOther: (account) => accounts.some((by) => by !== signTicketAccount(key, mark, account)),
+        holds: async () => (await tries(id, mark)).at(-1) === n && (await readClaim(id, mark, n))?.id === claim.id,
+        sent: () => change({ sent: signTicketSent(key, mark) }),
+        async release() {
+          await rm(join(paths.note(id), name), { force: true });
+          // The stale try before this one stays stale.
+          if (last > 0 && seen) await writeLocal(tryFile(mark), seen);
+        },
       };
     },
 
-    marks: async (id) => [...new Set((await claimNames(id)).map(([mark]) => mark))],
+    isMark: (mark) => isTicketMark(key, mark),
+
+    async prune(now) {
+      const names = (dir: string) => readdir(join(ticketsDir, dir)).catch(() => []);
+      for (const name of await names("tries")) {
+        const file = join(ticketsDir, "tries", name);
+        const seen = TicketTrySchema.safeParse(await readLocal(file)).data;
+        if (!seen || Math.abs(now - seen.at) > OLD_TRY_MS) await rm(file, { force: true });
+      }
+      for (const name of await names("links")) {
+        const id = name.replace(/\.json$/, "");
+        const isGone = await lstat(paths.note(id as AnnotationId)).then(() => false, (error) => code(error) === "ENOENT");
+        // Not when the whole folder is away, as with a share that is cut off.
+        if (isGone && (await lstat(paths.scope).then(() => true, () => false))) await rm(join(ticketsDir, "links", name), { force: true });
+      }
+    },
   };
 }

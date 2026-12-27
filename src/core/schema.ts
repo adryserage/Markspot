@@ -144,11 +144,17 @@ export const ResolutionSchema = z.object({
 /** <note>/ticket.json. */
 export const TicketLinkSchema = z.object({ schemaVersion: z.literal(1), url: z.string().max(400), origin: z.string().max(2000), at: z.iso.datetime(), sig: z.string() });
 
-/** <note>/ticket-<mark>.<n>.json: an answer is on its way to the ticket, or there (sent: signature). */
-export const TicketClaimSchema = z.object({ schemaVersion: z.literal(1), at: z.number(), sent: z.string().optional() });
+/** tickets/links/<id>.json, next to the key: the link that the person made on this computer. */
+export const TicketConsentSchema = TicketLinkSchema.omit({ sig: true });
 
-/** ticket-sites.json, next to the key. sites: when each origin was turned on. linear: a Linear key is in the system's keychain. */
-export const TicketSettingsSchema = z.object({ schemaVersion: z.literal(1), sites: z.record(z.string(), z.iso.datetime()), linear: z.literal(true).optional() });
+/** <note>/ticket-<mark>.<n>.json: an answer is on its way to the ticket. by: with which account, once it may be there. sent: it is there. Both signed. */
+export const TicketClaimSchema = z.object({ schemaVersion: z.literal(1), id: z.string().max(100), by: z.string().optional(), sent: z.string().optional() });
+
+/** tickets/tries/<mark>.json, next to the key: since when, on the clock of this computer, the last try has not moved. */
+export const TicketTrySchema = z.object({ schemaVersion: z.literal(1), n: z.number(), id: z.string(), at: z.number() });
+
+/** tickets/sites/<sha256 of the origin>.json, next to the key: when this site was turned on. */
+export const TicketSiteSchema = z.object({ schemaVersion: z.literal(1), origin: z.string(), at: z.iso.datetime() });
 
 /** Highest number a message can have: nine digits, as the reader of turns/ accepts. */
 export const TURNS_MAX = 999_999_999;

@@ -40,14 +40,15 @@ export function ticketComment(author: { kind: "user" | "agent"; name: string }, 
   return `${fence}text\n${text}\n${fence}`;
 }
 
-export const TICKET_ERRORS = ["offline", "denied", "notFound", "noTool", "noLogin", "noKey", "rateLimited", "tooMany", "failed"] as const;
+export const TICKET_ERRORS = ["offline", "denied", "notFound", "noTool", "noLogin", "noKey", "rateLimited", "tooMany", "otherAccount", "failed"] as const;
 export type TicketError = (typeof TICKET_ERRORS)[number];
 
 export interface TicketComment { author: string; at: string; text: string }
 
 /** What the card shows of the ticket. */
 export interface TicketView {
-  link: { service: Ticket["service"]; url: string; label: string } | null;
+  /** here: made on this computer. A link made on another one is shown, and followed once the person says so here too. */
+  link: { service: Ticket["service"]; url: string; label: string; here: boolean } | null;
   /** The person turned the sync on for this site, on this computer. */
   sync: boolean;
   state: "open" | "closed" | "unknown";

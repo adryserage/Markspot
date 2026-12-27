@@ -345,6 +345,7 @@ export async function runHost(options: HostOptions): Promise<number> {
   const watcher = store.watch((change) => {
     send(change.kind === "upserted" ? { type: "thread", thread: change.thread } : { type: "removed", id: change.id });
     if (change.kind === "upserted" && change.thread.resolution) void tickets?.resolved(change.thread.annotation.id);
+    if (change.kind === "removed") void tickets?.removed();
   });
   void tickets?.catchUp();
   const decoder = new FrameDecoder();

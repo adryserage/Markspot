@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { agentRecordOf, binDirOf, consumedDirOf, currentPlatform, pathsFor, ticketSitesOf, type Paths, type Platform } from "../core/paths.ts";
+import { agentRecordOf, binDirOf, consumedDirOf, currentPlatform, pathsFor, ticketsDirOf, type Paths, type Platform } from "../core/paths.ts";
 import { HOST_NAME, type Agent } from "../core/protocol.ts";
 import { BROWSER_STEP } from "../core/setup.ts";
 import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browsers.ts";
@@ -18,7 +18,7 @@ import { launcherFor } from "./launcher.ts";
 import { openPage, waitTime } from "./open-page.ts";
 import { hasBlock, psBlock, rcTargets, removeBlock, shBlock, upsertBlock } from "./shell.ts";
 import { systemKeychain, type Keychain } from "../host/keychain.ts";
-import { readTicketSettings } from "../host/tickets.ts";
+import { forgetLinearKey, linearKeyKept } from "../host/ticket-sites.ts";
 import { newDispatchKey, readDispatchKey } from "../store/dispatch.ts";
 
 /** The agents of --agent, in the order of their steps. */
@@ -831,19 +831,26 @@ async function removeAgents(agents: InstallAgent[], ctx: Context, log: Log): Pro
   return left;
 }
 
-/** Returns false if something of ours stays in an agent: the record stays too, and the next uninstall tries only that again. */
+/** Returns false if something of ours stays in an agent or in the keychain: its record stays too, and the next uninstall tries only that again. */
 export async function uninstall(ctx: Context, log: Log): Promise<boolean> {
   const left = await removeAgents([...(ctx.removedAgents ?? []), ...[...ctx.agents].reverse()], ctx, log);
   await revertAll([...browserSteps(ctx), oldLaunchersStep(PATHS.dataDir)], log);
-  await removeLinearKey(ticketSitesOf(PATHS.keyFile), systemKeychain(), log);
+  const forgotten = await removeLinearKey(ticketsDirOf(PATHS.keyFile), systemKeychain(), log);
   await removeLeftovers(PATHS, ctx.dataDir, log);
-  return left.length === 0;
+  return left.length === 0 && forgotten;
 }
 
 /** The key that `markspot linear login` put in the system's keychain. Without a login here, the keychain is left alone. */
-export async function removeLinearKey(settingsFile: string, keychain: Keychain, log: Log): Promise<void> {
-  if (!(await readTicketSettings(settingsFile)).linear) return;
-  await keychain.remove().then(() => log("removed  Linear key"), (error: Error) => log(`skipped  Linear key: ${error.message}`));
+export async function removeLinearKey(ticketsDir: string, keychain: Keychain, log: Log): Promise<boolean> {
+  if (!(await linearKeyKept(ticketsDir))) return true;
+  try {
+    await forgetLinearKey(ticketsDir, keychain);
+    log("removed  Linear key");
+    return true;
+  } catch (error) {
+    log(`skipped  Linear key: ${(error as Error).message}. It may still be there: run markspot uninstall again, or remove "com.markspot.linear" from the keychain by hand`);
+    return false;
+  }
 }
 
 /**
@@ -853,7 +860,9 @@ export async function removeLinearKey(settingsFile: string, keychain: Keychain, 
  * the configuration folder can hold other files (the extension's private key).
  */
 export async function removeLeftovers(paths: Paths, customDataDir: string | undefined, log: Log): Promise<void> {
-  for (const dir of [paths.dataDir, consumedDirOf(paths.keyFile), ticketSitesOf(paths.keyFile)]) {
+  const tickets = ticketsDirOf(paths.keyFile);
+  // Not all of tickets/: it still says that a Linear key is in the keychain, if that key could not be removed.
+  for (const dir of [paths.dataDir, consumedDirOf(paths.keyFile), ...["sites", "links", "tries"].map((name) => join(tickets, name))]) {
     if (!(await exists(dir))) continue;
     try {
       await rm(dir, { recursive: true, force: true });
@@ -862,7 +871,7 @@ export async function removeLeftovers(paths: Paths, customDataDir: string | unde
       log(`skipped  ${dir}: ${(error as Error).message}`);
     }
   }
-  for (const dir of [binDirOf(paths.keyFile), dirname(paths.keyFile), paths.configDir]) {
+  for (const dir of [binDirOf(paths.keyFile), tickets, dirname(paths.keyFile), paths.configDir]) {
     if (!(await exists(dir))) continue;
     try {
       await rmdir(dir);

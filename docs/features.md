@@ -88,14 +88,14 @@ In the card of a resolved note, "Reply" takes a new screenshot of the element, w
 
 In the card of a note, "Link a ticket" takes the address of an issue that already exists: `https://github.com/owner/repo/issues/42` or `https://linear.app/…/issue/ABC-123`. The note keeps this link. "Unlink" removes it, and the ticket does not change.
 
-Nothing leaves your computer until you check "Sync this site's notes with their tickets". The choice is made for each site, on each computer. From then on:
+Nothing leaves your computer until you check "Sync this site's notes with their tickets". The choice is made for each site, on each computer. If your computers share a notes folder, a link made on one shows on the others, which follow it only after you click "Link here too". From then on:
 
 - when a linked note is resolved, the reply is added to the ticket as a comment, once, under your account. Known secrets are masked, and the text is in a code block, so a mention or a link in it does nothing;
 - the card shows whether the ticket is open or closed, and its last three comments. The ticket is read when you open the card, at most once a minute;
 - Markspot never closes a ticket, and a closed ticket does not resolve the note. Both are yours to do;
 - Claude gets neither the link nor the comments of the ticket. They are not messages from you.
 
-A note resolved before you linked it, or before you turned the sync on, stays as it is: its reply is not sent. If the network or the access fails, the note works as usual and the card says what is wrong. The reply goes the next time you open the card, or when the browser starts the local program again.
+A note resolved before you linked it, or before you turned the sync on, stays as it is: its reply is not sent. If the network or the access fails, the note works as usual and the card says what is wrong. The reply goes the next time you open the card, or when the browser starts the local program again. If a try was cut off and you have changed account since, the card asks you to sign in with the first account again, so that the reply is not added twice.
 
 For GitHub, Markspot uses [GitHub CLI](https://cli.github.com): install it and run `gh auth login`. For Linear, create a personal API key in Linear, then run `markspot linear login` in a terminal and paste it. The key goes to the keychain of your system (on Linux, this needs `secret-tool`). With `markspot link`, all this happens on the linked computer. GitHub Enterprise is not supported.
 

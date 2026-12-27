@@ -465,6 +465,7 @@ test("a slow ticket holds back neither the notes nor their pushes, and a resolve
     setSync: async (id, origin, on) => (asked.push(["setSync", id, origin, on]), Promise.reject(new Error("gho_secret"))),
     resolved: async (id) => void asked.push(["resolved", id]),
     catchUp: async () => void asked.push(["catchUp"]),
+    removed: async () => void asked.push(["removed"]),
     close: () => void asked.push(["close"]),
   };
   const done = runHost({ ...options(input, output, store), tickets: () => tickets });
@@ -479,6 +480,7 @@ test("a slow ticket holds back neither the notes nor their pushes, and a resolve
   const resolved = { ...thread, resolution: { resolvedAt: "2026-12-27T10:00:00.000Z" } } as unknown as Thread;
   store.emit({ kind: "upserted", thread });
   store.emit({ kind: "upserted", thread: resolved });
+  store.emit({ kind: "removed", id });
   answer();
   input.end();
   await done;
@@ -488,7 +490,7 @@ test("a slow ticket holds back neither the notes nor their pushes, and a resolve
   assert.deepEqual(byId[4], { type: "rejected", requestId: 4, reason: "ticket not read" }, "an error does not leave as it is");
   assert.deepEqual(byId[5], { type: "rejected", requestId: 5, reason: "invalid message" });
   assert.ok(received().findIndex((m) => (m as { requestId?: number }).requestId === 6) < received().findIndex((m) => (m as { requestId?: number }).requestId === 1));
-  assert.deepEqual(asked.slice(0, 7), [["catchUp"], ["view", id], ["link", id, "x"], ["link", id, null], ["setSync", id, "http://localhost:3000", true], ["resolved", id], ["close"]]);
+  assert.deepEqual(asked.slice(0, 8), [["catchUp"], ["view", id], ["link", id, "x"], ["link", id, null], ["setSync", id, "http://localhost:3000", true], ["resolved", id], ["removed"], ["close"]]);
   // An extension from before tickets takes any push it does not know for a removed note.
   for (const message of received()) assert.ok("requestId" in (message as object) || ["thread", "removed"].includes((message as { type: string }).type));
 });

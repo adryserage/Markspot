@@ -154,6 +154,8 @@ export const en = {
   "ticket.placeholder": "https://github.com/owner/repo/issues/42 or https://linear.app/…/issue/ABC-123",
   "ticket.save": "Link",
   "ticket.unlink": "Unlink",
+  "ticket.elsewhere": "Linked on another computer. Nothing is read or sent from this one.",
+  "ticket.here": "Link here too",
   "ticket.reading": "Reading the ticket…",
   "ticket.state.open": "open",
   "ticket.state.closed": "closed",
@@ -171,6 +173,7 @@ export const en = {
   "ticket.error.noKey": "The Linear key is missing or refused: run markspot linear login on this computer.",
   "ticket.error.rateLimited": "{service} asks to wait before the next request.",
   "ticket.error.tooMany": "This ticket has too many comments to check that the reply is not there already: add it by hand.",
+  "ticket.error.otherAccount": "A first try with another {service} account may have added the reply. Sign in with that account again, or add the reply by hand.",
   "ticket.error.failed": "The ticket could not be read or changed. Your note works as usual.",
 
   // "Copy for Claude": the button, and the pasted text
@@ -491,6 +494,8 @@ export const fr = {
   "ticket.placeholder": "https://github.com/owner/repo/issues/42 ou https://linear.app/…/issue/ABC-123",
   "ticket.save": "Lier",
   "ticket.unlink": "Délier",
+  "ticket.elsewhere": "Lié sur un autre ordinateur. Rien n'est lu ni envoyé depuis celui-ci.",
+  "ticket.here": "Lier ici aussi",
   "ticket.reading": "Lecture du ticket…",
   "ticket.state.open": "ouvert",
   "ticket.state.closed": "fermé",
@@ -508,6 +513,7 @@ export const fr = {
   "ticket.error.noKey": "La clé Linear manque ou elle est refusée : lance markspot linear login sur cet ordinateur.",
   "ticket.error.rateLimited": "{service} demande d'attendre avant la prochaine requête.",
   "ticket.error.tooMany": "Ce ticket a trop de commentaires pour vérifier que la réponse n'y est pas déjà : ajoute-la à la main.",
+  "ticket.error.otherAccount": "Un premier essai avec un autre compte {service} a peut-être ajouté la réponse. Reconnecte ce compte, ou ajoute la réponse à la main.",
   "ticket.error.failed": "Le ticket n'a pas pu être lu ou changé. Ta note marche comme d'habitude.",
 
   "copy.request": "Demande :",

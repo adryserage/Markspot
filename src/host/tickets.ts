@@ -3,19 +3,17 @@
 // Nothing starts, neither gh, nor the keychain, nor a request, for a note whose site is not turned on. An answer
 // goes once: the try is first reserved in the note's folder (TicketFiles.claim), then the ticket is searched for
 // that answer, then it is added. A failure that may have added it keeps the reservation: the next try, once it is
-// stale, searches again. Nothing read on a ticket is written to the disk, and nothing a program or a service says
-// about a failure leaves this file: only one of TICKET_ERRORS does.
+// stale, searches again. The choices of the person are read again right before each request, because a keychain can
+// wait for a password in between. Nothing read on a ticket is written to the disk, and nothing a program or a
+// service says about a failure leaves this file: only one of TICKET_ERRORS does.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
-import { randomBytes } from "node:crypto";
 import * as z from "zod/v4";
 import type { AnnotationId, IsoTime, Thread } from "../core/model.ts";
-import { TicketSettingsSchema } from "../core/schema.ts";
 import { parseTicket, ticketComment, type Ticket, type TicketComment, type TicketError, type TicketView } from "../core/ticket.ts";
-import { STALE_CLAIM_MS, renameRetry, type ThreadReader, type TicketFiles, type TicketLink } from "../store/store.ts";
+import { STALE_CLAIM_MS, type ThreadReader, type TicketFiles, type TicketLink } from "../store/store.ts";
 import type { Keychain } from "./keychain.ts";
 import { findProgram, type Computer, type RunProgram } from "./program.ts";
+import { anySite, setSite, siteSince } from "./ticket-sites.ts";
 
 const TIMEOUT_MS = 20_000;
 /** A ticket is read once in this time, whatever the number of cards opened. */
@@ -27,31 +25,6 @@ const MAX_PAGES = 10;
 const CLOCK_MARGIN_MS = 24 * 60 * 60_000;
 const SHOWN_COMMENTS = 3;
 const SHOWN_CHARS = 500;
-
-// ------------------------------------------------------------ settings
-
-type Settings = z.infer<typeof TicketSettingsSchema>;
-
-/** Absent, unreadable or of another shape: every site is off. */
-export async function readTicketSettings(file: string): Promise<Settings> {
-  const none: Settings = { schemaVersion: 1, sites: {} };
-  try {
-    return TicketSettingsSchema.safeParse(JSON.parse(await readFile(file, "utf8"))).data ?? none;
-  } catch {
-    return none;
-  }
-}
-
-export async function changeTicketSettings(file: string, change: (settings: Settings) => Settings): Promise<void> {
-  const next = change(await readTicketSettings(file));
-  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-  await renameRetry(tmp, file);
-}
-
-const sinceOf = (settings: Settings, origin: string | null): string | undefined =>
-  origin !== null && Object.hasOwn(settings.sites, origin) ? settings.sites[origin] : undefined;
 
 /** The site of an address; null for a page without one (file:). */
 function siteOf(url: string): string | null {
@@ -78,23 +51,27 @@ class Failure extends Error {
   }
 }
 
+/** The person turned the sync off, or changed the link or the note, before the request left. */
+class Stopped extends Error {}
+
+/** Throws if the request that follows must not leave. Called right before it, after any wait. */
+type Check = () => Promise<void>;
+
 interface Page {
   /** What a new comment is attached to. */
   target: string;
+  /** The account of this computer on the service. */
+  viewer: string;
   closed: boolean;
-  /** Newest first. mine: written with the account of this computer. */
-  comments: (TicketComment & { id: string; body: string; mine: boolean })[];
+  /** Newest first. account: who wrote it. mark: the answer it says it is. sure: nobody but Markspot can have put this mark there. */
+  comments: (TicketComment & { account: string | null; mark: string | null; sure: boolean })[];
   /** To read the page before; null: this is the first one. */
   older: string | null;
 }
 
 interface Service {
-  read(ticket: Ticket, before: string | null): Promise<Page>;
-  add(target: string, body: string, mark: string): Promise<void>;
-  /** Is this comment the answer named by mark? */
-  isAnswer(comment: Page["comments"][number], mark: string): boolean;
-  /** Is it an answer that Markspot added, of this note (marks) or of another one? */
-  isOurs(comment: Page["comments"][number], marks: string[]): boolean;
+  read(ticket: Ticket, before: string | null, check: Check): Promise<Page>;
+  add(target: string, body: string, mark: string, check: Check): Promise<void>;
 }
 
 const ErrorsSchema = z.array(z.object({ type: z.string().optional().catch(undefined), message: z.string().catch(""), extensions: z.object({ code: z.string() }).optional().catch(undefined) }));
@@ -126,16 +103,17 @@ function readReply<T>(status: number, header: (name: string) => string | null | 
 
 const MARKER = /<!-- markspot:([0-9a-f]{32}) -->\s*$/;
 
-const GITHUB_READ = `query($owner:String!,$repo:String!,$number:Int!,$count:Int!,$before:String){repository(owner:$owner,name:$repo){issue(number:$number){id closed comments(last:$count,before:$before){pageInfo{hasPreviousPage startCursor} nodes{id body createdAt viewerDidAuthor author{login}}}}}}`;
+const GITHUB_READ = `query($owner:String!,$repo:String!,$number:Int!,$count:Int!,$before:String){viewer{id} repository(owner:$owner,name:$repo){issue(number:$number){id closed comments(last:$count,before:$before){pageInfo{hasPreviousPage startCursor} nodes{body createdAt viewerDidAuthor author{login ... on User{id}}}}}}}`;
 const GITHUB_ADD = `mutation($target:ID!,$body:String!){addComment(input:{subjectId:$target,body:$body}){subject{id}}}`;
 const GitHubIssueSchema = z.object({
+  viewer: z.object({ id: z.string() }),
   repository: z.object({
     issue: z.object({
       id: z.string(),
       closed: z.boolean(),
       comments: z.object({
         pageInfo: z.object({ hasPreviousPage: z.boolean(), startCursor: z.string().nullable() }),
-        nodes: z.array(z.object({ id: z.string(), body: z.string(), createdAt: z.string(), viewerDidAuthor: z.boolean(), author: z.object({ login: z.string() }).nullable() })),
+        nodes: z.array(z.object({ body: z.string(), createdAt: z.string(), viewerDidAuthor: z.boolean(), author: z.object({ login: z.string(), id: z.string().optional() }).nullable() })),
       }),
     }).nullable(),
   }).nullable(),
@@ -144,9 +122,10 @@ const GitHubAddedSchema = z.object({ addComment: z.object({ subject: z.object({ 
 
 /** Through gh, which keeps its own token: Markspot never asks for it. */
 function github(computer: Computer, run: RunProgram): Service {
-  async function call<T>(query: string, variables: object, data: z.ZodType<T>): Promise<T> {
+  async function call<T>(query: string, variables: object, data: z.ZodType<T>, check: Check): Promise<T> {
     const gh = findProgram("gh", computer);
     if (!gh) throw new Failure("noTool", true);
+    await check();
     // Without the logs that show the requests, and without what is made for a terminal.
     const { GH_DEBUG: _ghDebug, DEBUG: _debug, GH_FORCE_TTY: _tty, CLICOLOR_FORCE: _color, ...env } = computer.env;
     const ran = await run(gh, ["api", "graphql", "--hostname", "github.com", "--include", "--input", "-"], {
@@ -165,38 +144,36 @@ function github(computer: Computer, run: RunProgram): Service {
     return readReply(Number(status), header, body, data, "noLogin");
   }
   return {
-    async read(ticket, before) {
+    async read(ticket, before, check) {
       if (ticket.service !== "github") throw new Failure("failed", true);
       const { owner, repo, number } = ticket;
-      const issue = (await call(GITHUB_READ, { owner, repo, number, count: COMMENTS_PER_PAGE, before }, GitHubIssueSchema)).repository?.issue;
+      const { viewer, repository } = await call(GITHUB_READ, { owner, repo, number, count: COMMENTS_PER_PAGE, before }, GitHubIssueSchema, check);
+      const issue = repository?.issue;
       if (!issue) throw new Failure("notFound", true);
       const { nodes, pageInfo } = issue.comments;
       return {
         target: issue.id,
+        viewer: viewer.id,
         closed: issue.closed,
-        comments: nodes.map(({ id, body, createdAt, viewerDidAuthor, author }) => ({ id, body, text: body, at: createdAt, mine: viewerDidAuthor, author: author?.login ?? "ghost" })).reverse(),
+        // Someone else can copy the hidden mark: it is only sure in a comment of this account.
+        comments: nodes.map(({ body, createdAt, viewerDidAuthor, author }) => ({ text: body, at: createdAt, author: author?.login ?? "ghost", account: author?.id ?? null, mark: MARKER.exec(body)?.[1] ?? null, sure: viewerDidAuthor })).reverse(),
         older: pageInfo.hasPreviousPage ? pageInfo.startCursor : null,
       };
     },
-    async add(target, body, mark) {
-      await call(GITHUB_ADD, { target, body: `${body}\n\n<!-- markspot:${mark} -->` }, GitHubAddedSchema);
+    async add(target, body, mark, check) {
+      await call(GITHUB_ADD, { target, body: `${body}\n\n<!-- markspot:${mark} -->` }, GitHubAddedSchema, check);
     },
-    // Someone else can copy the hidden mark: only a comment of this account counts.
-    isAnswer: ({ mine, body }, mark) => mine && MARKER.exec(body)?.[1] === mark,
-    isOurs: ({ mine, body }) => mine && MARKER.test(body),
   };
 }
 
 /** The id Linear is asked to give to the comment: it refuses the same one twice. */
-function commentId(mark: string): string {
-  const variant = ((Number.parseInt(mark[16]!, 16) & 3) | 8).toString(16);
-  return `${mark.slice(0, 8)}-${mark.slice(8, 12)}-4${mark.slice(13, 16)}-${variant}${mark.slice(17, 20)}-${mark.slice(20, 32)}`;
-}
+const commentId = (mark: string): string => mark.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 
-const LINEAR_READ = `query($key:String!,$count:Int!,$after:String){issue(id:$key){id url completedAt canceledAt state{type} comments(first:$count,after:$after){pageInfo{hasNextPage endCursor} nodes{id body createdAt user{displayName isMe} externalUser{displayName} botActor{name}}}}}`;
+const LINEAR_READ = `query($key:String!,$count:Int!,$after:String){viewer{id} issue(id:$key){id url completedAt canceledAt state{type} comments(first:$count,after:$after){pageInfo{hasNextPage endCursor} nodes{id body createdAt user{id displayName} externalUser{displayName} botActor{name}}}}}`;
 const LINEAR_ADD = `mutation($id:String!,$target:String!,$body:String!){commentCreate(input:{id:$id,issueId:$target,body:$body}){success}}`;
 const LINEAR_FIND = `query($id:String!){comment(id:$id){id}}`;
 const LinearIssueSchema = z.object({
+  viewer: z.object({ id: z.string() }),
   issue: z.object({
     id: z.string(),
     url: z.string(),
@@ -209,7 +186,7 @@ const LinearIssueSchema = z.object({
         id: z.string(),
         body: z.string(),
         createdAt: z.string(),
-        user: z.object({ displayName: z.string(), isMe: z.boolean() }).nullable(),
+        user: z.object({ id: z.string(), displayName: z.string() }).nullable(),
         externalUser: z.object({ displayName: z.string() }).nullable(),
         botActor: z.object({ name: z.string().nullable() }).nullable(),
       })),
@@ -218,9 +195,11 @@ const LinearIssueSchema = z.object({
 });
 
 function linear(keychain: Keychain, request: typeof fetch): Service {
-  async function call<T>(query: string, variables: object, data: z.ZodType<T>): Promise<T> {
+  async function call<T>(query: string, variables: object, data: z.ZodType<T>, check: Check): Promise<T> {
+    await check(); // the system may ask the person for a password: not for nothing
     const key = await keychain.get().catch(() => null);
     if (!key) throw new Failure("noKey", true);
+    await check();
     let response: Response;
     let body: string;
     try {
@@ -238,33 +217,32 @@ function linear(keychain: Keychain, request: typeof fetch): Service {
     return readReply(response.status, (name) => response.headers.get(name), body, data, "noKey");
   }
   return {
-    async read(ticket, after) {
+    async read(ticket, after, check) {
       if (ticket.service !== "linear") throw new Failure("failed", true);
-      const { issue } = await call(LINEAR_READ, { key: ticket.key, count: COMMENTS_PER_PAGE, after }, LinearIssueSchema);
+      const { viewer, issue } = await call(LINEAR_READ, { key: ticket.key, count: COMMENTS_PER_PAGE, after }, LinearIssueSchema, check);
       // The key opens one workspace, where another issue can have the same number.
       const found = parseTicket(issue.url);
       if (found?.service !== "linear" || found.workspace.toLowerCase() !== ticket.workspace.toLowerCase()) throw new Failure("notFound", true);
       const { nodes, pageInfo } = issue.comments;
       return {
         target: issue.id,
+        viewer: viewer.id,
         closed: issue.completedAt !== null || issue.canceledAt !== null || ["completed", "canceled", "duplicate"].includes(issue.state.type),
-        comments: nodes.map(({ id, body, createdAt, user, externalUser, botActor }) => ({ id, body, text: body, at: createdAt, mine: user?.isMe === true, author: user?.displayName ?? externalUser?.displayName ?? botActor?.name ?? "Linear" })),
+        comments: nodes.map(({ id, body, createdAt, user, externalUser, botActor }) => ({ text: body, at: createdAt, author: user?.displayName ?? externalUser?.displayName ?? botActor?.name ?? "Linear", account: user?.id ?? null, mark: id.replaceAll("-", ""), sure: true })),
         older: pageInfo.hasNextPage ? pageInfo.endCursor : null,
       };
     },
-    async add(target, body, mark) {
+    async add(target, body, mark, check) {
       const id = commentId(mark);
       try {
-        const { commentCreate } = await call(LINEAR_ADD, { id, target, body }, z.object({ commentCreate: z.object({ success: z.boolean() }) }));
+        const { commentCreate } = await call(LINEAR_ADD, { id, target, body }, z.object({ commentCreate: z.object({ success: z.boolean() }) }), check);
         if (!commentCreate.success) throw new Failure("failed", true);
       } catch (error) {
         // Refused: perhaps because this id is taken, by the answer itself.
-        const there = error instanceof Failure && error.kind === "failed" && error.sure && (await call(LINEAR_FIND, { id }, z.object({ comment: z.object({ id: z.string() }) })).then(() => true, () => false));
+        const there = error instanceof Failure && error.kind === "failed" && error.sure && (await call(LINEAR_FIND, { id }, z.object({ comment: z.object({ id: z.string() }) }), check).then(() => true, () => false));
         if (!there) throw error;
       }
     },
-    isAnswer: ({ id }, mark) => id === commentId(mark),
-    isOurs: ({ id, mine, body }, marks) => marks.some((mark) => id === commentId(mark)) || (mine && /^(`{3,})text\n[^]*\n\1$/.test(body.trim())),
   };
 }
 
@@ -273,8 +251,8 @@ function linear(keychain: Keychain, request: typeof fetch): Service {
 export interface TicketsOptions {
   store: Pick<ThreadReader, "get" | "list">;
   files: TicketFiles;
-  /** ticket-sites.json (ticketSitesOf). */
-  settingsFile: string;
+  /** tickets/ next to the key (ticketsDirOf). */
+  ticketsDir: string;
   computer: Computer;
   run: RunProgram;
   request: typeof fetch;
@@ -291,24 +269,27 @@ export interface Tickets {
   setSync(id: AnnotationId, origin: string, on: boolean): Promise<TicketOutcome>;
   /** The note was just resolved, here or by another program. Never throws. */
   resolved(id: AnnotationId): Promise<void>;
-  /** Adds the answers written while no browser was open. Never throws. */
+  /** Adds the answers written while no browser was open, and forgets the deleted notes. Never throws. */
   catchUp(): Promise<void>;
+  /** A note was deleted: forgets what was kept of it. Never throws. */
+  removed(): Promise<void>;
   /** No new request starts after this. */
   close(): void;
 }
 
 type Seen = Pick<TicketView, "state" | "comments">;
 
-export function createTickets({ store, files, settingsFile, computer, run, request, keychain }: TicketsOptions): Tickets {
+export function createTickets({ store, files, ticketsDir, computer, run, request, keychain }: TicketsOptions): Tickets {
   const now = () => Date.now();
   const services: Record<Ticket["service"], Service> = { github: github(computer, run), linear: linear(keychain, request) };
   const pausedUntil = { github: 0, linear: 0 };
   /** The last reading of each ticket, by address. In memory only. */
   const lastRead = new Map<string, { at: number; seen: Seen | Failure }>();
+  /** The readings under way, by address: the cards of the same ticket wait for the same one. */
+  const reading = new Map<string, Promise<unknown>>();
   /** The last try to add each answer that failed, by mark. */
   const lastTry = new Map<string, { at: number; error: TicketError | null }>();
   const queues = new Map<AnnotationId, Promise<unknown>>();
-  let settingsQueue: Promise<unknown> = Promise.resolve();
   let closed = false;
 
   /** One piece of work at a time for each note. */
@@ -325,44 +306,68 @@ export function createTickets({ store, files, settingsFile, computer, run, reque
     try {
       return await work();
     } catch (error) {
+      if (error instanceof Stopped) throw error;
       const failure = error instanceof Failure ? error : new Failure("failed", false);
       if (failure.waitMs > 0) pausedUntil[service] = now() + failure.waitMs;
       throw failure;
     }
   }
 
-  /** Reads the ticket, back to the comments of `search.since` if an answer is searched there. */
-  async function readTicket(id: AnnotationId, ticket: Ticket, search?: { mark: string; since: string }): Promise<{ target: string; found: boolean }> {
+  /** Is this an answer that Markspot added, of this note or of another one? */
+  const isOurs = ({ mark, sure }: Page["comments"][number]) => sure && mark !== null && files.isMark(mark);
+
+  /**
+   * Reads the ticket, back to the last comments of people, or to `answer` if it is searched there, for a comment
+   * written since that time. What the card shows is kept in lastRead.
+   */
+  async function readTicket(ticket: Ticket, check: Check, search?: { since: string; isAnswer(comment: Page["comments"][number]): boolean }): Promise<Page & { found: boolean }> {
     const service = services[ticket.service];
+    const from = search ? Date.parse(search.since) - CLOCK_MARGIN_MS : 0;
+    const shown: TicketComment[] = [];
     try {
-      const page = await ask(ticket.service, () => service.read(ticket, null));
-      const marks = await files.marks(id);
-      const shown = page.comments.filter((comment) => !service.isOurs(comment, marks)).slice(0, SHOWN_COMMENTS).reverse();
-      lastRead.set(ticket.url, {
-        at: now(),
-        seen: {
-          state: page.closed ? "closed" : "open",
-          comments: shown.map(({ author, at, text }) => ({ author: author.slice(0, 100), at, text: text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text })),
-        },
-      });
-      const { target } = page;
-      if (!search) return { target, found: false };
-      const from = Date.parse(search.since) - CLOCK_MARGIN_MS;
+      const page = await ask(ticket.service, () => service.read(ticket, null, check));
       let { comments, older } = page;
       for (let pages = 1; ; pages++) {
-        if (comments.some((comment) => service.isAnswer(comment, search.mark))) return { target, found: true };
-        if (older === null || comments.some(({ at }) => Date.parse(at) < from)) return { target, found: false };
+        shown.push(...comments.filter((comment) => !isOurs(comment)).slice(0, SHOWN_COMMENTS - shown.length));
+        const found = search !== undefined && comments.some(search.isAnswer);
+        const isWhole = older === null || shown.length === SHOWN_COMMENTS || pages === MAX_PAGES;
+        if (isWhole) {
+          lastRead.set(ticket.url, {
+            at: now(),
+            seen: {
+              state: page.closed ? "closed" : "open",
+              comments: shown.map(({ author, at, text }) => ({ author: author.slice(0, 100), at, text: text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text })).reverse(),
+            },
+          });
+        }
+        if (search ? found || older === null || comments.some(({ at }) => Date.parse(at) < from) : isWhole) return { ...page, found };
         // The answer may be further back: adding it could write it twice.
         if (pages === MAX_PAGES) throw new Failure("tooMany", true);
         const cursor = older;
-        ({ comments, older } = await ask(ticket.service, () => service.read(ticket, cursor)));
+        ({ comments, older } = await ask(ticket.service, () => service.read(ticket, cursor, check)));
       }
     } catch (error) {
+      if (error instanceof Stopped) throw error;
       // Reading changes nothing on the ticket, whatever went wrong.
       const failure = new Failure(error instanceof Failure ? error.kind : "failed", true);
       if (failure.kind !== "tooMany") lastRead.set(ticket.url, { at: now(), seen: failure });
       throw failure;
     }
+  }
+
+  const recentOf = (url: string) => {
+    const last = lastRead.get(url);
+    return last && now() - last.at < READ_EVERY_MS ? last.seen : undefined;
+  };
+
+  /** For the cards only. One reading at a time for each ticket, whatever the number of its notes. */
+  async function look(ticket: Ticket, check: Check): Promise<void> {
+    for (let under; (under = reading.get(ticket.url)); ) await under;
+    // The one before may have been stopped by the choice of its own note.
+    if (recentOf(ticket.url)) return;
+    const run = readTicket(ticket, check).then(() => undefined, () => undefined);
+    reading.set(ticket.url, run);
+    await run.finally(() => reading.delete(ticket.url));
   }
 
   type Answer = NonNullable<Awaited<ReturnType<TicketFiles["answer"]>>>;
@@ -378,9 +383,17 @@ export function createTickets({ store, files, settingsFile, computer, run, reque
   const state = async (id: AnnotationId, thread: Thread) => {
     const link = await files.link(id);
     // The site of a linked note is the signed one: an address changed in the notes folder does not turn it on.
-    const since = sinceOf(await readTicketSettings(settingsFile), link ? link.origin : siteOf(thread.annotation.page.url));
+    const site = link ? link.origin : siteOf(thread.annotation.page.url);
+    const since = site === null ? undefined : await siteSince(ticketsDir, site);
     const answer = link && (await files.answer(id, link.url));
-    return { link, since, answer, sent: link ? await sentOf(id, link, since, answer) : ("none" as const) };
+    return { link, since, answer, sent: link?.here ? await sentOf(id, link, since, answer) : ("none" as const) };
+  };
+
+  /** Still linked to this ticket, on a site still turned on; with an answer, still waiting to be added. */
+  const checkOf = (id: AnnotationId, thread: Thread, ticket: Ticket, answer?: Answer): Check => async () => {
+    const fresh = await state(id, thread);
+    const follows = !closed && fresh.link?.here === true && fresh.link.url === ticket.url && fresh.since !== undefined;
+    if (!follows || (answer && (fresh.sent !== "waiting" || fresh.answer?.mark !== answer.mark))) throw new Stopped();
   };
 
   /** Adds the answer to the ticket, once. Returns what the card says of it. */
@@ -389,21 +402,31 @@ export function createTickets({ store, files, settingsFile, computer, run, reque
     if (claim === "sent") return { sent: "added", error: null };
     if (claim === "busy") return { sent: "waiting", error: null };
     const began = now();
+    const { mark, resolution } = answer;
+    const check = checkOf(id, thread, ticket, answer);
+    let isAsked = false;
     try {
-      const { target, found } = await readTicket(id, ticket, { mark: answer.mark, since: answer.resolution.resolvedAt });
+      const { target, viewer, found } = await readTicket(ticket, check, {
+        since: resolution.resolvedAt,
+        // The account of an earlier try, which this computer signed, may not be the one of today.
+        isAnswer: (comment) => comment.mark === mark && (comment.sure || (comment.account !== null && claim.triedAs(comment.account))),
+      });
       if (!found) {
-        // Reopened, unlinked or turned off while the ticket was read.
-        const fresh = await state(id, thread);
-        if (fresh.sent !== "waiting" || fresh.answer?.mark !== answer.mark) throw new Failure("failed", true);
-        // This computer slept in between: another one may have taken over.
-        if (now() - began > STALE_CLAIM_MS / 2) throw new Failure("offline", true);
-        const { author, reply } = answer.resolution;
-        await ask(ticket.service, () => services[ticket.service].add(target, ticketComment(author, reply), answer.mark));
+        // That other account may have added it where this one does not see it.
+        if (claim.triedAsOther(viewer)) throw new Failure("otherAccount", true);
+        await claim.startAs(viewer);
+        const checkAdd: Check = async () => {
+          await check();
+          // This computer slept in between: another one may have taken over.
+          if (now() - began > STALE_CLAIM_MS / 2 || !(await claim.holds())) throw new Failure("offline", true);
+          isAsked = true;
+        };
+        await ask(ticket.service, () => services[ticket.service].add(target, ticketComment(resolution.author, resolution.reply), mark, checkAdd));
       }
     } catch (error) {
-      const failure = error instanceof Failure ? error : new Failure("failed", false);
-      if (failure.sure) await claim.release().catch(() => undefined);
-      return { sent: "waiting", error: failure.kind };
+      const isSure = !isAsked || (error instanceof Failure && error.sure);
+      if (isSure) await claim.release().catch(() => undefined);
+      return { sent: "waiting", error: error instanceof Stopped ? null : error instanceof Failure ? error.kind : "failed" };
     }
     // Not written: the next try, once this one is stale, finds the comment on the ticket.
     await claim.sent().catch(() => undefined);
@@ -416,23 +439,24 @@ export function createTickets({ store, files, settingsFile, computer, run, reque
     if (!thread) return { ok: false, reason: "note not found" };
     const { link, since, answer, sent } = await state(id, thread);
     const ticket = link && parseTicket(link.url);
-    const view: TicketView = { link: ticket && { service: ticket.service, url: ticket.url, label: ticket.label }, sync: since !== undefined, state: "unknown", sent, comments: [], error: null };
-    if (!ticket || !since || (onlySend && sent !== "waiting")) return { ok: true, ticket: view };
-    const isRecent = (last: { at: number } | undefined) => last !== undefined && now() - last.at < READ_EVERY_MS;
-    const recent = () => (isRecent(lastRead.get(ticket.url)) ? lastRead.get(ticket.url)!.seen : undefined);
+    const view: TicketView = { link: ticket && { service: ticket.service, url: ticket.url, label: ticket.label, here: link.here }, sync: since !== undefined, state: "unknown", sent, comments: [], error: null };
+    if (!ticket || !link.here || !since || (onlySend && sent !== "waiting")) return { ok: true, ticket: view };
     if (sent === "waiting" && answer) {
       const last = lastTry.get(answer.mark);
-      if (isRecent(last)) view.error = last!.error;
+      if (last && now() - last.at < READ_EVERY_MS) view.error = last.error;
       // The card opened again and again without network does not try each time. A new answer always does.
-      else if (onlySend || !(recent() instanceof Failure)) {
+      else if (onlySend || !(recentOf(ticket.url) instanceof Failure)) {
         Object.assign(view, await send(id, thread, ticket, answer));
         if (view.sent === "waiting") lastTry.set(answer.mark, { at: now(), error: view.error });
         else lastTry.delete(answer.mark);
       }
     }
     if (onlySend) return { ok: true, ticket: view };
-    if (!recent()) await readTicket(id, ticket).catch(() => undefined);
-    const seen = recent();
+    if (!recentOf(ticket.url)) await look(ticket, checkOf(id, thread, ticket));
+    // Turned off or unlinked meanwhile: nothing more of the ticket shows.
+    const fresh = await state(id, thread);
+    if (!fresh.link?.here || fresh.link.url !== ticket.url || !fresh.since) return work(id);
+    const seen = recentOf(ticket.url);
     if (seen instanceof Failure) view.error ??= seen.kind;
     else if (seen) Object.assign(view, seen);
     return { ok: true, ticket: view };
@@ -461,14 +485,7 @@ export function createTickets({ store, files, settingsFile, computer, run, reque
       if (!thread) return { ok: false, reason: "note not found" };
       const site = siteOf(origin);
       if (site === null || site !== origin || site !== siteOf(thread.annotation.page.url)) return { ok: false, reason: "not the site of the note" };
-      const change = settingsQueue.then(() =>
-        changeTicketSettings(settingsFile, (settings) => {
-          const { [site]: since, ...others } = settings.sites;
-          return { ...settings, sites: on ? { ...others, [site]: since ?? new Date(now()).toISOString() } : others };
-        }),
-      );
-      settingsQueue = change.catch(() => undefined);
-      await change;
+      await setSite(ticketsDir, site, on ? new Date(now()).toISOString() : null);
       for (const [url, { seen }] of lastRead) if (seen instanceof Failure) lastRead.delete(url);
       lastTry.clear();
       return this.view(id);
@@ -478,14 +495,15 @@ export function createTickets({ store, files, settingsFile, computer, run, reque
 
     async catchUp() {
       try {
-        const { sites } = await readTicketSettings(settingsFile);
-        if (Object.keys(sites).length === 0) return;
+        await files.prune(now());
+        if (!(await anySite(ticketsDir))) return;
         /** A service that does not answer for one note does not for the others. */
         const down = new Set<string>();
         for (const { annotation } of await store.list({ state: "resolved" })) {
           if (closed) return;
-          const link = Object.hasOwn(sites, siteOf(annotation.page.url) ?? "") ? await files.link(annotation.id) : null;
-          const service = link && parseTicket(link.url)?.service;
+          const site = siteOf(annotation.page.url);
+          const link = site !== null && (await siteSince(ticketsDir, site)) ? await files.link(annotation.id) : null;
+          const service = link?.here && parseTicket(link.url)?.service;
           if (!service || down.has(service)) continue;
           const outcome = await inOrder(annotation.id, () => work(annotation.id, true));
           if (outcome.ok && ["offline", "noTool", "noLogin", "noKey", "rateLimited"].includes(outcome.ticket.error ?? "")) down.add(service);
@@ -494,6 +512,8 @@ export function createTickets({ store, files, settingsFile, computer, run, reque
         // the notes folder does not answer: the cards will try
       }
     },
+
+    removed: () => files.prune(now()).catch(() => undefined),
 
     close: () => void (closed = true),
   };

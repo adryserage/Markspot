@@ -58,7 +58,7 @@ Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni 
 
 ## Garder et supprimer les données
 
-Les notes restent sur ton ordinateur jusqu'à ce que tu les supprimes. Tu peux les supprimer dans l'extension (« Supprimer », « Effacer réglées », « Tout effacer ») ou en supprimant le dossier des notes. `markspot uninstall` supprime aussi les notes, sauf un dossier choisi avec `--data-dir`, qu'un autre ordinateur peut partager. Il retire aussi la clé Linear du trousseau. Un commentaire ajouté à un ticket GitHub ou Linear y reste : supprime-le chez eux. Retirer l'extension de Chrome supprime ce qu'elle gardait dans le stockage du navigateur.
+Les notes restent sur ton ordinateur jusqu'à ce que tu les supprimes. Tu peux les supprimer dans l'extension (« Supprimer », « Effacer réglées », « Tout effacer ») ou en supprimant le dossier des notes. `markspot uninstall` supprime aussi les notes, sauf un dossier choisi avec `--data-dir`, qu'un autre ordinateur peut partager. Il retire aussi la clé Linear du trousseau, et le dit s'il n'a pas pu. Un commentaire ajouté à un ticket GitHub ou Linear y reste : supprime-le chez eux. Retirer l'extension de Chrome supprime ce qu'elle gardait dans le stockage du navigateur.
 
 ## Changements
 

@@ -3,9 +3,9 @@
 
 import type { Readable, Writable } from "node:stream";
 import { isLinearKey, type Keychain } from "../host/keychain.ts";
-import { changeTicketSettings } from "../host/tickets.ts";
+import { forgetLinearKey, keepLinearKey } from "../host/ticket-sites.ts";
 
-interface Place { settingsFile: string; keychain: Keychain; log: (line: string) => void }
+interface Place { /** tickets/ next to the key (ticketsDirOf). */ ticketsDir: string; keychain: Keychain; log: (line: string) => void }
 type Input = Readable & { isTTY?: boolean; setRawMode?(raw: boolean): unknown };
 
 /** Reads one line. In a terminal, nothing of it shows. */
@@ -34,16 +34,14 @@ export async function readSecret(input: Input, output: Writable, question: strin
   return line.replace(/\u001b\[20[01]~/g, "").trim();
 }
 
-export async function linearLogin({ settingsFile, keychain, log, input, output }: Place & { input: Input; output: Writable }): Promise<void> {
+export async function linearLogin({ ticketsDir, keychain, log, input, output }: Place & { input: Input; output: Writable }): Promise<void> {
   const key = await readSecret(input, output, "Linear API key (Linear, Settings, Security & access, Personal API keys): ");
   if (!isLinearKey(key)) throw new Error("this does not look like a Linear API key");
-  await keychain.set(key);
-  await changeTicketSettings(settingsFile, (settings) => ({ ...settings, linear: true }));
+  await keepLinearKey(ticketsDir, keychain, key);
   log("The key is in this system's keychain. Markspot uses it only for the sites where you turn the sync on.");
 }
 
-export async function linearLogout({ settingsFile, keychain, log }: Place): Promise<void> {
-  await keychain.remove();
-  await changeTicketSettings(settingsFile, ({ linear: _linear, ...settings }) => settings);
+export async function linearLogout({ ticketsDir, keychain, log }: Place): Promise<void> {
+  await forgetLinearKey(ticketsDir, keychain);
   log("The Linear key is no longer in this system's keychain.");
 }

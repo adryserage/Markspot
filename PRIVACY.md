@@ -58,7 +58,7 @@ The developer does not collect your data, so there is nothing to sell or share. 
 
 ## Keeping and deleting data
 
-Notes stay on your computer until you delete them. You can delete them in the extension ("Delete", "Clear resolved", "Clear all") or by deleting the notes folder. `markspot uninstall` deletes the notes too, except a notes folder you chose with `--data-dir`, which another computer may share. It also removes the Linear key from the keychain. A comment added to a GitHub or Linear issue stays there: delete it on that service. Removing the extension from Chrome deletes what it kept in browser storage.
+Notes stay on your computer until you delete them. You can delete them in the extension ("Delete", "Clear resolved", "Clear all") or by deleting the notes folder. `markspot uninstall` deletes the notes too, except a notes folder you chose with `--data-dir`, which another computer may share. It also removes the Linear key from the keychain, and says so if it could not. A comment added to a GitHub or Linear issue stays there: delete it on that service. Removing the extension from Chrome deletes what it kept in browser storage.
 
 ## Changes
 

@@ -70,9 +70,23 @@ export const signTicketLink = (key: Buffer, id: string, { url, origin, at }: { u
 export const ticketLinkSigned = (key: Buffer | null | undefined, id: string, link: { url: string; origin: string; at: string; sig: string }): boolean =>
   Boolean(key) && same(link.sig, signTicketLink(key!, id, link));
 
-/** One answer on one ticket, in hexadecimal: the same on each of the person's computers, and nobody else can guess it. */
-export const ticketMark = (key: Buffer, id: string, resolvedAt: string, url: string): string =>
-  createHmac("sha256", key).update(JSON.stringify(["markspot-ticket-mark-v1", id, resolvedAt, url.toLowerCase()]), "utf8").digest("hex").slice(0, 32);
+/**
+ * One answer on one ticket: the 32 digits of a UUID v4, the same on each of the person's computers. The second half
+ * signs the first one: the key alone tells that a comment comes from Markspot, whatever the note, even a deleted one.
+ */
+export function ticketMark(key: Buffer, id: string, resolvedAt: string, url: string): string {
+  const name = hex(key, ["markspot-ticket-mark-v1", id, resolvedAt, url.toLowerCase()]);
+  return withCheck(key, `${name.slice(0, 12)}4${name.slice(13, 16)}`);
+}
+const hex = (key: Buffer, parts: unknown[]) => createHmac("sha256", key).update(JSON.stringify(parts), "utf8").digest("hex");
+function withCheck(key: Buffer, name: string): string {
+  const check = hex(key, ["markspot-ticket-check-v1", name]);
+  return `${name}${((Number.parseInt(check[0]!, 16) & 3) | 8).toString(16)}${check.slice(1, 16)}`;
+}
+export const isTicketMark = (key: Buffer | null | undefined, mark: string): boolean => Boolean(key) && same(mark, withCheck(key!, mark.slice(0, 16)));
+
+/** The account of a try, without its name: the notes folder can be shared. */
+export const signTicketAccount = (key: Buffer, mark: string, account: string) => hmac(key, ["markspot-ticket-account-v1", mark, account]);
 
 export const signTicketSent = (key: Buffer, mark: string) => hmac(key, ["markspot-ticket-sent-v1", mark]);
 

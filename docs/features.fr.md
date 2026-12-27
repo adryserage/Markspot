@@ -88,14 +88,14 @@ Dans la fiche d'une note réglée, « Répondre » prend une nouvelle capture de
 
 Dans la fiche d'une note, « Lier un ticket » prend l'adresse d'un ticket qui existe déjà : `https://github.com/owner/repo/issues/42` ou `https://linear.app/…/issue/ABC-123`. La note garde ce lien. « Délier » le retire, sans rien changer au ticket.
 
-Rien ne sort de ton ordinateur tant que tu n'as pas coché « Synchroniser les notes de ce site avec leurs tickets ». Le choix se fait pour chaque site, sur chaque ordinateur. Ensuite :
+Rien ne sort de ton ordinateur tant que tu n'as pas coché « Synchroniser les notes de ce site avec leurs tickets ». Le choix se fait pour chaque site, sur chaque ordinateur. Si tes ordinateurs partagent un dossier de notes, un lien fait sur l'un se voit sur les autres, qui ne le suivent qu'après un clic sur « Lier ici aussi ». Ensuite :
 
 - quand une note liée est réglée, la réponse est ajoutée en commentaire au ticket, une seule fois, avec ton compte. Les secrets connus sont masqués, et le texte est dans un bloc de code : une mention ou un lien n'y a aucun effet ;
 - la fiche montre si le ticket est ouvert ou fermé, et ses trois derniers commentaires. Le ticket est lu quand tu ouvres la fiche, au plus une fois par minute ;
 - Markspot ne ferme jamais un ticket, et un ticket fermé ne règle pas la note. C'est à toi de le faire ;
 - Claude ne reçoit ni le lien ni les commentaires du ticket. Ce ne sont pas des messages de toi.
 
-Une note réglée avant la liaison, ou avant que tu actives la synchronisation, reste comme elle est : sa réponse ne part pas. Si le réseau ou l'accès manque, la note marche comme d'habitude et la fiche dit ce qui ne va pas. La réponse part à la prochaine ouverture de la fiche, ou quand le navigateur relance le programme local.
+Une note réglée avant la liaison, ou avant que tu actives la synchronisation, reste comme elle est : sa réponse ne part pas. Si le réseau ou l'accès manque, la note marche comme d'habitude et la fiche dit ce qui ne va pas. La réponse part à la prochaine ouverture de la fiche, ou quand le navigateur relance le programme local. Si un essai a été coupé et que tu as changé de compte depuis, la fiche te demande de reconnecter le premier compte, pour que la réponse ne soit pas ajoutée deux fois.
 
 Pour GitHub, Markspot passe par [GitHub CLI](https://cli.github.com) : installe-le et lance `gh auth login`. Pour Linear, crée une clé API personnelle dans Linear, puis lance `markspot linear login` dans un terminal et colle-la. La clé va dans le trousseau de ton système (sous Linux, il faut `secret-tool`). Avec `markspot link`, tout cela se passe sur l'ordinateur relié. GitHub Enterprise n'est pas pris en charge.
 

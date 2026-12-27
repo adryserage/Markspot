@@ -13,7 +13,7 @@ import { NewAnnotationSchema } from "../../src/core/schema.ts";
 import { beat, claimNext, commentHash, dispatchPaths, notesToDeliver, removeBeat, signPayload, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
 import { signOption } from "../../src/store/integrity.ts";
 import { PNG, sampleNote } from "../fixtures/note.ts";
-import { STALE_CLAIM_MS, openAgentStore, openHostStore, openTicketFiles, readAlwaysListen, readDesktopSend, readWakeUp, type Reply, type StoreConfig } from "../../src/store/store.ts";
+import { STALE_CLAIM_MS, openAgentStore, openHostStore, openTicketFiles, readAlwaysListen, readDesktopSend, readWakeUp, type Reply, type StoreConfig, type TicketFiles } from "../../src/store/store.ts";
 
 const dirs: string[] = [];
 after(async () => {
@@ -1187,10 +1187,13 @@ test("watch reports a reply written by another computer", async () => {
   assert.deepEqual(changes.at(-1), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
 });
 
+/** What a computer keeps for itself about tickets. */
+const ticketsOf = (cfg: StoreConfig, computer = "a") => `${cfg.dataDir}-tickets-${computer}`;
+
 test("the answer is signed apart from its changes, and the resolution keeps its shape for older versions", async () => {
   const cfg = await config();
   const host = await openHostStore(cfg);
-  const files = openTicketFiles(cfg);
+  const files = openTicketFiles(cfg, ticketsOf(cfg));
   const url = "https://github.com/ada/site/issues/42";
   const note = newAnnotation();
   await host.create(note, pngs);
@@ -1201,7 +1204,7 @@ test("the answer is signed apart from its changes, and the resolution keeps its 
   const raw = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
   assert.deepEqual(Object.keys(raw), ["schemaVersion", "annotationId", "resolvedAt", "author", "reply", "replySig"], "no sig without changes, as before");
   assert.equal((await files.answer(note.id, url))!.signed, true);
-  assert.equal((await openTicketFiles({ ...cfg, dispatchKey: Buffer.alloc(32, 8) }).answer(note.id, url))!.signed, false);
+  assert.equal((await openTicketFiles({ ...cfg, dispatchKey: Buffer.alloc(32, 8) }, ticketsOf(cfg)).answer(note.id, url))!.signed, false);
   assert.deepEqual(await store.get(note.id).then((t) => Object.keys(t!.resolution!)), ["schemaVersion", "annotationId", "resolvedAt", "author", "reply"], "the signature stays in the file");
   for (const written of [null, 3, [], "x", {}, { ...raw, author: null }, { ...raw, replySig: 3 }]) {
     await writeFile(file, JSON.stringify(written));
@@ -1209,7 +1212,7 @@ test("the answer is signed apart from its changes, and the resolution keeps its 
   }
 });
 
-test("a try to add an answer to a ticket is taken by one computer at a time, and taken over once stale", async () => {
+test("a try to add an answer to a ticket is taken by one computer at a time, whatever their clocks, and taken over once stale", async () => {
   const cfg = await config();
   const host = await openHostStore(cfg);
   const note = newAnnotation();
@@ -1217,32 +1220,84 @@ test("a try to add an answer to a ticket is taken by one computer at a time, and
   const mark = "a".repeat(32);
   const folder = join(cfg.dataDir, "local", note.id);
   // The second one: a share that refuses links.
-  for (const linkFile of [link, () => Promise.reject(Object.assign(new Error("no link"), { code: "EPERM" }))]) {
-    const files = openTicketFiles({ ...cfg, linkFile });
-    const at = (now: number) => Promise.all(Array.from({ length: 8 }, () => files.claim(note.id, mark, now)));
+  for (const [i, linkFile] of [link, () => Promise.reject(Object.assign(new Error("no link"), { code: "EPERM" }))].entries()) {
+    // Two computers, whose clocks are a day apart.
+    const [one, two] = ["one", "two"].map((name) => openTicketFiles({ ...cfg, linkFile }, ticketsOf(cfg, `${name}${i}`))) as [TicketFiles, TicketFiles];
+    const DAY = 24 * 60 * 60_000;
+    const at = (now: number) => Promise.all(Array.from({ length: 8 }, (_, n) => (n % 2 ? two.claim(note.id, mark, now + DAY) : one.claim(note.id, mark, now))));
     const won = (claims: Awaited<ReturnType<typeof at>>) => claims.filter((claim) => typeof claim === "object");
     const [first, ...others] = won(await at(1_000_000));
     assert.ok(first && others.length === 0);
+    // Each one starts to count when it first sees the try, on its own clock.
+    assert.equal(won(await at(1_000_000)).length, 0);
     assert.equal(won(await at(1_000_000 + STALE_CLAIM_MS - 1)).length, 0);
+    await first.startAs("ada");
+    assert.equal(await first.holds(), true);
     const [second, ...rest] = won(await at(1_000_000 + STALE_CLAIM_MS));
     assert.ok(second && rest.length === 0);
+    assert.deepEqual([await first.holds(), await second.holds()], [false, true], "the first one must not add it any more");
+    assert.deepEqual([second.triedAs("ada"), second.triedAsOther("ada"), second.triedAs("bob"), second.triedAsOther("bob")], [true, false, false, true]);
+    for (const name of await readdir(folder)) if (name.startsWith("ticket-")) assert.ok(!(await readFile(join(folder, name), "utf8")).includes("ada"), "the shared folder does not name the account");
     await second.release();
     await first.release();
     const [third] = won(await at(1_000_000));
-    await third!.sent();
+    assert.ok(third, "released: anyone may try at once");
+    await third.sent();
     assert.deepEqual(new Set(await at(9_000_000_000)), new Set(["sent"]));
-    assert.equal(await files.isSent(note.id, mark), true);
-    assert.deepEqual(await files.marks(note.id), [mark]);
+    assert.equal(await one.isSent(note.id, mark), true);
     for (const name of await readdir(folder)) if (name.startsWith("ticket-")) await unlink(join(folder, name));
   }
   // Someone who can only write to the share cannot say that an answer is on the ticket.
-  await writeFile(join(folder, `ticket-${mark}.1.json`), JSON.stringify({ schemaVersion: 1, at: 1, sent: "x" }));
-  assert.equal(await openTicketFiles(cfg).isSent(note.id, mark), false);
+  await writeFile(join(folder, `ticket-${mark}.1.json`), JSON.stringify({ schemaVersion: 1, id: "x", sent: "x" }));
+  assert.equal(await openTicketFiles(cfg, ticketsOf(cfg)).isSent(note.id, mark), false);
+});
+
+test("an old link put back in the shared folder is not followed, and a deleted note leaves nothing on this computer", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  const [one, two] = ["one", "two"].map((name) => openTicketFiles(cfg, ticketsOf(cfg, name))) as [TicketFiles, TicketFiles];
+  const file = join(cfg.dataDir, "local", note.id, "ticket.json");
+  const to = (n: number) => ({ url: `https://github.com/ada/site/issues/${n}`, origin: "http://localhost:3000", at: `2026-12-27T10:00:0${n}.000Z` });
+  const seen = async (files: TicketFiles) => files.link(note.id).then((found) => found && [found.url.at(-1), found.here]);
+  await one.setLink(note.id, to(1));
+  const old = await readFile(file, "utf8");
+  assert.deepEqual([await seen(one), await seen(two)], [["1", true], ["1", false]], "the other computer shows it, and waits for a yes");
+  await two.setLink(note.id, to(1));
+  assert.deepEqual([await seen(one), await seen(two)], [["1", true], ["1", true]]);
+  // Changed for another ticket, then put back.
+  await one.setLink(note.id, to(2));
+  assert.deepEqual([await seen(one), await seen(two)], [["2", true], ["2", false]]);
+  await writeFile(file, old);
+  assert.deepEqual([await seen(one), await seen(two)], [["1", false], ["1", false]]);
+  // Unlinked, then put back.
+  await one.setLink(note.id, to(1));
+  await two.setLink(note.id, to(1));
+  await one.setLink(note.id, null);
+  assert.deepEqual([await seen(one), await seen(two)], [null, null]);
+  await writeFile(file, old);
+  assert.deepEqual([await seen(one), await seen(two)], [["1", false], ["1", false]]);
+
+  await one.setLink(note.id, to(1));
+  await one.claim(note.id, "b".repeat(32), Date.now());
+  const kept = async () => [(await readdir(join(ticketsOf(cfg, "one"), "links"))).length, (await readdir(join(ticketsOf(cfg, "one"), "tries"))).length];
+  await one.prune(Date.now());
+  assert.deepEqual(await kept(), [1, 1]);
+  // A share that is cut off is not a deleted note.
+  await rename(cfg.dataDir, `${cfg.dataDir}-away`);
+  await one.prune(Date.now());
+  assert.equal(await one.link(note.id), null);
+  await rename(`${cfg.dataDir}-away`, cfg.dataDir);
+  assert.deepEqual([await kept(), await seen(one)], [[1, 1], ["1", true]]);
+  await rm(join(cfg.dataDir, "local", note.id), { recursive: true });
+  await one.prune(Date.now() + 2 * 24 * 60 * 60_000);
+  assert.deepEqual(await kept(), [0, 0]);
 });
 
 test("the ticket files are neither read nor written through a link out of the notes folder", { skip: process.platform === "win32" }, async () => {
   const cfg = await config();
-  const files = openTicketFiles(cfg);
+  const files = openTicketFiles(cfg, ticketsOf(cfg));
   const host = await openHostStore(cfg);
   const note = newAnnotation();
   await host.create(note, pngs);

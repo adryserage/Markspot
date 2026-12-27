@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { EXTENSION_ID, EXTENSION_ORIGIN, VERSION } from "../core/build.ts";
 import type { AnnotationId } from "../core/model.ts";
-import { currentPlatform, ticketSitesOf } from "../core/paths.ts";
+import { currentPlatform, ticketsDirOf } from "../core/paths.ts";
 import type { WaitListener } from "../mcp/wait-listener.ts";
 import { runHost } from "../host/host.ts";
 import { systemKeychain } from "../host/keychain.ts";
@@ -137,7 +137,7 @@ function statusContext(): Promise<Context> {
 }
 
 const ticketsOf = (config: StoreConfig) => (store: HostStore) =>
-  createTickets({ store, files: openTicketFiles(config), settingsFile: ticketSitesOf(KEY_FILE), computer: thisComputer(), run: runProgram, request: fetch, keychain: systemKeychain() });
+  createTickets({ store, files: openTicketFiles(config, ticketsDirOf(KEY_FILE)), ticketsDir: ticketsDirOf(KEY_FILE), computer: thisComputer(), run: runProgram, request: fetch, keychain: systemKeychain() });
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
@@ -326,7 +326,7 @@ async function main(argv: string[]): Promise<number> {
     case "linear": {
       if (rest.length !== 1 || (rest[0] !== "login" && rest[0] !== "logout")) throw new Error("use markspot linear login, or markspot linear logout");
       const { linearLogin, linearLogout } = await import("./linear.ts");
-      const computer = { settingsFile: ticketSitesOf(KEY_FILE), keychain: systemKeychain(), log };
+      const computer = { ticketsDir: ticketsDirOf(KEY_FILE), keychain: systemKeychain(), log };
       await (rest[0] === "login" ? linearLogin({ ...computer, input: process.stdin, output: process.stderr }) : linearLogout(computer));
       return 0;
     }

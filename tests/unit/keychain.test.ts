@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
+import { removeLinearKey } from "../../src/cli/install.ts";
 import { linearLogin, linearLogout, readSecret } from "../../src/cli/linear.ts";
 import { isLinearKey, systemKeychain } from "../../src/host/keychain.ts";
+import { forgetLinearKey, keepLinearKey, linearKeyKept } from "../../src/host/ticket-sites.ts";
 import { findProgram, runProgram, type Computer, type RunProgram } from "../../src/host/program.ts";
 import { LINEAR_KEY, fakeKeychain } from "../fixtures/tickets.ts";
 
@@ -13,19 +15,22 @@ const computer = (platform: Computer["platform"], over: Partial<Computer> = {}):
 
 /** A keychain program that keeps what it reads on its standard input. */
 function fakeSystem() {
+  let locked = false;
   const calls: { file: string; args: string[]; input: string }[] = [];
   let kept = "";
   const run: RunProgram = async (file, args, { input }) => {
     calls.push({ file, args, input });
     const line = args.join(" ");
     const ok = (stdout = "") => ({ code: 0, stdout, stderr: "", timedOut: false });
-    const none = { code: 1, stdout: "", stderr: "not found", timedOut: false };
+    const none = { code: file.includes("secret-tool") ? 1 : 44, stdout: "", stderr: file.includes("secret-tool") ? "" : "not found", timedOut: false };
+    if (locked) return { code: 1, stdout: "", stderr: file.includes("secret-tool") ? "" : "locked", timedOut: false };
+    if (args[0] === "search") return ok(kept ? "[/1]\n" : "");
     if (/lookup|find-generic|RetrievePassword/.test(line)) return kept ? ok(`${kept}\n`) : none;
     if (/clear|delete-generic|\.Remove/.test(line)) return (kept = ""), ok();
     kept = input.match(/[\w-]{20,}(?=\n?$)/)?.[0] ?? "";
     return ok();
   };
-  return { calls, run };
+  return { calls, run, lock: (on: boolean) => void (locked = on) };
 }
 
 test("the key goes to the keychain of each system by the standard input, never in an argument", async () => {
@@ -52,8 +57,51 @@ test("without a keychain there is no key, and none is kept elsewhere", async () 
     [true, async () => ({ code: 1, stdout: LINEAR_KEY, stderr: LINEAR_KEY, timedOut: false })],
   ] as [boolean, RunProgram][]) {
     const keychain = systemKeychain(computer("linux", { isFile: () => found }), run);
-    assert.equal(await keychain.get(), null);
-    await assert.rejects(keychain.set(LINEAR_KEY), (error: Error) => /did not keep the key/.test(error.message) && !error.message.includes(LINEAR_KEY));
+    await assert.rejects(keychain.get(), (error: Error) => !error.message.includes(LINEAR_KEY));
+    await assert.rejects(keychain.set(LINEAR_KEY), (error: Error) => /keychain of this system/.test(error.message) && !error.message.includes(LINEAR_KEY));
+  }
+});
+
+test("a locked keychain is not an empty one: logout and uninstall say so, and can be run again", async () => {
+  for (const platform of ["darwin", "linux", "win32"] as const) {
+    const root = await mkdtemp(join(tmpdir(), "markspot-locked-"));
+    try {
+      const { run, lock } = fakeSystem();
+      const keychain = systemKeychain(computer(platform), run);
+      const lines: string[] = [];
+      const log = (line: string) => void lines.push(line);
+      const input = new PassThrough();
+      input.end(`${LINEAR_KEY}\n`);
+      await linearLogin({ ticketsDir: root, keychain, log, input, output: new PassThrough() });
+      lines.length = 0;
+      lock(true);
+      await assert.rejects(keychain.get(), platform);
+      await assert.rejects(linearLogout({ ticketsDir: root, keychain, log }), /does not answer, or is locked/);
+      assert.equal(await removeLinearKey(root, keychain, log), false);
+      assert.match(lines.join("\n"), /^skipped  Linear key: .*It may still be there: run markspot uninstall again/);
+      assert.equal(await linearKeyKept(root), true, "the next try knows that there is a key");
+      lock(false);
+      assert.equal(await keychain.get(), LINEAR_KEY);
+      assert.equal(await removeLinearKey(root, keychain, log), true);
+      assert.deepEqual([await keychain.get(), await linearKeyKept(root), lines.at(-1)], [null, false, "removed  Linear key"]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("a logout during a login leaves no key that nothing remembers", async () => {
+  const root = await mkdtemp(join(tmpdir(), "markspot-race-"));
+  try {
+    const keychain = fakeKeychain(LINEAR_KEY);
+    await keepLinearKey(root, keychain, LINEAR_KEY);
+    // The other terminal logs in right after the key is removed.
+    const { remove } = keychain;
+    keychain.remove = async () => (await remove.call(keychain), await keychain.set(LINEAR_KEY));
+    await assert.rejects(forgetLinearKey(root, keychain), /still holds a Linear key/);
+    assert.equal(await linearKeyKept(root), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 
@@ -89,22 +137,22 @@ test("a program gets its input and its environment, and is stopped when it lasts
 test("login hides what is typed, keeps the key in the keychain only, and logout removes it", async () => {
   const root = await mkdtemp(join(tmpdir(), "markspot-login-"));
   try {
-    const settingsFile = join(root, "key", "ticket-sites.json");
+    const ticketsDir = join(root, "key", "tickets");
     const keychain = fakeKeychain(null);
     const input = Object.assign(new PassThrough(), { isTTY: true, raw: [] as boolean[], setRawMode(on: boolean) { this.raw.push(on); } });
     const output = new PassThrough();
     const lines: string[] = [];
     const log = (line: string) => void lines.push(line);
     input.write(`\u001b[200~${LINEAR_KEY}x\u007f\u001b[201~\r`);
-    await linearLogin({ settingsFile, keychain, log, input, output });
+    await linearLogin({ ticketsDir, keychain, log, input, output });
     assert.equal(keychain.key, LINEAR_KEY);
     assert.deepEqual(input.raw, [true, false]);
-    const shown = `${String(output.read())}${lines.join()}${await readFile(settingsFile, "utf8")}`;
+    const shown = `${String(output.read())}${lines.join()}${await readFile(join(ticketsDir, "linear-key.json"), "utf8")}`;
     assert.ok(!shown.includes(LINEAR_KEY.slice(0, 12)), shown);
-    assert.equal(JSON.parse(await readFile(settingsFile, "utf8")).linear, true);
-    await linearLogout({ settingsFile, keychain, log });
+    assert.equal(await linearKeyKept(ticketsDir), true);
+    await linearLogout({ ticketsDir, keychain, log });
     assert.equal(keychain.key, null);
-    assert.equal("linear" in JSON.parse(await readFile(settingsFile, "utf8")), false);
+    assert.equal(await linearKeyKept(ticketsDir), false);
 
     const piped = new PassThrough();
     piped.end(`${LINEAR_KEY}\n`);
@@ -114,7 +162,7 @@ test("login hides what is typed, keeps the key in the keychain only, and logout 
     await assert.rejects(readSecret(cancelled, output, "?"), /cancelled/);
     const bad = new PassThrough();
     bad.end("pas une clé\n");
-    await assert.rejects(linearLogin({ settingsFile, keychain, log, input: bad, output }), (error: Error) => !error.message.includes("pas une clé"));
+    await assert.rejects(linearLogin({ ticketsDir, keychain, log, input: bad, output }), (error: Error) => !error.message.includes("pas une clé"));
     assert.equal(keychain.key, null);
   } finally {
     await rm(root, { recursive: true, force: true });
