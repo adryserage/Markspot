@@ -170,6 +170,10 @@ Read [what is kept and what is not protected](docs/privacy-and-security.md), the
 
 Report bugs in [Issues](https://github.com/adryserage/Markspot/issues). Ask questions and share ideas in [Discussions](https://github.com/adryserage/Markspot/discussions). Only collaborators can open pull requests, so start there. [CONTRIBUTING.md](CONTRIBUTING.md) explains why, and how to build from a clone.
 
+## Author
+
+Markspot is created and maintained by [Adryan Serage](https://adryanserage.ca/en/).
+
 ## License
 
 Apache 2.0. See the LICENSE and NOTICE files (the Atkinson Hyperlegible fonts are under the SIL OFL 1.1 license).

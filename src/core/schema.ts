@@ -3,18 +3,19 @@
 // an old note (trial version, without bounds) still gets through.
 // Not imported by the extension: zod stays out of its bundle.
 
+import { cleanAccessibility } from "./accessibility.ts";
 import { cleanPageEvents } from "./page-events.ts";
 import { MAX_CHANGES, MAX_DIFF_CHARS, isProjectPath, readDiff } from "./changes.ts";
 import { cleanSourceHint } from "./source-hint.ts";
+import { cleanScreens } from "./screens.ts";
 import { cleanStyleOrigins } from "./style-origin.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
 import { MAX_STROKES, sanitizeStrokes } from "./drawing.ts";
-import { COMMENT_MAX, STYLE_PROPS } from "./model.ts";
+import { ATTRIBUTES_MAX, ATTRIBUTE_NAME_MAX, COMMENT_MAX, STYLE_PROPS, VALUE_MAX } from "./model.ts";
 import { AGENTS, WAKE_UPS } from "./protocol.ts";
 import { MASK_REASONS } from "./secrets.ts";
 
-const MAX_ATTRIBUTES = 40;
 export const REPLY_MAX = 4000;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -47,15 +48,15 @@ const AuthorSchema = z.object({
 
 const StylesSchema = z
   .record(z.string(), z.string())
-  .transform((all) => Object.fromEntries(STYLE_PROPS.map((p) => [p, (all[p] ?? "").slice(0, 200)])));
+  .transform((all) => Object.fromEntries(STYLE_PROPS.map((p) => [p, (all[p] ?? "").slice(0, VALUE_MAX)])));
 
 const AttributesSchema = z
   .record(z.string(), z.string())
   .transform((all) =>
     Object.fromEntries(
       Object.entries(all)
-        .slice(0, MAX_ATTRIBUTES)
-        .map(([k, v]) => [k.slice(0, 60), v.slice(0, 200)]),
+        .slice(0, ATTRIBUTES_MAX)
+        .map(([k, v]) => [k.slice(0, ATTRIBUTE_NAME_MAX), v.slice(0, VALUE_MAX)]),
     ),
   );
 
@@ -91,6 +92,8 @@ export const NewAnnotationSchema = z.object({
       // A malformed hint never refuses the note: it becomes null.
       sourceHint: z.unknown().optional().transform((raw) => (raw === undefined ? undefined : cleanSourceHint(raw))),
       styleOrigins: z.unknown().optional().transform(cleanStyleOrigins),
+      screens: z.unknown().optional().transform(cleanScreens),
+      accessibility: z.unknown().optional().transform(cleanAccessibility),
     }),
     rect: RectSchema,
     rectInAnchor: RectSchema,

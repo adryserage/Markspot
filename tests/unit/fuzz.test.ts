@@ -7,11 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
+import { ACCESSIBILITY_BUDGET, cleanAccessibility, describeAccessibility } from "../../src/core/accessibility.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { pageKeyOf, redactAttribute, redactText, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
 import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
 import { AnnotationSchema, ExtensionToHostSchema } from "../../src/core/schema.ts";
+import { SCREENS_BUDGET, cleanScreens, describeScreen, parseScreenWidths } from "../../src/core/screens.ts";
 import { findSecrets, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 import { cleanSourceHint } from "../../src/core/source-hint.ts";
 import { ORIGINS_BUDGET, cleanStyleOrigins, describeStyleOrigin, nestSelector, resolveChain, specificity, type Lookup } from "../../src/core/style-origin.ts";
@@ -78,7 +80,8 @@ const note = { ...sampleNote("01JD8000000000000000000001"), schemaVersion: 1, se
 note.mark = {
   ...note.mark,
   drawing: [{ tool: "pen", color: "red", points: [[0, 0], [1, 1]] }],
-  anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 }, styleOrigins: [{ property: "color", name: "color", value: "var(--a)", selector: ".a", file: "a.css", chain: ["--a → red"] }] },
+  anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 }, styleOrigins: [{ property: "color", name: "color", value: "var(--a)", selector: ".a", file: "a.css", chain: ["--a → red"] }], screens: [{ width: 375, changes: [{ property: "color", before: "red", after: null }], problem: "partial" }],
+    accessibility: { role: "button", implicit: true, name: "A", nameFrom: "text", states: ["disabled"], contrast: { text: "#9aabbc", background: "#ffffff", ratio: 2.35, required: 4.5 }, ancestors: [{ role: "list", name: null }], children: [{ role: "img", name: "B" }] } },
 };
 
 note.events = [
@@ -119,8 +122,33 @@ test("any CSS text is read without an exception, and the style origins keep to t
     assert.ok(bytes(kept) - bytes() <= ORIGINS_BUDGET);
     assert.ok(bytes(cleanStyleOrigins(kept)) - bytes() <= ORIGINS_BUDGET, "cleaned again by the local program");
     for (const origin of kept ?? []) assert.doesNotMatch(describeStyleOrigin(origin), /[\n\r]/);
+    const screens = cleanScreens(Array.from({ length: r.int(7) }, () => ({ width: r.pick([200, 375, 768, 1440, 4000, 5]), changes: Array.from({ length: r.int(30) }, () => ({ property: "color", before: r.pick([null, css(r)]), after: css(r) })) })));
+    assert.ok(Buffer.byteLength(JSON.stringify({ mark: { anchor: { tag: "a", screens } } }, null, 2)) - bytes() <= SCREENS_BUDGET);
+    for (const screen of screens ?? []) assert.doesNotMatch(describeScreen(screen), /[\n\r]/);
+    for (const raw_ of [value(r), [value(r), damaged(r, note.mark.anchor.screens![0]!)]]) cleanScreens(raw_);
+    parseScreenWidths(value(r));
     cleanStyleOrigins(value(r));
     cleanStyleOrigins([value(r), damaged(r, note.mark.anchor.styleOrigins![0]!)]);
+  });
+});
+
+test("any accessibility field is cleaned once for all, within its budget, and adds no line of its own", () => {
+  const bytes = (accessibility?: unknown) => Buffer.byteLength(JSON.stringify({ mark: { anchor: { tag: "a", accessibility } } }, null, 2));
+  const names = [...WORDS, "\n", "\u2028", "`", '"', "\\", "token=", "ghp_".padEnd(44, "a1B2")];
+  fuzz(3000, (r) => {
+    const name = () => Array.from({ length: r.int(30) }, () => r.pick(names)).join("");
+    const neighbors = () => Array.from({ length: r.int(12) }, () => ({ role: r.pick(["list", "link", "generic", "x"]), name: name() }));
+    const valid = { ...note.mark.anchor.accessibility!, name: name(), ancestors: neighbors(), children: neighbors() };
+    for (const raw of [value(r), valid, damaged(r, valid)]) {
+      const kept = cleanAccessibility(raw);
+      if (!kept) continue;
+      assert.ok(bytes(kept) - bytes() <= ACCESSIBILITY_BUDGET);
+      assert.deepEqual(cleanAccessibility(kept), kept, "cleaned again by the local program");
+      assert.equal(findSecrets(JSON.stringify(kept)).length, 0);
+      const lines = describeAccessibility(kept);
+      assert.ok(lines.length <= 4);
+      for (const line of lines) assert.doesNotMatch(line, /[\n\r\u2028]/);
+    }
   });
 });
 

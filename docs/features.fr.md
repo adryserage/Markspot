@@ -27,7 +27,15 @@ Les pages du navigateur (`chrome://`, la boutique d'extensions) ne s'annotent pa
 - Un clic marque un élément. Au survol, l'élément est encadré avec son nom.
 - Un glisser trace une zone, de la taille que tu veux.
 
-Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés avec la déclaration CSS d'origine, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est pas gardé dans la note, mais les images montrent les champs ordinaires tels qu'ils sont à l'écran (un nom, un courriel). Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](privacy-and-security.fr.md)).
+Markspot garde l'adresse de la page, l'élément (sélecteur, texte visible, attributs utiles, styles calculés avec la déclaration CSS d'origine, accessibilité, et sur un site en développement avec Vue, Svelte ou React, le composant et son fichier source), la taille de l'écran et deux images : le gros plan de la zone et l'écran entier avec la zone encadrée. Le texte tapé dans un champ n'est pas gardé dans la note, mais les images montrent les champs ordinaires tels qu'ils sont à l'écran (un nom, un courriel). Dans les deux images, des rectangles sombres couvrent les champs remplis de mot de passe, de code et de carte, les jetons et clés connus, et les cadres d'un autre site (voir [Confidentialité et sécurité](privacy-and-security.fr.md)).
+
+La partie accessibilité donne le rôle de l'élément, son nom accessible et d'où vient ce nom (`aria-label`, `<label>`, texte, `alt`), s'il est désactivé, déplié ou coché, et les ancêtres et enfants directs les plus proches qui ont un rôle. Elle donne aussi le contraste du texte avec son fond, les deux couleurs et le ratio que demande WCAG AA (4,5:1, ou 3:1 pour un grand texte). Quand une image, un dégradé, un fond semi-transparent ou un filtre rend le ratio incertain, la note dit « not calculated » et pourquoi. Ces lignes sont en anglais. Par exemple, pour un bouton dans un menu :
+
+```
+role: button (implicit), name: none
+contrast: 2.35:1 (#9aabbc on #ffffff), AA asks for 4.5:1, fails
+inside: navigation "Principal" > list > listitem
+```
 
 Pour chaque style, la note donne aussi la déclaration telle qu'elle est écrite (`border-radius: var(--radius-md)`), sa chaîne de variables jusqu'à la valeur finale (`--radius-md → var(--radius-base) → 6px`), le sélecteur de la règle qui gagne, ou sa classe avec Tailwind, et le fichier quand la feuille de style le nomme. Claude peut alors changer le jeton au lieu d'écrire `10px` dans le code. Les feuilles d'une autre origine (un CDN) ne sont pas lisibles : les styles qu'elles donnent gardent leur valeur calculée seule. Sur une page qui en a une, une déclaration n'est donnée que si elle correspond à ce que la page affiche. Les styles posés sous `@container` ou `@scope` gardent aussi leur valeur calculée seule. C'est une piste que Claude vérifie, et elle ajoute 5 Ko au plus à une note.
 
@@ -44,6 +52,22 @@ Dès que le mode annotation a été activé dans une page, Markspot garde les 50
 La boîte « Nouvelle note » montre le compte, par exemple « 2 erreurs, 1 requête échouée ». Clique dessus pour déplier la liste, et sur « Retirer » pour enlever une ligne. « Joindre à la note » est coché par défaut sur `localhost` et décoché ailleurs. Ce qui est arrivé avant l'activation de Markspot n'est pas dans la liste, et la boîte le dit.
 
 Une requête garde sa méthode, son adresse, son statut et sa durée, jamais ses en-têtes ni son corps. Un objet écrit dans la console ne garde que son type, et une erreur son nom, son message et le début de sa pile. Les requêtes que la page annule, les avertissements, les cadres, et les images ou scripts qui ne se chargent pas ne sont pas listés. Si le site avait remplacé `fetch` avant l'activation de Markspot (outil de suivi, simulation), une requête `no-cors` sans réponse vers un autre site, ou une requête sans réponse envoyée avec `redirect: "manual"`, n'est pas listée non plus, car le navigateur ne la distingue pas d'une réponse que la page n'a pas le droit de lire. Sur un tel site, des requêtes vers la même adresse lancées au même instant portent la méthode `UNKNOWN`, et une requête lancée avant l'activation de Markspot n'est pas listée. Les lignes de pile sont celles du code reçu par le navigateur : sans source map, elles peuvent différer de ton fichier source.
+
+### Joindre d'autres tailles d'écran
+
+Une note décrit l'élément à la taille de ta fenêtre. Coche « Joindre d'autres tailles d'écran » dans la boîte « Nouvelle note », et elle dit aussi ce qui change sur l'élément à 375, 768 et 1440 px. La case est décochée à chaque nouvelle note, et les largeurs se changent dans [les options](#choisir-les-tailles-décran). Claude reçoit ceci, pour une note prise à 1440 px :
+
+```
+375 px: display "flex" → "none"
+768 px: font-size "18px" → "16px" · width "340px" → "100%"
+1440 px: no change found
+```
+
+Markspot lit les feuilles de style de la page : il ne la redimensionne pas, ne la recharge pas et ne prend pas de capture à ces tailles. Les valeurs sont celles du CSS, une fois leurs variables remplacées. « not set » veut dire qu'aucune règle ne donne ce style à cette taille. Le skill demande à Claude d'ouvrir la page à chaque taille avant de régler la note.
+
+Une taille qui n'a pas pu être lue le dit, par exemple quand l'élément a quitté la page avant l'enregistrement. « incomplete » veut dire qu'il manque quelque chose : une feuille de style d'une autre origine (un CDN), une règle sous `@container` ou `@scope`, un composant qui a ses propres styles (shadow DOM), une feuille de style encore en chargement ou introuvable, un sens du texte qui change avec la taille, une variable dont le navigateur refuse la valeur, ou une liste coupée car trop longue. En tout, les tailles ajoutent 5 Ko au plus à une note.
+
+Certains changements ne sont pas vus, et la note ne peut pas le dire : une mise en page faite en JavaScript, un parent masqué à cette taille, une valeur en `em` ou en `%` dont la base change, et une page qui envoie un autre HTML aux téléphones.
 
 ### Dessiner sur la capture
 
@@ -75,10 +99,27 @@ Une note a un de ces états :
 Quand Claude a réglé la note, sa fiche peut aussi montrer :
 
 - « Avant » et « Après » : la capture de la note et une capture du même élément après la correction, avec un curseur. Recharge la page, puis ouvre Markspot dessus : la capture est prise à ce moment, ou à l'ouverture de la fiche si l'élément était hors de la fenêtre. Elle reste dans ce navigateur ;
+- « Comparer sur la page » : pose la capture « Avant » sur l'élément tel qu'il est maintenant, à sa place et à sa taille réelle. « Curseur » coupe la capture, « Transparence » l'estompe, et les flèches, Début et Fin déplacent le réglage. La capture suit l'élément quand tu fais défiler la page. Échap ou « Fermer » ramène la fiche. La capture contient ce que tu as dessiné dessus et les rectangles sombres qui cachent les parties sensibles. Si la barre prévient que la largeur de la fenêtre ou le zoom a changé depuis la note, la page peut être disposée autrement et la capture peut être décalée. Le bouton est désactivé quand l'élément a disparu ou est caché, ou quand la taille de la fenêtre n'est pas connue, comme dans une note préparée par un agent ;
 - « Fichiers changés » : chaque fichier avec ses lignes ajoutées et retirées. Clique sur un fichier pour voir son diff, coupé après 200 lignes ;
 - « Annuler ce changement » : envoie une nouvelle note au projet de la session qui a fait la correction. Markspot compare d'abord les fichiers. Si aucun n'a changé depuis, Claude applique l'inverse des diffs ; sinon il ne change rien et la fiche dit pourquoi. Une autre correction dans le même fichier compte comme un changement, tout comme un lien ou un dossier à la place du fichier. Le texte de cette demande ne se modifie pas : supprime la note pour y renoncer.
 
 Une note plus ancienne, ou une session qui ne donne pas ses changements, ne montre que la réponse.
+
+### Vérifier une correction
+
+Recharge la page après une correction, puis ouvre Markspot dessus : chaque note réglée par Claude ou Codex est vérifiée, et l'est de nouveau quand tu ouvres sa fiche. La pastille prend un signe et la fiche un mot :
+
+- « Changé » (≠) : l'élément est là, et ses styles, son texte ou ses attributs diffèrent de la note. La fiche liste chaque écart, avant et après, tel que le navigateur le donne (`rgb(…)` pour une couleur) ;
+- « Rien n'a changé » (=) : l'élément montre les mêmes valeurs. Ce n'est pas un échec : la correction peut porter sur un survol, un script ou un autre élément ;
+- « Introuvable » (?) : le sélecteur de la note ne trouve aucun élément, ou en trouve plusieurs.
+
+« Répondre », à côté du résultat, renvoie la note. « Vérifier de nouveau » relit l'élément, pour une page qui n'était pas prête. Aucune note n'est rouverte toute seule, et rien de la vérification n'est enregistré ni envoyé.
+
+Ce que la vérification ne dit pas :
+
+- elle compare à la note telle que tu l'as écrite, même après plusieurs réponses, et dit que quelque chose a changé, pas que c'est le bon changement ;
+- la largeur et la hauteur sont ignorées quand la fenêtre n'a plus la même taille. D'autres valeurs qui suivent la fenêtre, comme une marge automatique, peuvent encore donner un écart ;
+- elle ne vérifie pas une question (`?`), une note que tu as réglée à la main, une demande d'annulation, une note préparée par Claude Desktop ou Claude Code (elle n'a aucun style à comparer), ni une note dont un message du fil est illisible.
 
 ### Répondre à Claude
 
@@ -140,7 +181,7 @@ Quand un même projet écoute sur deux postes (le même dossier sous Linux et so
 
 « Copier pour Claude » met des notes dans le presse-papiers, prêtes à coller dans Claude Code, Codex ou un autre outil. Il marche sans le programme local : c'est ce que l'extension offre dès qu'on l'ajoute. Le bouton est dans la boîte « Nouvelle note » (il enregistre aussi la note), dans la fiche d'une note et dans le menu des notes, où « Copier toutes les notes ouvertes » fait un seul bloc numéroté.
 
-- Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles et l'endroit où ils sont écrits, la zone marquée, la taille de l'écran, le composant avec son fichier source quand la page les donne, et les erreurs et requêtes jointes. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
+- Le texte est en Markdown : ton commentaire, l'adresse de la page, le sélecteur, le texte visible, les attributs, les styles et l'endroit où ils sont écrits, l'accessibilité, la zone marquée, la taille de l'écran, le composant avec son fichier source quand la page les donne, et les erreurs et requêtes jointes. Les secrets de l'adresse sont masqués, et ce qui est tapé dans un champ n'est jamais copié.
 - Quand une note a un fil, ses messages suivent ton commentaire, dans l'ordre.
 - « JSON », dans le menu, copie les mêmes notes au format de l'export, sans les images.
 - Une copie ou un export contient tout le fil, même très long. Si le programme local ne peut pas donner les messages les plus anciens, la copie dit combien il en manque.
@@ -175,11 +216,15 @@ L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'
 
 ### La page d'options
 
-Clic droit sur l'icône Markspot, puis « Options ». La langue et « Écouter dès le chargement sur localhost » sont gardées dans le navigateur. Les trois autres options, décrites plus bas, sont gardées dans le dossier des notes et signées : chaque poste qui utilise ce dossier avec la même clé les suit. Elles n'apparaissent que lorsque l'extension est reliée au programme local : la version d'essai ne les a pas.
+Clic droit sur l'icône Markspot, puis « Options ». La langue, « Écouter dès le chargement sur localhost » et les tailles d'écran sont gardées dans le navigateur. Les trois autres options, décrites plus bas, sont gardées dans le dossier des notes et signées : chaque poste qui utilise ce dossier avec la même clé les suit. Elles n'apparaissent que lorsque l'extension est reliée au programme local : la version d'essai ne les a pas.
 
 ### Écouter dès le chargement
 
 « Écouter dès le chargement sur localhost » garde aussi les erreurs et les requêtes échouées qui arrivent pendant le chargement d'une page, sur `localhost`, `*.localhost`, `127.0.0.1` et `[::1]`. L'option est éteinte par défaut. Le navigateur ne le permet que dans un onglet où tu as déjà appuyé sur Alt+C : ça marche ensuite à chaque rechargement, tant que l'onglet reste sur le même site. La boîte dit alors « Liste depuis le chargement de la page. »
+
+### Choisir les tailles d'écran
+
+« Tailles d'écran » contient les largeurs qu'utilise « Joindre d'autres tailles d'écran » : 375, 768 et 1440 px au départ. Écris un à cinq nombres entiers de 200 à 4000, séparés par des virgules, des points-virgules ou des espaces. Une largeur écrite deux fois n'est gardée qu'une fois, et le champ montre alors la liste telle qu'elle est enregistrée. Si un des nombres n'est pas valide, ou s'il n'y en a aucun, rien n'est enregistré, et la page le dit.
 
 ### Écoute permanente
 
