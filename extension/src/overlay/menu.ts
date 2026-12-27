@@ -149,7 +149,7 @@ export class NotesMenu {
   readonly #undoText = el("span", "", "");
   readonly #undoButton = el("button", "ghost small");
   #undoNotes: NoteView[] = [];
-  #undoTimer = 0;
+  #undoTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #panel = el("div", "menu-panel");
   readonly #views = el("div", "menu-views");
   readonly #viewButtons: Record<View, HTMLButtonElement> = { page: el("button", "menu-view"), site: el("button", "menu-view") };
@@ -538,7 +538,7 @@ export class NotesMenu {
     this.#undoText.textContent = t("menu.resolvedUndo", { count: done.length });
     this.#undo.hidden = false;
     clearTimeout(this.#undoTimer);
-    this.#undoTimer = setTimeout(() => this.#hideUndo(), UNDO_MS) as unknown as number;
+    this.#undoTimer = setTimeout(() => this.#hideUndo(), UNDO_MS);
   }
 
   async #undoResolveAll(): Promise<void> {

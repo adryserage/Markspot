@@ -72,7 +72,7 @@ To turn it on, open Markspot's options and check "Claude Desktop and Claude Code
 
 WHAT CLAUDE RECEIVES
 - Your comment and your drawing.
-- The page address and the element: selector, visible text, useful attributes, computed styles, and the CSS declaration, variables and file behind them when the page lets the extension read them.
+- The page address and the element: selector, visible text, useful attributes, computed styles, and the CSS declaration, variables and file behind them when the page lets the extension read them, and accessibility (role, accessible name, states, text contrast, and the role and name of a few elements around it).
 - If you ask for it, the CSS values of the element that change at other screen widths (375, 768 and 1440 px, or yours).
 - The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
 - With a note made in the extension, two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
@@ -116,7 +116,7 @@ Pour l'activer, ouvre les options de Markspot et coche « Claude Desktop et Clau
 
 CE QUE CLAUDE REÇOIT
 - Ton commentaire et ton dessin.
-- L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles, styles calculés, et la déclaration CSS, les variables et le fichier d'où ils viennent quand la page laisse l'extension les lire.
+- L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles, styles calculés, et la déclaration CSS, les variables et le fichier d'où ils viennent quand la page laisse l'extension les lire, et accessibilité (rôle, nom accessible, états, contraste du texte, et le rôle et le nom de quelques éléments autour).
 - Si tu le demandes, les valeurs CSS de l'élément qui changent à d'autres largeurs d'écran (375, 768 et 1440 px, ou les tiennes).
 - Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
 - Avec une note faite dans l'extension, deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.

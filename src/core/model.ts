@@ -1,5 +1,6 @@
 // Format of an annotation. Pure: no Node, no Chrome, no file.
 
+import type { Accessibility } from "./accessibility.ts";
 import type { PageEvent } from "./page-events.ts";
 import type { FileChange } from "./changes.ts";
 import type { SourceHint } from "./source-hint.ts";
@@ -70,6 +71,8 @@ export interface ElementAnchor {
   styleOrigins?: StyleOrigin[];
   /** What changes at other screen sizes, when the person asked for it. Page data. */
   screens?: ScreenStyles[];
+  /** Role, name, states, contrast and neighbors, worked out in the page. Page data. */
+  accessibility?: Accessibility;
 }
 
 export interface Mark {

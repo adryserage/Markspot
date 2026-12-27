@@ -251,11 +251,11 @@ function readerOf(element: Element, { index, registered }: Rules, shown: boolean
   function candidates(of: Element, names: string[]): Winner[] {
     const all: Winner[] = [];
     const inline = (of as HTMLElement).style as CSSStyleDeclaration | undefined;
-    for (let at = 0; at < (inline?.length ?? 0); at++) {
-      const item = inline![at]!;
+    for (let at = 0; inline && at < inline.length; at++) {
+      const item = inline[at]!;
       if (!names.includes(item)) continue;
-      const important = inline!.getPropertyPriority(item) === "important";
-      all.push({ weight: { important, inline: true, layer: [], specificity: [0, 0, 0], order: [0, at] }, style: inline!, item, selector: INLINE, rule: null });
+      const important = inline.getPropertyPriority(item) === "important";
+      all.push({ weight: { important, inline: true, layer: [], specificity: [0, 0, 0], order: [0, at] }, style: inline, item, selector: INLINE, rule: null });
     }
     for (const item of names) {
       for (const { rule, at } of index.get(item) ?? []) {
@@ -379,7 +379,7 @@ function readerOf(element: Element, { index, registered }: Rules, shown: boolean
   }
 
   /** Keywords that the browser changes by itself: a flex item is a block, an axis next to a scrolled one is scrolled. */
-  const ADJUSTED: Record<string, Record<string, string>> = {
+  const ADJUSTED: Record<"display" | "overflow", Record<string, string>> = {
     display: { inline: "block", "inline-block": "block", "inline-flex": "flex", "inline-grid": "grid", "inline-table": "table" },
     overflow: { visible: "auto", clip: "hidden" },
   };
@@ -387,17 +387,17 @@ function readerOf(element: Element, { index, registered }: Rules, shown: boolean
   /** Whether the place of the element is what turns the written keyword into the one shown, not an unread rule. */
   function adjusted(on: Element, longhand: string, written: string, shown: string): boolean {
     if (longhand === "display") {
-      if (ADJUSTED.display![written] !== shown) return false;
+      if (ADJUSTED.display[written] !== shown) return false;
       const parent = on.parentElement;
       return !parent || /flex|grid/.test(computed(parent, "display")) || computed(on, "float") !== "none" || /^(?:absolute|fixed)$/.test(computed(on, "position"));
     }
     const other = longhand === "overflow-x" ? "overflow-y" : longhand === "overflow-y" ? "overflow-x" : null;
-    if (!other || ADJUSTED.overflow![written] !== shown) return false;
+    if (!other || ADJUSTED.overflow[written] !== shown) return false;
     // The other axis scrolls because a readable rule says so, its shorthand and its variables followed.
     const cause = originOf(other);
     const read = cause?.on === on ? declared(cause) : null;
     const set = cause && read && read.text !== null ? absolute(cause, other, read.name, read.text) : "";
-    return set !== "" && set === computed(on, other) && !(set in ADJUSTED.overflow!);
+    return set !== "" && set === computed(on, other) && !(set in ADJUSTED.overflow);
   }
 
   function confirmed(found: Winner & { on: Element }, longhand: string, name: string, text: string | null): boolean {
