@@ -47,7 +47,7 @@ Une requête garde sa méthode, son adresse, son statut et sa durée, jamais ses
 
 ### Dessiner sur la capture
 
-La capture de la boîte se dessine directement à la souris. Les outils :
+Tu dessines à la souris sur la capture de la boîte. Les outils :
 
 - « Stylo », « Flèche » et « Rectangle » ;
 - deux couleurs, « Rouge » et « Jaune » ;
@@ -82,7 +82,7 @@ Une note plus ancienne, ou une session qui ne donne pas ses changements, ne mont
 
 ### Répondre à Claude
 
-Une réponse de Claude n'est pas forcément la fin. Dans la fiche d'une note réglée, « Répondre » prend une nouvelle capture de l'élément, avec les mêmes masques que la première, et la montre au-dessus d'un champ. Écris ce qui ne va toujours pas, puis Entrée ou « Renvoyer à Claude » (« Renvoyer à l'agent » quand Codex est installé ou écoute) : la note est de nouveau ouverte avec tout son fil (ton commentaire, les réponses de Claude, les tiennes), et elle part à la session choisie dans « Envoyer à ». Si aucune session n'écoute, la réponse est gardée et le menu le dit : envoie la note plus tard avec « Envoyer à Claude ». « Annuler », Échap ou la fermeture de la fiche jettent la réponse et sa capture. Quand l'élément n'est pas à l'écran, la réponse part sans capture et la fiche le dit. Une demande d'annulation n'accepte pas de réponse : refais la demande depuis la fiche de la correction.
+Dans la fiche d'une note réglée, « Répondre » prend une nouvelle capture de l'élément, avec les mêmes masques que la première, et la montre au-dessus d'un champ. Écris ce qui ne va toujours pas, puis Entrée ou « Renvoyer à Claude » (« Renvoyer à l'agent » quand Codex est installé ou écoute) : la note est de nouveau ouverte avec tout son fil (ton commentaire, les réponses de Claude, les tiennes), et elle part à la session choisie dans « Envoyer à ». Si aucune session n'écoute, la réponse est gardée et le menu le dit : envoie la note plus tard avec « Envoyer à Claude ». « Annuler », Échap ou la fermeture de la fiche jettent la réponse et sa capture. Quand l'élément n'est pas à l'écran, la réponse part sans capture et la fiche le dit. Une demande d'annulation n'accepte pas de réponse : refais la demande depuis la fiche de la correction.
 
 ### Poser une question
 
@@ -197,7 +197,7 @@ Une note qu'il ne peut pas régler reste ouverte, avec la raison.
 
 Une session reçoit les envois de « Envoyer à Claude » de deux façons, décrites dans [Envoyer les notes à Claude](sending-notes.fr.md) :
 
-- le mode écoute : dis « écoute mes annotations ». Claude lance `markspot listen` en tâche de fond, qui n'use aucun jeton pendant l'attente ;
+- le mode écoute : dis « écoute mes annotations ». Claude lance `markspot listen` en tâche de fond, qui ne consomme aucun jeton pendant l'attente ;
 - le réveil automatique : après `markspot install`, lance `claude` comme d'habitude et réponds `o` (sans réponse en 5 s, c'est non) à « Markspot écoute cette session ? », ou lance `markspot claude`. Pour ne plus voir la question, voir [Choisir le réveil automatique](#choisir-le-réveil-automatique). La session apparaît d'elle-même dans « Envoyer à » et se réveille à chaque envoi (canaux de Claude Code, aperçu de recherche). Un envoi que Claude n'ouvre pas en 2 minutes revient dans la file.
 
 ### Les outils MCP

@@ -137,12 +137,12 @@ ${[
   ),
   feature(
     t("Sends notes without leaving the page", "Envoie les notes sans quitter la page"),
-    `<p>${t("“Send to Claude” hands your notes to a session that is listening. Say “listen to my annotations” to any session: it uses no tokens while it waits. Or let Markspot ask when <code>claude</code> starts, and the session wakes up by itself (research preview).", "« Envoyer à Claude » remet tes notes à une session à l’écoute. Dis « écoute mes annotations » à une session : elle ne consomme aucun jeton pendant l’attente. Ou laisse Markspot demander au démarrage de <code>claude</code>, et la session se réveille seule (version d’essai de Claude Code).")}</p><p>${guide("sending-notes/", t("How sending works", "Comment marche l’envoi"))}</p>`,
+    `<p>${t("“Send to Claude” hands your notes to a session that is listening. Say “listen to my annotations” to any session: it uses no tokens while it waits. Or let Markspot ask when <code>claude</code> starts, and the session wakes up by itself (research preview).", "« Envoyer à Claude » remet tes notes à une session à l’écoute. Dis « écoute mes annotations » à une session : elle ne consomme aucun jeton pendant l’attente. Ou laisse Markspot demander au démarrage de <code>claude</code>, et la session se réveille seule (aperçu de recherche de Claude Code).")}</p><p>${guide("sending-notes/", t("How sending works", "Comment marche l’envoi"))}</p>`,
     `<pre class="mock" tabindex="0"><code>$ claude\n${t("Should Markspot listen to this session? [y/N]", "Markspot écoute cette session ? [o/N]")} <b>${t("y", "o")}</b></code></pre>`,
   ),
   feature(
     t("Takes your reply, or your question", "Reçoit ta réponse, ou ta question") + since("0.6.1"),
-    `<p>${t("The fix is not quite right? Reply in the card: the note opens again with its whole thread and a new screenshot. Start a note with <code>?</code> and Claude is told to answer on the pin without changing a file.", "La correction n’est pas la bonne ? Réponds dans la fiche : la note se rouvre avec tout son fil et une nouvelle capture. Commence une note par <code>?</code> et Claude a pour consigne de répondre sur la pastille sans changer de fichier.")}</p>`,
+    `<p>${t("If the fix is not right, reply in the card: the note opens again with its whole thread and a new screenshot. Start a note with <code>?</code> and Claude is told to answer on the pin without changing a file.", "Si la correction n’est pas la bonne, réponds dans la fiche : la note se rouvre avec tout son fil et une nouvelle capture. Commence une note par <code>?</code> et Claude a pour consigne de répondre sur la pastille sans changer de fichier.")}</p>`,
     `<dl class="mock thread"><dt>${t("You", "Toi")}</dt><dd>${t("? Why does this block have a 37 px margin?", "? Pourquoi ce bloc a-t-il une marge de 37 px ?")}</dd><dt>Claude</dt><dd>${t("It is 32 px from .card and 5 px from the h2 that sticks out. No file changed.", "32 px viennent de .card et 5 px du h2 qui dépasse. Aucun fichier changé.")}</dd></dl>`,
   ),
   feature(
@@ -166,7 +166,7 @@ ${[
     `<pre class="mock" tabindex="0"><code>${t("1 error, 1 failed request", "1 erreur, 1 requête en échec")}\nTypeError: plan is undefined\nPOST /api/checkout 500 (212 ms)</code></pre>`,
   ),
   feature(
-    t("Points to the token behind the pixel", "Remonte du pixel à la variable") + since("0.6.1"),
+    t("Finds the variable behind a style", "Trouve la variable derrière un style") + since("0.6.1"),
     `<p>${t("The note says where each style is written and follows its variables to the final value. Claude can then change the token instead of writing a fixed value.", "La note dit où chaque style est écrit et suit ses variables jusqu’à la valeur finale. Claude peut alors changer la variable au lieu d’écrire une valeur fixe.")}</p>`,
     `<pre class="mock" tabindex="0"><code>border-radius: var(--radius-md)\n  --radius-md → var(--radius-base) → 6px\n  .buy, src/styles/buttons.css</code></pre>`,
   ),
@@ -177,7 +177,7 @@ ${[
   ),
   feature(
     t("Reaches Claude Code on another computer", "Rejoint Claude Code sur un autre ordinateur"),
-    `<p>${t("Claude Code runs on a server? <code>markspot link</code> prints a link that works once. Paste it in the setup page and your notes go through your own SSH tunnel. Two computers can also share one notes folder, signed with your key.", "Claude Code tourne sur un serveur ? <code>markspot link</code> affiche un lien qui sert une fois. Colle-le dans la page d’installation et tes notes passent par ton propre tunnel SSH. Deux ordinateurs peuvent aussi partager un dossier de notes, signé avec ta clé.")}</p><p>${guide("other-computers/", t("Using another computer", "Utiliser un autre ordinateur"))}</p>`,
+    `<p>${t("When Claude Code runs on a server, <code>markspot link</code> prints a link that works once. Paste it in the setup page and your notes go through your own SSH tunnel. Two computers can also share one notes folder, signed with your key.", "Quand Claude Code tourne sur un serveur, <code>markspot link</code> affiche un lien qui sert une fois. Colle-le dans la page d’installation et tes notes passent par ton propre tunnel SSH. Deux ordinateurs peuvent aussi partager un dossier de notes, signé avec ta clé.")}</p><p>${guide("other-computers/", t("Using another computer", "Utiliser un autre ordinateur"))}</p>`,
     clip("link", t("The link of another computer pasted in the setup page, then connected", "Le lien d’un autre ordinateur collé dans la page d’installation, puis connecté")),
   ),
   feature(

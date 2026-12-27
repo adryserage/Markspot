@@ -256,11 +256,11 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 
 ## Compromis acceptés
 
-- On accepte que la capture « après » attende que la personne ouvre Markspot sur la page rechargée : la prendre seule demanderait l'accès à tous les sites, et l'extension n'a que `activeTab`.
-- On accepte un processus node qui vit tant que Chrome est ouvert, en échange de la poussée immédiate des résolutions vers la page.
-- On accepte une liste en O(n) fichiers lus, sans index, en échange d'aucun fichier partagé à verrouiller.
+- La capture « après » attend que la personne ouvre Markspot sur la page rechargée : la prendre seule demanderait l'accès à tous les sites, et l'extension n'a que `activeTab`.
+- Un processus node vit tant que Chrome est ouvert, en échange de la poussée immédiate des résolutions vers la page.
+- Lister les notes lit O(n) fichiers, sans index ; en échange, il n'y a aucun fichier partagé à verrouiller.
 - Les parties sensibles sont couvertes avant la découpe (issue #22) : l'overlay donne les rectangles (`masks.ts`), `capture.ts` les peint sur la capture entière, et la note en garde la liste (`redactions`). Un secret sans forme connue passe : la vignette avant envoi permet d'annuler.
-- On accepte que les essais lisent l'overlay par `self.markspot.inspect(tabId)` dans le service worker, puisque la racine shadow est fermée.
+- Les essais lisent l'overlay par `self.markspot.inspect(tabId)` dans le service worker, puisque la racine shadow est fermée.
 
 ## Risques et premier pas
 
@@ -274,10 +274,10 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 
 Chrome peut proposer une extension à son prochain démarrage quand un programme dépose un fichier (Linux, macOS) ou une clé de registre (Windows) avec son identifiant et `external_update_url`. Décision : `markspot install` ne s'en sert pas et ouvre la page de la boutique. Sources : la documentation de Chrome et le code actuel de Chromium. Rien n'a été essayé dans un vrai navigateur.
 
-- **Linux, Chrome** : seulement `/opt/google/chrome/extensions` et `/usr/share/google-chrome/extensions`, donc il faut root, et Markspot ne demande jamais sudo. Chrome installe alors sans demander.
-- **macOS** : un dossier de l'utilisateur suffit. Chrome demande une confirmation.
-- **Windows** : la documentation donne `HKLM`, et le code lit aussi `HKCU`. Chrome demande une confirmation.
-- **Brave** : aucun chemin documenté. Les fichiers lus dans son code ne remplacent pas ceux de Chromium. Son comportement réel n'est pas vérifié.
+- Linux, Chrome : seulement `/opt/google/chrome/extensions` et `/usr/share/google-chrome/extensions`, donc il faut root, et Markspot ne demande jamais sudo. Chrome installe alors sans demander.
+- macOS : un dossier de l'utilisateur suffit. Chrome demande une confirmation.
+- Windows : la documentation donne `HKLM`, et le code lit aussi `HKCU`. Chrome demande une confirmation.
+- Brave : aucun chemin documenté. Les fichiers lus dans son code ne remplacent pas ceux de Chromium. Son comportement réel n'est pas vérifié.
 - Une extension retirée par la personne est bloquée et ne revient pas par cette voie.
 
 La page de la boutique demande le même clic unique, sans redémarrage ni root, et de la même façon sur chaque système.

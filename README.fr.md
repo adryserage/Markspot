@@ -12,9 +12,9 @@ Clique sur ce qui ne va pas dans une page web et écris une note. Claude Code, o
 
 Décrire un problème visuel dans un terminal prend plus de temps que de le montrer. Avec Markspot, tu montres :
 
-- **Claude voit ce que tu vois.** Chaque note porte l'élément (sélecteur, texte, styles), un gros plan et l'écran entier. Sur un site Vue, Svelte ou React en développement, elle porte aussi le composant, et son fichier source quand la page le donne.
-- **La réponse revient dans la page.** La pastille passe à « Réglée » et montre ce que Claude a changé.
-- **Tes notes restent chez toi.** Ce sont des fichiers sur ton ordinateur. Ni compte, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures que prend l'extension.
+- Claude voit ce que tu vois. Chaque note porte l'élément (sélecteur, texte, styles), un gros plan et l'écran entier. Sur un site Vue, Svelte ou React en développement, elle porte aussi le composant, et son fichier source quand la page le donne.
+- La réponse revient dans la page. La pastille passe à « Réglée » et montre ce que Claude a changé.
+- Tes notes restent chez toi. Ce sont des fichiers sur ton ordinateur. Ni compte, ni télémétrie. Les mots de passe, les champs de carte et les jetons connus sont couverts dans les captures que prend l'extension.
 
 | Ce qui le distingue | Comment ça marche |
 | --- | --- |
@@ -60,7 +60,7 @@ Ensuite :
 
 Markspot est essayé sous Linux et sous Windows. L'installation sous macOS n'a pas encore été essayée sur une vraie machine.
 
-Tu veux d'abord l'essayer ? Ajoute seulement l'extension : « Copier pour Claude » copie une note en texte, à coller dans Claude Code ou un autre agent.
+Pour l'essayer d'abord, ajoute seulement l'extension : « Copier pour Claude » copie une note en texte, à coller dans Claude Code ou un autre agent.
 
 Pour mettre à jour, relance les deux commandes du terminal. Ne lance pas `markspot uninstall` pour une mise à jour : il supprime tes notes. Les options, les détails et le [dépannage](docs/installation.fr.md#dépannage) sont dans le [guide d'installation](docs/installation.fr.md).
 
@@ -87,7 +87,7 @@ Le menu en haut à droite montre les notes de la page et celles de tout le site.
 
 « Envoyer à Claude » passe tes notes ouvertes à une session Claude Code qui écoute :
 
-- dis « écoute mes annotations » à une session. Elle n'use aucun jeton pendant l'attente ;
+- dis « écoute mes annotations » à une session. Elle ne consomme aucun jeton pendant l'attente ;
 - ou réponds `o` quand `claude` démarre et demande « Markspot écoute cette session ? ». La session se réveille alors toute seule. Cette fonction utilise les canaux de Claude Code, un aperçu de recherche.
 
 Dans Codex, dis « écoute mes annotations Markspot ». « Envoyer à » nomme alors l'agent de chaque session, par exemple « site (Codex) ». Voir [Envoyer les notes à Claude](docs/sending-notes.fr.md).
