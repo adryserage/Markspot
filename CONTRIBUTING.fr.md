@@ -69,7 +69,7 @@ Les textes de l'interface sont en anglais et en français dans `src/core/i18n.ts
 
 npm montre le README de la dernière version publiée.
 
-Le [site](https://adryserage.github.io/Markspot/fr/) est construit à partir de ces mêmes documents et de `site/landing.ts`, où chaque texte a son anglais et son français côte à côte. Une fusion dans `main` le publie. Ce qu'ajoute une version pas encore publiée y est marqué avec `since("<version>")` : la marque disparaît quand `CHANGELOG.md` donne sa date à cette version. `npm test` vérifie chaque lien entre ses pages.
+Le [site](https://adryserage.github.io/Markspot/fr/) est construit à partir de ces mêmes documents et de `site/landing.ts`, où chaque texte a son anglais et son français côte à côte. Une fusion dans `main` le publie. Ce que l'extension du Chrome Web Store n'a pas encore y est marqué avec `since("<version>")` : la marque disparaît quand `CHROMEWEBSTORE.md` indique cette version, ou une plus récente, comme publiée. `npm test` vérifie chaque lien entre ses pages.
 
 ## Pull requests
 

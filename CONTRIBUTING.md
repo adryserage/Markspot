@@ -69,7 +69,7 @@ The interface texts are in English and in French in `src/core/i18n.ts` and `exte
 
 npm shows the README of the last published version.
 
-The [website](https://adryserage.github.io/Markspot/) is built from these same documents and from `site/landing.ts`, where each text has its English and its French side by side. A merge into `main` publishes it. What a version not yet released adds is marked there with `since("<version>")`: the mark goes away when `CHANGELOG.md` gives that version its date. `npm test` checks every link between its pages.
+The [website](https://adryserage.github.io/Markspot/) is built from these same documents and from `site/landing.ts`, where each text has its English and its French side by side. A merge into `main` publishes it. What the extension of the Chrome Web Store does not have yet is marked there with `since("<version>")`: the mark goes away when `CHROMEWEBSTORE.md` gives that version, or a later one, as published. `npm test` checks every link between its pages.
 
 ## Pull requests
 
