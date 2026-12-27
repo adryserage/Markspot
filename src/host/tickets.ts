@@ -271,8 +271,8 @@ export interface Tickets {
   resolved(id: AnnotationId): Promise<void>;
   /** Adds the answers written while no browser was open, and forgets the deleted notes. Never throws. */
   catchUp(): Promise<void>;
-  /** A note was deleted: forgets what was kept of it. Never throws. */
-  removed(): Promise<void>;
+  /** The notes folder was read again: forgets what was kept of a deleted note, and a link that is no longer there. Never throws. */
+  scanned(): Promise<void>;
   /** No new request starts after this. */
   close(): void;
 }
@@ -377,7 +377,9 @@ export function createTickets({ store, files, ticketsDir, computer, run, request
     if (!since) return "none";
     if (!answer.signed) return "unsigned";
     const at = Date.parse(answer.resolution.resolvedAt);
-    return at >= Date.parse(link.at) && at >= Date.parse(since) ? "waiting" : "before";
+    // Written for this ticket, by a computer that followed it then: a link put back in the notes folder does not make it go.
+    const isFor = answer.ticket?.url === link.url && answer.ticket.origin === link.origin;
+    return isFor && at >= Date.parse(link.at) && at >= Date.parse(since) ? "waiting" : "before";
   }
 
   const state = async (id: AnnotationId, thread: Thread) => {
@@ -405,15 +407,24 @@ export function createTickets({ store, files, ticketsDir, computer, run, request
     const { mark, resolution } = answer;
     const check = checkOf(id, thread, ticket, answer);
     let isAsked = false;
+    let isCopied = false;
     try {
       const { target, viewer, found } = await readTicket(ticket, check, {
         since: resolution.resolvedAt,
-        // The account of an earlier try, which this computer signed, may not be the one of today.
-        isAnswer: (comment) => comment.mark === mark && (comment.sure || (comment.account !== null && claim.triedAs(comment.account))),
+        isAnswer(comment) {
+          if (comment.mark !== mark) return false;
+          // The account of an earlier try, which this computer signed, may not be the one of today.
+          if (comment.sure || (comment.account !== null && claim.triedAs(comment.account))) return true;
+          isCopied = true;
+          return false;
+        },
       });
       if (!found) {
         // That other account may have added it where this one does not see it.
         if (claim.triedAsOther(viewer)) throw new Failure("otherAccount", true);
+        // gh may have changed account between the reading and the adding of an earlier try, whose end is unknown: the
+        // mark under another name is then the answer. Or a copy of it: so it is neither added again nor said to be there.
+        if (isCopied && claim.triedAs(viewer)) throw new Failure("otherAccount", true);
         await claim.startAs(viewer);
         const checkAdd: Check = async () => {
           await check();
@@ -513,7 +524,7 @@ export function createTickets({ store, files, ticketsDir, computer, run, request
       }
     },
 
-    removed: () => files.prune(now()).catch(() => undefined),
+    scanned: () => files.prune(now()).catch(() => undefined),
 
     close: () => void (closed = true),
   };

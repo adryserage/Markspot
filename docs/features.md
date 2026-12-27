@@ -95,7 +95,7 @@ Nothing leaves your computer until you check "Sync this site's notes with their 
 - Markspot never closes a ticket, and a closed ticket does not resolve the note. Both are yours to do;
 - Claude gets neither the link nor the comments of the ticket. They are not messages from you.
 
-A note resolved before you linked it, or before you turned the sync on, stays as it is: its reply is not sent. If the network or the access fails, the note works as usual and the card says what is wrong. The reply goes the next time you open the card, or when the browser starts the local program again. If a try was cut off and you have changed account since, the card asks you to sign in with the first account again, so that the reply is not added twice.
+A note resolved before you linked it, or before you turned the sync on, stays as it is: its reply is not sent. The same goes for a note resolved on a computer where you did not link it, for example when Claude works on another computer of a shared notes folder. If the network or the access fails, the note works as usual and the card says what is wrong. The reply goes the next time you open the card, or when the browser starts the local program again. If a try was cut off and you have changed account since, the card asks you to sign in with the first account again, so that the reply is not added twice.
 
 For GitHub, Markspot uses [GitHub CLI](https://cli.github.com): install it and run `gh auth login`. For Linear, create a personal API key in Linear, then run `markspot linear login` in a terminal and paste it. The key goes to the keychain of your system (on Linux, this needs `secret-tool`). With `markspot link`, all this happens on the linked computer. GitHub Enterprise is not supported.
 

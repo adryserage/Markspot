@@ -1204,6 +1204,7 @@ test("the answer is signed apart from its changes, and the resolution keeps its 
   const raw = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
   assert.deepEqual(Object.keys(raw), ["schemaVersion", "annotationId", "resolvedAt", "author", "reply", "replySig"], "no sig without changes, as before");
   assert.equal((await files.answer(note.id, url))!.signed, true);
+  assert.equal((await files.answer(note.id, url))!.ticket, null, "not linked on this computer when resolved");
   assert.equal((await openTicketFiles({ ...cfg, dispatchKey: Buffer.alloc(32, 8) }, ticketsOf(cfg)).answer(note.id, url))!.signed, false);
   assert.deepEqual(await store.get(note.id).then((t) => Object.keys(t!.resolution!)), ["schemaVersion", "annotationId", "resolvedAt", "author", "reply"], "the signature stays in the file");
   for (const written of [null, 3, [], "x", {}, { ...raw, author: null }, { ...raw, replySig: 3 }]) {
@@ -1231,13 +1232,14 @@ test("a try to add an answer to a ticket is taken by one computer at a time, wha
     // Each one starts to count when it first sees the try, on its own clock.
     assert.equal(won(await at(1_000_000)).length, 0);
     assert.equal(won(await at(1_000_000 + STALE_CLAIM_MS - 1)).length, 0);
-    await first.startAs("ada");
+    // A name that neither a random id nor a signature can spell by chance.
+    await first.startAs("ada@gh");
     assert.equal(await first.holds(), true);
     const [second, ...rest] = won(await at(1_000_000 + STALE_CLAIM_MS));
     assert.ok(second && rest.length === 0);
     assert.deepEqual([await first.holds(), await second.holds()], [false, true], "the first one must not add it any more");
-    assert.deepEqual([second.triedAs("ada"), second.triedAsOther("ada"), second.triedAs("bob"), second.triedAsOther("bob")], [true, false, false, true]);
-    for (const name of await readdir(folder)) if (name.startsWith("ticket-")) assert.ok(!(await readFile(join(folder, name), "utf8")).includes("ada"), "the shared folder does not name the account");
+    assert.deepEqual([second.triedAs("ada@gh"), second.triedAsOther("ada@gh"), second.triedAs("bob"), second.triedAsOther("bob")], [true, false, false, true]);
+    for (const name of await readdir(folder)) if (name.startsWith("ticket-")) assert.ok(!(await readFile(join(folder, name), "utf8")).includes("ada@gh"), "the shared folder does not name the account");
     await second.release();
     await first.release();
     const [third] = won(await at(1_000_000));
@@ -1278,12 +1280,30 @@ test("an old link put back in the shared folder is not followed, and a deleted n
   assert.deepEqual([await seen(one), await seen(two)], [null, null]);
   await writeFile(file, old);
   assert.deepEqual([await seen(one), await seen(two)], [["1", false], ["1", false]]);
+  // The same when the other computer only watched the folder meanwhile, without anyone looking at the note.
+  await one.setLink(note.id, to(1));
+  await two.setLink(note.id, to(1));
+  const last = await readFile(file, "utf8");
+  await one.setLink(note.id, null);
+  await two.prune(Date.now());
+  await writeFile(file, last);
+  assert.deepEqual([await seen(one), await seen(two)], [["1", false], ["1", false]]);
 
   await one.setLink(note.id, to(1));
   await one.claim(note.id, "b".repeat(32), Date.now());
   const kept = async () => [(await readdir(join(ticketsOf(cfg, "one"), "links"))).length, (await readdir(join(ticketsOf(cfg, "one"), "tries"))).length];
   await one.prune(Date.now());
   assert.deepEqual(await kept(), [1, 1]);
+  // A file on its way to one of these names is not the one of a deleted note.
+  for (const dir of ["links", "tries"]) await writeFile(join(ticketsOf(cfg, "one"), dir, ".ticket.1.0a1b2c3d.tmp"), "{}");
+  await one.prune(Date.now() + 2 * 24 * 60 * 60_000);
+  assert.deepEqual(await kept(), [2, 1], "the try is old, the files being written stay");
+  await one.claim(note.id, "b".repeat(32), Date.now());
+  for (const dir of ["links", "tries"]) await rm(join(ticketsOf(cfg, "one"), dir, ".ticket.1.0a1b2c3d.tmp"));
+  for (let i = 0; i < 40; i++) {
+    await Promise.all([one.setLink(note.id, to(1)), one.prune(Date.now()), one.prune(Date.now())]);
+    assert.equal((await one.link(note.id))?.here, true);
+  }
   // A share that is cut off is not a deleted note.
   await rename(cfg.dataDir, `${cfg.dataDir}-away`);
   await one.prune(Date.now());

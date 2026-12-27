@@ -38,8 +38,8 @@ const computer: Computer = { platform: "linux", env: { PATH: "/fake/bin", GH_DEB
 async function place(service = new FakeService(), over: Partial<Parameters<typeof createTickets>[0]> = {}) {
   const root = await mkdtemp(join(tmpdir(), "markspot-tickets-"));
   dirs.push(root);
-  const config: StoreConfig = { dataDir: join(root, "notes"), scope: LOCAL_SCOPE, dispatchKey: KEY };
   const ticketsDir = join(root, "key", "tickets");
+  const config: StoreConfig = { dataDir: join(root, "notes"), scope: LOCAL_SCOPE, dispatchKey: KEY, ticketsDir };
   const store = await openHostStore(config);
   const agent = await openAgentStore(config);
   const files = openTicketFiles(config, ticketsDir);
@@ -302,7 +302,7 @@ test("only what this person's computers wrote leaves, and only what came after t
   await forged.resolve();
   const file = join(forged.folder, "resolution.json");
   const text = await readFile(file, "utf8");
-  for (const changed of [text.replace("Couleur changée.", "Autre chose."), text.replace('"name": "Claude"', '"name": "Ada"'), text.replace(/"replySig": "[^"]*"/, '"x": ""')]) {
+  for (const changed of [text.replace("Couleur changée.", "Autre chose."), text.replace('"name": "Claude"', '"name": "Ada"'), text.replace(/"replySig": "[^"]*"/, '"x": ""'), text.replace("issues/42", "issues/43"), text.replace(/"ticket": \{[^}]*\},\s*/, "")]) {
     assert.notEqual(changed, text);
     await writeFile(file, changed);
     await forged.tickets.resolved(ID);
@@ -432,6 +432,56 @@ both("after a try whose end is unknown, another account finds the answer or wait
   pass(2 * MINUTE);
   const found = view(await another().view(ID));
   assert.deepEqual([found.sent, found.error, service.added.length], ["added", null, 1]);
+});
+
+test("gh changes account between the reading and the adding, and the reply is lost: the first account does not add it again", async () => {
+  const { another, resolve, service, linkAndTurnOn } = await place();
+  await linkAndTurnOn();
+  await resolve();
+  service.addTrouble = "lost";
+  // Read as ada, added as ada-pro.
+  service.delay = async () => void (service.calls.at(-1)!.kind === "add" && (service.account = "ada-pro"));
+  await another().view(ID);
+  assert.deepEqual(service.added.map(({ author }) => author), ["ada-pro"]);
+  service.addTrouble = null;
+  service.delay = async () => undefined;
+  service.account = "ada";
+  for (let i = 0; i < 3; i++) {
+    pass(STALE_CLAIM_MS);
+    const waiting = view(await another().view(ID));
+    // The same mark under another name: perhaps the answer, perhaps a copy. Neither added again nor said to be there.
+    assert.deepEqual([waiting.sent, waiting.error, service.added.length], ["waiting", "otherAccount", 1]);
+  }
+  service.account = "ada-pro";
+  pass(2 * MINUTE);
+  const found = view(await another().view(ID));
+  assert.deepEqual([found.sent, found.error, service.added.length], ["added", null, 1]);
+});
+
+both("unlinked on one computer, the link put back before the other one looks: the other one sends no new answer", async (which) => {
+  const { tickets, another, config, root, resolve, reopen, service, linkAndTurnOn, folder } = await place();
+  await linkAndTurnOn(which);
+  // Both computers follow the ticket.
+  const ticketsDir = join(root, "other", "tickets");
+  const second = another({ files: openTicketFiles(config, ticketsDir), ticketsDir });
+  assert.equal(view(await second.link(ID, ADDRESS[which])).link?.here, true);
+  await second.setSync(ID, SITE, true);
+  const old = await readFile(join(folder, "ticket.json"), "utf8");
+  assert.equal(view(await tickets.link(ID, null)).link, null);
+  await writeFile(join(folder, "ticket.json"), old);
+  pass(1000);
+  await resolve();
+  await second.resolved(ID);
+  await another({ files: openTicketFiles(config, ticketsDir), ticketsDir }).catchUp();
+  const shown = view(await second.view(ID));
+  assert.deepEqual([shown.link?.here, shown.sent, service.added.length], [true, "before", 0], "the answer was written where the note was no longer linked");
+  // Linked again where the answers are written: the next one goes, once.
+  await tickets.link(ID, ADDRESS[which]);
+  await reopen();
+  await resolve("Autre réponse.");
+  await Promise.all([second.resolved(ID), tickets.resolved(ID)]);
+  assert.equal(service.added.length, 1);
+  assert.match(service.added[0]!.body, /Autre réponse/);
 });
 
 both("the first account signed in again takes up its own try", async (which) => {

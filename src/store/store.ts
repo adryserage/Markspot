@@ -46,11 +46,11 @@ import type {
   Turn,
 } from "../core/model.ts";
 import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, redactUrl, stateOf, underUrl } from "../core/model.ts";
-import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
+import { consumedDirOf, currentPlatform, pathsFor, ticketsDirOf } from "../core/paths.ts";
 import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TicketClaimSchema, TicketConsentSchema, TicketLinkSchema, TicketTrySchema, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
-import { isTicketMark, optionSigned, replySigned, resolutionSigned, sha256, signNote, signOption, signReply, signResolution, signTicketAccount, signTicketLink, signTicketSent, ticketLinkSigned, ticketMark, ticketSent, verifyNote, type PngHashes } from "./integrity.ts";
+import { isTicketMark, optionSigned, replyTicket, resolutionSigned, sha256, signNote, signOption, signReply, signResolution, signTicketAccount, signTicketLink, signTicketSent, ticketLinkSigned, ticketMark, ticketSent, verifyNote, type AnswerTicket, type PngHashes } from "./integrity.ts";
 
 export interface StoreConfig {
   dataDir: string;
@@ -61,6 +61,8 @@ export interface StoreConfig {
   dispatchKey?: Buffer | null;
   /** Dispatches already delivered by this computer (against a replayed copy), next to the key. */
   consumedDir?: string;
+  /** What the person chose on this computer about tickets (ticketsDirOf), next to the key; absent: an answer is written for no ticket. */
+  ticketsDir?: string;
 }
 
 /** The folder comes from config.json (dataDir key) if given, otherwise from the system. */
@@ -74,7 +76,7 @@ export async function loadConfig(): Promise<StoreConfig> {
     // no setting: default folder
   }
   const { readDispatchKey } = await import("./dispatch.ts");
-  return { dataDir, scope: LOCAL_SCOPE, dispatchKey: await readDispatchKey(paths.keyFile), consumedDir: consumedDirOf(paths.keyFile) };
+  return { dataDir, scope: LOCAL_SCOPE, dispatchKey: await readDispatchKey(paths.keyFile), consumedDir: consumedDirOf(paths.keyFile), ticketsDir: ticketsDirOf(paths.keyFile) };
 }
 
 interface ThreadFilter {
@@ -152,8 +154,8 @@ export interface HostStore extends ThreadReader, NoteWriter {
   reopen(id: AnnotationId, resolvedAt: string): Promise<ReopenOutcome>;
   /** The person answers a resolved note: their message joins the thread and the note is open again. Same rule as reopen for resolvedAt. */
   reply(id: AnnotationId, reply: Reply): Promise<ReplyOutcome>;
-  /** Calls onChange for each note created, edited, resolved, reopened or removed, by this process or another. */
-  watch(onChange: (change: ThreadChange) => void): { close(): void };
+  /** Calls onChange for each note created, edited, resolved, reopened or removed, by this process or another; and onScan each time the folder was read again. */
+  watch(onChange: (change: ThreadChange) => void, onScan?: () => void): { close(): void };
   wakeUp(): Promise<WakeUp>;
   /** Writes the choice for the whole folder, then returns the value read back. */
   setWakeUp(value: WakeUp): Promise<WakeUp>;
@@ -605,6 +607,7 @@ async function writeResolution(
   reply: string,
   by: Author,
   linkFile: LinkFile,
+  ticketOf: (id: AnnotationId) => Promise<AnswerTicket | null>,
   work: Work = {},
 ): Promise<ResolveOutcome> {
   const target = join(paths.note(id), "resolution.json");
@@ -623,7 +626,9 @@ async function writeResolution(
     reply,
     ...(key && work.changes ? work : {}),
   };
-  const signed = key && { ...resolution, ...(resolution.changes ? { sig: signResolution(key, id, resolution) } : {}), replySig: signReply(key, id, resolution) };
+  // The ticket followed here and now: a link taken away, then put back in the share, gets no answer written meanwhile or elsewhere.
+  const ticket = key ? await ticketOf(id).catch(() => null) : null;
+  const signed = key && { ...resolution, ...(resolution.changes ? { sig: signResolution(key, id, resolution) } : {}), ...(ticket ? { ticket } : {}), replySig: signReply(key, id, resolution, ticket) };
   const body = JSON.stringify(signed || resolution, null, 2);
   const lost = async (): Promise<ResolveOutcome> => {
     // The other writer may be in the middle of writing (wx fallback): read again a little later.
@@ -846,7 +851,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
     ...read,
     ...noteWriter(config, paths, read),
 
-    resolve: (id, reply, by) => writeResolution(paths, read, config.dispatchKey, id, reply, by, linkFile),
+    resolve: (id, reply, by) => writeResolution(paths, read, config.dispatchKey, id, reply, by, linkFile, followedTicket(config)),
 
     async reopen(id, resolvedAt) {
       const thread = await read.get(id);
@@ -934,7 +939,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       return readAlwaysListen(config.dataDir, config.dispatchKey);
     },
 
-    watch(onChange) {
+    watch(onChange, onScan) {
       const known = new Map<string, string>();
       const fingerprint = (t: Thread) =>
         JSON.stringify([t.annotation.seq, t.annotation.revision, t.resolution?.resolvedAt, t.resolution?.reply, t.incompleteTurns, t.turns?.map((turn) => [turn.n, turn.id, turn.verified])]);
@@ -961,6 +966,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
             }
           }
           initialized = true;
+          onScan?.();
         }).catch(() => undefined));
       let initialized = false;
       const schedule = () => {
@@ -992,7 +998,7 @@ export async function openAgentStore(config: StoreConfig): Promise<AgentStore> {
   return {
     ...read,
     ...noteWriter(config, paths, read),
-    resolve: (id, reply, by, work) => writeResolution(paths, read, config.dispatchKey, id, reply, by, linkFile, work),
+    resolve: (id, reply, by, work) => writeResolution(paths, read, config.dispatchKey, id, reply, by, linkFile, followedTicket(config), work),
 
     async clear(filter) {
       const threads = await read.list({
@@ -1038,13 +1044,13 @@ export interface TicketFiles {
   /** null: no link, or one that this person's computers did not sign. */
   link(id: AnnotationId): Promise<TicketLink | null>;
   setLink(id: AnnotationId, link: Omit<TicketLink, "here"> | null): Promise<"written" | "gone" | "nokey">;
-  /** The answer in place. signed: written by one of the person's computers. mark: names it on this ticket. */
-  answer(id: AnnotationId, url: string): Promise<{ resolution: Resolution; signed: boolean; mark: string } | null>;
+  /** The answer in place. signed: written by one of the person's computers. ticket: the one that computer followed for the note then. mark: names it on this ticket. */
+  answer(id: AnnotationId, url: string): Promise<{ resolution: Resolution; signed: boolean; ticket: AnswerTicket | null; mark: string } | null>;
   isSent(id: AnnotationId, mark: string): Promise<boolean>;
   claim(id: AnnotationId, mark: string, now: number): Promise<TicketClaim | "sent" | "busy">;
   /** Does this mark name an answer of one of the notes, deleted ones included? */
   isMark(mark: string): boolean;
-  /** Forgets what this computer kept about the notes that are deleted. */
+  /** Forgets what this computer kept about the notes that are deleted and the links that are taken away. */
   prune(now: number): Promise<void>;
 }
 
@@ -1061,6 +1067,15 @@ export async function replaceJson(file: string, value: object): Promise<void> {
     throw error;
   });
 }
+
+/** The ticket that this computer follows for a note, to write an answer for it. */
+const followedTicket = (config: StoreConfig) => {
+  const files = config.ticketsDir === undefined ? null : openTicketFiles(config, config.ticketsDir);
+  return async (id: AnnotationId): Promise<AnswerTicket | null> => {
+    const link = await files?.link(id);
+    return link?.here ? { url: link.url, origin: link.origin } : null;
+  };
+};
 
 /** ticketsDir: tickets/ next to the key (ticketsDirOf), on this computer only. */
 export function openTicketFiles(config: StoreConfig, ticketsDir: string): TicketFiles {
@@ -1139,7 +1154,8 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
       const parsed = ResolutionSchema.safeParse(raw);
       if (!parsed.success) return null;
       const resolution = parsed.data as unknown as Resolution;
-      return { resolution, signed: replySigned(key, id, raw), mark: ticketMark(key, id, resolution.resolvedAt, url) };
+      const ticket = replyTicket(key, id, raw);
+      return { resolution, signed: ticket !== undefined, ticket: ticket ?? null, mark: ticketMark(key, id, resolution.resolvedAt, url) };
     },
 
     async isSent(id, mark) {
@@ -1190,14 +1206,17 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
 
     async prune(now) {
       const names = (dir: string) => readdir(join(ticketsDir, dir)).catch(() => []);
-      for (const name of await names("tries")) {
+      // Only the files in place: one on its way to its name (replaceJson) is not left over.
+      for (const name of (await names("tries")).filter((name) => /^[0-9a-f]{32}\.json$/.test(name))) {
         const file = join(ticketsDir, "tries", name);
         const seen = TicketTrySchema.safeParse(await readLocal(file)).data;
         if (!seen || Math.abs(now - seen.at) > OLD_TRY_MS) await rm(file, { force: true });
       }
       for (const name of await names("links")) {
-        const id = name.replace(/\.json$/, "");
-        const isGone = await lstat(paths.note(id as AnnotationId)).then(() => false, (error) => code(error) === "ENOENT");
+        const id = parseAnnotationId(/^(.*)\.json$/.exec(name)?.[1]);
+        if (!id) continue;
+        // The note, or its link: taken away by the person's other computer, it is not followed again if it is put back.
+        const isGone = await lstat(join(paths.note(id), "ticket.json")).then(() => false, (error) => code(error) === "ENOENT");
         // Not when the whole folder is away, as with a share that is cut off.
         if (isGone && (await lstat(paths.scope).then(() => true, () => false))) await rm(join(ticketsDir, "links", name), { force: true });
       }

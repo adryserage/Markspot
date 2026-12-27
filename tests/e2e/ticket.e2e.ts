@@ -132,7 +132,7 @@ try {
   await store.resolve(first.id, "Couleur passée à var(--ink-900). @bob", CLAUDE_CODE);
   await sees("Réponse ajoutée au ticket.");
   await openCard(second.seq);
-  await sees("Réglée avant la synchronisation : la réponse reste ici.");
+  await sees("Réglée avant la synchronisation, ou sur un ordinateur où la note n'est pas liée : la réponse reste ici.");
   const { comments } = await issue();
   assert.equal(comments.length, 1, "one comment, and not the one of the note resolved before");
   assert.match(comments[0]!.body, /^```text\nClaude Code: Couleur passée à var\(--ink-900\)\. @bob\n```\n\n<!-- markspot:[0-9a-f]{32} -->$/);

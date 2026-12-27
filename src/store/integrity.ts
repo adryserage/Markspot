@@ -54,13 +54,22 @@ export const signResolution = (key: Buffer, id: string, r: Pick<Resolution, "res
 export const resolutionSigned = (key: Buffer | null | undefined, id: string, raw: unknown): boolean =>
   Boolean(key) && same((raw as { sig?: unknown } | null)?.sig, signResolution(key!, id, raw as Resolution));
 
-/** The answer of a note, apart from its changes: only a signed one goes to the ticket. An older version neither writes nor reads it. */
-export const signReply = (key: Buffer, id: string, { resolvedAt, author, reply }: Pick<Resolution, "resolvedAt" | "author" | "reply">) =>
-  hmac(key, ["markspot-reply-v1", id, resolvedAt, author.kind, author.id, author.name, reply]);
+/** The ticket that the computer which wrote an answer followed for its note at that time. */
+export interface AnswerTicket { url: string; origin: string }
 
-export function replySigned(key: Buffer | null | undefined, id: string, raw: unknown): boolean {
-  const { replySig, author } = raw as { replySig?: unknown; author?: unknown };
-  return Boolean(key) && typeof author === "object" && author !== null && same(replySig, signReply(key!, id, raw as Resolution));
+/**
+ * The answer of a note, apart from its changes, with the ticket it was written for: only a signed one goes to a
+ * ticket, and only to that one. An older version neither writes nor reads it.
+ */
+export const signReply = (key: Buffer, id: string, { resolvedAt, author, reply }: Pick<Resolution, "resolvedAt" | "author" | "reply">, ticket: AnswerTicket | null) =>
+  hmac(key, ["markspot-reply-v1", id, resolvedAt, author.kind, author.id, author.name, reply, ...(ticket ? [ticket.url, ticket.origin] : [])]);
+
+/** undefined: not signed. Otherwise the ticket it was written for, or null. */
+export function replyTicket(key: Buffer | null | undefined, id: string, raw: unknown): AnswerTicket | null | undefined {
+  const { replySig, author, ticket: written } = raw as { replySig?: unknown; author?: unknown; ticket?: { url?: unknown; origin?: unknown } | null };
+  if (!key || typeof author !== "object" || author === null) return undefined;
+  const ticket = typeof written?.url === "string" && typeof written.origin === "string" ? { url: written.url, origin: written.origin } : null;
+  return same(replySig, signReply(key, id, raw as Resolution, ticket)) ? ticket : undefined;
 }
 
 /** The link from a note to its ticket: it says where the answers go, so nobody else may write it. */
