@@ -25,7 +25,8 @@ const QUOTED = /\[([\w-]+)="((?:[^"\\]|\\.)*)"\]/g;
 
 function isUnique(selector: string, element: Element): boolean {
   // A secret in an attribute (aria-label="Copy ghp_…", or "Password: …") is not used as a landmark: the selector is stored as is.
-  const plain = (text: string) => text.replaceAll("\\", "");
+  // What CSS.escape wrote is read back: a tab is "\9 ", a colon "\:".
+  const plain = (text: string) => text.replace(/\\(?:([\da-f]{1,6}) ?|([^]))/gi, (_all, code: string | undefined, char: string) => (code ? String.fromCodePoint(Number.parseInt(code, 16)) : char));
   if (findSecrets(plain(selector)).length > 0) return false;
   for (const [, name, value] of selector.matchAll(QUOTED)) if (redactAttribute(name!, plain(value!)) !== plain(value!)) return false;
   try {

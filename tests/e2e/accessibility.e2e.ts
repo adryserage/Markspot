@@ -96,6 +96,14 @@ try {
   fields.set("labelled", labelled.accessibility);
   assert.ok(!labelled.selector.includes("aria-label"), labelled.selector);
   assert.equal(await page.locator(labelled.selector).getAttribute("aria-label"), `Password: ${NAMED}`, "the selector still finds the button");
+  // A tab, a line break: CSS.escape writes them as a code, that hid the secret from the check.
+  for (const [id, start] of [["tabbed", "Token"], ["broken", "Secret"]] as const) {
+    const { selector, accessibility } = await mark(id, `button[aria-label^="${start}"]`);
+    assert.ok(accessibility, `${id} has no accessibility`);
+    fields.set(id, accessibility);
+    assert.ok(!selector.includes("aria-label"), selector);
+    assert.equal(await page.locator(selector).count(), 1, selector);
+  }
   assert.deepEqual([of("labelled").name, labelled.attributes["aria-label"]], ["Password: [masqué]", "Password: [masqué]"]);
 
   // The two cases of the issue.
