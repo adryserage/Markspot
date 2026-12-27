@@ -17,5 +17,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "extension/src", "tests", "build.mjs"]
+  "include": ["src", "extension/src", "tests", "site", "build.mjs"]
 }

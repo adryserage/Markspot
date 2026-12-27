@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { buildSite, SITE, slug } from "../../site/build.ts";
+
+let dir = "";
+let files = new Set<string>();
+const pages = new Map<string, string>();
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), "markspot-site-"));
+  await buildSite(dir);
+  const all = await readdir(dir, { recursive: true });
+  files = new Set(all.map((file) => file.replaceAll("\\", "/")));
+  for (const file of files) if (file.endsWith(".html")) pages.set(file, await readFile(join(dir, file), "utf8"));
+});
+after(() => rm(dir, { recursive: true, force: true }));
+
+test("every link and image of the site leads to a file, and every anchor to an element", () => {
+  const broken: string[] = [];
+  for (const [file, html] of pages) {
+    for (const [, link = ""] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+      const url = new URL(link, SITE + file);
+      if (!url.href.startsWith(SITE)) continue;
+      let path = url.pathname.slice(new URL(SITE).pathname.length);
+      if (path === "" || path.endsWith("/")) path += "index.html";
+      const anchor = decodeURIComponent(url.hash.slice(1));
+      if (!files.has(path) || (anchor && !pages.get(path)?.includes(`id="${anchor}"`))) broken.push(`${file}: ${link}`);
+    }
+  }
+  assert.deepEqual(broken, []);
+});
+
+test("each page exists in both languages, with the same headings", () => {
+  const shape = (html = "") => [...html.matchAll(/<(h[1-4]|details|figure)\b/g)].map((m) => m[1]);
+  const english = [...pages.keys()].filter((file) => !file.startsWith("fr/") && file !== "404.html");
+  assert.ok(english.length > 10);
+  for (const file of english) assert.deepEqual(shape(pages.get(`fr/${file}`)), shape(pages.get(file)), file);
+});
+
+test("a heading gets the anchor GitHub gives it", () => {
+  assert.equal(slug("After an update to 0.6.0 or later"), "after-an-update-to-060-or-later");
+  assert.equal(slug("Two machines, one notes folder"), "two-machines-one-notes-folder");
+  assert.equal(slug("La version d&#39;essai"), "la-version-dessai");
+});

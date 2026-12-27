@@ -25,6 +25,7 @@ Après la mise à jour, lance `markspot install`.
 
 ### Changements
 
+- Markspot a un [site](https://adryserage.github.io/Markspot/fr/), en anglais et en français, avec tous les guides. ([#137](https://github.com/adryserage/Markspot/issues/137))
 - Le README est plus court, commence par ce que fait Markspot et montre ses fonctions en courtes animations. Les détails sont dans des guides du dossier `docs/`, en anglais et en français : installation et dépannage, envoi des notes, autre ordinateur, confidentialité et sécurité. ([#99](https://github.com/adryserage/Markspot/issues/99))
 - L'anglais est la langue par défaut de la documentation, et chaque document a sa version française à côté, nommée `.fr.md` : la politique de confidentialité, la politique de sécurité, le guide de contribution et les notes de conception existent maintenant dans les deux langues. ([#105](https://github.com/adryserage/Markspot/issues/105))
 - Le programme local fait un tiers de sa taille d'avant, et le code de l'extension est presque deux fois plus petit. ([#115](https://github.com/adryserage/Markspot/issues/115), [#130](https://github.com/adryserage/Markspot/issues/130))

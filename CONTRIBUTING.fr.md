@@ -40,6 +40,7 @@ npm run e2e         # essais de bout en bout, chacun dans son Chrome et son doss
 npm run e2e:real    # une vraie session Claude Code de bout en bout (coûte quelques tours)
 npm run e2e:real:codex   # la même chose avec une vraie session Codex, sous Linux ou Windows (coûte quelques tours)
 npm run e2e:store   # l'extension servie en ce moment par le Chrome Web Store, avec ce programme local
+npm run site        # le site, dans site/dist/
 ```
 
 `npm run e2e` ne construit rien : lance d'abord `npm run build`. Il faut `google-chrome` (ou `MARKSPOT_CHROME`). Ajoute des noms pour ne lancer que certains essais : `npm run e2e copy masks`. `npm test` comprend des données aléatoires à graine fixe (`tests/unit/fuzz.test.ts`) ; `MARKSPOT_FUZZ_SEED=<nombre>` en essaie une autre.
@@ -67,6 +68,8 @@ L'anglais est la langue par défaut : commentaires du code, commits, pull reques
 Les textes de l'interface sont en anglais et en français dans `src/core/i18n.ts` et `extension/_locales/`.
 
 npm montre le README de la dernière version publiée.
+
+Le [site](https://adryserage.github.io/Markspot/fr/) est construit à partir de ces mêmes documents et de `site/landing.ts`, où chaque texte a son anglais et son français côte à côte. Une fusion dans `main` le publie. Ce qu'ajoute une version pas encore publiée y est marqué avec `since("<version>")` : la marque disparaît quand `CHANGELOG.md` donne sa date à cette version. `npm test` vérifie chaque lien entre ses pages.
 
 ## Pull requests
 

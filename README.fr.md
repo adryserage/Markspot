@@ -6,7 +6,7 @@ Clique sur ce qui ne va pas dans une page web et écris une note. Claude Code, o
 
 [![Marquer un bouton, écrire une note, puis Claude répond sur la page](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/demo.fr.gif)](https://www.youtube.com/watch?v=bbS5UQcl3ec)
 
-[Voir la démo (45 s)](https://www.youtube.com/watch?v=bbS5UQcl3ec) · [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie) · [English](README.md)
+[Voir la démo (45 s)](https://www.youtube.com/watch?v=bbS5UQcl3ec) · [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie) · [Site et guides](https://adryserage.github.io/Markspot/fr/) · [English](README.md)
 
 ## Pourquoi Markspot
 

@@ -6,7 +6,7 @@ Click what is wrong on a web page and write a note. Claude Code, or Codex, finds
 
 [![Mark a button, write a note, then Claude answers on the page](https://raw.githubusercontent.com/adryserage/Markspot/main/docs/demo.gif)](https://www.youtube.com/watch?v=Qc0xEFUuMCg)
 
-[Watch the demo (45 s)](https://www.youtube.com/watch?v=Qc0xEFUuMCg) · [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie) · [Français](README.fr.md)
+[Watch the demo (45 s)](https://www.youtube.com/watch?v=Qc0xEFUuMCg) · [Chrome Web Store](https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie) · [Website and guides](https://adryserage.github.io/Markspot/) · [Français](README.fr.md)
 
 ## Why Markspot
 

@@ -5,7 +5,7 @@ English: [installation.md](installation.md) · [Retour au README](../README.fr.m
 ## Prérequis
 
 - Node 20 ou plus récent.
-- Claude Code.
+- Claude Code ou Codex.
 - Chrome ou Brave.
 
 Markspot est essayé sous Linux et sous Windows. L'installation sous macOS n'a pas encore été essayée sur une vraie machine.
