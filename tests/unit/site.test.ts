@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { buildSite, SITE, slug } from "../../site/build.ts";
+import { landing } from "../../site/landing.ts";
 
 let dir = "";
 let files = new Set<string>();
@@ -44,4 +45,15 @@ test("a heading gets the anchor GitHub gives it", () => {
   assert.equal(slug("After an update to 0.6.0 or later"), "after-an-update-to-060-or-later");
   assert.equal(slug("Two machines, one notes folder"), "two-machines-one-notes-folder");
   assert.equal(slug("La version d&#39;essai"), "la-version-dessai");
+});
+
+test("the home page marks what the extension of the Chrome Web Store does not have yet", () => {
+  const home = (store: string) => landing({ lang: "en", t: (en) => en, root: "./", home: "./", guides: [], version: "0.10.0", store });
+  assert.match(home("0.6.0"), /Takes your reply, or your question <span class="soon">Coming soon/);
+  assert.match(home("0.6.0"), /\(Codex soon\)/);
+  assert.doesNotMatch(home("0.6.0"), /Claude Code or Codex/);
+  for (const store of ["0.6.1", "0.7.0", "0.10.0"]) {
+    assert.doesNotMatch(home(store), /soon/i, store);
+    assert.match(home(store), /Claude Code or Codex/);
+  }
 });

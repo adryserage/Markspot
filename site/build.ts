@@ -37,8 +37,9 @@ export interface Context {
   /** Relative path from the page to the home page of its language. */
   home: string;
   guides: { name: string; title: string; about: string }[];
-  /** The version being prepared, when the changelog says it is not released. */
-  pending: string | null;
+  /** The version these pages describe, and the one the Chrome Web Store serves: it can stay behind. */
+  version: string;
+  store: string;
 }
 
 export const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -143,10 +144,10 @@ ${body}
 
 function guidePage(c: Context, name: string, html: string, toc: ReturnType<typeof render>["toc"], file: string): string {
   const { t, home } = c;
-  const notice = c.pending
+  const notice = c.version !== c.store
     ? `<p class="notice">${t(
-        `These pages describe version ${c.pending}, which is not released yet. The <a href="${home}docs/changelog/">changelog</a> says what it adds.`,
-        `Ces pages décrivent la version ${c.pending}, qui n’est pas encore publiée. Le <a href="${home}docs/changelog/">journal des changements</a> dit ce qu’elle ajoute.`,
+        `These pages describe version ${c.version}. The extension in the Chrome Web Store is version ${c.store}: some of what you read here is not in it yet. The <a href="${home}docs/changelog/">changelog</a> says what ${c.version} adds.`,
+        `Ces pages décrivent la version ${c.version}. L’extension du Chrome Web Store est la ${c.store} : elle n’a pas encore tout ce que tu lis ici. Le <a href="${home}docs/changelog/">journal des changements</a> dit ce que la ${c.version} ajoute.`,
       )}</p>`
     : "";
   const inPage = toc.map((h) => `<li class="d${h.depth}"><a href="#${h.id}">${h.html}</a></li>`).join("");
@@ -166,8 +167,13 @@ ${toc.length > 1 ? `<nav class="toc" aria-label="${t("On this page", "Dans cette
 }
 
 export async function buildSite(out: string): Promise<void> {
-  const changelog = await readFile("CHANGELOG.md", "utf8");
-  const pending = /^## (\S+) \(unreleased\)/m.exec(changelog)?.[1] ?? null;
+  const read = async (file: string, version: RegExp) => {
+    const found = version.exec(await readFile(file, "utf8"))?.[1];
+    if (!found) throw new Error(`no version in ${file}`);
+    return found;
+  };
+  const version = await read("CHANGELOG.md", /^## (\d\S*) \(/m);
+  const store = await read("CHROMEWEBSTORE.md", /Version published on the Chrome Web Store: (\d+\.\d+\.\d+)/);
   const addresses: string[] = [];
   const write = async (path: string, text: string) => {
     const file = join(out, path);
@@ -181,7 +187,7 @@ export async function buildSite(out: string): Promise<void> {
     const prefix = lang === "fr" ? "fr/" : "";
     const add = async (path: string, make: (c: Context) => string) => {
       const up = (p: string) => "../".repeat(p.split("/").length - 1) || "./";
-      await write(`${prefix}${path}index.html`, make({ lang, t, root: up(prefix + path), home: up(path), guides, pending }));
+      await write(`${prefix}${path}index.html`, make({ lang, t, root: up(prefix + path), home: up(path), guides, version, store }));
       addresses.push(`${SITE}${prefix}${path}`);
     };
     await add("", (c) =>
@@ -224,7 +230,7 @@ export async function buildSite(out: string): Promise<void> {
     ),
   ]);
   await write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${addresses.map((a) => `<url><loc>${a}</loc></url>`).join("")}</urlset>\n`);
-  const missing: Context = { lang: "en", t: (en) => en, root: SITE, home: SITE, guides: [], pending: null };
+  const missing: Context = { lang: "en", t: (en) => en, root: SITE, home: SITE, guides: [], version, store };
   await write("404.html", page(missing, "", "guide", "Page not found · Markspot", "This page does not exist.", `<main id="main" class="lost"><h1>Nothing to mark here.</h1><p>This page does not exist. <a href="${SITE}">Go to the home page</a>, or <a href="${SITE}docs/installation/">read the guides</a>.</p></main>`));
 }
 

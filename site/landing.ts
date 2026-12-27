@@ -7,12 +7,14 @@ const REPO = "https://github.com/adryserage/Markspot";
 const STORE = "https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie";
 
 export function landing(c: Context): string {
-  const { t, root, home, pending } = c;
+  const { t, root, home, store } = c;
   const lang = t("", ".fr");
-  /** Marks what the published version does not have yet. It disappears by itself at the release. */
-  const since = (version: string) => (pending === version ? ` <span class="soon">${t(`Coming in ${version}`, `Arrive avec la ${version}`)}</span>` : "");
-  /** Codex comes with 0.6.1: until then, the page promises Claude Code only. */
-  const agent = pending === "0.6.1" ? "Claude Code" : t("Claude Code or Codex", "Claude Code ou Codex");
+  /** Does the extension of the Chrome Web Store still lack what this version added? */
+  const lacks = (version: string) => version.localeCompare(store, "en", { numeric: true }) > 0;
+  /** Marks what the store's extension does not have yet. It disappears by itself when CHROMEWEBSTORE.md gives a later version. */
+  const since = (version: string) => (lacks(version) ? ` <span class="soon">${t("Coming soon", "Bientôt")}</span>` : "");
+  /** Codex needs the 0.6.1 extension: until then, the page promises Claude Code only. */
+  const agent = lacks("0.6.1") ? "Claude Code" : t("Claude Code or Codex", "Claude Code ou Codex");
   const guide = (name: string, text: string) => `<a href="${home}docs/${name}">${text}</a>`;
   const clip = (name: string, alt: string, width = 1100, height = 688) =>
     `<figure class="clip"><img src="${root}assets/${name}${lang}.gif" width="${width}" height="${height}" loading="lazy" alt="${escape(alt)}"><button type="button" class="pause" hidden data-play="${t("Play", "Lire")}">${t("Pause", "Pause")}</button></figure>`;
@@ -150,7 +152,7 @@ ${[
   ),
   feature(
     t("Lets an AI review the site, and you choose", "Laisse une IA auditer le site, et tu choisis"),
-    `<p>${t("Claude Desktop opens your site, prepares one note per problem and shows you a numbered list. You say which numbers go to your Claude Code session. With 0.6.1, a Claude Code session with a browser tool can review too.", "Claude Desktop ouvre ton site, prépare une note par problème et te montre une liste numérotée. Tu dis quels numéros partent à ta session Claude Code. Avec la 0.6.1, une session Claude Code munie d’un outil de navigateur peut aussi auditer.")}</p><p>${t("Off by default. Read each note before you send it: a page can hide text written to steer an AI.", "Désactivé par défaut. Lis chaque note avant de l’envoyer : une page peut cacher un texte écrit pour influencer une IA.")}</p><p>${guide(`features/#${t("prompts-to-copy", "consignes-à-copier")}`, t("Three prompts to copy", "Trois consignes à copier"))}</p>`,
+    `<p>${t("Claude Desktop opens your site, prepares one note per problem and shows you a numbered list. You say which numbers go to your Claude Code session.", "Claude Desktop ouvre ton site, prépare une note par problème et te montre une liste numérotée. Tu dis quels numéros partent à ta session Claude Code.")}${lacks("0.6.1") ? "" : t(" A Claude Code session with a browser tool can review too.", " Une session Claude Code munie d’un outil de navigateur peut aussi auditer.")}</p><p>${t("Off by default. Read each note before you send it: a page can hide text written to steer an AI.", "Désactivé par défaut. Lis chaque note avant de l’envoyer : une page peut cacher un texte écrit pour influencer une IA.")}</p><p>${guide(`features/#${t("prompts-to-copy", "consignes-à-copier")}`, t("Three prompts to copy", "Trois consignes à copier"))}</p>`,
     clip("review", t("Claude Desktop prepares three notes, the person picks which ones to send", "Claude Desktop prépare trois notes, la personne choisit celles à envoyer"), 800, 450),
   ),
   feature(
@@ -213,7 +215,7 @@ ${[
 
 <section class="install" id="install" aria-labelledby="install-title">
 <h2 id="install-title">${t("Install", "Installer")}</h2>
-<p class="need">${t(`You need Node 20 or later, Chrome or Brave, and Claude Code${pending === "0.6.1" ? " (Codex with 0.6.1)" : " or Codex"}. Tested on Linux and Windows. The install on macOS has not been tried on a real machine yet.`, `Il faut Node 20 ou plus récent, Chrome ou Brave, et Claude Code${pending === "0.6.1" ? " (Codex avec la 0.6.1)" : " ou Codex"}. Essayé sous Linux et Windows. L’installation sur macOS n’a pas encore été essayée sur une vraie machine.`)}</p>
+<p class="need">${t(`You need Node 20 or later, Chrome or Brave, and Claude Code${lacks("0.6.1") ? " (Codex soon)" : " or Codex"}. Tested on Linux and Windows. The install on macOS has not been tried on a real machine yet.`, `Il faut Node 20 ou plus récent, Chrome ou Brave, et Claude Code${lacks("0.6.1") ? " (Codex bientôt)" : " ou Codex"}. Essayé sous Linux et Windows. L’installation sur macOS n’a pas encore été essayée sur une vraie machine.`)}</p>
 <div class="ways">
 <div>
 <h3>${t("Ask Claude Code", "Demande à Claude Code")}</h3>
