@@ -1,0 +1,168 @@
+// Test on the dedicated Chrome (CDP 127.0.0.1:9223): once the page is reloaded, each fix is checked, and the pin
+// and the card say "changed", "nothing changed" or "not found". Needs the local program.
+// Run: npm run build && npm run e2e check-fix
+
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { chromium, type CDPSession, type Page } from "playwright-core";
+import { loadConfig, openAgentStore } from "../../src/store/store.ts";
+import { EXTENSION_ID } from "./extension-id.ts";
+import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { useFrench } from "./french.ts";
+import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
+
+const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
+let fixed = false;
+const server = createServer((_request, response) => {
+  response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+  const box = (id: string, style: string) => `<div id="${id}" style="width:300px;height:40px;margin:0 0 30px;${style}">Bloc ${id}</div>`;
+  response.end(`<!doctype html><title>Vérification</title><body style="margin:40px">
+    ${box("carte", fixed ? "color:rgb(255, 255, 255);background:rgb(29, 78, 216)" : "color:rgb(153, 170, 187);background:rgb(204, 221, 238)")}
+    ${box("pareil", "")}
+    ${fixed ? "" : box("parti", "")}
+    ${box("double", "")}${fixed ? box("double", "") : ""}
+    ${box("question", "")}`);
+});
+await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+const browser = await chromium.connectOverCDP(CDP_URL);
+const cdp = await browser.newBrowserCDPSession();
+const context = browser.contexts()[0]!;
+const store = await openAgentStore(await loadConfig());
+const session = new Client({ name: "check-fix", version: "1.0.0" });
+let page: Page | undefined;
+let dom!: CDPSession;
+let restoreLang: (() => Promise<void>) | undefined;
+
+const cls = (name: string) => (n: FlatNode) => classes(n).includes(name);
+const shown = async (name: string) => (await flat(dom)).some(cls(name));
+const texts = async () => (await flat(dom)).map(textOf).filter(Boolean);
+const attribute = (n: FlatNode, name: string) => n.attributes?.[n.attributes.indexOf(name) + 1] ?? "";
+const pin = (seq: number) => (n: FlatNode, text: string) => cls("pin")(n) && text === String(seq);
+const findPin = async (seq: number) => (await flat(dom)).find((n) => pin(seq)(n, textOf(n)))!;
+/** The result shown by the pin, "" for none. */
+const pinResult = async (seq: number) => classes(await findPin(seq)).find((c) => c.startsWith("check-")) ?? "";
+const headResult = async () => {
+  const tag = (await flat(dom)).find(cls("check-tag"));
+  return tag ? textOf(tag) : "";
+};
+async function openCard(seq: number) {
+  await click(page!, dom, pin(seq), `pin ${seq}`);
+  await until(() => shown("card"));
+  await page!.waitForTimeout(700);
+}
+const close = () => click(page!, dom, button("Fermer"), "Fermer");
+const resolved = () => store.list({ urlPrefix: url, state: "resolved" });
+async function annotate(id: string, comment: string) {
+  const box = (await page!.locator(`#${id}`).boundingBox())!;
+  await page!.mouse.click(box.x + box.width - 5, box.y + 5);
+  await until(() => shown("composer"));
+  await page!.waitForTimeout(400);
+  await page!.keyboard.type(comment);
+  await page!.keyboard.press("Enter");
+  const find = async () => (await store.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment === comment);
+  await until(async () => !!(await find()));
+  return (await find())!.annotation;
+}
+
+try {
+  await session.connect(new StdioClientTransport({ command: process.execPath, args: [resolve("dist/cli.js"), "mcp"], env: { ...(process.env as Record<string, string>), MARKSPOT_CHANNEL: "", MARKSPOT_BYPASS: "0" } }));
+  await loadExtension(cdp, CDP_URL);
+  restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
+  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
+  await cdp.send("Target.createTarget", { url, ...WINDOW });
+  page = await opened;
+  await page.waitForLoadState("load");
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  dom = await context.newCDPSession(page);
+  await dom.send("DOM.enable");
+
+  const notes = [];
+  for (const [id, comment] of [["carte", "En bleu"], ["pareil", "Plus grand"], ["parti", "Retire-le"], ["double", "Un seul"], ["question", "? pourquoi cette marge"]]) {
+    notes.push(await annotate(id!, comment!));
+  }
+  const [card, same, gone, twice, question] = notes as [typeof notes[0], typeof notes[0], typeof notes[0], typeof notes[0], typeof notes[0]];
+  for (const note of notes) {
+    const result = await session.callTool({ name: "markspot_resolve_annotation", arguments: { id: note!.id, reply: "Fait." } }, { timeout: 60_000 });
+    assert.ok(!result.isError, JSON.stringify(result.content));
+  }
+  await until(async () => (await flat(dom)).filter((n) => cls("pin")(n) && classes(n).includes("resolved")).length === 5);
+
+  // Before the reload, the page may still show the old code.
+  for (const note of notes) assert.equal(await pinResult(note!.seq), "", "a result before the reload");
+  await openCard(card!.seq);
+  assert.equal(await shown("card-check"), false, "a check before the reload");
+  assert.ok(!(await texts()).includes("Vérifier de nouveau"));
+  assert.ok((await texts()).includes("Répondre"));
+  await close();
+  console.log("ok: nothing is checked before a reload");
+
+  fixed = true;
+  await page.reload({ waitUntil: "load" });
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  await until(async () => (await pinResult(card!.seq)) !== "");
+  assert.equal(await pinResult(card!.seq), "check-changed");
+  assert.equal(await pinResult(same!.seq), "check-same");
+  assert.equal(await pinResult(gone!.seq), "check-missing");
+  assert.equal(await pinResult(twice!.seq), "check-missing");
+  assert.equal(await pinResult(question!.seq), "");
+  assert.equal(attribute(await findPin(same!.seq), "aria-label"), `Note ${same!.seq}, Réglée, Rien n'a changé : Plus grand`);
+
+  await openCard(card!.seq);
+  assert.equal(await headResult(), "Changé");
+  const changed = await texts();
+  for (const line of ["color", "rgb(153, 170, 187) → rgb(255, 255, 255)", "background-color", "rgb(204, 221, 238) → rgb(29, 78, 216)"]) {
+    assert.ok(changed.includes(line), `${line} missing in ${changed.join("|")}`);
+  }
+  assert.equal(changed.filter((text) => text === "Répondre").length, 1);
+  await close();
+
+  await openCard(gone!.seq);
+  assert.equal(await headResult(), "Introuvable");
+  assert.ok((await texts()).some((text) => text.startsWith("Le sélecteur de la note ne trouve aucun élément")));
+  await close();
+  await openCard(twice!.seq);
+  assert.equal(await headResult(), "Introuvable");
+  await close();
+
+  await openCard(question!.seq);
+  assert.equal(await shown("card-check"), false, "a question is checked");
+  assert.ok((await texts()).includes("Répondre") && !(await texts()).includes("Vérifier de nouveau"));
+  await close();
+
+  await openCard(same!.seq);
+  assert.equal(await headResult(), "Rien n'a changé");
+  assert.ok((await texts()).some((text) => text.startsWith("La page affiche les mêmes valeurs.") && text.endsWith("réponds à Claude.")));
+  console.log("ok: changed, nothing changed and not found, on the pin and in the card");
+
+  // The element changes while the card is open.
+  await page.evaluate(() => (document.querySelector("#pareil")!.textContent = "Nouveau texte"));
+  await click(page, dom, button("Vérifier de nouveau"), "Vérifier de nouveau");
+  await until(async () => (await headResult()) === "Changé");
+  assert.equal(await headResult(), "Changé");
+  assert.ok((await texts()).includes("Bloc pareil → Nouveau texte"), (await texts()).join("|"));
+  assert.equal(await pinResult(same!.seq), "check-changed");
+  assert.equal((await flat(dom)).filter(cls("card")).length, 1);
+  console.log("ok: check again updates the card and the pin");
+
+  await click(page, dom, button("Répondre"), "Répondre");
+  await until(async () => (await texts()).includes("Renvoyer à Claude"));
+  assert.ok((await texts()).includes("Renvoyer à Claude"), "the reply form");
+  await click(page, dom, button("Annuler"), "Annuler");
+
+  assert.deepEqual((await resolved()).map((t) => t.annotation.id).sort(), notes.map((n) => n!.id).sort(), "a note was reopened");
+  console.log("check fix test passed");
+} finally {
+  await restoreLang?.().catch((error: Error) => console.error(`warning: language not restored (${error.message})`));
+  await store.clear({ state: "all", urlPrefix: url }).catch((error: Error) => console.error(`warning: clear ${url} by hand (${error.message})`));
+  await page?.close().catch(() => undefined);
+  await session.close().catch(() => undefined);
+  await browser.close().catch(() => undefined);
+  server.close();
+}

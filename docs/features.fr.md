@@ -80,6 +80,22 @@ Quand Claude a réglé la note, sa fiche peut aussi montrer :
 
 Une note plus ancienne, ou une session qui ne donne pas ses changements, ne montre que la réponse.
 
+### Vérifier une correction
+
+Recharge la page après une correction, puis ouvre Markspot dessus : chaque note réglée par Claude ou Codex est vérifiée, et l'est de nouveau quand tu ouvres sa fiche. La pastille prend un signe et la fiche un mot :
+
+- « Changé » (≠) : l'élément est là, et ses styles, son texte ou ses attributs diffèrent de la note. La fiche liste chaque écart, avant et après, tel que le navigateur le donne (`rgb(…)` pour une couleur) ;
+- « Rien n'a changé » (=) : l'élément montre les mêmes valeurs. Ce n'est pas un échec : la correction peut porter sur un survol, un script ou un autre élément ;
+- « Introuvable » (?) : le sélecteur de la note ne trouve aucun élément, ou en trouve plusieurs.
+
+« Répondre », à côté du résultat, renvoie la note. « Vérifier de nouveau » relit l'élément, pour une page qui n'était pas prête. Aucune note n'est rouverte toute seule, et rien de la vérification n'est enregistré ni envoyé.
+
+Ce que la vérification ne dit pas :
+
+- elle compare à la note telle que tu l'as écrite, même après plusieurs réponses, et dit que quelque chose a changé, pas que c'est le bon changement ;
+- la largeur et la hauteur sont ignorées quand la fenêtre n'a plus la même taille. D'autres valeurs qui suivent la fenêtre, comme une marge automatique, peuvent encore donner un écart ;
+- elle ne vérifie pas une question (`?`), une note que tu as réglée à la main, une demande d'annulation, une note préparée par Claude Desktop ou Claude Code (elle n'a aucun style à comparer), ni une note dont un message du fil est illisible.
+
 ### Répondre à Claude
 
 Dans la fiche d'une note réglée, « Répondre » prend une nouvelle capture de l'élément, avec les mêmes masques que la première, et la montre au-dessus d'un champ. Écris ce qui ne va toujours pas, puis Entrée ou « Renvoyer à Claude » (« Renvoyer à l'agent » quand Codex est installé ou écoute) : la note est de nouveau ouverte avec tout son fil (ton commentaire, les réponses de Claude, les tiennes), et elle part à la session choisie dans « Envoyer à ». Si aucune session n'écoute, la réponse est gardée et le menu le dit : envoie la note plus tard avec « Envoyer à Claude ». « Annuler », Échap ou la fermeture de la fiche jettent la réponse et sa capture. Quand l'élément n'est pas à l'écran, la réponse part sans capture et la fiche le dit. Une demande d'annulation n'accepte pas de réponse : refais la demande depuis la fiche de la correction.

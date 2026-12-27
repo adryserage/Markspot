@@ -253,10 +253,12 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 9. L'hôte voit le fichier (`fs.watch`) et pousse `thread` au service worker, qui met à jour les onglets de cette page : la pastille passe à « réglée », un clic montre la réponse.
 10. Chrome fermé : les étapes 6 à 8 marchent quand même ; le prochain `sync` rattrape l'affichage.
 11. « Annuler ce changement » : l'hôte écrit une note de la personne avec `undoes`, et le service worker l'envoie au projet de la résolution. `markspot_get_annotation` compare le sha256 de chaque fichier à celui gardé après la correction, et dit à Claude d'appliquer l'inverse des diffs ou de ne rien toucher. Le serveur MCP n'écrit jamais lui-même dans le projet.
+12. Une fois la page rechargée après la correction d'un agent, l'ouverture de Markspot (ou d'une fiche) relit l'élément comme la note l'a lu (`anchor.ts`) et compare les deux (`src/core/check.ts`) : changé, identique ou introuvable. Le résultat reste dans la mémoire de la page.
 
 ## Compromis acceptés
 
 - La capture « après » attend que la personne ouvre Markspot sur la page rechargée : la prendre seule demanderait l'accès à tous les sites, et l'extension n'a que `activeTab`.
+- La vérification d'une correction compare à l'état d'origine de la note et dit seulement si quelque chose a changé : ce qui était attendu n'est déclaré nulle part. Seuls `width` et `height` sont laissés de côté quand la fenêtre diffère.
 - Un processus node vit tant que Chrome est ouvert, en échange de la poussée immédiate des résolutions vers la page.
 - Lister les notes lit O(n) fichiers, sans index ; en échange, il n'y a aucun fichier partagé à verrouiller.
 - Les parties sensibles sont couvertes avant la découpe (issue #22) : l'overlay donne les rectangles (`masks.ts`), `capture.ts` les peint sur la capture entière, et la note en garde la liste (`redactions`). Un secret sans forme connue passe : la vignette avant envoi permet d'annuler.

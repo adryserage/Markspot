@@ -253,10 +253,12 @@ Outside the repository, written by `markspot install` and removed by `uninstall`
 9. The host sees the file (`fs.watch`) and pushes `thread` to the service worker, which updates the tabs of that page: the pin turns to "Resolved", and a click shows the reply.
 10. Chrome closed: steps 6 to 8 still work; the next `sync` brings the display up to date.
 11. "Undo this change": the host writes a note of the person with `undoes`, and the service worker sends it to the project of the resolution. `markspot_get_annotation` compares the sha256 of each file with the one kept after the fix, and tells Claude to apply the reverse diffs or to touch nothing. The MCP server itself never writes in the project.
+12. Once the page is reloaded after a fix by an agent, opening Markspot (or a card) reads the element again as the note did (`anchor.ts`) and compares the two (`src/core/check.ts`): changed, the same, or not found. The result stays in the page's memory.
 
 ## Accepted trade-offs
 
 - The capture "after" waits for the person to open Markspot on the reloaded page: taking it alone would need access to every site, and the extension only has `activeTab`.
+- The check of a fix compares with the note's original state and only says whether something changed: what was expected is not declared anywhere. Only `width` and `height` are left out when the window differs.
 - A node process lives as long as Chrome is open, in exchange for resolutions pushed to the page at once.
 - Listing the notes reads O(n) files, with no index, in exchange for no shared file to lock.
 - The sensitive parts are covered before the crop (issue #22): the overlay gives the rectangles (`masks.ts`), `capture.ts` paints them on the whole capture, and the note keeps the list of them (`redactions`). A secret with no known shape gets through: the thumbnail before sending lets you cancel.

@@ -4,6 +4,7 @@
 import {
   ANCHOR_TEXT_MAX,
   STYLE_PROPS,
+  VALUE_MAX,
   redactAttribute,
   redactUrl,
   type ComputedStyles,
@@ -16,7 +17,6 @@ import { uniqueSelector } from "../../../src/core/selector.ts";
 
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
 const FORM_FIELDS = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION"]);
-const MAX_ATTRIBUTE = 200;
 
 function isUnique(selector: string, element: Element): boolean {
   // A secret in an attribute (aria-label="Copy ghp_…") is not used as a landmark: the selector is stored as is.
@@ -55,7 +55,7 @@ function attributesOf(element: Element): Record<string, string> {
         // value that is not an address: kept as is
       }
     }
-    kept[name] = value.slice(0, MAX_ATTRIBUTE);
+    kept[name] = value.slice(0, VALUE_MAX);
   }
   return kept;
 }
@@ -65,15 +65,20 @@ function stylesOf(element: Element): ComputedStyles {
   return Object.fromEntries(STYLE_PROPS.map((p) => [p, computed.getPropertyValue(p)])) as ComputedStyles;
 }
 
+/** What a note keeps of an element to tell later whether it changed, sensitive parts masked. */
+export function readElement(element: Element): Pick<ElementAnchor, "text" | "attributes" | "styles"> {
+  return { text: visibleText(element), attributes: attributesOf(element), styles: stylesOf(element) };
+}
+
 export function describeElement(element: Element): ElementAnchor {
-  const styles = stylesOf(element);
+  const { text, attributes, styles } = readElement(element);
   const styleOrigins = styleOriginsOf(element, styles);
   return {
     selector: uniqueSelector(element, (selector) => isUnique(selector, element), CSS.escape),
     tag: element.localName,
     role: element.getAttribute("role"),
-    text: visibleText(element),
-    attributes: attributesOf(element),
+    text,
+    attributes,
     styles,
     ...(styleOrigins ? { styleOrigins } : {}),
   };

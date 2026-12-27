@@ -309,6 +309,72 @@ button:focus-visible,
   color: var(--paper);
 }
 
+/* Is the fix on the page? A sign on the pin, words in the card: never the color alone. */
+.pin.check-changed::after,
+.pin.check-same::after,
+.pin.check-missing::after {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 12px/16px var(--font);
+}
+
+.pin.check-changed::after {
+  content: "≠";
+}
+
+.pin.check-same::after {
+  content: "=";
+}
+
+.pin.check-missing::after {
+  content: "?";
+  background: var(--marker);
+}
+
+.check-tag {
+  margin-left: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card-check {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.card-check p {
+  margin: 0 0 8px;
+}
+
+.check-list {
+  max-height: 140px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--mono);
+}
+
+.check-list strong {
+  margin-right: 8px;
+}
+
+.check-list:focus-visible {
+  outline: 3px solid var(--marker);
+  outline-offset: -1px;
+}
+
 .state.pending {
   border: 1px dashed var(--ink);
   color: var(--ink);

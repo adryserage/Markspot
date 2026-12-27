@@ -7,13 +7,14 @@ import { fromBase64 } from "../../../src/core/base64.ts";
 import { buildExport } from "../../../src/core/export.ts";
 import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
 import { lastUndo, undoState } from "../../../src/core/changes.ts";
+import { canCheck, compareElement, type Check } from "../../../src/core/check.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Resolution, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { AGENT_NAMES } from "../../../src/core/protocol.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
 import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type OverlayReply } from "../messages.ts";
-import { describeElement } from "./anchor.ts";
+import { describeElement, readElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
 import { EventsField } from "./events-field.ts";
@@ -27,6 +28,7 @@ const DRAG_THRESHOLD = 6;
 const FONT_FAMILY = "Markspot Atkinson";
 
 const UNDO_TEXT = { open: "overlay.undoAsked", done: "overlay.undone", refused: "overlay.notUndone" } as const;
+const CHECK_LABEL = { changed: "check.changed", same: "check.same", missing: "check.missing" } as const;
 
 /** Who resolved the note, by its id: the name in the file is not signed. */
 const agentName = ({ author }: Resolution): string => (author.id === "codex" ? AGENT_NAMES.codex : "Claude");
@@ -119,6 +121,8 @@ class Overlay {
   #cardNote: NoteView | null = null;
   /** Shows the state of the request to undo in the open card, each time the notes change. */
   #showUndo: (() => void) | null = null;
+  /** What the page showed of each fix, by note id. In memory only: read again from the page. */
+  #checks = new Map<string, { resolvedAt: string; check: Check }>();
   /** The captures "after" in progress: one at a time. */
   #afterShots: Promise<void> = Promise.resolve();
   /** The message of the bar, read again if the language changes. */
@@ -277,7 +281,10 @@ class Overlay {
       this.#startPicking();
       void this.#menu.refreshTargets(); // says which agents the buttons name
       // A page still loading does not show the fix yet: opening the card will take the capture.
-      if (document.readyState === "complete") void this.#captureAfter(this.#notes);
+      if (document.readyState === "complete") {
+        void this.#captureAfter(this.#notes);
+        this.#checkPins();
+      } else addEventListener("load", () => this.#checkPins(), { once: true });
     } else {
       this.#stop();
     }
@@ -577,6 +584,52 @@ class Overlay {
     } finally {
       this.#host.style.setProperty("opacity", "1", "important");
     }
+  }
+
+  // ------------------------------------------------------------ checks
+
+  /** Reads again the element of each fix that the page was loaded after. */
+  #check(notes: NoteView[]): void {
+    for (const note of notes) {
+      const { annotation, resolution } = note;
+      if (!canCheck(note, performance.timeOrigin)) continue;
+      let found: NodeListOf<Element> | null = null;
+      try {
+        found = document.querySelectorAll(annotation.mark.anchor.selector);
+      } catch {
+        // a selector the page cannot read finds nothing
+      }
+      const seen = found?.length === 1 ? readElement(found[0]!) : null;
+      this.#checks.set(annotation.id, { resolvedAt: resolution!.resolvedAt, check: compareElement(annotation, seen, currentViewport()) });
+    }
+  }
+
+  #checkPins(): void {
+    if (this.#mode === "idle") return;
+    this.#check(this.#notes);
+    this.#renderPins();
+  }
+
+  /** Nothing for a note reopened or fixed again since. */
+  #checkOf({ annotation, resolution }: NoteView): Check | null {
+    const known = this.#checks.get(annotation.id);
+    return known && known.resolvedAt === resolution?.resolvedAt ? known.check : null;
+  }
+
+  /** The values come from the page: text only. */
+  #checkView({ result, differences }: Check, resolution: Resolution): HTMLElement[] {
+    if (result !== "changed") {
+      return [el("p", "", t(result === "same" ? "overlay.checkSame" : "overlay.checkMissing", { name: agentName(resolution) }))];
+    }
+    const value = (raw: string | null) => (raw === null ? t("overlay.checkAbsent") : raw || t("overlay.checkEmpty"));
+    const list = el("ul", "check-list");
+    list.tabIndex = 0; // a long list scrolls with the keyboard too
+    for (const { name, before, after } of differences) {
+      const item = el("li", "");
+      item.append(el("strong", "", name === "text" ? t("overlay.checkText") : name), el("span", "", `${value(before)} → ${value(after)}`));
+      list.append(item);
+    }
+    return [list];
   }
 
   /** The box opens directly on the screenshot, ready for drawing. */
@@ -966,10 +1019,10 @@ class Overlay {
         const { annotation } = note;
         const pin = el("button", `pin ${stateClass(note)}`, String(annotation.seq));
         pin.type = "button";
-        pin.setAttribute(
-          "aria-label",
-          t("overlay.pinLabel", { seq: annotation.seq, state: stateLabel(stateClass(note)), comment: annotation.comment.slice(0, 60) }),
-        );
+        const check = this.#checkOf(note);
+        if (check) pin.classList.add(`check-${check.result}`);
+        const state = [stateLabel(stateClass(note)), ...(check ? [t(CHECK_LABEL[check.result])] : [])].join(", ");
+        pin.setAttribute("aria-label", t("overlay.pinLabel", { seq: annotation.seq, state, comment: annotation.comment.slice(0, 60) }));
         const { x, y } = this.#pinPosition(annotation);
         pin.style.left = `${x}px`;
         pin.style.top = `${y}px`;
@@ -1086,6 +1139,8 @@ class Overlay {
 
   async #openCard(note: NoteView): Promise<void> {
     const { annotation, resolution } = note;
+    this.#check([note]);
+    this.#renderPins();
     const panel = el("div", "panel card");
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", t("overlay.note", { seq: annotation.seq }));
@@ -1206,8 +1261,34 @@ class Overlay {
         if (!e.isTrusted) return;
         disarm();
         problem.hidden = true;
-        void this.#startReply(note, panel, [shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions]);
+        void this.#startReply(note, panel, [...(checkBox ? [checkBox] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions]);
       });
+    }
+    // Whether the fix shows on the page: a result in the head, the differences under the answer, next to "Reply".
+    const checkBox = this.#checkOf(note) ? el("div", "card-check") : null;
+    const checkTag = el("span", "");
+    const checked = el("div", "");
+    checked.setAttribute("aria-live", "polite");
+    const showCheck = () => {
+      const check = this.#checkOf(note);
+      if (!check) return;
+      checkTag.className = `check-tag check-${check.result}`;
+      checkTag.textContent = t(CHECK_LABEL[check.result]);
+      checked.replaceChildren(...this.#checkView(check, resolution!));
+    };
+    if (checkBox) {
+      showCheck();
+      const again = el("button", "ghost", t("overlay.checkAgain"));
+      again.type = "button";
+      again.addEventListener("click", (e) => {
+        if (!e.isTrusted) return;
+        this.#check([note]);
+        showCheck();
+        this.#renderPins();
+      });
+      const buttons = el("div", "actions");
+      buttons.append(...(replyButton ? [replyButton] : []), again);
+      checkBox.append(checked, buttons);
     }
     let png: string | null = null;
     const say = (error: string | null, done: string) => {
@@ -1257,9 +1338,9 @@ class Overlay {
     };
     showUndo();
     const actions = el("div", "actions");
-    actions.append(...(replyButton ? [replyButton] : []), copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
-    head.append(el("span", "grip"));
-    panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
+    actions.append(...(replyButton && !checkBox ? [replyButton] : []), copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
+    head.append(...(checkBox ? [checkTag] : []), el("span", "grip"));
+    panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), ...(checkBox ? [checkBox] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
     this.#openPanel(
       panel,
       () => {

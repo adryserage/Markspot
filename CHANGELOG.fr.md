@@ -2,6 +2,12 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## Non publié
+
+### Ajouts
+
+- Une fois la page rechargée, Markspot vérifie chaque note réglée par Claude ou Codex : la pastille et la fiche disent « Changé », « Rien n'a changé » ou « Introuvable ». La fiche liste les écarts, à côté de « Répondre », et « Vérifier de nouveau » relit l'élément. Aucune note n'est rouverte toute seule. ([#144](https://github.com/adryserage/Markspot/issues/144))
+
 ## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.
