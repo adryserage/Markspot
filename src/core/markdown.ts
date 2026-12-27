@@ -5,6 +5,7 @@
 // one line, between backticks, so that a site cannot add its own lines to it. An answer from an
 // agent fits on one line too.
 
+import { describeAccessibility } from "./accessibility.ts";
 import { t } from "./i18n.ts";
 import { isQuestion, type Annotation, type Author, type Resolution, type Turn } from "./model.ts";
 import { describePageEvent } from "./page-events.ts";
@@ -29,7 +30,7 @@ function renderMessage({ author, text }: { author: Author; text: string }): stri
 
 function renderNote({ annotation, resolution, turns = [], omittedTurns = 0, incompleteTurns }: CopiedNote): string {
   const { seq, author, page, comment, mark, viewport, events = [] } = annotation;
-  const { selector, text, tag, attributes, styles, sourceHint, styleOrigins } = mark.anchor;
+  const { selector, text, tag, attributes, styles, sourceHint, styleOrigins, accessibility } = mark.anchor;
   const attributeList = Object.entries(attributes).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(" ");
   const styleList = Object.entries(nonEmptyStyles(styles)).map(([name, value]) => `${name}: ${value}`).join("; ");
   const lines = [`- ${t("copy.element")} ${code(selector)} (${code(`<${tag}>`)})${text ? `, ${t("copy.text")} ${code(text)}` : ""}`];
@@ -46,6 +47,7 @@ function renderNote({ annotation, resolution, turns = [], omittedTurns = 0, inco
   }
   if (styleList) lines.push(`- ${t("copy.styles")} ${code(styleList)}`);
   if (styleOrigins) lines.push(`- ${t("copy.styleOrigins")}`, ...styleOrigins.map((origin) => `  - ${code(describeStyleOrigin(origin))}`));
+  if (accessibility) lines.push(`- ${t("copy.accessibility")}`, ...describeAccessibility(accessibility).map((line) => `  - ${code(line)}`));
   if (viewport) lines.push(`- ${t("copy.screen")} ${viewport.width}×${viewport.height}`);
   for (const event of events) lines.push(`- ${t(event.kind === "console" ? "copy.console" : "copy.network")} ${code(describePageEvent(event, page.url))}`);
   // An agent may have copied a text from the page: its note is a suggestion, not a request.

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
+import { ACCESSIBILITY_BUDGET, cleanAccessibility, describeAccessibility } from "../../src/core/accessibility.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { pageKeyOf, redactAttribute, redactText, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
 import { cleanPageEvents } from "../../src/core/page-events.ts";
@@ -78,7 +79,8 @@ const note = { ...sampleNote("01JD8000000000000000000001"), schemaVersion: 1, se
 note.mark = {
   ...note.mark,
   drawing: [{ tool: "pen", color: "red", points: [[0, 0], [1, 1]] }],
-  anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 }, styleOrigins: [{ property: "color", name: "color", value: "var(--a)", selector: ".a", file: "a.css", chain: ["--a → red"] }] },
+  anchor: { ...note.mark.anchor, sourceHint: { framework: "vue", component: "A", file: "a.vue", line: 1, column: 1 }, styleOrigins: [{ property: "color", name: "color", value: "var(--a)", selector: ".a", file: "a.css", chain: ["--a → red"] }],
+    accessibility: { role: "button", implicit: true, name: "A", nameFrom: "text", states: ["disabled"], contrast: { text: "#9aabbc", background: "#ffffff", ratio: 2.35, required: 4.5 }, ancestors: [{ role: "list", name: null }], children: [{ role: "img", name: "B" }] } },
 };
 
 note.events = [
@@ -121,6 +123,26 @@ test("any CSS text is read without an exception, and the style origins keep to t
     for (const origin of kept ?? []) assert.doesNotMatch(describeStyleOrigin(origin), /[\n\r]/);
     cleanStyleOrigins(value(r));
     cleanStyleOrigins([value(r), damaged(r, note.mark.anchor.styleOrigins![0]!)]);
+  });
+});
+
+test("any accessibility field is cleaned once for all, within its budget, and adds no line of its own", () => {
+  const bytes = (accessibility?: unknown) => Buffer.byteLength(JSON.stringify({ mark: { anchor: { tag: "a", accessibility } } }, null, 2));
+  const names = [...WORDS, "\n", "\u2028", "`", '"', "\\", "token=", "ghp_".padEnd(44, "a1B2")];
+  fuzz(3000, (r) => {
+    const name = () => Array.from({ length: r.int(30) }, () => r.pick(names)).join("");
+    const neighbors = () => Array.from({ length: r.int(12) }, () => ({ role: r.pick(["list", "link", "generic", "x"]), name: name() }));
+    const valid = { ...note.mark.anchor.accessibility!, name: name(), ancestors: neighbors(), children: neighbors() };
+    for (const raw of [value(r), valid, damaged(r, valid)]) {
+      const kept = cleanAccessibility(raw);
+      if (!kept) continue;
+      assert.ok(bytes(kept) - bytes() <= ACCESSIBILITY_BUDGET);
+      assert.deepEqual(cleanAccessibility(kept), kept, "cleaned again by the local program");
+      assert.equal(findSecrets(JSON.stringify(kept)).length, 0);
+      const lines = describeAccessibility(kept);
+      assert.ok(lines.length <= 4);
+      for (const line of lines) assert.doesNotMatch(line, /[\n\r\u2028]/);
+    }
   });
 });
 

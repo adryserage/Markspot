@@ -10,6 +10,7 @@ import {
   type ElementAnchor,
 } from "../../../src/core/model.ts";
 import { MASK, findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
+import { accessibilityOf } from "./accessibility.ts";
 import { pageSecrets } from "./page-text.ts";
 import { styleOriginsOf } from "./style-origin.ts";
 import { uniqueSelector } from "../../../src/core/selector.ts";
@@ -68,6 +69,7 @@ function stylesOf(element: Element): ComputedStyles {
 export function describeElement(element: Element): ElementAnchor {
   const styles = stylesOf(element);
   const styleOrigins = styleOriginsOf(element, styles);
+  const accessibility = accessibilityOf(element);
   return {
     selector: uniqueSelector(element, (selector) => isUnique(selector, element), CSS.escape),
     tag: element.localName,
@@ -76,5 +78,6 @@ export function describeElement(element: Element): ElementAnchor {
     attributes: attributesOf(element),
     styles,
     ...(styleOrigins ? { styleOrigins } : {}),
+    ...(accessibility ? { accessibility } : {}),
   };
 }

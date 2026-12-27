@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Accessibility</title>
+<style>
+  body { margin: 0; padding: 20px; font: 16px/1.5 sans-serif; background: rgb(255, 255, 255); }
+  .box { box-sizing: border-box; width: 400px; height: 40px; margin: 0 0 14px; padding: 6px; }
+  .pale { color: #9aabbc; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  #icon svg { width: 20px; height: 20px; }
+  #oklch { color: oklch(0.7 0.1 200); background: oklch(0.2 0.05 260); }
+  #gradient { background: linear-gradient(red, blue); }
+  #translucent { background: rgba(0, 0, 0, 0.5); }
+  #faded { opacity: 0.5; background: rgb(0, 0, 0); color: rgb(255, 255, 255); }
+  .stack { position: relative; }
+  .stack img, #through i { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #through { position: relative; }
+  #through i { pointer-events: none; background: black; }
+  .stack span { position: relative; }
+  #filtered { filter: invert(1); }
+  #before::before { content: ""; position: absolute; width: 400px; height: 40px; background: yellow; }
+  #large { font-size: 24px; line-height: 1; }
+  #outside { height: 10px; padding: 0; background: rgb(0, 0, 0); color: rgb(255, 255, 255); line-height: 40px; }
+  #clipped { background: rgb(0, 0, 0); color: rgb(255, 255, 255); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .away { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+<nav aria-label="Principal"><ul><li><button id="icon" class="box pale"><svg viewBox="0 0 10 10"><path d="M0 0h10v10z"/></svg></button></li></ul></nav>
+<p id="pale" class="box pale">Pale text</p>
+<div style="background: #000"><p id="inherited" class="box" style="color: #fff">On the parent</p></div>
+<p id="faded" class="box">Faded with its background</p>
+<p id="oklch" class="box">Another color space</p>
+<p id="large" class="box pale">Large text</p>
+<p id="clipped" class="box">A text that is much too long for its box, and that ends with an ellipsis</p>
+<p id="gradient" class="box">On a gradient</p>
+<p id="translucent" class="box">On a translucent background</p>
+<p id="filtered" class="box">Filtered</p>
+<p id="before" class="box">On a pseudo-element</p>
+<p id="outside" class="box">Out of its background</p>
+<div class="box stack"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><span id="below">Over an image</span></div>
+<div id="through" class="box"><i></i>Under a decoration</div>
+<nav aria-label="Copy {{TOKEN}}"><a id="secret" class="box" style="display: block" href="#x" aria-label="Key {{TOKEN}}">Copy</a></nav>
+<h2 id="split" class="box">Token <span>{{START}}</span><span>{{END}}</span></h2>
+<label id="wrapping" class="box" style="display: block">Phone <input id="phone"></label>
+<div role="group" aria-labelledby="phone"><p id="pointed" class="box">In a group named by a field</p></div>
+<button id="named" class="box" aria-labelledby="hint phone">Pay</button><span id="hint" hidden>Pay for</span>
+<label for="agree" id="agreement">I agree</label><input id="agree" class="box" type="checkbox" checked disabled>
+<input id="send" class="box" type="submit">
+<details open><summary id="more" class="box" style="display: block">More</summary>Details</details>
+<button id="open" class="box" aria-expanded="false"><img alt="Menu" src="data:,"><span class="away">of the site</span></button>
+<h3 id="blocks" class="box"><div>One</div><div>Two</div></h3>
+<section id="plain" class="box"><span>First</span> <span>Second</span></section>
+<table><tr><th id="head" class="box">Total</th><td id="cell" class="box">3</td></tr></table>

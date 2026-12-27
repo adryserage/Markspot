@@ -378,7 +378,7 @@ const TEXT_MAX = 200;
 const FILE_MAX = 300;
 
 /** Control characters, Unicode line separators and text direction controls. */
-const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");
+export const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");
 
 /** Cut at the end, or in the middle for a chain: its final value matters most. */
 const shorten = (text: string, max: number, tail = 0) => (text.length > max ? `${text.slice(0, max - tail - 1)}…${text.slice(text.length - tail)}` : text);
@@ -473,8 +473,9 @@ function cleanFile(raw: unknown): string | null {
 }
 
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value, null, 2)).length;
-/** What this list adds to the file, its indentation included. */
-const addedBytes = (styleOrigins: StyleOrigin[]) => bytes({ mark: { anchor: { tag: "", styleOrigins } } }) - bytes({ mark: { anchor: { tag: "" } } });
+/** What these fields of the anchor add to the file, their indentation included. */
+export const anchorBytes = (fields: object) => bytes({ mark: { anchor: { tag: "", ...fields } } }) - bytes({ mark: { anchor: { tag: "" } } });
+const addedBytes = (styleOrigins: StyleOrigin[]) => anchorBytes({ styleOrigins });
 /** What the list adds around its origins, however many they are: each one can then be counted alone. */
 const AROUND = 2 * addedBytes([{} as StyleOrigin]) - addedBytes([{} as StyleOrigin, {} as StyleOrigin]);
 

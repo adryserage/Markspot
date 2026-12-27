@@ -2,6 +2,12 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## Unreleased
+
+### Added
+
+- A note gives the element's accessibility: its role, its accessible name and where the name comes from, its states, the contrast of its text with the ratio WCAG AA asks for, and the closest elements around it that have a role. When the ratio is not certain (image, gradient, translucent background), the note says so instead of giving a number. ([#139](https://github.com/adryserage/Markspot/issues/139))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.

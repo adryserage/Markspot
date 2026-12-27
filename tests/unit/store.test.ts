@@ -293,6 +293,27 @@ test("style origins add 5 KB at most to the file; a malformed field never refuse
   assert.ok(added > 4800 && added <= 5120, `${added} bytes`);
 });
 
+test("the accessibility adds 2 KB at most to the file; a malformed field never refuses the note; an old note has none", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const withField = (accessibility: unknown) => {
+    const note = newAnnotation();
+    return NewAnnotationSchema.parse({ ...note, mark: { ...note.mark, anchor: { ...note.mark.anchor, accessibility } } }) as unknown as NewAnnotation;
+  };
+  const one = { role: "button", implicit: true, name: "Été", nameFrom: "text", states: ["disabled"], contrast: { text: "#9aabbc", background: "#ffffff", ratio: 2.35, required: 4.5 }, ancestors: [{ role: "list", name: null }], children: [] };
+  const many = Array(20).fill({ role: "navigation", name: "é".repeat(500) });
+  const [old, good, bad, full] = [newAnnotation(), withField(one), withField({ evil: true }), withField({ ...one, name: "é".repeat(500), ancestors: many, children: many })];
+  for (const note of [old, good, bad, full]) await store.create(note, pngs);
+  const kept = async (note: NewAnnotation) => (await store.get(note.id))!.annotation.mark.anchor.accessibility;
+  assert.deepEqual(await kept(good), one);
+  assert.equal(await kept(bad), undefined);
+  assert.ok(!("accessibility" in (await store.get(old.id))!.annotation.mark.anchor), "an old note reads back without it");
+  assert.equal((await store.get(full.id))!.verified, true);
+  const size = async (note: NewAnnotation) => (await readFile(join(cfg.dataDir, "local", note.id, "annotation.json"))).length;
+  const added = (await size(full)) - (await size(old));
+  assert.ok(added > 1700 && added <= 2048, `${added} bytes`);
+});
+
 test("wake-up: ask until chosen, then the choice is kept for the whole folder", async () => {
   const cfg = await config();
   const store = await openHostStore(cfg);
