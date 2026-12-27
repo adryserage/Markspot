@@ -20,9 +20,14 @@ const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "
 const VALUES = new Set(["aria-valuetext", "aria-valuenow"]);
 const MAX_ATTRIBUTE = 200;
 
+/** [name="value"] in a selector, the value as CSS.escape wrote it. */
+const QUOTED = /\[([\w-]+)="((?:[^"\\]|\\.)*)"\]/g;
+
 function isUnique(selector: string, element: Element): boolean {
-  // A secret in an attribute (aria-label="Copy ghp_…") is not used as a landmark: the selector is stored as is.
-  if (findSecrets(selector.replaceAll("\\", "")).length > 0) return false;
+  // A secret in an attribute (aria-label="Copy ghp_…", or "Password: …") is not used as a landmark: the selector is stored as is.
+  const plain = (text: string) => text.replaceAll("\\", "");
+  if (findSecrets(plain(selector)).length > 0) return false;
+  for (const [, name, value] of selector.matchAll(QUOTED)) if (redactAttribute(name!, plain(value!)) !== plain(value!)) return false;
   try {
     const found = element.ownerDocument.querySelectorAll(selector);
     return found.length === 1 && found[0] === element;

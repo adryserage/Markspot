@@ -22,6 +22,15 @@ export function inField(element: Element): boolean {
   return false;
 }
 
+/** An element in display: contents has no box, and its text is shown all the same: the box is the one of an element around it. */
+export function isShown(element: Element): boolean {
+  if (getComputedStyle(element).visibility !== "visible") return false;
+  let box: Element | null = element;
+  while (box && getComputedStyle(box).display === "contents") box = outerOf(box);
+  return box?.checkVisibility() ?? true;
+}
+const textShown = (node: Node): boolean => !node.parentElement || isShown(node.parentElement);
+
 const INLINE = new Set(["a", "abbr", "b", "bdi", "bdo", "code", "em", "font", "i", "kbd", "mark", "s", "samp", "small", "span", "strong", "sub", "sup", "u", "var"]);
 
 function blockOf(node: Node): Node | null {
@@ -62,8 +71,7 @@ export function pageSecrets(nodes: Text[], cut: (node: Text) => [from: number, t
 function around(nodes: Text[], left: { nodes: number }): { texts: Text[]; before: Set<Text> } {
   const [first, last] = [nodes[0]!, nodes.at(-1)!];
   const block = blockOf(first);
-  const isShown = (node: Node) => node.parentElement?.checkVisibility({ visibilityProperty: true }) ?? true;
-  const shown = isShown(first);
+  const shown = textShown(first);
   const walker = first.ownerDocument.createTreeWalker(block ?? first.getRootNode(), NodeFilter.SHOW_TEXT);
   /** From a node, on one side, as far as the block or the limit goes. */
   const follow = (from: Text, step: () => Node | null, until?: Text): Text[] => {
@@ -74,7 +82,8 @@ function around(nodes: Text[], left: { nodes: number }): { texts: Text[]; before
       const node = step() as Text | null;
       if (!node || (passed && blockOf(node) !== block)) break;
       passed ||= node === until;
-      if (isShown(node) !== shown) continue;
+      // What is typed in a field is not read, and does not cut a secret in two either.
+      if (textShown(node) !== shown || (node.parentElement && inField(node.parentElement))) continue;
       found.push(node);
       if (passed) chars += node.length;
     }
@@ -140,7 +149,7 @@ export function shownText(element: Element): string {
     if (nodes > MAX_NODES) break;
     if (node.nodeType === Node.ELEMENT_NODE) {
       if ((node as Element).localName === "br") pieces.push(" ");
-    } else if (node.parentElement?.checkVisibility({ visibilityProperty: true })) {
+    } else if (textShown(node)) {
       pieces.push(node as Text);
       chars += (node as Text).length;
     }

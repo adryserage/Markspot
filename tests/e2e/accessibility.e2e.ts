@@ -16,8 +16,11 @@ import { assertTyping, until } from "./ui.ts";
 
 const TOKEN = `ghp_${"a1B2".repeat(9)}`;
 const TYPED = "0612345678";
+/** No known shape: only the word before says that it is a secret. */
+const NAMED = "hunter2zebra";
 const html = (await readFile(join(import.meta.dirname, "../fixtures/accessibility.html"), "utf8"))
   .replaceAll("{{TOKEN}}", TOKEN)
+  .replaceAll("{{NAMED}}", NAMED)
   .replaceAll("{{START}}", TOKEN.slice(0, 12))
   .replaceAll("{{END}}", TOKEN.slice(12));
 const server = createServer((_request, response) => {
@@ -56,9 +59,9 @@ await page.evaluate((token) => {
 await startAnnotating(cdp, page);
 
 /** Marks the element like a person and reads the saved note. */
-async function mark(id: string): Promise<ElementAnchor> {
-  await page.locator(`#${id}`).scrollIntoViewIfNeeded();
-  const box = (await page.locator(`#${id}`).boundingBox())!;
+async function mark(id: string, target = `#${id}`): Promise<ElementAnchor> {
+  await page.locator(target).scrollIntoViewIfNeeded();
+  const box = (await page.locator(target).boundingBox())!;
   // The right end: away from the text and the icons, which can be elements of their own.
   await page.mouse.click(box.x + box.width - 8, box.y + box.height - 3);
   await assertTyping(page, `the field of #${id}`);
@@ -76,7 +79,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   const fields = new Map<string, Accessibility>();
   const texts = new Map<string, string>();
-  for (const id of ["icon", "pale", "inherited", "faded", "oklch", "large", "clipped", "gradient", "translucent", "filtered", "before", "outside", "below", "through", "secret", "split", "wrapping", "pointed", "named", "send", "more", "open", "halves", "half", "edged", "shaded", "nested", "chosen", "combo", "rich", "around", "ghost", "revived", "meters", "unnamed", "signup", "long", "referring"]) {
+  for (const id of ["icon", "pale", "inherited", "faded", "oklch", "large", "clipped", "gradient", "translucent", "filtered", "before", "outside", "below", "through", "secret", "split", "wrapping", "pointed", "named", "send", "more", "open", "halves", "half", "parted", "boxless", "quiet", "edged", "shaded", "nested", "chosen", "combo", "rich", "around", "ghost", "revived", "meters", "unnamed", "signup", "long", "referring"]) {
     const { selector, accessibility, text } = await mark(id);
     texts.set(id, text);
     assert.equal(selector, `#${id}`);
@@ -86,6 +89,14 @@ try {
     assert.ok(added <= ACCESSIBILITY_BUDGET, `#${id}: ${added} bytes`);
   }
   const of = (id: string) => fields.get(id)!;
+
+  // Without an id, the selector could be made of the aria-label.
+  const labelled = await mark("labelled", "button[aria-label^=Password]");
+  assert.ok(labelled.accessibility, "the button without an id has no accessibility");
+  fields.set("labelled", labelled.accessibility);
+  assert.ok(!labelled.selector.includes("aria-label"), labelled.selector);
+  assert.equal(await page.locator(labelled.selector).getAttribute("aria-label"), `Password: ${NAMED}`, "the selector still finds the button");
+  assert.deepEqual([of("labelled").name, labelled.attributes["aria-label"]], ["Password: [masqué]", "Password: [masqué]"]);
 
   // The two cases of the issue.
   assert.deepEqual(describeAccessibility(of("icon")), [
@@ -142,17 +153,22 @@ try {
   assert.deepEqual([of("more").states, of("open").states], [["expanded"], ["collapsed"]]);
 
   assert.deepEqual(of("halves").children, [{ role: "link", name: "[masqué]" }, { role: "link", name: "[masqué]" }], "no half of the token");
+  const masked = [{ role: "link", name: "[masqué]" }, { role: "link", name: "[masqué]" }];
+  assert.deepEqual(of("parted").children, masked, "what is typed between the two halves does not hide the token");
+  assert.deepEqual(of("boxless").children, masked, "a half without a box of its own is a half all the same");
+  assert.deepEqual([of("parted").name, of("boxless").name], ["Token [masqué]", "Token [masqué]"]);
+  assert.deepEqual(of("quiet").children, [{ role: "textbox", name: "Mobile" }]);
   assert.deepEqual(of("chosen").ancestors, [{ role: "group", name: null }], "a part of an option is a choice");
   assert.deepEqual(of("meters").children, [{ role: "meter", name: "Disk" }, { role: "progressbar", name: "Copy" }]);
   assert.deepEqual(of("unnamed").ancestors, []);
   assert.deepEqual(of("signup").ancestors, [{ role: "form", name: "Sign up" }]);
-  assert.deepEqual(["split", "half", "rich", "around", "combo"].map((id) => texts.get(id)), ["Token [masqué]", "[masqué]", "", "Written by", ""], "the visible text follows the same rules");
+  assert.deepEqual(["split", "half", "rich", "around", "combo", "parted", "boxless", "quiet"].map((id) => texts.get(id)), ["Token [masqué]", "[masqué]", "", "Written by", "", "Token [masqué]", "Token [masqué]", "Mobile"], "the visible text follows the same rules");
 
   // In the whole file of each note, not only in this field.
   const files = await readdir(config.dataDir, { recursive: true });
   const notes = await Promise.all(files.filter((file) => file.endsWith("annotation.json")).map((file) => readFile(join(config.dataDir, file), "utf8")));
   assert.equal(notes.length, fields.size);
-  for (const note of notes) for (const hidden of [TOKEN, TOKEN.slice(0, 12), TOKEN.slice(12), "ghp_", TYPED, "Turquoise"]) assert.ok(!note.includes(hidden), `${hidden} in ${note}`);
+  for (const note of notes) for (const hidden of [TOKEN, TOKEN.slice(0, 12), TOKEN.slice(12), "ghp_", TYPED, "Turquoise", NAMED]) assert.ok(!note.includes(hidden), `${hidden} in ${note}`);
   assert.deepEqual(errors, [], "an error in the page");
   console.log("ok: names and states, without a secret nor what was typed");
 } finally {

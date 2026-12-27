@@ -26,7 +26,7 @@ import {
 import { splitList } from "../../../src/core/style-origin.ts";
 import { redactAttribute } from "../../../src/core/model.ts";
 import { shadowOf } from "./masks.ts";
-import { MAX_CHARS, MAX_NODES, inField, isField, isNativeField, maskedTexts, outerOf, withoutEnd } from "./page-text.ts";
+import { MAX_CHARS, MAX_NODES, inField, isField, isNativeField, isShown, maskedTexts, outerOf, withoutEnd } from "./page-text.ts";
 
 // ---------------------------------------------------------------- role
 
@@ -159,7 +159,7 @@ function readText(elements: Iterable<Element>, { inside = false, named }: { insi
     // A part of a field is what a person chose: a <span> in an <option>.
     const outer = outerOf(target);
     if (outer && inField(outer)) withheld = true;
-    else visit(target, !target.checkVisibility({ visibilityProperty: true }) || target.closest("[aria-hidden=true]") !== null, false);
+    else visit(target, !isShown(target) || target.closest("[aria-hidden=true]") !== null, false);
     add(" ");
   }
 
@@ -253,7 +253,7 @@ function childrenOf(element: Element): Neighbor[] {
   const found: Neighbor[] = [];
   for (const child of firstOf(element.children)) {
     if (found.length >= MAX_NEIGHBORS) break;
-    if (child.getAttribute("aria-hidden") !== "true" && child.checkVisibility({ visibilityProperty: true })) found.push(...neighbor(child));
+    if (child.getAttribute("aria-hidden") !== "true" && isShown(child)) found.push(...neighbor(child));
   }
   return found;
 }
@@ -287,7 +287,7 @@ interface Shown { holder: Element; rects: DOMRect[] }
 /** The element that holds the text, with the box of each line: the marked element, or the only one inside it that has a text. */
 function textIn(element: Element): Shown | Reason {
   const shown = (holder: Element, nodes: Node[]): Shown | null => {
-    if (!holder.checkVisibility({ visibilityProperty: true })) return null;
+    if (!isShown(holder)) return null;
     const rects = nodes.flatMap((node) => {
       const range = holder.ownerDocument.createRange();
       range.selectNodeContents(node);
