@@ -26,6 +26,8 @@ ${Array.from({ length: RULES }, (_, i) => (i % 2 ? `.u${i}, .x > .u${i} { paddin
 ${Array.from({ length: ELEMENTS / 5 }, (_, i) => `<div class="x"><p class="u${(i * 2 + 1) % RULES}">a</p><p class="u${(i * 6 + 1) % RULES}">b</p><p class="u1">c</p><p class="u3">d</p></div>`).join("\n")}`;
 const PAGES: Record<string, string> = {
   "/big": BIG,
+  "/moving": `<!doctype html><title>Moving</title><style>:root { --red: #ff0000; --brand: #1d4ed8 } @keyframes a { from, to { color: var(--brand) } }
+    .on, .off { color: red } .on { animation: a 1s infinite }</style><p class="on">Animated</p><p class="off">Still</p>`,
   "/bare": '<!doctype html><title>Bare</title><style>.a { --local: 15px; padding: 15px; color: #1d4ed8 }</style><p class="a" style="margin: 15px">No token</p>',
 };
 const server = createServer((request, response) => {
@@ -124,10 +126,17 @@ try {
     ".framed | 1 element | border-color: #1d4ed9 ≈ var(--brand-600) (#1d4ed8)",
     ".both | 1 element | color: #1d4ed8 = var(--brand-600)",
     ".both | 1 element | font-size: 13px ≈ var(--text-sm) (14px)",
+    ".ring | 1 element | color: #00ff00 = var(--ring)",
+    ".inner | 1 element | padding: 15px ≈ var(--gap-l) (16px)",
+    ".own | 1 element | padding: 1rem = var(--gap-l)",
+    ".layered | 1 element | padding-top: 15px ≈ var(--space-4) (16px)",
+    ".layered | 1 element | padding-top: 15px ≈ var(--space-4) (16px)",
+    ".waiting | 1 element | color: #1d4ed8 = var(--brand-600)",
+    ".strong | 1 element | color: #1d4ed8 = var(--brand-600)",
   ];
-  assert.deepEqual(await rows(dom), expected, "var(), a beaten, inherited or hidden value, and keywords are never reported");
-  assert.equal(await status(dom), "9 hard-coded values. Click one to write a note. 1 style sheet from another site could not be read: it was ignored.");
-  assert.deepEqual(await signs(dom), [...Array(15).fill("="), "= ≈", ...Array(7).fill("≈")].sort(), "one outline per element, equal or close");
+  assert.deepEqual(await rows(dom), expected, "var(), a beaten, inherited, animated or hidden value, and keywords are never reported");
+  assert.equal(await status(dom), "16 hard-coded values. Click one to write a note. 1 style sheet from another site could not be read: it was ignored.");
+  assert.deepEqual(await signs(dom), [...Array(19).fill("="), "= ≈", ...Array(10).fill("≈")].sort(), "one outline per element, equal or close");
   console.log("ok: equal and close values, grouped by rule, and never one that goes through var()");
 
   // The outlines follow the page: those out of the window go.
@@ -135,8 +144,8 @@ try {
   await until(async () => (await signs(dom)).length === 0);
   assert.deepEqual(await signs(dom), []);
   await page.evaluate(() => scrollTo(0, 0));
-  await until(async () => (await signs(dom)).length === 23);
-  assert.equal((await signs(dom)).length, 23);
+  await until(async () => (await signs(dom)).length === 30);
+  assert.equal((await signs(dom)).length, 30);
 
   // A click opens a note to read again: nothing is saved until the person does.
   await row(".card")(page, dom);
@@ -158,13 +167,26 @@ try {
   assert.equal(note.mark.anchor.selector, "#badge");
   assert.deepEqual(others, [], "one note only");
   await assertModal(page, false, "saved");
-  assert.equal((await rows(dom)).length, 9, "the results stay for the next note");
+  assert.equal((await rows(dom)).length, 16, "the results stay for the next note");
+
+  // A note being edited in its card is kept too.
+  await click(page, dom, (n) => classes(n).includes("pin"), "pin");
+  await click(page, dom, (n, text) => button("Edit")(n, text) && !classes(n).includes("small"), "Edit in the card");
+  await assertTyping(page, "the comment is a field");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Edited.");
+  await row(".card")(page, dom);
+  assert.ok((await flat(dom)).some((n) => textOf(n) === "Save or cancel the open note first."), "the edit is kept");
+  await click(page, dom, button("Save"), "Save");
+  await until(async () => (await notes())[0]!.comment.endsWith(" Edited."));
+  assert.match((await notes())[0]!.comment, /^font-size: 13px .* Thanks\. Edited\.$/);
+  await assertModal(page, false, "edited");
   console.log("ok: a click opens a filled note, saved only by the person");
 
   // The language changes while the results are on screen.
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  await until(async () => (await status(dom)).startsWith("9 écarts"));
-  assert.match(await status(dom), /^9 écarts\. .* 1 feuille de style d'un autre site/);
+  await until(async () => (await status(dom)).startsWith("16 écarts"));
+  assert.match(await status(dom), /^16 écarts\. .* 1 feuille de style d'un autre site/);
   await row(".card")(page, dom);
   await assertTyping(page, "the note is open in French");
   await page.keyboard.press("Enter");
@@ -186,10 +208,29 @@ try {
   });
   assert.equal(await markup(page), before, "the page is as it was");
   assert.deepEqual(await page.evaluate(() => (window as unknown as { before: string[] }).before), [], "and never changed meanwhile");
+  /** Runs this in the page just after the next click, while it scrolls to the element, before the note would open. */
+  const soon = (code: string) => page.evaluate((text) => addEventListener("click", () => setTimeout(text, 20), { capture: true, once: true }), code);
+  await soon('document.querySelector(".sides").remove()');
+  await row(".sides")(page, dom);
+  const gone = async () => (await flat(dom)).some((n) => textOf(n).startsWith("Cet élément n'est plus dans la page"));
+  await until(gone);
+  assert.ok(await gone(), "the element left meanwhile");
+  await assertModal(page, false, "the element left meanwhile");
+  for (let i = 0; i < 2; i++) await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle"); // opened again, the menu has no message
+  assert.ok(!(await gone()));
   await page.evaluate(() => document.querySelector("#badge")!.remove());
   await row(".badge")(page, dom);
-  assert.ok((await flat(dom)).some((n) => textOf(n).startsWith("Cet élément n'est plus dans la page")));
+  assert.ok(await gone());
   assert.equal((await notes()).length, 3);
+
+  // The same for another address: no note opens.
+  await soon('history.pushState(null, "", "/meanwhile")');
+  await row(".card")(page, dom);
+  await page.waitForTimeout(500);
+  await assertModal(page, false, "the address changed meanwhile");
+  assert.equal(await status(dom), "", "the review is over");
+  await click(page, dom, button("Revue de design"), "Revue de design");
+  await finished(dom, "Lecture des styles de la page…");
 
   // Another address in the same application, then the button, then Escape: nothing is left each time.
   const isOff = async (when: string) => {
@@ -203,7 +244,7 @@ try {
   const start = async () => {
     await click(page, dom, button("Revue de design"), "Revue de design");
     await finished(dom, "Lecture des styles de la page…");
-    assert.equal((await rows(dom)).length, 8);
+    assert.equal((await rows(dom)).length, 14);
   };
   await start();
   await click(page, dom, button("Revue de design"), "Revue de design");
@@ -214,6 +255,14 @@ try {
   assert.deepEqual(errors, []);
   await page.close();
   console.log("ok: the page never changed, and nothing is left once the mode is off");
+
+  // Every sheet can be read here: only the animation says that the red of its rule does not show.
+  const moving = await open(`${url}moving`);
+  await click(moving.page, moving.dom, button("Revue de design"), "Revue de design");
+  await finished(moving.dom, "Lecture des styles de la page…");
+  assert.deepEqual(await rows(moving.dom), [".on, .off | 1 élément | color: red = var(--red)"]);
+  await moving.page.close();
+  console.log("ok: a value that an animation replaces is not reported");
 
   const bare = await open(`${url}bare`);
   await click(bare.page, bare.dom, button("Revue de design"), "Revue de design");
@@ -241,34 +290,36 @@ try {
   console.log(`stopped in the middle: ${during} ms of work in the 100 ms before, ${left} ms in the 500 ms after`);
   assert.ok(left < 200, `the page still worked for ${left} ms after the end`);
 
-  // The page watches its own thread, as the person feels it.
+  // The page watches its own thread, as the person feels it, from the click to the last line on screen.
   await big.page.evaluate(() => {
-    const seen = window as unknown as { longest: number; began: number; busy: number };
+    const seen = window as unknown as { longest: number; began: number };
     let last = performance.now();
-    Object.assign(seen, { longest: 0, began: 0, busy: 0 });
-    addEventListener("pointerdown", () => ((seen.began = performance.now()), (seen.longest = 0), (seen.busy = 0)), { capture: true });
+    addEventListener("pointerdown", () => ((seen.began = performance.now()), (seen.longest = 0)), { capture: true });
     const tick = new MessageChannel();
     tick.port1.onmessage = () => {
       const now = performance.now();
-      // The reading takes slices of 8 ms: it is over once the thread stays free for a while.
-      if (now - last > 4 && now - (seen.busy || now) < 300) seen.busy = now;
       seen.longest = Math.max(seen.longest, now - last);
       last = now;
       tick.port2.postMessage(0);
     };
     tick.port2.postMessage(0);
   });
+  const list = (await flat(big.dom)).find((n) => classes(n).includes("review-list"))!;
+  const { node } = (await big.dom.send("DOM.describeNode", { nodeId: list.nodeId })) as { node: { backendNodeId: number } };
   await toggle();
-  await big.page.waitForTimeout(4000); // nothing is asked of the page meanwhile: reading the overlay would block it
-  const { longest, total } = await big.page.evaluate(() => {
-    const { longest, busy, began } = window as unknown as { longest: number; began: number; busy: number };
-    return { longest: Math.round(longest), total: Math.round(busy - began) };
+  await big.dom.send("DOM.disable"); // no event for each new line: only their number is asked, which costs the page nothing
+  const lines = async () => ((await big.dom.send("DOM.describeNode", { backendNodeId: node.backendNodeId })) as { node: { childNodeCount?: number } }).node.childNodeCount ?? 0;
+  const deadline = Date.now() + 40_000;
+  while ((await lines()) < RULES && Date.now() < deadline) await big.page.waitForTimeout(50);
+  const { longest, total } = await big.page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    const { longest, began } = window as unknown as { longest: number; began: number };
+    return { longest: Math.round(longest), total: Math.round(performance.now() - began) };
   });
-  await finished(big.dom, "Lecture des styles de la page…");
-  const found = await rows(big.dom);
-  assert.ok(found.length >= 1000, `${found.length} lines`);
+  assert.equal(await lines(), RULES, "each rule with a color and a padding to report gives two lines");
+  await big.dom.send("DOM.enable");
   assert.ok((await signs(big.dom)).length > 10);
-  console.log(`${ELEMENTS} elements, ${RULES} rules, ${found.length} lines: ${total} ms in all, the page was blocked for ${longest} ms at most`);
+  console.log(`${ELEMENTS} elements, ${RULES} rules, ${await lines()} lines: ${total} ms in all, the page was blocked for ${longest} ms at most`);
   assert.ok(longest < LIMIT_MS, `the page was blocked for ${longest} ms`);
   await big.page.close();
   console.log("design review test passed");

@@ -5,10 +5,11 @@
 <title>Design review</title>
 <link rel="stylesheet" href="{{CDN}}">
 <style>
-* { --tw-ring: #00ff00 }
-:root { --brand-600: #1d4ed8; --space-4: 1rem; --text-sm: 14px; --radius-md: 6px; --deep: oklch(0.5 0.1 260); --line-height: 15px }
+* { --ring: #00ff00 }
+.early { --gap-l: 8px }
+:root { --brand-600: #1d4ed8; --space-4: 1rem; --text-sm: 14px; --radius-md: 6px; --deep: oklch(0.5 0.1 260); --line-height: 15px; --gap-l: 16px }
 body { font: 16px/1.4 sans-serif }
-p { margin: 2px }
+p { display: inline-block; margin: 2px }
 .cta { color: #1d4ed8 }
 .card { padding: 15px }
 .badge { font-size: 13px }
@@ -27,13 +28,30 @@ p.beaten { padding: var(--space-4); color: var(--brand-600) }
 .deep { background-color: oklch(0.5 0.1 260) }
 .framed { border: 1px solid #1d4ed9 }
 .both { color: #1d4ed8; font-size: 13px }
+.ring { color: #00ff00 }
+
+/* The token has another value there: the next one is given, or none. */
+.local { --space-4: 32px }
+.inner { padding: 15px }
+.own { --space-4: initial; padding: 1rem }
+.none { --text-sm: initial; font-size: 13px }
+
+/* The same selector in two layers: two rules. */
+@layer low, high;
+@layer low { .layered { padding-top: 15px } }
+@layer high { .layered { padding-top: 15px } .layered.special { padding-top: revert-layer } }
+
+/* What a running animation replaces is not what the page shows. */
+@keyframes tint { from, to { color: var(--deep); padding: var(--space-4) } }
+.animated { color: #1d4ed8; padding: 15px; animation: tint 1s paused }
+.waiting { color: #1d4ed8; animation: tint 1s 3600s }
+.strong { color: #1d4ed8 !important; padding: 15px; animation: tint 1s paused }
 
 /* Does not apply, does not show, or has nothing to be compared with. */
 .lost { padding: 15px }
 .flat { border: 0 solid #1d4ed8 }
 .gone { display: none; padding: 15px }
 .ignored { margin: 0 auto; padding: 1em 5%; color: currentColor; background: transparent; gap: normal; border-radius: 50% }
-.ring { color: #00ff00 }
 .far { padding: 12px; color: #2563eb }
 @media print { .far { padding: 15px } }
 </style>
@@ -49,6 +67,8 @@ p.beaten { padding: var(--space-4); color: var(--brand-600) }
 <p style="border-radius: 6px">style</p><p style="border-radius: 6px">style</p><p style="border-radius: var(--radius-md)">style</p>
 <p class="sides">sides</p><p class="deep">deep</p><p class="framed">framed</p><p class="both" id="both">both</p>
 <p class="lost">lost</p><p class="flat">flat</p><p class="gone">gone</p><p class="ignored">ignored</p><p class="ring">ring</p><p class="far">far</p>
+<p><b class="local"><i class="inner">inner</i></b> <i class="own">own</i> <i class="none">none</i> <i class="layered">layered</i> <i class="layered special">special</i>
+<i class="animated">animated</i> <i class="waiting">waiting</i> <i class="strong">strong</i></p>
 <div style="height: 1500px"></div>
 <p id="end">end</p>
 </body>

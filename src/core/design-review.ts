@@ -53,16 +53,17 @@ function distance(longhand: string, value: number | Rgba, token: Token): number 
   return gap === 0 || (gap <= CLOSE_CHANNEL && !isPure(value) && !isPure(other)) ? gap : null;
 }
 
-/** The token that a written value should use: the closest, then one named for this property, then the first declared. */
-export function closestToken(longhand: string, value: number | Rgba, tokens: Token[]): { token: Token; exact: boolean } | null {
-  let best: { token: Token; gap: number; named: boolean } | null = null;
-  for (const token of tokens) {
-    const gap = distance(longhand, value, token);
-    if (gap === null) continue;
-    const named = typeof value !== "number" || familyOf(token.name) !== "neutral";
-    if (!best || gap < best.gap || (gap === best.gap && named && !best.named)) best = { token, gap, named };
-  }
-  return best && { token: best.token, exact: best.gap === 0 };
+export interface Match { token: Token; exact: boolean }
+
+/** The tokens that a written value could use, the best first: the closest, then one named for this property, then the first declared. */
+export function closeTokens(longhand: string, value: number | Rgba, tokens: Token[]): Match[] {
+  return tokens
+    .flatMap((token) => {
+      const gap = distance(longhand, value, token);
+      return gap === null ? [] : [{ token, gap, unnamed: typeof value === "number" && familyOf(token.name) === "neutral" ? 1 : 0 }];
+    })
+    .sort((a, b) => a.gap - b.gap || a.unnamed - b.unnamed)
+    .map(({ token, gap }) => ({ token, exact: gap === 0 }));
 }
 
 /** The pixels of a length as the browser writes it back. null for 0, a keyword, a percentage or another unit. */
@@ -84,23 +85,23 @@ export function colorOf(text: string): Rgba | null {
   return alpha > 0 ? [Number(r), Number(g), Number(b), alpha] : null;
 }
 
-const rounded = (n: number) => Number(n.toFixed(2));
+/** The shortest text that colorOf() reads back as the same alpha. */
+const alphaText = (alpha: number) => [2, 3].map((digits) => Number((alpha / 255).toFixed(digits))).find((n) => Math.round(n * 255) === alpha);
 
 export function valueText(value: number | Rgba): string {
-  if (typeof value === "number") return `${rounded(value)}px`;
+  if (typeof value === "number") return `${Number(value.toFixed(2))}px`;
   const [r, g, b, a] = value;
-  return a === 255 ? `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}` : `rgba(${r}, ${g}, ${b}, ${rounded(a / 255)})`;
+  return a === 255 ? `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}` : `rgba(${r}, ${g}, ${b}, ${alphaText(a)})`;
 }
 
 /** A value written by hand next to a token. */
-export interface Gap {
-  /** null for the style attribute. */
+export interface Gap extends Match {
+  /** Tells apart two rules with the same selector. null for the style attribute, as the selector. */
+  rule: number | null;
   selector: string | null;
   /** The property as declared: padding when the four sides are. */
   name: string;
   value: string;
-  token: Token;
-  exact: boolean;
 }
 
 export type GapGroup<T> = Gap & { elements: Set<T> };
@@ -110,7 +111,7 @@ export class GapGroups<T> {
   readonly #groups = new Map<string, GapGroup<T>>();
 
   add(gap: Gap, element: T): void {
-    const key = JSON.stringify([gap.selector, gap.name, gap.value, gap.token.name]);
+    const key = JSON.stringify([gap.rule, gap.name, gap.value, gap.token.name]);
     const group = this.#groups.get(key);
     if (group) group.elements.add(element);
     else this.#groups.set(key, { ...gap, elements: new Set([element]) });

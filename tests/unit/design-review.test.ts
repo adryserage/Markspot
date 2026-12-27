@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GapGroups, closestToken, colorOf, familyOf, isPaint, lengthOf, valueText, type Rgba, type Token } from "../../src/core/design-review.ts";
+import { GapGroups, closeTokens, colorOf, familyOf, isPaint, lengthOf, valueText, type Rgba, type Token } from "../../src/core/design-review.ts";
 
 const tokens: Token[] = [
   { name: "--brand-600", value: [29, 78, 216, 255] },
@@ -11,8 +11,8 @@ const tokens: Token[] = [
 ];
 /** "= --space-4", "≈ --space-4" or null. */
 function near(property: string, value: number | Rgba, among = tokens): string | null {
-  const found = closestToken(property, value, among);
-  return found && `${found.exact ? "=" : "≈"} ${found.token.name}`;
+  const found = closeTokens(property, value, among)[0];
+  return found ? `${found.exact ? "=" : "≈"} ${found.token.name}` : null;
 }
 
 test("the three examples of the issue", () => {
@@ -75,6 +75,11 @@ test("several tokens: the closest, then the one of the family, then the first de
   assert.equal(near("color", [9, 9, 9, 255], [{ name: "--x", value: [9, 9, 9, 255] }, { name: "--y", value: [9, 9, 9, 255] }]), "= --x");
 });
 
+test("the other candidates follow the best one", () => {
+  const all: Token[] = [{ name: "--size-3", value: 16 }, { name: "--space-far", value: 17 }, { name: "--space-a", value: 16 }, { name: "--text-a", value: 16 }];
+  assert.deepEqual(closeTokens("padding-top", 16, all).map(({ token, exact }) => [token.name, exact]), [["--space-a", true], ["--size-3", true], ["--space-far", false]]);
+});
+
 test("what cannot be compared is ignored", () => {
   for (const text of ["", "0", "0px", "auto", "inherit", "50%", "1em", "2vw", "normal", "medium", "15px 10px", "calc(1px + 2%)", "var(--a)", "16"]) assert.equal(lengthOf(text), null, text);
   assert.equal(lengthOf("calc(16px)"), 16);
@@ -92,24 +97,30 @@ test("a value is shown as in the code", () => {
   assert.equal(valueText(5.3333333), "5.33px");
   assert.equal(valueText([29, 78, 216, 255]), "#1d4ed8");
   assert.equal(valueText([0, 0, 0, 128]), "rgba(0, 0, 0, 0.5)");
+  assert.equal(valueText([0, 0, 0, 1]), "rgba(0, 0, 0, 0.004)");
+  assert.equal(valueText([0, 0, 0, 254]), "rgba(0, 0, 0, 0.996)");
+  for (let alpha = 1; alpha <= 255; alpha++) assert.deepEqual(colorOf(valueText([1, 2, 3, alpha])), [1, 2, 3, alpha], "read back the same");
 });
 
 test("the same gap of a rule is one group, each element counted once, the largest first", () => {
   const token = tokens[1]!;
   const groups = new GapGroups<string>();
-  for (const [selector, name, value, element] of [
-    [".badge", "padding", "15px", "a"],
-    [".card", "padding", "15px", "b"],
-    [".card", "padding", "15px", "b"],
-    [".card", "padding", "15px", "c"],
-    [".card", "margin", "15px", "b"],
-    [null, "padding", "15px", "d"],
-  ] as const) groups.add({ selector, name, value, token, exact: false }, element);
+  for (const [rule, selector, name, value, element] of [
+    [1, ".badge", "padding", "15px", "a"],
+    [2, ".card", "padding", "15px", "b"],
+    [2, ".card", "padding", "15px", "b"],
+    [2, ".card", "padding", "15px", "c"],
+    [2, ".card", "margin", "15px", "b"],
+    [3, ".card", "padding", "15px", "e"],
+    [null, null, "padding", "15px", "d"],
+    [null, null, "padding", "15px", "f"],
+  ] as const) groups.add({ rule, selector, name, value, token, exact: false }, element);
   assert.deepEqual(groups.sorted().map((g) => [g.selector, g.name, g.value, [...g.elements]]), [
     [".card", "padding", "15px", ["b", "c"]],
+    [null, "padding", "15px", ["d", "f"]],
     [".badge", "padding", "15px", ["a"]],
     [".card", "margin", "15px", ["b"]],
-    [null, "padding", "15px", ["d"]],
+    [".card", "padding", "15px", ["e"]],
   ]);
 });
 
@@ -132,16 +143,16 @@ test("random tokens: an equal value is always equal, one beyond the limits is ne
     const paints = Array.from({ length: 1 + random(6) }, (_, i): Token => ({ name: `--c${i}`, value: [random(256), random(256), random(256), 1 + random(255)] }));
     const all = [...sizes, ...paints];
     const size = sizes[random(sizes.length)]!.value as number;
-    const same = closestToken(property, size, all);
+    const same = closeTokens(property, size, all)[0];
     assert.ok(same?.exact && same.token.value === size, `${property} ${size}`);
     const paint = paints[random(paints.length)]!.value as Rgba;
-    assert.equal(closestToken("color", paint, all)?.exact, true, String(paint));
+    assert.equal(closeTokens("color", paint, all)[0]?.exact, true, String(paint));
 
     const other = (1 + random(4000)) / 40;
-    const found = closestToken(property, other, all);
+    const found = closeTokens(property, other, all);
     const gaps = sizes.map((t) => ({ gap: Math.abs(other - (t.value as number)), px: t.value as number }));
-    assert.equal(found !== null, gaps.some(({ gap, px }) => gap <= 0.02 + 1e-9 || (gap <= 1 && gap <= px / 8)), `${property} ${other} among ${sizes.map((t) => t.value)}`);
+    assert.equal(found.length > 0, gaps.some(({ gap, px }) => gap <= 0.02 + 1e-9 || (gap <= 1 && gap <= px / 8)), `${property} ${other} among ${sizes.map((t) => t.value)}`);
     const far: Rgba = [random(256), random(256), random(256), 255];
-    if (!paints.some(({ value }) => (value as Rgba).every((c, i) => Math.abs(c - far[i]!) <= 4))) assert.equal(closestToken("color", far, all), null);
+    if (!paints.some(({ value }) => (value as Rgba).every((c, i) => Math.abs(c - far[i]!) <= 4))) assert.deepEqual(closeTokens("color", far, all), []);
   }
 });

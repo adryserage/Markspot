@@ -521,8 +521,8 @@ export class NotesMenu {
   }
 
   #say(text: string, error: boolean): void {
-    // Open first: opening redraws the list and empties the message.
-    if (text) this.#setOpen(true);
+    // Open first: opening redraws the list and empties the message. Already open, an edit in the list stays.
+    if (text && !this.#open) this.#setOpen(true);
     this.#message.textContent = text;
     this.#message.classList.toggle("error", error);
   }

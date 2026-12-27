@@ -112,7 +112,7 @@ class Overlay {
   /** Removes the listeners of the open panel when it closes. */
   #panelListeners: AbortController | null = null;
   readonly #menu: NotesMenu;
-  readonly #review = new DesignReview((elements, comment) => void this.#noteGap(elements, comment));
+  readonly #review = new DesignReview((elements, comment, signal) => void this.#noteGap(elements, comment, signal));
 
   #mode: Mode = "idle";
   /** Cancels an edit or a deletion in progress in the card (Escape). */
@@ -441,16 +441,22 @@ class Overlay {
   }
 
   /** A result of the design review: goes to its first element still shown and opens a note to read again. Nothing is saved yet. */
-  async #noteGap(elements: Iterable<Element>, comment: string): Promise<void> {
-    if (this.#mode === "composing") {
-      if (this.#panel) this.#menu.notify(t("review.busy")); // what is typed there is not lost
-      return;
-    }
+  async #noteGap(elements: Iterable<Element>, comment: string, over: AbortSignal): Promise<void> {
+    /** A new note, a reply or an edit is open: what is typed there is not lost. */
+    const busy = () => {
+      if (this.#mode === "picking" && !this.#cardCancel) return false;
+      if (this.#panel) this.#menu.notify(t("review.busy")); // no panel: a screenshot is being taken
+      return true;
+    };
+    if (busy()) return;
     const element = [...elements].find((one) => one.isConnected && isShown(one));
     if (!element) return this.#menu.notify(t("review.gone"));
     element.scrollIntoView({ block: "center", behavior: "instant" });
     await sleep(120);
-    if (this.#mode === "picking") await this.#markElement(element, comment);
+    // The review was stopped, or the page changed, while it scrolled.
+    if (over.aborted || busy()) return;
+    if (!element.isConnected || !isShown(element)) return this.#menu.notify(t("review.gone"));
+    await this.#markElement(element, comment);
   }
 
   #markElement(element: Element, comment = ""): Promise<void> {

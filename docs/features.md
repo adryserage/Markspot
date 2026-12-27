@@ -131,9 +131,10 @@ The list groups the same value of a CSS rule on one line, with its number of ele
 
 A click on a line goes to its first element and opens the "New note" box, already filled. Change the text if you want, then save it: until then, there is no note. Click "Design review" again, or press Esc, to leave the mode. The result is a picture of the page at that moment: turn the mode off and on to read the page again. Nothing changes in the page, and nothing runs while the mode is off.
 
-A value that goes through `var()` is never listed, even next to a fixed one (`padding: 15px var(--space-4)`). The name of a variable says what it is for: `--space-4` is not proposed for a `font-size`. A variable whose name says nothing is proposed only when it is equal. The review ignores:
+A value that goes through `var()` is never listed, even next to a fixed one (`padding: 15px var(--space-4)`). The name of a variable says what it is for: `--space-4` is not proposed for a `font-size`. A variable whose name says nothing is proposed only when it is equal. A variable that has another value on the element than in `:root` is not proposed there. The review ignores:
 
 - `0`, `auto`, `inherit`, `currentColor`, `transparent`, percentages, and lengths in `em`, `vw` or `vh`;
+- values that a running animation replaces;
 - hidden elements, pseudo-elements (`::before`), frames and the shadow DOM of the page;
 - rules under `@container` or `@scope`;
 - style sheets from another origin, which cannot be read. The menu says how many there are. A variable declared only there is not known.

@@ -4,17 +4,18 @@
 
 import {
   GapGroups,
-  closestToken,
+  closeTokens,
   colorOf,
   isPaint,
   lengthOf,
   valueText,
   type GapGroup,
+  type Match,
   type Rgba,
   type Token,
 } from "../../../src/core/design-review.ts";
 import { t } from "../../../src/core/i18n.ts";
-import { INLINE, clean, cleanSelector, logicalName, longhandsOf, shorthandsOf } from "../../../src/core/style-origin.ts";
+import { INLINE, clean, cleanSelector, compareLists, logicalName, longhandsOf, shorthandsOf } from "../../../src/core/style-origin.ts";
 import { el } from "./menu.ts";
 import { matching, readStyles } from "./style-origin.ts";
 
@@ -35,6 +36,24 @@ export function isShown(element: Element): boolean {
   if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
   const { width, height } = element.getBoundingClientRect();
   return width > 0 && height > 0;
+}
+
+/**
+ * The properties that a running animation gives to each element instead of its rules. A transition does not count:
+ * it goes to the value of the rule.
+ */
+function* readAnimated(): Generator<void, Map<Element, Set<string>>> {
+  const animated = new Map<Element, Set<string>>();
+  for (const animation of document.getAnimations()) {
+    yield;
+    const { effect } = animation;
+    if (animation instanceof CSSTransition || !(effect instanceof KeyframeEffect) || !effect.target || effect.pseudoElement) continue;
+    if (effect.getComputedTiming().progress === null) continue; // waiting, or over
+    const names = animated.get(effect.target) ?? new Set();
+    for (const frame of effect.getKeyframes()) for (const name of Object.keys(frame)) names.add(name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
+    animated.set(effect.target, names);
+  }
+  return animated;
 }
 
 /** The whole reading of the page. It can stop at each yield. */
@@ -64,16 +83,17 @@ function* findGaps(): Generator<void, Result> {
     return a ? [r!, g!, b!, a] : null;
   }
 
-  // The variables that a rule sets on the root itself. "*" sets some everywhere: they are not tokens (--tw-ring-color).
-  const names = new Set<string>();
+  // The variables that a rule sets on the root, in the order of their first declaration there.
+  const places = new Map<string, number[]>();
   for (const [name, rules] of reader.index) {
     if (!name.startsWith("--")) continue;
-    if (rules.some((rule) => matching(html, rule)?.selector.startsWith("*") === false)) names.add(name);
+    const first = rules.find((rule) => matching(html, rule));
+    if (first) places.set(name, [first.order, first.at.get(name)!]);
     yield;
   }
-  for (const name of html.style) if (name.startsWith("--")) names.add(name);
+  for (const [at, name] of [...html.style].entries()) if (name.startsWith("--") && !places.has(name)) places.set(name, [Infinity, at]);
   const tokens: Token[] = [];
-  for (const name of names) {
+  for (const [name] of [...places].sort(([, a], [, b]) => compareLists(a, b))) {
     const text = reader.computed(html, name);
     const value = length(text) ?? paint(text);
     if (value !== null) tokens.push({ name, value });
@@ -81,16 +101,16 @@ function* findGaps(): Generator<void, Result> {
   }
   if (tokens.length === 0) return { groups: [], tokens: 0, hidden: reader.hidden };
 
-  const known = new Map<string, { value: string; token: Token; exact: boolean } | null>();
-  /** What a written value should be. Next to a var(), the value of a longhand is empty: never reported. */
+  const known = new Map<string, { value: string; matches: Match[] } | null>();
+  /** What a written value could be. Next to a var(), the value of a longhand is empty: never reported. */
   function match(longhand: string, text: string) {
     const key = `${longhand}:${text}`;
     let found = known.get(key);
     if (found === undefined) {
       const value = longhand.endsWith("color") ? paint(text) : length(text);
-      const closest = value === null ? null : closestToken(longhand, value, tokens);
+      const matches = value === null ? [] : closeTokens(longhand, value, tokens);
       // The browser writes #1d4ed8 back as rgb(29, 78, 216).
-      known.set(key, (found = closest && { ...closest, value: text.startsWith("rgb") ? valueText(value!) : text }));
+      known.set(key, (found = matches.length > 0 ? { matches, value: text.startsWith("rgb") ? valueText(value!) : text } : null));
     }
     return found;
   }
@@ -104,6 +124,7 @@ function* findGaps(): Generator<void, Result> {
     }
   }
   const rulesOf = yield* reader.gather(NAMES);
+  const animated = yield* readAnimated();
   const groups = new GapGroups<Element>();
   for (const element of document.body ? [document.body, ...document.body.querySelectorAll("*")] : []) {
     yield;
@@ -114,13 +135,20 @@ function* findGaps(): Generator<void, Result> {
       if (!found || found.rule?.uncertain) continue;
       const { style, item, rule } = found;
       const text = style.getPropertyValue(item).trim();
-      const gap = match(longhand, text);
-      if (!gap) continue;
+      const hardCoded = match(longhand, text);
+      // Another value here (.dark { --space: 32px }), or none: the token would change what the page shows.
+      const best = hardCoded?.matches.find(({ token }) => reader.computed(element, token.name) === reader.computed(html, token.name));
+      if (!hardCoded || !best) continue;
+      const moving = animated.get(element);
+      if (moving && style.getPropertyPriority(item) !== "important") {
+        const logical = logicalName(longhand, reader.computed(element, "writing-mode"), reader.computed(element, "direction"));
+        if ([longhand, ...(logical ? [logical] : [])].some((one) => [one, ...shorthandsOf(one)].some((name) => moving.has(name)))) continue;
+      }
       // A color without a border does not show: "* { border: 0 solid #e5e7eb }".
       if (/^border-.*color$/.test(longhand) && reader.computed(element, longhand.replace("color", "width")) === "0px") continue;
       if (reader.hidden > 0 && !reader.confirmed({ ...found, on: element, from: element }, longhand, item, text)) continue;
       const name = shorthandsOf(item).find((one) => OWN_SHORTHAND.test(one) && style.getPropertyValue(one) !== "") ?? item;
-      groups.add({ ...gap, name, selector: rule && rule.selector }, element);
+      groups.add({ ...best, value: hardCoded.value, name, rule: rule && rule.order, selector: rule && rule.selector }, element);
     }
   }
   const sorted = groups.sorted();
@@ -144,6 +172,9 @@ async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal): Promis
   }
 }
 
+/** A result was clicked. comment: the text of its note. signal: the review it comes from is over. */
+type OpenNote = (elements: Iterable<Element>, comment: string, signal: AbortSignal) => void;
+
 export class DesignReview {
   /** The button and the results, for the menu. */
   readonly element = el("div", "review");
@@ -152,7 +183,7 @@ export class DesignReview {
   readonly #toggle = el("button", "ghost review-toggle");
   readonly #status = el("p", "hint");
   readonly #list = el("ol", "review-list");
-  readonly #open: (elements: Iterable<Element>, comment: string) => void;
+  readonly #open: OpenNote;
   /** Stops the reading. null: the mode is off. */
   #running: AbortController | null = null;
   /** Stops the filling of the list. */
@@ -161,8 +192,7 @@ export class DesignReview {
   /** What the outline of each element says. */
   #signs = new Map<Element, string>();
 
-  /** open: a result was clicked, comment is the text of its note. */
-  constructor(open: (elements: Iterable<Element>, comment: string) => void) {
+  constructor(open: OpenNote) {
     this.#open = open;
     this.#toggle.type = "button";
     this.#toggle.addEventListener("click", (e) => {
@@ -272,9 +302,9 @@ export class DesignReview {
       el("code", "review-value", `${declaration} ${same} ${variable}${exact ? "" : ` (${valueText(token.value)})`}`),
     );
     button.addEventListener("click", (e) => {
-      if (!e.isTrusted) return;
+      if (!e.isTrusted || !this.#running) return;
       const params = { declaration, where: selector ?? t("review.styleAttribute"), token: variable, value: valueText(token.value) };
-      this.#open(elements, t(exact ? "review.noteExact" : "review.noteClose", params));
+      this.#open(elements, t(exact ? "review.noteExact" : "review.noteClose", params), this.#running.signal);
     });
     row.append(button);
     return row;
