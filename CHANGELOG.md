@@ -2,6 +2,12 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## 0.9.0 (unreleased)
+
+### Added
+
+- "Design review", in the notes menu, outlines the elements of the page whose color, text size, padding, margin, gap or corner radius is hard-coded although a variable of `:root` has the same value, or a close one. The results are grouped by CSS rule, and a click opens a filled note for you to read before you save it. Nothing changes in the page. ([#147](https://github.com/adryserage/Markspot/issues/147))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.

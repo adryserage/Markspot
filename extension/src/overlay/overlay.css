@@ -541,6 +541,103 @@ button:focus-visible,
   overflow: auto;
 }
 
+/* Design review: solid for a value equal to a token, dashed for one that is close. The sign says it without the color. */
+.gap {
+  position: fixed;
+  pointer-events: none;
+  outline: 2px solid var(--error);
+  box-shadow: 0 0 0 4px var(--paper);
+}
+
+.gap.close {
+  outline: 2px dashed var(--ink);
+}
+
+.gap::before {
+  content: attr(data-sign);
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: -2px;
+  padding: 0 5px;
+  background: var(--error);
+  color: var(--paper);
+  font: 700 12px/16px var(--font);
+}
+
+.gap.close::before {
+  background: var(--ink);
+}
+
+.review {
+  margin-bottom: 8px;
+}
+
+.review-toggle {
+  width: 100%;
+}
+
+.review-toggle[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.review .hint {
+  margin: 6px 0;
+}
+
+.review-list {
+  max-height: 32vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border-bottom: 1px solid var(--ink);
+  list-style: none;
+}
+
+/* Thousands of lines are possible: only those in view are laid out. */
+.review-list li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 50px;
+}
+
+.review-gap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: 13px/1.4 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-gap:hover {
+  background: #f3f4f7;
+}
+
+.review-gap:focus-visible {
+  outline: 3px solid var(--marker);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px var(--ink);
+}
+
+.review-gap code {
+  overflow: hidden;
+  font: 12px/1.4 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-gap .review-value {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* "This page" and "Whole site". */
 .menu-views {
   display: flex;

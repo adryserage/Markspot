@@ -229,7 +229,7 @@ markspot/                       un paquet npm, un binaire : markspot <mcp|host|i
 │       ├── link.ts             port natif, sync, cache par page, reconnexion
 │       ├── capture.ts          captureVisibleTab, découpe du gros plan, contexte réduit et encadré : seul producteur de Png
 │       ├── source-hint.ts      fonction injectée dans le monde MAIN : lit React, Vue, Svelte, Angular en mode développement
-│       └── overlay/            racine shadow fermée : surbrillance, sélection, boîte, pastilles ; anchor.ts (ancre et styles) ; overlay.css
+│       └── overlay/            racine shadow fermée : surbrillance, sélection, boîte, pastilles ; anchor.ts (ancre et styles) ; design-review.ts (valeurs en dur de la page, comparées par core/design-review.ts) ; overlay.css
 ├── skill/SKILL.md              « règle mes annotations »
 └── tests/
     ├── unit/                   model, store (création double, coupure avant rename, résolution concurrente), host (trames réelles)

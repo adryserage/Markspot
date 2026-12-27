@@ -1,0 +1,282 @@
+// Design review: finds in the whole page the values written by hand where a variable of :root is equal or close,
+// outlines their elements and lists them by rule in the notes menu. Runs in the page, only while the mode is on,
+// in short slices, and writes nothing in the page: the outlines are in the overlay's closed root.
+
+import {
+  GapGroups,
+  closestToken,
+  colorOf,
+  isPaint,
+  lengthOf,
+  valueText,
+  type GapGroup,
+  type Rgba,
+  type Token,
+} from "../../../src/core/design-review.ts";
+import { t } from "../../../src/core/i18n.ts";
+import { INLINE, clean, cleanSelector, logicalName, longhandsOf, shorthandsOf } from "../../../src/core/style-origin.ts";
+import { el } from "./menu.ts";
+import { matching, readStyles } from "./style-origin.ts";
+
+/** The page gets the main thread back after this long. */
+const SLICE_MS = 8;
+
+const LONGHANDS = ["color", "background-color", "border", "font-size", "padding", "margin", "gap", "border-radius"].flatMap(longhandsOf).filter((name) => !/-(?:width|style)$/.test(name));
+/** Every name that can set one of them. The four logical sides are the same in every writing mode. */
+const NAMES = new Set([...LONGHANDS, ...LONGHANDS.flatMap((name) => logicalName(name, "horizontal-tb", "ltr") ?? []), "all"]);
+/** The shorthands that hold nothing else: "border: 1px solid #ccc" is told as border-color. */
+const OWN_SHORTHAND = /^(?:(?:padding|margin)(?:-block|-inline)?|gap|border-radius|border-(?:block-|inline-)?color)$/;
+
+type Group = GapGroup<Element>;
+/** hidden: how many sheets could not be read. */
+interface Result { groups: Group[]; tokens: number; hidden: number }
+
+export function isShown(element: Element): boolean {
+  if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+  const { width, height } = element.getBoundingClientRect();
+  return width > 0 && height > 0;
+}
+
+/** The whole reading of the page. It can stop at each yield. */
+function* findGaps(): Generator<void, Result> {
+  const reader = yield* readStyles(document);
+  const html = document.documentElement;
+  const rem = parseFloat(reader.computed(html, "font-size"));
+  const probe = document.createElement("i").style;
+  const dot = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+
+  function length(text: string): number | null {
+    probe.cssText = "";
+    // A margin takes any length, and the browser works out its calc().
+    probe.setProperty("margin-top", text.replace(/(?<![\w#.-])([+-]?[\d.]+)rem(?![\w-])/gi, (_all, n: string) => `${Number(n) * rem}px`));
+    return lengthOf(probe.getPropertyValue("margin-top"));
+  }
+
+  function paint(text: string): Rgba | null {
+    const drawn = isPaint(text) ? reader.color(text, null) : null;
+    if (!drawn || !dot) return null;
+    if (/^(?:#|rgba?\()/.test(drawn)) return colorOf(drawn);
+    // oklch() and the like: the pixel gives what the screen shows.
+    dot.clearRect(0, 0, 1, 1);
+    dot.fillStyle = drawn;
+    dot.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data;
+    return a ? [r!, g!, b!, a] : null;
+  }
+
+  // The variables that a rule sets on the root itself. "*" sets some everywhere: they are not tokens (--tw-ring-color).
+  const names = new Set<string>();
+  for (const [name, rules] of reader.index) {
+    if (!name.startsWith("--")) continue;
+    if (rules.some((rule) => matching(html, rule)?.selector.startsWith("*") === false)) names.add(name);
+    yield;
+  }
+  for (const name of html.style) if (name.startsWith("--")) names.add(name);
+  const tokens: Token[] = [];
+  for (const name of names) {
+    const text = reader.computed(html, name);
+    const value = length(text) ?? paint(text);
+    if (value !== null) tokens.push({ name, value });
+    yield;
+  }
+  if (tokens.length === 0) return { groups: [], tokens: 0, hidden: reader.hidden };
+
+  const known = new Map<string, { value: string; token: Token; exact: boolean } | null>();
+  /** What a written value should be. Next to a var(), the value of a longhand is empty: never reported. */
+  function match(longhand: string, text: string) {
+    const key = `${longhand}:${text}`;
+    let found = known.get(key);
+    if (found === undefined) {
+      const value = longhand.endsWith("color") ? paint(text) : length(text);
+      const closest = value === null ? null : closestToken(longhand, value, tokens);
+      // The browser writes #1d4ed8 back as rgb(29, 78, 216).
+      known.set(key, (found = closest && { ...closest, value: text.startsWith("rgb") ? valueText(value!) : text }));
+    }
+    return found;
+  }
+
+  // Few rules have such a value: only their elements are looked at.
+  const suspects = new Set<unknown>();
+  for (const name of NAMES) {
+    for (const rule of reader.index.get(name) ?? []) {
+      if (match(name, rule.style.getPropertyValue(name).trim())) suspects.add(rule);
+      yield;
+    }
+  }
+  const rulesOf = yield* reader.gather(NAMES);
+  const groups = new GapGroups<Element>();
+  for (const element of document.body ? [document.body, ...document.body.querySelectorAll("*")] : []) {
+    yield;
+    if (!element.hasAttribute("style") && !rulesOf.get(element)?.some((rule) => suspects.has(rule))) continue;
+    if (!isShown(element)) continue;
+    for (const longhand of LONGHANDS) {
+      const found = reader.declaredOn(element, longhand);
+      if (!found || found.rule?.uncertain) continue;
+      const { style, item, rule } = found;
+      const text = style.getPropertyValue(item).trim();
+      const gap = match(longhand, text);
+      if (!gap) continue;
+      // A color without a border does not show: "* { border: 0 solid #e5e7eb }".
+      if (/^border-.*color$/.test(longhand) && reader.computed(element, longhand.replace("color", "width")) === "0px") continue;
+      if (reader.hidden > 0 && !reader.confirmed({ ...found, on: element, from: element }, longhand, item, text)) continue;
+      const name = shorthandsOf(item).find((one) => OWN_SHORTHAND.test(one) && style.getPropertyValue(one) !== "") ?? item;
+      groups.add({ ...gap, name, selector: rule && rule.selector }, element);
+    }
+  }
+  const sorted = groups.sorted();
+  for (const group of sorted) {
+    if (group.selector !== null) group.selector = cleanSelector(group.selector);
+    yield;
+  }
+  return { groups: sorted, tokens: tokens.length, hidden: reader.hidden };
+}
+
+/** Runs the steps a few milliseconds at a time, until the end or the signal. */
+async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal): Promise<T> {
+  for (;;) {
+    const end = performance.now() + SLICE_MS;
+    do {
+      const step = steps.next();
+      if (step.done) return step.value;
+    } while (performance.now() < end);
+    await new Promise((resolve) => setTimeout(resolve));
+    signal.throwIfAborted();
+  }
+}
+
+export class DesignReview {
+  /** The button and the results, for the menu. */
+  readonly element = el("div", "review");
+  /** The outlines over the page. */
+  readonly outlines = el("div", "");
+  readonly #toggle = el("button", "ghost review-toggle");
+  readonly #status = el("p", "hint");
+  readonly #list = el("ol", "review-list");
+  readonly #open: (elements: Iterable<Element>, comment: string) => void;
+  /** Stops the reading. null: the mode is off. */
+  #running: AbortController | null = null;
+  /** Stops the filling of the list. */
+  #filling = new AbortController();
+  #result: Result | "reading" | "failed" = "reading";
+  /** What the outline of each element says. */
+  #signs = new Map<Element, string>();
+
+  /** open: a result was clicked, comment is the text of its note. */
+  constructor(open: (elements: Iterable<Element>, comment: string) => void) {
+    this.#open = open;
+    this.#toggle.type = "button";
+    this.#toggle.addEventListener("click", (e) => {
+      if (!e.isTrusted) return;
+      if (this.active) this.stop();
+      else void this.#start();
+    });
+    this.#status.setAttribute("role", "status");
+    this.element.append(this.#toggle, this.#status, this.#list);
+    this.render();
+  }
+
+  get active(): boolean {
+    return this.#running !== null;
+  }
+
+  async #start(): Promise<void> {
+    const running = (this.#running = new AbortController());
+    this.#result = "reading";
+    this.render();
+    let result: Result | "failed";
+    try {
+      result = await sliced(findGaps(), running.signal);
+    } catch {
+      result = "failed";
+    }
+    if (this.#running !== running) return;
+    this.#result = result;
+    if (result !== "failed") {
+      for (const { exact, elements } of result.groups) {
+        const sign = exact ? "=" : "≈";
+        for (const element of elements) {
+          const before = this.#signs.get(element);
+          this.#signs.set(element, before && before !== sign ? "= ≈" : sign);
+        }
+      }
+    }
+    this.render();
+    this.place();
+  }
+
+  stop(): void {
+    this.#running?.abort();
+    this.#running = null;
+    this.#signs.clear();
+    this.#result = "reading";
+    this.outlines.replaceChildren();
+    this.render();
+  }
+
+  /** The outlines of the elements in the window, where they are now. */
+  place(): void {
+    if (this.#signs.size === 0) return;
+    // Every place is read before the first write: the browser computes the layout once.
+    const seen = [...this.#signs].flatMap(([element, sign]) => {
+      const box = element.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight ? [{ box, sign }] : [];
+    });
+    while (this.outlines.childElementCount > seen.length) this.outlines.lastElementChild!.remove();
+    while (this.outlines.childElementCount < seen.length) this.outlines.append(el("div", ""));
+    for (const [i, node] of ([...this.outlines.children] as HTMLElement[]).entries()) {
+      const { box, sign } = seen[i]!;
+      node.className = sign === "≈" ? "gap close" : "gap";
+      node.dataset.sign = sign;
+      Object.assign(node.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+    }
+  }
+
+  /** Also when the language changes. */
+  render(): void {
+    this.#toggle.textContent = t("review.toggle");
+    this.#toggle.setAttribute("aria-pressed", String(this.active));
+    const result = this.#result;
+    const groups = typeof result === "string" ? [] : result.groups;
+    this.#status.hidden = !this.active;
+    this.#status.textContent = typeof result === "string" ? t(`review.${result}`) : [
+      result.tokens === 0 ? t("review.noTokens") : groups.length === 0 ? t("review.none") : t("review.count", { count: groups.length }),
+      ...(result.hidden > 0 ? [t("review.hidden", { count: result.hidden })] : []),
+    ].join(" ");
+    this.#list.hidden = groups.length === 0;
+    this.#list.replaceChildren();
+    this.#filling.abort();
+    this.#filling = new AbortController();
+    void sliced(this.#fill(groups), this.#filling.signal).catch(() => undefined); // stopped
+  }
+
+  /** The first lines show at once, thousands of them come in slices. */
+  *#fill(groups: Group[]): Generator<void> {
+    for (const group of groups) {
+      this.#list.append(this.#row(group));
+      yield;
+    }
+  }
+
+  #row({ selector, name, value, token, exact, elements }: Group): HTMLLIElement {
+    const declaration = `${name}: ${value}`;
+    const variable = `var(${clean(token.name)})`;
+    const same = exact ? "=" : "≈";
+    const row = el("li", "");
+    const button = el("button", "review-gap");
+    button.type = "button";
+    const where = el("code", "", selector ?? INLINE);
+    where.title = selector ?? INLINE;
+    button.append(
+      where,
+      el("span", "", t("review.elements", { count: elements.size })),
+      el("code", "review-value", `${declaration} ${same} ${variable}${exact ? "" : ` (${valueText(token.value)})`}`),
+    );
+    button.addEventListener("click", (e) => {
+      if (!e.isTrusted) return;
+      const params = { declaration, where: selector ?? t("review.styleAttribute"), token: variable, value: valueText(token.value) };
+      this.#open(elements, t(exact ? "review.noteExact" : "review.noteClose", params));
+    });
+    row.append(button);
+    return row;
+  }
+}

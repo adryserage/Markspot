@@ -2,6 +2,12 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## 0.9.0 (non publiée)
+
+### Ajouts
+
+- « Revue de design », dans le menu des notes, encadre les éléments de la page dont une couleur, une taille de texte, un `padding`, une `margin`, un `gap` ou un arrondi est écrit en dur alors qu'une variable de `:root` a la même valeur, ou une valeur proche. Les écarts sont groupés par règle CSS, et un clic ouvre une note déjà remplie, à relire avant de l'enregistrer. Rien ne change dans la page. ([#147](https://github.com/adryserage/Markspot/issues/147))
+
 ## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.

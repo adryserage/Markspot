@@ -452,11 +452,14 @@ function maskAttribute(written: string): string {
   return `${written.slice(0, at)}${operator}${JSON.stringify(kept === value ? MASK : kept)}${flag ? ` ${flag}` : ""}]`;
 }
 
-function clean(raw: unknown, tail = 0, mask = (text: string) => text): string {
+/** A text of the page, made safe to show and to write in a note. */
+export function clean(raw: unknown, tail = 0, mask = (text: string) => text): string {
   if (typeof raw !== "string") return "";
   // A secret is masked before the cut: a cut token no longer has its shape.
   return shorten(maskSecrets(withoutUrls(mask(raw.slice(0, 10_000).replace(UNSAFE, " ")))).trim(), TEXT_MAX, tail);
 }
+
+export const cleanSelector = (raw: unknown): string => clean(raw, 0, withoutSecrets);
 
 /** The address of a sheet without its query, or a path as the build tool gives it. */
 function cleanFile(raw: unknown): string | null {
@@ -487,7 +490,7 @@ export function cleanStyleOrigins(raw: unknown): StyleOrigin[] | undefined {
     const property = STYLE_PROPS.find((p) => p === r.property);
     const name = typeof r.name === "string" && /^[a-z-]{1,60}$/.test(r.name) ? r.name : null;
     const value = clean(r.value);
-    const selector = clean(r.selector, 0, withoutSecrets);
+    const selector = cleanSelector(r.selector);
     if (!property || !name || !value || !selector) return [];
     const chain = (Array.isArray(r.chain) ? r.chain.slice(0, MAX_LINES) : []).map((line) => clean(line, TEXT_MAX / 2)).filter(Boolean);
     return [{ property, name, value, selector, file: cleanFile(r.file), chain }];

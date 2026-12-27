@@ -1,4 +1,5 @@
-// Finds in the page's style sheets the declaration behind each style of the note. Runs in the page.
+// Finds in the page's style sheets the declaration behind each style of the note, and reads the rules for the
+// design review (design-review.ts). Runs in the page.
 // A sheet of another origin cannot be read: the styles it sets keep their computed value alone.
 
 import { nonEmptyStyles } from "../../../src/core/markdown.ts";
@@ -40,10 +41,14 @@ interface Rule {
   /** In a group whose condition is not computed (@container, @scope): it may not apply. */
   uncertain: boolean;
   order: number;
+  /** The place of each declared property in the rule. */
+  at: Map<string, number>;
   sheet: CSSStyleSheet;
 }
 /** What wins for a property of an element. rule: null for the style attribute. */
 interface Winner { weight: Weight; style: CSSStyleDeclaration; item: string; selector: string; rule: Rule | null }
+/** on: the element that has the declaration, from: the one whose style is looked for. They differ for an inherited style. */
+type Found = Winner & { on: Element; from: Element };
 interface Layer { path: number[]; children: Map<string, Layer> }
 interface Context { sheet: CSSStyleSheet; parent: string | null; /** What :scope stands for in an @scope. */ scope: string | null; layer: Layer | null; uncertain: boolean }
 
@@ -58,39 +63,41 @@ function layerIn(root: Layer, from: Layer | null, name: string): Layer {
   return at;
 }
 
-/** The rules of the page that may apply, by declared property. hidden: a sheet could not be read. */
-function readRules(root: Document | ShadowRoot): { index: Map<string, { rule: Rule; at: number }[]>; hidden: boolean } {
-  const index = new Map<string, { rule: Rule; at: number }[]>();
+/** The rules of the page that may apply, by declared property. hidden: how many sheets could not be read. Can pause after each rule. */
+function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<string, Rule[]>; hidden: number }> {
+  const index = new Map<string, Rule[]>();
   const layers: Layer = { path: [], children: new Map() };
   let count = 0;
-  let hidden = false;
+  let hidden = 0;
 
   function add(style: CSSStyleDeclaration, selector: string, { sheet, layer, uncertain }: Context): void {
     if (++count > MAX_RULES) throw new Error("too many rules");
     if (style.length === 0) return;
-    const rule: Rule = { style, selector, taken: new Map(), layer: [...(layer?.path ?? []), Infinity], uncertain, order: count, sheet };
+    const rule: Rule = { style, selector, taken: new Map(), layer: [...(layer?.path ?? []), Infinity], uncertain, order: count, at: new Map(), sheet };
     for (let at = 0; at < style.length; at++) {
       const name = style[at]!;
+      rule.at.set(name, at);
       const known = index.get(name);
-      if (known) known.push({ rule, at });
-      else index.set(name, [{ rule, at }]);
+      if (known) known.push(rule);
+      else index.set(name, [rule]);
     }
   }
 
-  function walkSheet(sheet: CSSStyleSheet, layer: Layer | null, uncertain: boolean): void {
+  function* walkSheet(sheet: CSSStyleSheet, layer: Layer | null, uncertain: boolean): Generator<void> {
     if (sheet.disabled || !matches(sheet.media)) return;
     let rules: CSSRuleList;
     try {
       rules = sheet.cssRules;
     } catch {
-      hidden = true; // from another origin
+      hidden++; // from another origin
       return;
     }
-    walk(rules, { sheet, parent: null, scope: null, layer, uncertain });
+    yield* walk(rules, { sheet, parent: null, scope: null, layer, uncertain });
   }
 
-  function walk(rules: CSSRuleList, context: Context): void {
+  function* walk(rules: CSSRuleList, context: Context): Generator<void> {
     for (const rule of rules) {
+      yield;
       switch (rule.constructor.name) {
         case "CSSStyleRule": {
           const { selectorText, style, cssRules } = rule as CSSStyleRule;
@@ -98,29 +105,29 @@ function readRules(root: Document | ShadowRoot): { index: Map<string, { rule: Ru
           const selector = context.parent === null ? written : nestSelector(written, context.parent);
           if (selector.length > MAX_SELECTOR) throw new Error("selector too long");
           add(style, selector, context);
-          walk(cssRules, { ...context, parent: selector });
+          yield* walk(cssRules, { ...context, parent: selector });
           break;
         }
         case "CSSNestedDeclarations":
           if (context.parent !== null) add((rule as CSSNestedDeclarations).style, context.parent, context);
           break;
         case "CSSMediaRule":
-          if (matches((rule as CSSMediaRule).media)) walk((rule as CSSMediaRule).cssRules, context);
+          if (matches((rule as CSSMediaRule).media)) yield* walk((rule as CSSMediaRule).cssRules, context);
           break;
         case "CSSSupportsRule":
-          if (CSS.supports((rule as CSSSupportsRule).conditionText)) walk((rule as CSSSupportsRule).cssRules, context);
+          if (CSS.supports((rule as CSSSupportsRule).conditionText)) yield* walk((rule as CSSSupportsRule).cssRules, context);
           break;
         case "CSSLayerStatementRule":
           for (const name of (rule as CSSLayerStatementRule).nameList) layerIn(layers, context.layer, name);
           break;
         case "CSSLayerBlockRule":
-          walk((rule as CSSLayerBlockRule).cssRules, { ...context, layer: layerIn(layers, context.layer, (rule as CSSLayerBlockRule).name) });
+          yield* walk((rule as CSSLayerBlockRule).cssRules, { ...context, layer: layerIn(layers, context.layer, (rule as CSSLayerBlockRule).name) });
           break;
         case "CSSImportRule": {
           const { styleSheet, media, supportsText, layerName } = rule as CSSImportRule;
           if (!matches(media) || (supportsText !== null && !CSS.supports(supportsText))) break;
           const layer = layerName === null ? context.layer : layerIn(layers, context.layer, layerName);
-          if (styleSheet) walkSheet(styleSheet, layer, context.uncertain);
+          if (styleSheet) yield* walkSheet(styleSheet, layer, context.uncertain);
           break;
         }
         case "CSSStartingStyleRule":
@@ -129,32 +136,36 @@ function readRules(root: Document | ShadowRoot): { index: Map<string, { rule: Ru
           // Its limits are not computed. Without a start, any element can be the start.
           const { start, cssRules } = rule as CSSScopeRule;
           const scope = `:where(${start === null ? "*" : context.parent === null ? start : nestSelector(start, context.parent)})`;
-          walk(cssRules, { ...context, uncertain: true, scope, parent: scope });
+          yield* walk(cssRules, { ...context, uncertain: true, scope, parent: scope });
           break;
         }
         default:
-          if ("cssRules" in rule) walk((rule as CSSGroupingRule).cssRules, { ...context, uncertain: true });
+          if ("cssRules" in rule) yield* walk((rule as CSSGroupingRule).cssRules, { ...context, uncertain: true });
       }
     }
   }
 
-  for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) walkSheet(sheet, null, false);
+  for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) yield* walkSheet(sheet, null, false);
   return { index, hidden };
 }
 
 const matches = (media: MediaList): boolean => media.mediaText === "" || matchMedia(media.mediaText).matches;
 
+/** For matches(), :scope is the element itself; in a sheet, outside @scope, it is the root of the document. */
+function selectable(selector: string, root: Node): string {
+  const top = root instanceof Document ? ":root" : ":not(*)";
+  return /&|:scope/i.test(selector) ? replaceScope(selector, top, `:where(${top})`) : selector;
+}
+
 function takes(element: Element, selector: string): boolean {
   try {
-    // For matches(), :scope is the element itself; in a sheet, outside @scope, it is the root of the document.
-    const top = element.getRootNode() instanceof Document ? ":root" : ":not(*)";
-    return element.matches(/&|:scope/i.test(selector) ? replaceScope(selector, top, `:where(${top})`) : selector);
+    return element.matches(selectable(selector, element.getRootNode()));
   } catch {
     return false; // a selector that only a style sheet accepts
   }
 }
 
-function matching(element: Element, { selector, taken }: Rule): Part | null {
+export function matching(element: Element, { selector, taken }: Rule): Part | null {
   let best = taken.get(element);
   if (best !== undefined) return best;
   best = null;
@@ -189,10 +200,9 @@ function fileOf(sheet: CSSStyleSheet): string | null {
   return sheet.href;
 }
 
-function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
-  const root = element.getRootNode();
-  if (!(root instanceof Document || root instanceof ShadowRoot)) return [];
-  const { index, hidden } = readRules(root);
+/** Reads the rules once, for any number of elements of the root. Can pause: next() until done gives the reader. */
+export function* readStyles(root: Document | ShadowRoot) {
+  const { index, hidden } = yield* readRules(root);
 
   const computedOf = new Map<Element, CSSStyleDeclaration>();
   function computed(of: Element, name: string): string {
@@ -212,6 +222,28 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     }
   }
 
+  /** Once gather() is done: the rules of each element, among those that declare one of these names. */
+  let gathered: { names: Set<string>; rules: Map<Element, Rule[]> } | null = null;
+
+  /** Asks each of these rules for its elements, much faster than asking each element for its rules. Can pause after each rule. */
+  function* gather(names: Set<string>): Generator<void, Map<Element, Rule[]>> {
+    const rules = new Map<Element, Rule[]>();
+    for (const rule of new Set([...names].flatMap((name) => index.get(name) ?? []))) {
+      try {
+        for (const element of root.querySelectorAll(selectable(rule.selector, root))) {
+          const known = rules.get(element);
+          if (known) known.push(rule);
+          else rules.set(element, [rule]);
+        }
+      } catch {
+        // a selector that only a style sheet accepts
+      }
+      yield;
+    }
+    gathered = { names, rules };
+    return rules;
+  }
+
   function candidates(of: Element, names: string[]): Winner[] {
     const all: Winner[] = [];
     const inline = (of as HTMLElement).style as CSSStyleDeclaration | undefined;
@@ -222,9 +254,10 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
       all.push({ weight: { important, inline: true, layer: [], specificity: [0, 0, 0], order: [0, at] }, style: inline!, item, selector: INLINE, rule: null });
     }
     for (const item of names) {
-      for (const { rule, at } of index.get(item) ?? []) {
-        const part = matching(of, rule);
-        if (!part) continue;
+      for (const rule of (gathered?.names.has(item) ? gathered.rules.get(of) : index.get(item)) ?? []) {
+        const at = rule.at.get(item);
+        const part = at === undefined ? null : matching(of, rule);
+        if (at === undefined || !part) continue;
         const important = rule.style.getPropertyPriority(item) === "important";
         all.push({ weight: { important, inline: false, layer: rule.layer, specificity: part.specificity, order: [rule.order, at] }, style: rule.style, item, selector: part.selector, rule });
       }
@@ -251,14 +284,19 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     return lookup;
   }
 
-  function originOf(longhand: string): (Winner & { on: Element }) | null {
-    for (let on: Element | null = element; on; on = on.parentElement) {
-      const logical = logicalName(longhand, computed(on, "writing-mode"), computed(on, "direction"));
-      const found = winner(on, [longhand, ...(logical ? [logical] : []), "all"]);
+  /** What wins on this element itself for a longhand, whatever its value. */
+  function declaredOn(on: Element, longhand: string): Winner | null {
+    const logical = logicalName(longhand, computed(on, "writing-mode"), computed(on, "direction"));
+    return winner(on, [longhand, ...(logical ? [logical] : []), "all"]);
+  }
+
+  function originOf(from: Element, longhand: string): Found | null {
+    for (let on: Element | null = from; on; on = on.parentElement) {
+      const found = declaredOn(on, longhand);
       if (found?.rule?.uncertain) return null;
       const value = found?.style.getPropertyValue(found.item).trim().toLowerCase();
       const inherits = found ? value === "inherit" || (value === "unset" && INHERITED.has(longhand)) || (value === "revert" && INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName)) : INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName);
-      if (!inherits) return found && { ...found, on };
+      if (!inherits) return found && { ...found, on, from };
       // Another value on the parent: the style comes from the browser, or from a sheet that cannot be read.
       if (!on.parentElement || computed(on.parentElement, longhand) !== computed(on, longhand)) return null;
     }
@@ -266,7 +304,7 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
   }
 
   /** The declaration as written: the shorthand when there is one, since the longhand is empty next to a var(). */
-  function declared({ style, item, on }: Winner & { on: Element }) {
+  function declared({ style, item, on }: Found) {
     const name = [...shorthandsOf(item), item].find((one) => style.getPropertyValue(one) !== "");
     if (!name) return null;
     const value = style.getPropertyValue(name);
@@ -279,7 +317,7 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
   const pixels = (of: Element | null, name: string) => (of ? parseFloat(computed(of, name)) : NaN);
 
   /** The value once its relative units are pixels, as the browser writes it for this longhand. */
-  function absolute({ item, on }: Winner & { on: Element }, longhand: string, name: string, text: string): string {
+  function absolute({ item, on }: Found, longhand: string, name: string, text: string): string {
     const parent = on.parentElement;
     const root = pixels(document.documentElement, "font-size");
     const em = pixels(longhand === "font-size" ? parent : on, "font-size");
@@ -328,7 +366,7 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
   };
 
   /** Whether the place of the element is what turns the written keyword into the one shown, not an unread rule. */
-  function adjusted(on: Element, longhand: string, written: string, shown: string): boolean {
+  function adjusted({ on, from }: Found, longhand: string, written: string, shown: string): boolean {
     if (longhand === "display") {
       if (ADJUSTED.display![written] !== shown) return false;
       const parent = on.parentElement;
@@ -337,20 +375,20 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     const other = longhand === "overflow-x" ? "overflow-y" : longhand === "overflow-y" ? "overflow-x" : null;
     if (!other || ADJUSTED.overflow![written] !== shown) return false;
     // The other axis scrolls because a readable rule says so, its shorthand and its variables followed.
-    const cause = originOf(other);
+    const cause = originOf(from, other);
     const read = cause?.on === on ? declared(cause) : null;
     const set = cause && read && read.text !== null ? absolute(cause, other, read.name, read.text) : "";
     return set !== "" && set === computed(on, other) && !(set in ADJUSTED.overflow!);
   }
 
-  function confirmed(found: Winner & { on: Element }, longhand: string, name: string, text: string | null): boolean {
+  function confirmed(found: Found, longhand: string, name: string, text: string | null): boolean {
     const { on } = found;
     const shown = computed(on, longhand);
     // Without a value, the declaration counts as unset.
     if (text === null) return INHERITED.has(longhand) ? on.parentElement !== null && computed(on.parentElement, longhand) === shown : longhand === "background-color" && shown === "rgba(0, 0, 0, 0)";
     const written = absolute(found, longhand, name, text);
     if (written === "") return false;
-    if (written === shown || adjusted(on, longhand, written, shown)) return true;
+    if (written === shown || adjusted(found, longhand, written, shown)) return true;
     // A size that only the layout gives (margin: auto, shown in pixels) has nothing to be compared with: the origin stays, as a lead.
     if (/^(?:width|height|margin-)/.test(longhand) && /^(?:auto|(?:min|max|fit)-content|stretch)$/.test(written)) return shown.endsWith("px");
     if (longhand.endsWith("color")) {
@@ -372,11 +410,22 @@ function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
     return file;
   }
 
+  return { index, hidden, computed, gather, declaredOn, originOf, declared, confirmed, color, fileFor };
+}
+
+function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
+  const root = element.getRootNode();
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return [];
+  const reading = readStyles(root);
+  let step = reading.next();
+  while (!step.done) step = reading.next();
+  const { hidden, originOf, declared, confirmed, fileFor } = step.value;
+
   const origins: StyleOrigin[] = [];
   for (const property of Object.keys(nonEmptyStyles(styles)) as (keyof ComputedStyles)[]) {
     const seen = new Map<CSSStyleDeclaration, Set<string>>();
     for (const longhand of longhandsOf(property)) {
-      const found = originOf(longhand);
+      const found = originOf(element, longhand);
       if (!found) continue;
       const { style, selector, rule } = found;
       const read = declared(found);
