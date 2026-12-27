@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { renameSync, symlinkSync } from "node:fs";
 import { cp, link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -1048,19 +1049,23 @@ test("a note swapped for a link to another note while a reply waits gets nothing
   const file = join(dir, "turns", "2.json");
   await writeFile(file, (await readFile(file, "utf8")).slice(0, 50));
   const before = (await readdir(join(other.dir, "turns"))).sort();
-  const waiting = assert.rejects(host.reply(id, mine), /not a folder/);
+  // Swapped between the look at the note and the look at its turns/, it is another folder that is seen: refused too.
+  const waiting = assert.rejects(host.reply(id, mine), /not (a|the same) folder/);
   await new Promise((r) => setTimeout(r, 250));
-  await rename(dir, `${dir}-aside`);
-  await symlink(other.dir, dir);
+  // At once: read between the two steps, the note is only missing, and the reply ends without an error.
+  renameSync(dir, `${dir}-aside`);
+  symlinkSync(other.dir, dir);
   await waiting;
   assert.deepEqual((await readdir(join(other.dir, "turns"))).sort(), before);
   // The same with turns/ alone, swapped for the real folder of the other note.
   await unlink(dir);
   await rename(`${dir}-aside`, dir);
+  const copy = join(cfg.dataDir, "copy");
+  await cp(join(other.dir, "turns"), copy, { recursive: true });
   const swapped = assert.rejects(host.reply(id, mine), /not the same folder/);
   await new Promise((r) => setTimeout(r, 250));
-  await rename(join(dir, "turns"), join(cfg.dataDir, "aside"));
-  await cp(join(other.dir, "turns"), join(dir, "turns"), { recursive: true });
+  renameSync(join(dir, "turns"), join(cfg.dataDir, "aside"));
+  renameSync(copy, join(dir, "turns"));
   await swapped;
   assert.deepEqual((await readdir(join(dir, "turns"))).sort(), before);
 });
