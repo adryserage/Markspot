@@ -62,28 +62,34 @@ function clip(text: string, max: number): string {
   return `${kept.trimEnd()}…`;
 }
 
-const NAME = String.raw`[^\\/:"'\x60<>|\r\n]{1,64}`;
+/** A folder name in a free text: it stops where a quote or a tag would close. 255: the longest name of a file system. */
+const NAME = String.raw`[^\\/:"\x60<>|\r\n]{1,255}`;
+/** The same in a path alone: the whole segment, whatever it holds. */
+const SEGMENT = String.raw`[^\\/\r\n]+`;
 /**
  * A personal folder, which holds the user name, in a full path: behind file:, a Windows drive or share, Vite's /@fs
  * or WSL. Whatever the case: Windows ignores it.
  */
-const HOME = new RegExp(
-  `(?:${[
-    String.raw`file:(?://[^/\s]*(?:/[^/\s:]+(?=/+home/))?)?(?:/*[a-z]:)?`,
-    String.raw`(?:[\w-]{1,30}://[^/\s]*)?/@fs(?:/+[a-z]:)?`,
-    String.raw`(?<![a-z\d])[a-z]:`,
-    String.raw`(?<![\w.%-])/(?:mnt|cygdrive)/[a-z]`,
-    String.raw`\\\\[^\\/\s]+(?:\\[^\\/\s]+)??`,
-    String.raw`(?<![\w:/])//wsl[^/\s]*/[^/\s]+`,
-  ].join("|")})${String.raw`[\\/]+(?:home|users)[\\/]+`}(?:${NAME}[\\\\/]+|${NAME.replace("\\r\\n", "\\s")})`,
-  "gi",
-);
+const home = (name: string): RegExp =>
+  new RegExp(
+    `(?:${[
+      String.raw`file:(?://[^/\s]*(?:/[^/\s:]+(?=/+home/))?)?(?:/*[a-z]:)?`,
+      String.raw`(?:[\w-]{1,30}://[^/\s]*)?/@fs(?:/+[a-z]:)?`,
+      String.raw`(?<![a-z\d])[a-z]:`,
+      String.raw`(?<![\w.%-])/(?:mnt|cygdrive)/[a-z]`,
+      String.raw`\\\\[^\\/\s]+(?:\\[^\\/\s]+)??`,
+      String.raw`(?<![\w:/])//wsl[^/\s]*/[^/\s]+`,
+    ].join("|")})${String.raw`[\\/]+(?:home|users)[\\/]+`}${name}`,
+    "gi",
+  );
+const HOME = home(`(?:${NAME}[\\\\/]+|${NAME.replace("\\r\\n", "\\s")})`);
+const HOME_PATH = home(`${SEGMENT}[\\\\/]*`);
 /** The same at the start of a path, without what tells it from a folder of the site: only for a file. */
-const HOME_START = new RegExp(`^/+(?:(?:var|usr|export|[a-z])/)?(?:home|Users)/+${NAME}/+`);
+const HOME_START = new RegExp(`^/+(?:(?:var|usr|export|[a-z])/)?(?:home|Users)/+${SEGMENT}/*`);
 
 /** A value written by the page or by an agent, on one line, without its secrets nor the user name. */
 const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " ").replace(HOME, "~/"));
-const cleanPath = (path: string): string => clean(path.replace(HOME_START, "~/"));
+const cleanPath = (path: string): string => clean(path.replace(HOME_START, "~/").replace(HOME_PATH, "~/"));
 
 /** image: the close-up is in the clipboard, and the ticket says to paste it. */
 export function issueUrl(tracker: Tracker, { author, page, comment, mark }: Annotation, { image }: { image: boolean }): string {

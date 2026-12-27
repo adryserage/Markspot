@@ -211,6 +211,18 @@ test("the personal folder of a path does not leave, a folder of the site does", 
     ["/mnt/c/USERS/marie/a.css", "~/a.css"],
     ["/var/home/marie/a.css", "~/a.css"],
     ["/c/Users/marie/a.css", "~/a.css"],
+    ["/Users/O'Neil/project/a.tsx", "~/project/a.tsx"],
+    ["/home/O'Neil/a.tsx", "~/a.tsx"],
+    ["C:\\Users\\O'Neil\\a.tsx", "~/a.tsx"],
+    ["file:///Users/O'Neil/a.html", "~/a.html"],
+    ["file:///C:/Users/O'Neil/a.html", "~/a.html"],
+    ["/@fs/Users/O'Neil/a.css", "~/a.css"],
+    ["/Users/O'Neil", "~/"],
+    ["C:\\Users\\Marie O'Neil", "~/"],
+    [`/home/${"n".repeat(300)}/a.tsx`, "~/a.tsx"],
+    [`C:\\Users\\${"n".repeat(300)}\\a.tsx`, "~/a.tsx"],
+    [`file:///Users/${"n".repeat(300)}/a.html`, "~/a.html"],
+    ['/Users/a"b`c<d>e|f:g/a.tsx', "~/a.tsx"],
     ["https://example.com/users/marie/a", "https://example.com/users/marie/a"],
     ["https://home/users/marie/a", "https://home/users/marie/a"],
     ["https://example.com/mnt/c/users/a/b", "https://example.com/mnt/c/users/a/b"],
@@ -227,7 +239,7 @@ test("the personal folder of a path does not leave, a folder of the site does", 
 });
 
 test("the personal folder does not leave in another text of the page, nor in an agent's comment", () => {
-  for (const path of ["file:///home/marie/a.png", "C:\\USERS\\marie\\a.png", "file://localhost/home/marie"]) {
+  for (const path of ["file:///home/marie/a.png", "C:\\USERS\\marie\\a.png", "file://localhost/home/marie", "file:///Users/O'Marie/a.png", "C:\\Users\\O'Marie\\a.png", `C:\\Users\\${"marie".repeat(40)}\\a.png`]) {
     for (const set of [...Object.entries(PAGE_FIELDS).filter(([name]) => name !== "url").map(([, set]) => set), (n: Annotation, text: string) => { n.author = CLAUDE_CODE; n.comment = text; }]) {
       const { title, body } = read(note((n) => set(n, `url("${path}")`)));
       assert.ok(!/marie/i.test(title + body), `${path}\n${body}`);
