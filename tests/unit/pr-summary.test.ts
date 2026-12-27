@@ -94,8 +94,13 @@ test("local addresses are hidden, public ones are not", () => {
     "http://localhost:3000/prix?x=1", "localhost", "LOCALHOST:8080", "app.localhost:3000/a", "127.0.0.1:9223", "http://127.1/x", "http://2130706433/", "0.0.0.0:80", "[::1]:3000", "::1", "http://[fd00::1]/x",
     "10.1.2.3", "172.20.0.4/x", "192.168.1.20:8080/admin", "169.254.1.1", "100.100.1.2", "poste.local", "https://nas.local:5001/x", "http://devbox/x", "devbox:3000", "devbox:3000/prix", "file:///home/jane/a.html",
     "ws://localhost:1234", "https://example.com/?next=http%3A%2F%2Flocalhost%3A3000%2Fx", "https://example.com/?next=http%253A%252F%252Flocalhost%253A3000", "https://example.com/go/http%3A%2F%2Flocalhost%3A3000%2Fx", "https://example.com/?f=%2Fhome%2Fjane%2Fa", "http://jane@localhost:3000/x", "http://localhost./x",
+    "devbox:22/x", "devbox:22", "jane@devbox:22/x", "127.1", "127.1:3000/a", "127.0.1:3000", "0x7f.1:3000/a", "2130706433:3000/a", "10.1:8080/a", "0:3000/a", "http://10.1/a", "fe80::1", "nas.corp:22", "http://nas.corp/x",
+    "file://host.example/share/path", "FILE://host.example/a", "file:/home/jane/a", "file:\\\\host.example\\a", "smb://nas.example.com/x",
+    "https://example.com/?next=/home/demo/project/a.ts", "https://example.com/?a=1&next=/home/demo/project/a.ts", "https://example.com/#/home/demo/project/a.ts", "https://example.com/#x=~/site/a", "https://example.com/?next=C:/Users/jane",
+    "https://example.com/?next=localhost:3000/x", "https://example.com/?next=devbox:22/x", "https://example.com/a/127.1:3000/a", "https://example.com/a/devbox:3000/a", "https://example.com/?u=file%3A%2F%2Fhost.example%2Fshare",
   ]) assert.equal(lineOf(`Voir ${local}, puis`), "- Voir …, puis: Fait.", local);
-  for (const open of ["https://example.com/a/b?c=d#e", "https://example.com/a%20b/c?q=%C3%A9t%C3%A9", "http://example.com:8080/a/b", "https://localhost.example.com/x", "8.8.8.8", "172.32.0.1", ".env.local", "z-index:1000", "width:300px", "9,1:1", "16:9", "Card.tsx:1200", "//cdn.example.com/a/b.js"])
+  for (const open of ["https://example.com/a/b?c=d#e", "https://example.com/a%20b/c?q=%C3%A9t%C3%A9", "http://example.com:8080/a/b", "https://localhost.example.com/x", "8.8.8.8", "172.32.0.1", ".env.local", "z-index:1000", "width:300px", "9,1:1", "16:9", "Card.tsx:1200", "//cdn.example.com/a/b.js", "https://example.com/?a=1/2", "https://example.com/#/tarifs",
+    "opacity:1", "aspect-ratio:16/9", "grid-area:1/2/3", "10.5:1", "10.1:1", "127.1 px", "127.1px", "10.1/2", "0:30", "12:30", "ligne:12", "Card.test.tsx:12", "nav.home", "@scope/pkg:12"])
     assert.equal(lineOf(`Voir ${open} puis`), `- Voir ${open} puis: Fait.`, open);
 });
 
@@ -104,8 +109,26 @@ test("absolute paths are hidden down to the file name, relative ones are not", (
     ["/home/jane/site/src/a.tsx", "a.tsx"], ["/home/jane/site/src/a.tsx:12:3", "a.tsx:12:3"], ["/home/jane", "…"], ["/home/jane.doe", "…"], ["/Users/jane/", "…"], ["~/site/a.tsx", "a.tsx"], ["~jane/site", "…"],
     ["C:\\Users\\jane\\a.tsx", "a.tsx"], ["c:/Users/jane", "…"], ["\\\\serveur\\partage\\a.tsx", "a.tsx"], ["\\\\serveur", "…"], ["`/Users/Jane Doe/mon site/a.tsx`", "`a.tsx`"], ["(/srv/app/a.tsx)", "(a.tsx)"],
     ["**/home/jane/a.tsx**", "**a.tsx**"], ["src=/home/jane/x", "src=…"], ["src/a.tsx,/home/jane/b.tsx", "src/a.tsx,b.tsx"],
+    ["@/home/jane/a.tsx", "@a.tsx"], ["(ici)/home/jane/a.tsx", "(ici)a.tsx"], ["/home/jane/Mon Site/src/a.tsx", "a.tsx"], ["C:\\Users\\jane\\mes documents\\a.tsx", "a.tsx"], ["https://example.com/a C:\\Users\\jane\\a.tsx", "https://example.com/a a.tsx"], ["/prix Mon /home/jane/a.tsx", "/prix Mon a.tsx"], ["/home/jane/site. Page src/b.tsx", "…. Page src/b.tsx"],
   ] as const) assert.equal(lineOf(`Voir ${path} puis`), `- Voir ${shown} puis: Fait.`, path);
   for (const kept of ["src/a.tsx", "./a/b", "../a/b", "1/2", "et/ou/non", "/prix", "@/components/Card.tsx", "app/(shop)/[id]/page.tsx", "src/**/a.tsx", "a / b"]) assert.equal(lineOf(`Voir ${kept} puis`), `- Voir ${kept} puis: Fait.`, kept);
+});
+
+test("a value announced as a secret is hidden whole, before the cut, in the comment and in the reply", () => {
+  for (const [secret, shown] of [
+    ["Bearer abcdefghijklmnop", "Bearer …"], ["bearer: abcdefgh", "bearer: …"], ["Authorization: Bearer abcdefghij", "Authorization: …"], ["Authorization: Basic abcdefgh", "Authorization: …"], ['Bearer "abc def"', "Bearer …"],
+    ['password="correct horse battery"', "password=…"], ["password = 'it\\'s my horse'", "password = …"], ['{"db_password":"a\\"b horse","x":1}', '{"db_password":…,"x":1}'], ['{\\"token\\":\\"a horse\\"}', '{\\"token\\":…}'],
+    ["`password: a horse`", "`password: …`"], ["mot de passe : « a horse »", "mot de passe : …"], ["**password:** “a horse”", "**password:** …"], ["clé d'API : horse", "clé d'API : …"], ["DB_PASS=a,horse", "DB_PASS=…"], ["password=a{ho<rse", "password=…"],
+    ['--password "a horse"', "--password …"], ["--token horse", "--token …"],
+  ] as const) {
+    const masked = shown.replace("…", "[masqué]");
+    assert.equal(lineOf(`Voir ${secret} puis`), `- Voir ${masked} puis: Fait.`, secret);
+    assert.equal(lineOf("Voir", `Mis ${secret} ici`), `- Voir: Mis ${masked} ici`, secret);
+    // The cut of the comment falls inside the value.
+    assert.doesNotMatch(lineOf(`${"mot ".repeat(18)}${secret} puis`), /horse|abcd/, secret);
+  }
+  assert.equal(lineOf('Mis password="correct horse', "battery"), "- Mis password=[masqué]: battery", "a quote that never closes: up to the end of the line");
+  for (const kept of ["Le mot de passe est trop petit", "le champ password déborde", "le bearer token manque"]) assert.equal(lineOf(kept), `- ${kept}: Fait.`);
 });
 
 test("whatever surrounds them, no local address, absolute path nor secret gets out", () => {
@@ -122,7 +145,11 @@ test("whatever surrounds them, no local address, absolute path nor secret gets o
   // Each leak, and the part of it that must never be read.
   const leaks: Array<() => [string, string]> = [
     () => [`${pick(["http://", "https://", "ws://", ""])}${pick(["localhost", "zurg.localhost", "127.0.0.1", "0.0.0.0", "[::1]", "10.20.30.40", "192.168.7.9", "zurg.local"])}${pick(["", ":3000", ":8080/zurg/x?y=1", "/zurg"])}`, "zurg|localhost|127\\.0|0\\.0\\.0|::1|10\\.20|192\\.168"],
-    () => [`${pick(["http://zurg", "file:///zurg/zurg", "http://zurg:3000/x"])}`, "zurg"],
+    () => [`${pick(["http://zurg", "file:///zurg/zurg", "http://zurg:3000/x", "file://zurg.example/zurg", "file:/zurg/zurg", "zurg:22/zurg", "me@zurg:22/zurg"])}`, "zurg"],
+    () => [`${pick(["127.1", "127.0.1", "0x7f.1", "2130706433", "10.1"])}${pick([":3000", ":80/zurg", ":8080/a"])}`, "zurg|127\\.|0x7f|2130706433|10\\.1"],
+    () => [`https://example.com/${pick(["?next=", "?a=1&next=", "#", "#x="])}${pick(["/home/zurg/a.ts", "~/zurg/a", "C:/zurg/a", "127.1:3000/zurg", "zurg:22/x", "file://zurg.example/a", "%2Fhome%2Fzurg%2Fa", "%252Fhome%252Fzurg"])}`, "zurg"],
+    // In double quotes the secret can hold spaces, letters only.
+    () => [`${pick(["password=", "password: ", "api_key = ", "Bearer ", "\"token\": ", "--secret ", "Authorization: Bearer "])}${pick(["\"abc zurg zurg\"", "“abc zurg”", "zurgzurgzurg", "zurg,zurg", "zurg{zurg"])}`, "zurg"],
     () => [`${pick(["/home/zurg", "/Users/zurg", "/var/zurg/zurg", "~/zurg", "C:\\Users\\zurg", "d:/zurg", "\\\\zurg\\part"])}${pick(["", "/src/a.tsx", "/src/", "/b.css:12"])}`, "zurg"],
     () => pick([
       [`ghp_${"Zz9".repeat(12)}`, "ghp_|Zz9Z"],
@@ -145,6 +172,15 @@ test("whatever surrounds them, no local address, absolute path nor secret gets o
     for (const summary of [renderPrSummary([note(1, `x ${text}`, "ok")]), renderPrSummary([note(1, "x", text)])]) {
       assert.doesNotMatch(summary, new RegExp(never, "i"), `seed ${seed}, run ${run}: ${JSON.stringify(text)}`);
     }
+  }
+});
+
+test("a long hostile text is read quickly", () => {
+  for (const piece of ["https://a.b/?x=", "https://a.b/#%25", "password=\"a", "Bearer ", "'token", "/a A/", "C:\\a b", "'file:/", "fe80:", "127.1.", "a@", "(a"]) {
+    const start = performance.now();
+    lineOf(piece.repeat(4000 / piece.length), piece.repeat(4000 / piece.length));
+    const ms = performance.now() - start;
+    assert.ok(ms < 2000, `${piece}: ${ms} ms`);
   }
 });
 

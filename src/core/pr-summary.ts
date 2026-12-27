@@ -8,6 +8,7 @@ import { byUrgency, groupNotes } from "./groups.ts";
 import { t } from "./i18n.ts";
 import { excerpt } from "./markdown.ts";
 import { isQuestion, priorityOf, redactText, type Annotation, type Resolution, type Turn } from "./model.ts";
+import { MASK } from "./secrets.ts";
 import { UNSAFE } from "./source-hint.ts";
 
 interface SummedNote { annotation: Annotation; resolution: Resolution | null; turns?: Turn[] }
@@ -26,50 +27,103 @@ const HIDDEN = "…";
 const AFTER = /[).,;:!?\]}»*_]*$/;
 const hide = (piece: string, kept = "") => (kept || HIDDEN) + AFTER.exec(piece)![0];
 
+/** What is announced as a secret, in English or in French, whatever the shape of the value. */
+const SECRET_NAME =
+  "(?:token|jeton|secret|passw(?:or)?d|pwd|mdp|mot de passe|passphrase|passcode|(?<=[_-])pass|pass(?=[\"'`]?\\s*=)|jwt|csrf|(?<![a-z])otp|credential|authorization|session[-_]?id|(?:api|private|access)[-_ ]?key|cl[eé] (?:d['’])?(?:api|priv[eé]e|secr[eè]te))";
+/** The whole value: up to the quote that ends it, or that ends the pair ("password=a b"), or the line when none does; without a quote, up to a space. */
+const SECRET_VALUE = [
+  "(?:(?:bearer|basic|digest|negotiate|token|apikey)\\s+)?(?:",
+  "(?<quote>\\\\{0,8}[\"'`]{1,3})[^]{0,4000}?(?<!\\\\)\\k<quote>(?![\\p{L}\\p{N}])|«[^»]*»|“[^”]*”|‘[^’]*’|",
+  "(?:(?!\\k<around>)[^\\n])+(?=\\k<around>)|",
+  "\\\\{0,8}[\"'`«“‘][^\\n]*|",
+  "\\S+?(?=[`*)\\]}»”\"'.,;:>]{0,8}(?:\\s|$)))",
+].join("");
+const NAMED_SECRET = new RegExp(
+  `(?:(?<=(?<around>["'\`])[\\w-]{0,50})|)(?<name>(?:${SECRET_NAME}[\\w-]{0,100}[\\\\"'\`*]{0,10}\\s*[:=]=?=?>?\\*{0,2}\\s*|(?<=(?<![\\w-])--[\\w-]{0,50})${SECRET_NAME}\\s+(?!-)|\\bbearer(?:\\s+|\\s*[:=]\\s*)(?!(?:tokens?|jetons?)(?:[\\s.,;:!?)]|$))))${SECRET_VALUE}`,
+  "giu",
+);
+const hideNamedSecrets = (text: string): string => text.replace(NAMED_SECRET, `$<name>${MASK}`);
+
 const PRIVATE_IP = "(?:(?:127|10)(?:\\.\\d{1,3}){3}|0\\.0\\.0\\.0|192\\.168(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2})";
 const LOCAL_NAME = "(?:[\\p{L}\\p{N}_-]+\\.)*(?:localhost|[\\p{L}\\p{N}_-]+\\.(?:local|lan|internal|home\\.arpa))";
+/** Endings that are also words of the code (nav.home): an address only after http://, or with a port or a path. */
+const LOCAL_ENDING = "(?:[\\p{L}\\p{N}_-]+\\.)+(?:corp|home|intranet|localdomain|private|test)";
 const REST = "[^\\s\"'`<>]*";
-/** An address without http://. A name without a dot is one only with a port: z-index:1000 is not. */
+/** Followed by a number, these are not machines: opacity:1, aspect-ratio:16/9, ligne:12. */
+const NOT_A_HOST = "(?:z-index|opacity|order|flex(?:-grow|-shrink)?|font-weight|line-height|aspect-ratio|grid-(?:row|column|area)(?:-start|-end)?|column-count|columns|scale|zoom|tab-size|orphans|widows|animation-iteration-count|lines?|lignes?|col|notes?|pages?|https?)";
+/** An address without http://. A name without a dot is one only with a port. */
 const BARE_ADDRESS = new RegExp(
-  `(?<![\\p{L}\\p{N}_.-])(?:(?:${LOCAL_NAME}|${PRIVATE_IP})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])(?::\\d+)?|\\[[\\da-f.]*:[\\da-f.]*:[\\da-f:.]*(?:%\\w+)?\\](?::\\d+)?|::1(?![\\p{L}\\p{N}:])|(?<![/@:])(?!z-index:)[a-z][a-z\\d-]{0,62}:(?:80|443|\\d{4,5})(?![\\p{L}\\p{N}_-]))(?:[/?#\\\\]${REST})?`,
+  `(?<![\\p{L}\\p{N}_.-])(?:[\\w.+-]{1,64}@)?(?:(?:${LOCAL_NAME}|${PRIVATE_IP})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])(?::\\d+)?|${LOCAL_ENDING}(?::\\d+|(?=/))|\\[[\\da-f.]*:[\\da-f.]*:[\\da-f:.]*(?:%\\w+)?\\](?::\\d+)?|(?:f[cd][\\da-f]{2}|fe[89ab][\\da-f]):[\\da-f:]*:[\\da-f:.]*(?:%\\w+)?|::(?:1|ffff:[\\da-f.:]+)(?![\\p{L}\\p{N}:])|(?<![/:])(?!${NOT_A_HOST}:)[a-z][a-z\\d_-]{0,62}:\\d{1,5}(?![\\p{L}\\p{N}_-]|[.,]\\d)|(?<=@)[a-z][a-z\\d_-]{0,62}:(?=[~/\\\\]))(?:[/?#\\\\]${REST})?`,
+  "giu",
+);
+/** 127.1:3000, 0x7f000001:80, 10.1/admin: the browser reads a shortened address too. 10.5:1 is a contrast, 127.1 px a length. */
+const NUMBER = "(?:0x[\\da-f]+|\\d+)";
+const SHORT_IP = new RegExp(
+  `(?<![\\p{L}\\p{N}_.,-])(?:(${NUMBER}(?:\\.${NUMBER}){1,3}|0x[\\da-f]{8}|\\d{8,11})(?::\\d{2,5}(?![\\p{L}\\p{N}_.,-]*\\d)|(?=[/?#][a-z_~]))|(0):(?:80|443|\\d{4,5})(?!\\d)|(127(?:\\.0{1,3}){0,2}\\.0{0,2}1)(?![\\p{L}\\p{N}_]|[.,]\\d|:\\d(?!\\d)|\\s?(?:px|r?em|%|m?s|v[hw])(?![\\p{L}])))(?:[/?#]${REST})?`,
   "giu",
 );
 const FULL_ADDRESS = /[a-z][a-z\d+.-]{0,30}:\/\/[^\s"'`<>]*/gi;
-const WHOLLY_LOCAL = new RegExp(`^(?:${LOCAL_NAME}|${PRIVATE_IP}|\\[.*)$`, "iu");
+/** A file, on this computer or on another one, is never public. Between quotes, its address can hold spaces. */
+const FILE_ADDRESS = /(?<![\p{L}\p{N}_])(?:(?<=(["'`]))file:[\\/](?:(?!\1).)*(?=\1)|file:[\\/][^\s"'`<>]*)/giu;
+const WHOLLY_LOCAL = new RegExp(`^(?:${LOCAL_NAME}|${LOCAL_ENDING}|${PRIVATE_IP}|\\[.*)$`, "iu");
 
-/** Does this part of an address hold, once decoded, even several times, something to hide? Badly encoded, it cannot be told: yes. */
-function hides(encoded: string, hidden: (text: string) => string): boolean {
+function isShortLocal(host: string): boolean {
+  try {
+    return WHOLLY_LOCAL.test(new URL(`http://${host}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Does this part of an address hold, as it is or once decoded, even several times, something to hide? Badly encoded, it cannot be told: yes. */
+function hides(encoded: string, holds: (text: string) => boolean): boolean {
+  if (holds(encoded)) return true;
   try {
     const decoded = decodeURIComponent(encoded);
-    return decoded !== encoded && (hidden(decoded) !== decoded || hides(decoded, hidden));
+    return decoded !== encoded && hides(decoded, holds);
   } catch {
     return true;
   }
 }
 
-function isPublic(address: string): boolean {
+/** Addresses inside addresses, each read several times: beyond this, hidden without being read. */
+const MAX_NESTING = 2;
+
+function isPublic(raw: string, depth: number): boolean {
+  if (depth > MAX_NESTING) return false;
   let url: URL;
   try {
-    url = new URL(address);
+    url = new URL(raw);
   } catch {
     return false;
   }
   const host = url.hostname.replace(/\.$/, "");
-  if (!host.includes(".") || WHOLLY_LOCAL.test(host)) return false;
-  // A local address encoded in this one, or a path in its parameters: ?next=http%3A%2F%2Flocalhost%3A3000
-  return !hides(url.pathname, hideAddresses) && !hides(url.search + url.hash, (text) => hidePaths(hideAddresses(text)));
+  if (!/^(?:https?|wss?):$/.test(url.protocol) || !host.includes(".") || WHOLLY_LOCAL.test(host)) return false;
+  // A local address in this one, or a path in its parameters or its fragment: ?next=http%3A%2F%2Flocalhost%3A3000, #/home/jane/a
+  const address = (text: string) => hideAddresses(text, depth + 1) !== text;
+  const inside = (text: string) => address(text) || hidePaths(text, depth + 1) !== text;
+  return !hides(url.pathname, (path) => address(path) || path.split("/").some(address)) && !hides(url.search.slice(1), inside) && !hides(url.hash.slice(1), inside);
 }
 
+/** Folders of a computer: after "@", "#" or a word between brackets, the path is absolute too (@/home/jane/a.tsx). */
+const ROOT = "(?:[Hh]ome|[Uu]sers|var|etc|srv|opt|tmp|root|mnt|usr|private|[Vv]olumes)/";
 /** Where an absolute path starts: /a, ~/, C:\, \\server. After a letter, "./", "@/" or "(group)/", it is the rest of a relative one. */
-const START = "(?:(?<![\\p{L}\\p{N}/@#)}\\]]|[\\p{L}\\p{N}]_|(?:^|[^\\p{L}\\p{N}])\\.{1,2}|\\/\\*{1,2})(?:\\/+(?=[^\\s/])|~(?:[a-z_][\\w.-]*)?[\\\\/])|(?<![\\p{L}\\p{N}])[a-z]:[\\\\/](?!\\/)|(?<!\\\\)\\\\\\\\(?=[^\\s\\\\]))";
+const START = [
+  `(?:(?<=(?<![\\p{L}\\p{N}])[@#]|(?<!\\S)[[({][^\\s/]{0,100}[\\])}])/+(?=${ROOT})`,
+  "(?<![\\p{L}\\p{N}/@#)}\\]]|[\\p{L}\\p{N}]_|(?:^|[^\\p{L}\\p{N}])\\.{1,2}|\\/\\*{1,2})(?:\\/+(?=[^\\s/])|~(?:[A-Za-z_][\\w.-]*)?[\\\\/])",
+  "(?<![\\p{L}\\p{N}])[A-Za-z]:[\\\\/](?!\\/)",
+  "(?<!\\\\)\\\\\\\\(?=[^\\s\\\\]))",
+].join("|");
 /** Between quotes, a path can hold spaces. */
-const QUOTED_PATH = new RegExp(`(["'\`])(${START}(?:(?!\\1).)*)\\1`, "giu");
-const PATH = new RegExp(`${START}${REST}`, "giu");
+const QUOTED_PATH = new RegExp(`(["'\`])(${START}(?:(?!\\1).)*)\\1`, "gu");
+/** Without quotes, a folder with a space goes on when the next words start with a capital (Mon Site/a.tsx) or end with "\". */
+const WORD = "[^\\s\"'`<>/\\\\]";
+const PATH = new RegExp(`(${START}${REST})((?:(?<!\\.[a-z]{1,5}|[.,;:!?)\\]}*])(?:(?: [\\p{Lu}(]${WORD}{0,60}){1,4}[\\\\/]|(?: ${WORD}{1,60}){1,4}\\\\)${REST}){0,4})`, "gu");
 
-function hidePath(path: string): string {
+function hidePath(path: string, depth: number): string {
   const bare = path.replace(AFTER, "");
   // One name after the slash is an address of the site (/pricing); "//cdn.example.com/a" is a public address.
-  if (/^\/[^/\\]*$/.test(bare) || (/^\/\/[^/]+\.[^/]+\//.test(bare) && isPublic(`https:${bare}`))) return path;
+  if (/^\/[^/\\]*$/.test(bare) || (/^\/\/[^/]+\.[^/]+\//.test(bare) && isPublic(`https:${bare}`, depth))) return path;
   const parts = bare.split(/[\\/]+/);
   const last = parts.at(-1)!;
   // The name of a home folder can have a dot too: /home/jane.doe
@@ -77,19 +131,22 @@ function hidePath(path: string): string {
   return hide(path, !isHome && /^[^:]+\.[a-z][a-z\d]{0,9}(?::\d+){0,2}$/i.test(last) ? last : "");
 }
 
-const hideAddresses = (text: string): string =>
+const hideAddresses = (text: string, depth = 0): string =>
   text
-    .replace(FULL_ADDRESS, (address) => (isPublic(address.replace(AFTER, "")) ? address : hide(address)))
+    .replace(FILE_ADDRESS, (address) => hide(address))
+    .replace(FULL_ADDRESS, (address) => (isPublic(address.replace(AFTER, ""), depth) ? address : hide(address)))
+    .replace(SHORT_IP, (address, ...hosts: Array<string | undefined>) => (isShortLocal((hosts[0] ?? hosts[1] ?? hosts[2])!) ? hide(address) : address))
     .replace(BARE_ADDRESS, (address) => hide(address));
 
-const hidePaths = (text: string): string =>
+const hidePaths = (text: string, depth = 0): string =>
   text
-    .replace(QUOTED_PATH, (_all, quote: string, path: string) => quote + hidePath(path) + quote)
-    .replace(PATH, hidePath);
+    .replace(QUOTED_PATH, (_all, quote: string, path: string) => quote + hidePath(path, depth) + quote)
+    // The first path can be one to keep, and the words after it hold another: https://example.com/a C:\Users\jane
+    .replace(PATH, (_all, path: string, more: string) => (more && hidePath(path, depth) === path ? path + hidePaths(more, depth) : hidePath(path + more, depth)));
 
 /** A text on one line, without local addresses, absolute paths nor known secrets. */
 const clean = (text: string): string =>
-  hidePaths(hideAddresses(redactText(text.replace(UNSAFE, (char) => (/\s/.test(char) ? char : ""))))).replace(/\s+/g, " ").trim();
+  hidePaths(hideAddresses(redactText(hideNamedSecrets(text.replace(UNSAFE, (char) => (/\s/.test(char) ? char : "")))))).replace(/\s+/g, " ").trim();
 
 /** No tag, nor a comment that would hide the rest. Between backticks, "<" is already plain text. */
 const plain = (line: string) => line.replace(/(`+)(?!`).*?(?<!`)\1(?!`)|</g, (piece) => (piece === "<" ? "&lt;" : piece));

@@ -719,7 +719,8 @@ async function createNote(paths: Layout, read: ThreadReader, key: Buffer | null 
   await mkdir(paths.scope, { recursive: true, mode: DIR_MODE });
   await mkdir(paths.staging, { recursive: true, mode: DIR_MODE });
   const seq = await reserveSeq(paths, input.id);
-  const annotation: Annotation = { ...input, schemaVersion: 1, seq };
+  const { priority, ...rest } = input;
+  const annotation: Annotation = { ...rest, ...priorityField(priority), schemaVersion: 1, seq };
   // Random: two computers that create the same note on a share can have the same pid.
   const staging = join(paths.staging, `${process.pid}-${input.id}-${randomBytes(4).toString("hex")}`);
   await mkdir(staging, { mode: DIR_MODE });

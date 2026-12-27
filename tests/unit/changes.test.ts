@@ -290,3 +290,19 @@ test("markspot_list_annotations gives the priority and the component, and filter
   assert.deepEqual(await list({ priority: "blocker", state: "resolved" }), []);
   assert.equal(await list({ priority: "urgent" }), "refused");
 });
+
+test("a blocker after the first page is reached with has_more and next_offset, as the skill asks", async () => {
+  const { host, call } = await session(undefined);
+  for (let n = 1; n <= 20; n++) await host.create(sampleNote(`01JD80000000000000000001${String(n).padStart(2, "0")}`), { zone: PNG, context: PNG });
+  await host.create({ ...sampleNote("01JD8000000000000000000199"), priority: "blocker" }, { zone: PNG, context: PNG });
+  const page = async (args: object) => {
+    const { text } = await call("markspot_list_annotations", { ...args });
+    return JSON.parse(text.slice(text.indexOf("{\"total\""))) as { has_more: boolean; next_offset?: number; annotations: Array<{ priority: string }> };
+  };
+  const first = await page({});
+  assert.deepEqual([first.has_more, first.next_offset, first.annotations.some((a) => a.priority === "blocker")], [true, 20, false]);
+  const last = await page({ offset: first.next_offset });
+  assert.deepEqual([last.has_more, last.annotations.at(-1)?.priority], [false, "blocker"]);
+  const skill = await readFile(new URL("../../skill/SKILL.md", import.meta.url), "utf8");
+  assert.ok(skill.indexOf("`next_offset`") > 0 && skill.indexOf("`next_offset`") < skill.indexOf("2. Order all the notes"), "the skill reads every page before it orders");
+});

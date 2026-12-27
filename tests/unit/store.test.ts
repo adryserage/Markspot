@@ -170,6 +170,9 @@ test("a note without a priority, or with one this version does not know, reads a
     const note = NewAnnotationSchema.parse({ ...newAnnotation(), ...(priority === undefined ? {} : { priority }) }) as unknown as NewAnnotation;
     const { annotation, verified } = await host.create(note, pngs);
     assert.equal(verified, true);
+    const written = JSON.parse(await readFile(join(dirname(host.capturePath(annotation.id, "zone")), "annotation.json"), "utf8"));
+    assert.equal(written.priority, priorityOf(annotation) === "normal" ? undefined : priorityOf(annotation), "normal is not written");
+    assert.equal("priority" in written, priorityOf(annotation) !== "normal");
     return priorityOf(annotation);
   };
   assert.deepEqual([await read(undefined), await read("urgent"), await read(3), await read(null), await read("normal"), await read("blocker"), await read("polish")], ["normal", "normal", "normal", "normal", "normal", "blocker", "polish"]);
