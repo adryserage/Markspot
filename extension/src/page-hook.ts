@@ -132,10 +132,10 @@ function sent(type: Sent["type"], method: unknown, input: unknown, signal?: unkn
   if (typeof address === "string" && url === null) return null;
   return { type, method: typeof method === "string" ? method.toUpperCase() : "UNKNOWN", url, start: performance.now(), end: Infinity, signal, mode };
 }
-/** Without its response: that one never goes into the events. */
+/** Without its response: that one never goes into the events. at: when it started, for the steps of a recording only. The note does not keep it. */
 function keepRequest({ method, url, start }: Sent, status: number | null, ms = performance.now() - start): Kept | undefined {
   if (url === null) return undefined;
-  return keep({ kind: "request", method, url, status, ms: Math.round(ms) });
+  return keep({ kind: "request", method, url, status, ms: Math.round(ms), at: performance.timeOrigin + start });
 }
 
 /** Cancelled by the page through its signal, whatever the reason it gave. A timeout is a failure. undefined: the signal could not be read, nobody knows. */
@@ -260,7 +260,7 @@ function watchTimings(native: boolean): (request: Sent) => void {
         else call.seen = entry;
         continue;
       }
-      const request: Sent = { type: "fetch", method: group?.method ?? "UNKNOWN", url: web(entry.name), start: 0, end: 0, signal: null, mode: group ? group.mode : UNREAD };
+      const request: Sent = { type: "fetch", method: group?.method ?? "UNKNOWN", url: web(entry.name), start: entry.startTime, end: 0, signal: null, mode: group ? group.mode : UNREAD };
       const kept = status >= 400 && keepRequest(request, status, entry.duration);
       if (kept) bodies?.holdXhr(kept.event, null, kept.id); // its response is the page's: it only takes a place
       if (status !== 0 || !group || request.url === null) continue;

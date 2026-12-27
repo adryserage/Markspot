@@ -35,7 +35,7 @@ export function cutText(text: string, max: number): string {
 }
 
 /** Zero-width characters, soft hyphens, "tags" and variation selectors: Claude would read a text that the person does not see. */
-const INVISIBLE = /[\p{Cf}\p{Variation_Selector}]/gu;
+export const INVISIBLE = /[\p{Cf}\p{Variation_Selector}]/gu;
 /** \u003d, \x3d: the signs of an address, as some servers write them in JSON: quotes, which stay behind a backslash, then # & ; = ? */
 const ESCAPED_QUOTE = /\\{1,8}(?:u00|x)(2[27])/gi;
 const ESCAPED_SIGN = /\\{1,8}(?:u00|x)(2[36]|3[bdf])/gi;
@@ -119,7 +119,7 @@ function maskExcerpt(raw: string): string {
 }
 
 /** The whole address, or without its query, or its origin: the first that is short enough. */
-function cleanAddress(raw: string): string | null {
+export function cleanAddress(raw: string): string | null {
   const address = raw.length > RAW_MAX ? raw.slice(0, raw.search(/[?#]|$/)) : raw;
   if (address.length > RAW_MAX || !/^https?:/i.test(address) || !URL.canParse(address)) return null;
   const masked = maskHiddenPairs(redactUrl(address));

@@ -19,7 +19,8 @@ When you annotate a page, Markspot records:
 - when you reply to an answer from Claude: your reply and two new screenshots of the same kind, taken when you click "Reply", if the element is on screen. Claude's answers are kept with the note;
 - on a site in development, the component name and source file path that the build tool exposes;
 - if you leave "Attach to the note" checked, the page's console errors and failed requests listed in the comment box;
-- if you also check "Also attach the failed responses", the responses shown there.
+- if you also check "Also attach the failed responses", the responses shown there;
+- if you click "Record the steps", what you do in the page until the recording stops, as described below.
 
 When Claude resolves a note, Markspot also keeps:
 
@@ -39,6 +40,16 @@ The responses of the last 5 requests with a 4xx or 5xx status also stay in the p
 Nothing is kept before you turn annotation mode on, with one exception that you choose: "Listen from page load on localhost", in the options, is off by default. When it is on, pages of `localhost` and of this computer's own address are listened to from the start, in the tabs where you already turned annotation mode on.
 
 These events leave the page only when you open the comment box, which lists them. You can remove each one. "Attach to the note" is checked by default on `localhost` and unchecked everywhere else; unchecked, none of them goes into the note. Values of address parameters named like a secret (`token`, `key`, `password`, `code`…) and tokens of a known shape are masked, and so are JSON values named like a secret in an excerpt. Markspot cannot recognize every secret, and a response can hold personal data such as a name or an email: read the list and the excerpts before you save.
+
+### Recorded steps
+
+Markspot records your steps only after you click "Record the steps" in its menu. A bar with a red dot stays on the page during the recording. It ends when you click "Stop" or press Alt+C, after 30 steps, when the tab goes to another site, or when you close the tab or the browser.
+
+A step is a click, a field you filled in, a choice in a list, the Enter or Escape key, a form you sent, or a page that opened. Markspot keeps the kind of step, the name of the element (its label or its text), a way to find it in the page, and the address of each page. Only the first address keeps its parameters, masked as above. If a request failed after a step, that step also carries the method, the address without its parameters, and the status of the first one.
+
+Markspot never records what you type, the option you choose in a list, or any other key. A name comes from the page, though: if the page repeats what you typed, on a "Delete Paris" button or in the path of an address, that text is in the step.
+
+The steps stay in the browser's memory, for that tab, so that they can follow you from page to page on the same site. The comment box lists them, and you can remove each one: a removed step is in neither the note nor the test written from it. Those that remain are saved in the note. The copy in the browser is deleted when you save the note, close annotation mode, or close the tab or the browser.
 
 ## Where the data goes
 

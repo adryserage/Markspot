@@ -26,6 +26,7 @@ import {
 } from "../../src/core/model.ts";
 import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { maskSecrets } from "../../src/core/secrets.ts";
+import { attachFailures, cleanRecording, cleanSteps } from "../../src/core/steps.ts";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type LangChoice } from "../../src/core/i18n.ts";
 import { agentOf, type SendTarget } from "../../src/core/protocol.ts";
@@ -35,8 +36,9 @@ import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab, captureZones } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { sourceHintFor } from "./source-hint.ts";
-import { FROM_LOAD_KEY, followFromLoad, installHook, readPageEvents } from "./page-events.ts";
+import { FROM_LOAD_KEY, followFromLoad, installHook, readFailures, readPageEvents } from "./page-events.ts";
 import { pageHook } from "./page-hook-func.js";
+import { clearRecording, followRecording, keepRecording, readRecording } from "./recording.ts";
 import { createHostLink, nativePort } from "./link.ts";
 import { forgetRemote, redeemLink, remotePort, savedRemote } from "./remote.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
@@ -413,17 +415,26 @@ const EXPORT_URL = chrome.runtime.getURL("dist/export.html");
 const SETUP_URL = chrome.runtime.getURL("dist/setup.html");
 const OPTIONS_URL = chrome.runtime.getURL("dist/options.html");
 
+async function putOverlay(tabId: number): Promise<void> {
+  // First: the overlay may ask for the events at once. Without the hook, notes work without them.
+  await installHook(tabId, pageHook).catch(() => undefined);
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["dist/overlay.js"] });
+}
+
+/** "!" on the icon, and why in its title: the page itself is out of reach. */
+async function sayOnIcon(tabId: number, title: "worker.cannotAnnotate" | "worker.recordingStopped"): Promise<void> {
+  await ready;
+  await chrome.action.setBadgeText({ tabId, text: "!" });
+  await chrome.action.setTitle({ tabId, title: t(title) });
+}
+
 async function injectOverlay(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (tab?.id === undefined) return;
-  // First: the overlay may ask for the events at once. Without the hook, notes work without them.
-  await installHook(tab.id, pageHook).catch(() => undefined);
   try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["dist/overlay.js"] });
+    await putOverlay(tab.id);
     await chrome.action.setBadgeText({ tabId: tab.id, text: "" });
   } catch {
-    await ready;
-    await chrome.action.setBadgeText({ tabId: tab.id, text: "!" });
-    await chrome.action.setTitle({ tabId: tab.id, title: t("worker.cannotAnnotate") });
+    await sayOnIcon(tab.id, "worker.cannotAnnotate");
   }
 }
 
@@ -439,8 +450,13 @@ chrome.action.onClicked.addListener(injectOverlay);
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== OVERLAY_PORT) return;
   overlays.add(port);
-  port.onDisconnect.addListener(() => overlays.delete(port));
+  port.onDisconnect.addListener(() => {
+    overlays.delete(port);
+    const tabId = port.sender?.tab?.id;
+    if (tabId !== undefined) followRecording(tabId, putOverlay, (tab) => sayOnIcon(tab, "worker.recordingStopped"));
+  });
 });
+chrome.tabs.onRemoved.addListener((tabId) => void clearRecording(tabId));
 
 /**
  * The address and the id come from the page: a tab acts only on the notes of its site. By
@@ -479,6 +495,28 @@ async function pageOf(id: AnnotationId): Promise<string | undefined> {
   return find();
 }
 
+async function answerSteps(request: Extract<OverlayRequest, { type: "keepSteps" | "stopSteps" | "steps" | "clearSteps" }>, tabId: number | undefined): Promise<OverlayReply> {
+  if (tabId === undefined) return { ok: false, error: t("worker.noTab") };
+  switch (request.type) {
+    case "keepSteps":
+      await keepRecording(tabId, request);
+      return { ok: true, type: "done" };
+    case "stopSteps": {
+      const steps = cleanRecording(request.steps);
+      // Kept at once: a click on the last step may already have left the page.
+      await keepRecording(tabId, { steps, recording: false });
+      const linked = attachFailures(steps, await readFailures(tabId));
+      await keepRecording(tabId, { steps: linked, recording: false });
+      return { ok: true, type: "steps", steps: linked, recording: false };
+    }
+    case "steps":
+      return { ok: true, type: "steps", ...((await readRecording(tabId)) ?? { steps: [], recording: false }) };
+    case "clearSteps":
+      await clearRecording(tabId);
+      return { ok: true, type: "done" };
+  }
+}
+
 async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSender): Promise<OverlayReply> {
   await ready; // the language is read before the first text sent back to the page
   if (request.type === "options" || request.type === "setOption") {
@@ -498,6 +536,8 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     }
     return { ok: true, type: "setup", state: await setupState(request.full) };
   }
+  // Before any other wait: the page may be about to leave, and the next one asks for its steps.
+  if (request.type === "keepSteps" || request.type === "stopSteps" || request.type === "steps" || request.type === "clearSteps") return answerSteps(request, sender.tab?.id);
   if (request.type !== "capture" && request.type !== "captureZones") await threadsSync.ready();
   if (request.type === "exportThreads") {
     // Every site's notes: for the extension's page only.
@@ -521,6 +561,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     }
     case "save": {
       const events = cleanPageEvents(request.events);
+      const steps = cleanSteps(request.steps);
       const strokes = sanitizeStrokes(request.strokes);
       const sourceHint = await sourceHintFor(sender.tab?.id, request.mark.anchor.selector);
       const mark = sourceHint ? { ...request.mark, anchor: { ...request.mark.anchor, sourceHint } } : request.mark;
@@ -537,6 +578,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         ...priorityField(request.priority),
         captures: capture.meta,
         ...(events.length > 0 ? { events } : {}),
+        ...(steps.length > 0 ? { steps } : {}),
       }), strokes.length > 0 ? (png) => burnStrokes(png, strokes) : undefined);
       await flushOutbox();
       const written = threads.get(annotation.id);

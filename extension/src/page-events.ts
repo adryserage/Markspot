@@ -1,7 +1,7 @@
 // Worker side of the page's errors and failed requests: reads what page-hook.ts keeps in the page,
 // and follows the "Listen from page load on localhost" option.
 
-import { EXCERPTS_MAX, cleanShownEvents, type ShownEvent } from "../../src/core/page-events.ts";
+import { EXCERPTS_MAX, cleanPageEvents, cleanShownEvents, type PageEvent, type ShownEvent } from "../../src/core/page-events.ts";
 import { EXISTS, READS, readToken } from "./read-grant.ts";
 import { readInPage } from "./source-hint.ts";
 
@@ -93,6 +93,16 @@ export async function readPageEvents(tabId: number | undefined, excerpts?: reado
   // The page can put one in its events.
   if (!excerpts) for (const event of events) if (event.kind === "request") delete event.excerpt;
   return { events, fromLoad: held.fromLoad === true };
+}
+
+/** The failed requests kept in the page, with the time each one started. */
+export async function readFailures(tabId: number): Promise<{ at: number; event: PageEvent }[]> {
+  const held = (await readInPage(tabId, readHook, [HOOK_KEY])) as { events?: unknown } | null;
+  if (!Array.isArray(held?.events)) return [];
+  return held.events.flatMap((raw: { at?: unknown } | null) => {
+    const [event] = cleanPageEvents([raw]);
+    return event?.kind === "request" && typeof raw?.at === "number" ? [{ at: raw.at, event }] : [];
+  });
 }
 
 // ------------------------------------------------ from page load, on localhost

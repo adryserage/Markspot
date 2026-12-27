@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { ACCESSIBILITY_BUDGET, cleanAccessibility, describeAccessibility } from "../../src/core/accessibility.ts";
+import { transform } from "esbuild";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { pageKeyOf, redactAttribute, redactText, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
 import { cleanPageEvents } from "../../src/core/page-events.ts";
@@ -16,6 +17,7 @@ import { AnnotationSchema, ExtensionToHostSchema } from "../../src/core/schema.t
 import { SCREENS_BUDGET, cleanScreens, describeScreen, parseScreenWidths } from "../../src/core/screens.ts";
 import { findSecrets, maskBearer, maskJsonBody, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 import { cleanSourceHint } from "../../src/core/source-hint.ts";
+import { attachFailures, cleanRecording, cleanSteps, describeSteps, playwrightTest, type Step } from "../../src/core/steps.ts";
 import { ORIGINS_BUDGET, cleanStyleOrigins, describeStyleOrigin, nestSelector, resolveChain, specificity, type Lookup } from "../../src/core/style-origin.ts";
 import { FrameDecoder, runHost } from "../../src/host/host.ts";
 import { claimNext, writeDispatch, type Listener } from "../../src/store/dispatch.ts";
@@ -89,6 +91,15 @@ note.events = [
   { kind: "request", method: "GET", url: "http://a.test/x?a=1", status: 500, ms: 3, excerpt: '{"error":"x","otp":1}' },
 ];
 
+note.steps = [
+  { kind: "open", url: "http://a.test/x?a=1" },
+  { kind: "click", name: "Save", locator: { by: "role", role: "button", name: "Save", exact: true }, failed: { method: "POST", path: "/api", status: 500 } },
+  { kind: "fill", name: "Day", field: "date", locator: { by: "label", name: "Day" } },
+  { kind: "select", name: "City", option: 1, locator: { by: "testid", value: "city" } },
+  { kind: "press", key: "Enter", locator: { by: "css", selector: "#a" } },
+  { kind: "submit" },
+];
+
 test("a damaged note is refused or repaired, never an exception", () => {
   assert.ok(AnnotationSchema.safeParse(note).success, "the starting note is valid");
   assert.deepEqual(AnnotationSchema.parse(note).events, [note.events![0], { ...note.events![1], excerpt: '{"error":"x","otp":"[masqué]"}' }], "the excerpt stays in the note, masked");
@@ -103,7 +114,85 @@ test("a damaged note is refused or repaired, never an exception", () => {
     const site = { ...note.events![1], url: `http://${Array.from({ length: 4 }, () => r.pick(["a", ".test", ";", "&", "pin=", "code=", "%3D", "/", "?", ":80"])).join("")}` };
     assert.equal(cleanPageEvents([console, site, note.events![1]]).at(-1)?.kind, "request", "an event never takes the others away");
     cleanSourceHint(damaged(r, note.mark.anchor.sourceHint!));
+    const steps = cleanSteps([value(r), ...(damaged(r, note.steps!) as unknown[]), value(r)]);
+    assert.deepEqual(cleanSteps(steps), steps, "clean steps do not change");
+    attachFailures(cleanRecording(damaged(r, note.steps!)), [{ at: r.int(3), event: note.events![1]! }]);
   });
+});
+
+test("a text of the page stays a text in the generated test: the code compiles, and the test asks for these names and nothing else", async () => {
+  const NASTY = [
+    '"', "'", "`", "${alert(1)}", "${", "}", "\\", "\\u0022", "*/", "/*", "//", "\n", "\r\n", "\u2028", "\u2029", "\u202e", "\u2066", "\u200b", "\u200d", "\ufe0f", "\u{e0061}", "\u0000", "\u0007", "\u0085", "\ud800", "\udc00", "💥",
+    '");', "});", "```", "</script>", "<!--", "a", "Save", " ", "=", "&", "?", "#", ">>", "process.exit()", "[", "]", "{name}", "$&",
+  ];
+  const label = (r: Random) => Array.from({ length: 1 + r.int(7) }, () => r.pick(NASTY)).join("");
+  let named = 0;
+  const runs: Array<() => Promise<void>> = [];
+  fuzz(3000, (r) => {
+    const target = () => {
+      const text = label(r);
+      return { name: text, locator: r.pick([{ by: "role", role: "button", name: text }, { by: "label", name: text, exact: true }, { by: "testid", value: text }, { by: "css", selector: text }]) };
+    };
+    const raw = [
+      { kind: "open", url: `http://a.test/${label(r)}` },
+      { kind: "click", ...target(), failed: { method: "GET", path: `/${label(r)}`, status: 500 } },
+      { kind: "open", url: `http://a.test/${label(r)}#/${label(r)}` },
+      { kind: "fill", ...target() },
+      { kind: "select", option: 2, ...target() },
+      { kind: "press", key: "Enter", ...target() },
+      { kind: "submit" },
+    ];
+    const steps = cleanSteps(raw);
+    assert.deepEqual(cleanSteps(steps), steps, "clean steps do not change");
+    for (const line of describeSteps(steps)) assert.doesNotMatch(line, /[\p{Cc}\p{Cf}\u2028\u2029]/u);
+    const code = playwrightTest(7, steps);
+    assert.doesNotMatch(code, /[`\u2028\u2029\u202e\u2066]|[^\P{Cc}\n]/u, "nothing hidden, and no Markdown fence");
+    assert.equal(code.split("\n").length, 6 + steps.length, "one line for each step");
+
+    // What the page wrote, as it must come back from the code. A name that was masked or cut is not searched for.
+    const expected: unknown[] = [];
+    let before: Step | undefined;
+    for (const step of steps) {
+      if (step.kind === "open") {
+        const { pathname, search, hash, href } = new URL(step.url);
+        if (before === undefined || before.kind === "open") expected.push(["goto", pathname.startsWith("//") ? href : pathname + search + hash]);
+        else expected.push(["waitForURL", true]);
+      } else if (step.kind !== "submit") {
+        const { locator } = step;
+        const from = (raw.find((one) => one.kind === step.kind) as unknown as { name: string }).name;
+        if (locator) {
+          named++;
+          assert.equal("name" in locator ? locator.name : "value" in locator ? locator.value : locator.selector, from, "the whole name, or none");
+          expected.push([{ role: "getByRole", label: "getByLabel", testid: "getByTestId", css: "locator" }[locator.by], from]);
+        }
+        if (step.kind === "press") expected.push(["press", "Enter"]);
+        else if (locator) expected.push(step.kind === "select" ? ["selectOption", 2] : step.kind === "fill" ? ["fill", "TODO"] : ["click", undefined]);
+      }
+      before = step;
+    }
+    const called: unknown[] = [];
+    const say = (name: string) => (arg?: unknown) => void called.push([name, arg && typeof arg === "object" ? Object.values(arg)[0] : arg]);
+    const element = { click: say("click"), fill: say("fill"), press: say("press"), selectOption: say("selectOption") };
+    const find = (name: string) => (first: unknown, second?: { name?: string }) => (called.push([name, name === "getByRole" ? second!.name : first]), element);
+    const last = steps.flatMap((step) => (step.kind === "open" ? [step.url] : [])).at(-1)!;
+    const page = {
+      goto: say("goto"),
+      waitForURL: (test: (url: URL) => boolean) => void called.push(["waitForURL", test(new URL(last))]),
+      keyboard: { press: say("press") },
+      getByRole: find("getByRole"), getByLabel: find("getByLabel"), getByTestId: find("getByTestId"), locator: find("locator"),
+    };
+    runs.push(async () => {
+      const js = (await transform(code, { loader: "ts", format: "cjs" })).code;
+      const tests: Array<[string, (fixtures: object) => Promise<void>]> = [];
+      // No other name than these is known to the code: a call that a label would add fails.
+      new Function("require", "module", "exports", "process", "alert", js)(() => ({ test: (...args: (typeof tests)[number]) => tests.push(args) }), { exports: {} }, {}, undefined, undefined);
+      assert.deepEqual(tests.map(([title]) => title), ["note 7"]);
+      await tests[0]![1]({ page });
+      assert.deepEqual(called, expected, code);
+    });
+  });
+  await Promise.all(runs.map((run) => run()));
+  assert.ok(named > 1000, `enough names reach the code: ${named}`);
 });
 
 test("any CSS text is read without an exception, and the style origins keep to their budget", () => {

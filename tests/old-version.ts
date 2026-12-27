@@ -148,6 +148,18 @@ try {
   assert.equal(ignored?.thread?.annotation.priority, undefined, "it returns the note without a priority: the page then says to update it");
   assert.equal((await host.get(urgent.id))!.annotation.comment, "Autre");
 
+  // It takes a note with recorded steps, which it does not know: it drops them, and says nothing of them.
+  const { schemaVersion: _version, ...recorded } = { ...sampleNote("01JD8000000000000000000008"), schemaVersion: 1, comment: "Avec des étapes", steps: [{ kind: "open", url: "http://localhost:3000/prix" }, { kind: "click", name: "Acheter" }] };
+  const pngs = { zone: PNG.toString("base64"), context: PNG.toString("base64") };
+  assert.ok((await oldHost({ type: "create", annotation: recorded, pngs })).some((a) => a.type === "created" && a.thread?.annotation.comment === "Avec des étapes"));
+  assert.equal((await host.get(recorded.id))!.annotation.steps, undefined);
+  // The same note, written by this version: it reads it.
+  const ours = sampleNote("01JD8000000000000000000009");
+  await host.create({ ...ours, steps: [{ kind: "open", url: "http://localhost:3000/prix" }] }, { zone: PNG, context: PNG });
+  const listedAgain = await oldHost({ type: "sync" });
+  assert.ok(JSON.stringify(listedAgain).includes(ours.id), "the note with steps is read");
+  assert.equal((await host.get(ours.id))!.annotation.steps?.length, 1, "and keeps its steps");
+
   // It refuses a reply it does not know, and the note is unchanged: the page then says to update it.
   const refused = await oldHost({ type: "reply", id: note.id, turnId: "01JD8000000000000000000004", resolvedAt: last, text: "Encore" });
   assert.ok(refused.some((a) => a.type === "rejected" && a.reason === "invalid message"), JSON.stringify(refused));

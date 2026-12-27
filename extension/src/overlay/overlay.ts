@@ -10,6 +10,7 @@ import { lastUndo, undoState } from "../../../src/core/changes.ts";
 import { canCheck, compareElement, type Check } from "../../../src/core/check.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import { parseTracker, trackerText } from "../../../src/core/issue.ts";
+import { cleanSteps, type RecordedStep, type Step } from "../../../src/core/steps.ts";
 import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { notesToSum, renderPrSummary } from "../../../src/core/pr-summary.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Priority, type Rect, type Resolution, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
@@ -22,6 +23,8 @@ import { DesignReview, isShown } from "./design-review.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
 import { EventsField } from "./events-field.ts";
+import { StepsField } from "./steps-field.ts";
+import { Recorder } from "./recorder.ts";
 import { changesView, compareView, pageCompare } from "./changes-view.ts";
 import { screensOf } from "./style-origin.ts";
 import { ticketView } from "./ticket-view.ts";
@@ -39,7 +42,7 @@ const CHECK_LABEL = { changed: "check.changed", same: "check.same", missing: "ch
 /** Who resolved the note, by its id: the name in the file is not signed. */
 const agentName = ({ author }: Resolution): string => (author.id === "codex" ? AGENT_NAMES.codex : "Claude");
 
-type Mode = "idle" | "picking" | "composing" | "comparing";
+type Mode = "idle" | "picking" | "composing" | "comparing" | "recording";
 
 function place(node: HTMLElement, rect: Rect): void {
   node.style.left = `${rect.x}px`;
@@ -63,6 +66,8 @@ function currentViewport(): Viewport {
 }
 
 const stateClass = stateOf;
+/** Chrome stops a service worker that hears nothing for 30 s: it would no longer see the page change. */
+const STAY_AWAKE_MS = 20_000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** What the capture "before" shows: the part of the page, its window then, and the size of the whole area if it is known. */
@@ -173,6 +178,11 @@ class Overlay {
   /** The screenshot of the reply being written in the card: thrown away when the card closes. */
   #replyDraft: string | null = null;
   #frame = 0;
+  /** Present during a recording only: it holds the listeners. */
+  #recorder: Recorder | null = null;
+  #awake = 0;
+  /** The recorded steps that wait for the next note. */
+  #steps: Step[] = [];
 
   constructor() {
     const sheet = new CSSStyleSheet();
@@ -209,6 +219,7 @@ class Overlay {
       setTarget: async (target) => {
         await ask({ type: "setTarget", target });
       },
+      record: () => this.#record([]),
       openSetup: () => void ask({ type: "openSetup" }),
       openExport: async () => {
         const reply = await ask({ type: "openExport" });
@@ -285,6 +296,18 @@ class Overlay {
       this.#review.stop(); // its results are those of the page before
       this.#setSite(this.#site);
     });
+    // The page leaves, or goes to the browser's memory: the recording goes on in the next one.
+    addEventListener("pagehide", () => {
+      if (!this.#endRecording()) return;
+      this.#bar.hidden = true;
+      this.#mode = "idle";
+    });
+    addEventListener("pageshow", (e) => {
+      if (!e.persisted) return;
+      this.#port?.disconnect(); // Chrome closed it when the page left
+      this.#port = null;
+      void this.resume();
+    });
     // Fallback if the port is closed (service worker asleep): the saved choice changes here too.
     chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes[LANG_KEY];
@@ -310,23 +333,44 @@ class Overlay {
   }
 
   async toggle(): Promise<void> {
-    if (this.#mode === "idle") {
-      this.#listen();
-      const status = await ask({ type: "status" });
-      if (status.ok && status.type === "status") this.#applyLang(status.lang);
-      this.#menu.setCanSend(status.ok && status.type === "status" && status.native);
-      this.#menu.setHostMissing(status.ok && status.type === "status" && status.missing);
-      await this.#refresh();
-      this.#startPicking();
-      void this.#menu.refreshTargets(); // says which agents the buttons name
-      // A page still loading does not show the fix yet: opening the card will take the capture.
-      if (document.readyState === "complete") {
-        void this.#captureAfter(this.#notes);
-        this.#checkPins();
-      } else addEventListener("load", () => this.#checkPins(), { once: true });
-    } else {
-      this.#stop();
+    if (this.#mode === "recording") await this.#stopRecording();
+    else if (this.#mode !== "idle") this.#stop();
+    else if (!(await this.resume())) {
+      await this.#start();
+      const count = this.#steps.length;
+      if (count > 0) this.#showBar(() => t("overlay.stepsKept", { count }), true);
     }
+  }
+
+  /** Goes on with the recording of this tab, begun in another page. false: there is none. */
+  async resume(): Promise<boolean> {
+    this.#listen();
+    const reply = await ask({ type: "steps" });
+    if (this.#mode === "recording") return true; // asked twice
+    if (!reply.ok || reply.type !== "steps") return false;
+    if (!reply.recording) {
+      this.#steps = cleanSteps(reply.steps);
+      return false;
+    }
+    this.#record(reply.steps);
+    const status = await ask({ type: "status" });
+    if (status.ok && status.type === "status") this.#applyLang(status.lang);
+    return true;
+  }
+
+  async #start(): Promise<void> {
+    const status = await ask({ type: "status" });
+    if (status.ok && status.type === "status") this.#applyLang(status.lang);
+    this.#menu.setCanSend(status.ok && status.type === "status" && status.native);
+    this.#menu.setHostMissing(status.ok && status.type === "status" && status.missing);
+    await this.#refresh();
+    this.#startPicking();
+    void this.#menu.refreshTargets(); // says which agents the buttons name
+    // A page still loading does not show the fix yet: opening the card will take the capture.
+    if (document.readyState === "complete") {
+      void this.#captureAfter(this.#notes);
+      this.#checkPins();
+    } else addEventListener("load", () => this.#checkPins(), { once: true });
   }
 
   /**
@@ -359,9 +403,15 @@ class Overlay {
   }
 
   #stop(): void {
+    this.#clearSteps();
+    this.#hide("idle");
+  }
+
+  /** Leaves the page to the person: only the bar of a recording stays. */
+  #hide(mode: "idle" | "recording"): void {
     this.#discardDraft();
     this.#closePanel();
-    this.#mode = "idle";
+    this.#mode = mode;
     this.#layer.classList.remove("active");
     this.#highlight.hidden = true;
     this.#drag.hidden = true;
@@ -375,7 +425,48 @@ class Overlay {
     this.#dragging = false;
   }
 
+  // ------------------------------------------------------- recording
+
+  /** steps: those of the pages before this one. */
+  #record(steps: RecordedStep[]): void {
+    this.#hide("recording");
+    this.#steps = [];
+    this.#recorder = new Recorder(this.#host, steps, (now, full) => {
+      if (full) return void this.#stopRecording(true);
+      void ask({ type: "keepSteps", steps: now, recording: true });
+      this.#showBar(() => t("overlay.recording", { count: now.length }), false);
+    });
+    this.#awake = setInterval(() => void ask({ type: "steps" }), STAY_AWAKE_MS) as unknown as number;
+    this.#recorder.start();
+  }
+
+  /** Gives the steps, or null when no recording is in progress. */
+  #endRecording(): RecordedStep[] | null {
+    const steps = this.#recorder?.stop() ?? null;
+    this.#recorder = null;
+    clearInterval(this.#awake);
+    return steps;
+  }
+
+  /** "Stop", Alt+C or the 30th step (full): the person then marks what is wrong. */
+  async #stopRecording(full = false): Promise<void> {
+    const steps = this.#endRecording();
+    if (!steps) return;
+    this.#bar.hidden = true;
+    const reply = await ask({ type: "stopSteps", steps });
+    this.#steps = cleanSteps(reply.ok && reply.type === "steps" ? reply.steps : steps);
+    await this.#start();
+    const count = this.#steps.length;
+    this.#showBar(() => t(full ? "overlay.stepsFull" : "overlay.stepsRecorded", { count }), true);
+  }
+
+  #clearSteps(): void {
+    if (this.#steps.length > 0) void ask({ type: "clearSteps" });
+    this.#steps = [];
+  }
+
   #onKey(event: KeyboardEvent): void {
+    if (this.#mode === "recording") return; // a step like another
     if (!event.isTrusted || event.key !== "Escape") return;
     if (this.#mode === "idle" && !this.#panel) return;
     event.preventDefault();
@@ -717,6 +808,12 @@ class Overlay {
       panel.classList.remove("wide");
     }
     const events = new EventsField(await reading, (ids) => ask({ type: "events", excerpts: true, ids }), () => field.focus());
+    // A removed line stays out, even if this note is cancelled.
+    const steps = new StepsField(this.#steps, (left) => {
+      this.#steps = left;
+      void ask(left.length > 0 ? { type: "keepSteps", steps: left.map((step) => ({ ...step, at: 0 })), recording: false } : { type: "clearSteps" });
+      field.focus();
+    });
     // Escape during decoding: the person has left.
     if (this.#mode !== "composing") {
       this.#discardDraft();
@@ -745,7 +842,7 @@ class Overlay {
     const copy = el("button", "ghost", t("copy.button"));
     copy.type = "button";
     actions.append(cancel, copyImage, copy, save);
-    panel.append(bar, capture, field.element, priority.element, events.element, screens, hint, actions);
+    panel.append(bar, capture, field.element, priority.element, steps.element, events.element, screens, hint, actions);
 
     copyImage.addEventListener("click", async (e) => {
       if (!e.isTrusted) return;
@@ -787,6 +884,7 @@ class Overlay {
         priority: priority.value(),
         strokes: pad?.strokes ?? [],
         events: events.attached,
+        steps: steps.steps,
       });
       save.disabled = copy.disabled = false;
       if (!reply.ok || reply.type !== "saved") {
@@ -795,6 +893,7 @@ class Overlay {
         return;
       }
       this.#draftId = null;
+      this.#clearSteps();
       this.#upsert(reply.note);
       this.#startPicking();
       const seq = reply.note.annotation.seq;
@@ -938,6 +1037,15 @@ class Overlay {
 
   #renderBar(): void {
     this.#bar.replaceChildren(el("span", "", this.#barMessage?.() ?? ""));
+    this.#bar.classList.toggle("recording", this.#recorder !== null);
+    if (this.#recorder) {
+      const stop = el("button", "", t("overlay.stopRecording"));
+      stop.type = "button";
+      stop.addEventListener("click", (e) => {
+        if (e.isTrusted) void this.#stopRecording();
+      });
+      this.#bar.append(stop);
+    }
     if (this.#barKey) {
       const key = el("span", "key-hint");
       key.append(el("kbd", "", t("overlay.escKey")), document.createTextNode(t("overlay.toExit")));
@@ -998,7 +1106,10 @@ class Overlay {
       else this.#menu.notify(push.text);
     });
     port.onDisconnect.addListener(() => {
+      if (this.#port !== port) return;
       this.#port = null;
+      // The service worker restarted: without a port, it would not know that the page changes.
+      if (this.#recorder && chrome.runtime?.id) this.#listen();
     });
   }
 

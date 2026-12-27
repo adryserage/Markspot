@@ -90,6 +90,34 @@
   pointer-events: none;
 }
 
+/* During a recording, the page is the person's again: the bar is all that is left, and its button works. */
+.bar.recording {
+  pointer-events: auto;
+}
+
+.bar.recording::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff4d42;
+}
+
+.bar.recording button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--marker);
+  color: var(--ink);
+  font: 700 14px/1.4 var(--font);
+  cursor: pointer;
+}
+
+.bar.recording button:hover {
+  background: var(--paper);
+}
+
 .key-hint {
   color: #c9ccd6;
   white-space: nowrap;
@@ -697,6 +725,10 @@ button:focus-visible,
   flex: none;
 }
 
+.menu-record {
+  margin-bottom: 8px;
+}
+
 .menu-panel > .menu-list {
   flex: 0 1 auto;
   min-height: 90px;
@@ -1042,6 +1074,16 @@ button.small {
 
 .events li + li {
   border-top: 1px solid var(--line);
+}
+
+.steps ol {
+  max-height: 130px;
+  margin: 4px 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  list-style: none;
 }
 
 .events code {

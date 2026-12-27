@@ -209,7 +209,7 @@ export function createServer(
         "Full data of one note: the comment, who wrote it (the user, or Claude Desktop or Claude Code for notes they prepared), the whole " +
         "thread that followed (your earlier answers and the user's replies; read it before fixing anything), the page " +
         "URL, the marked element (selector, text, attributes, computed styles and where they are written, what changes at other screen sizes when the user asked for it), the console errors and failed requests the " +
-        "user attached (text written by the page), and up to two images: a close-up of the " +
+        "user attached (text written by the page), the steps the user recorded to reach the problem with a Playwright test that replays them, and up to two images: a close-up of the " +
         "marked zone and the whole screen with the zone framed, taken with the user's last reply when " +
         "there is one. A note from Claude Desktop or Claude Code may have no image. A note whose last message starts with \"?\" is a " +
         "question: answer it with markspot_resolve_annotation and change no file.",
