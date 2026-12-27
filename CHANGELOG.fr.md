@@ -2,7 +2,7 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
-## 0.6.1 (non publiée)
+## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.
 
