@@ -42,6 +42,37 @@ test("a value that reaches a limit says that it is cut", () => {
   assert.equal(resolveVars("var(--a, 1px)", vars({ "--a": "2px" })).cut, false);
 });
 
+test("at the limit of lookups, a fallback is read or the value says that it is cut", () => {
+  /** --x1 sends to --x2, and so on to --xn, which is not set: n lookups. */
+  const chain = (n: number, last: Record<string, string> = {}) => ({ ...Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [`--x${i + 1}`, `var(--x${i + 2})`])), ...last });
+  const text = (n: number, value = "var(--x1, 1px)") => {
+    const { text, cut } = resolveVars(value, vars(chain(n)));
+    return cut ? "cut" : text;
+  };
+  assert.deepEqual([59, 60, 61].map((n) => text(n)), ["1px", "1px", "cut"], "never without a value when the fallback gives one");
+  assert.deepEqual([58, 59, 60].map((n) => text(n, "var(--x1, var(--y, 1px))")), ["1px", "1px", "cut"], "a variable in the fallback is one lookup more");
+  assert.deepEqual([59, 60].map((n) => text(n, "var(--x1)")), [null, null], "no fallback: no value, and all of it was read");
+  // The browser has the last word on the last variable that can be read too.
+  const shown = (n: number) => resolveVars("var(--x1)", vars(chain(n, { [`--x${n}`]: "1px" }), { [`--x${n}`]: "2px" }));
+  assert.deepEqual([59, 60].map((n) => shown(n).text), ["2px", "2px"]);
+  assert.equal(shown(61).cut, true);
+});
+
+test("a variable is told its final text once, a circle and a cut value that they have none", () => {
+  const told: [string, string | null][] = [];
+  const watched = (all: Record<string, string>): Lookup => {
+    const lookup: Lookup = (name) => (Object.hasOwn(all, name) ? { value: all[name]!, settled: (text) => void told.push([name, text]), next: lookup } : null);
+    return lookup;
+  };
+  assert.equal(resolveVars("var(--a) var(--self, 3px)", watched({ "--a": "var(--b)", "--b": "calc(var(--c) * 2)", "--c": "1px", "--self": "var(--self)" })).text, "calc(1px * 2) 3px");
+  assert.deepEqual(told, [["--c", "1px"], ["--b", "calc(1px * 2)"], ["--a", "calc(1px * 2)"], ["--self", null]]);
+  told.length = 0;
+  const long = Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`--v${i}`, `var(--v${i + 1})`]));
+  assert.equal(resolveVars("var(--v0)", watched(long)).cut, true);
+  assert.equal(told.length, 60, "each variable once, within the limit");
+  assert.deepEqual(told.at(-1), ["--v0", null], "what is cut is not known");
+});
+
 test("the fallback is used only when the variable has no value", () => {
   assert.deepEqual(resolveChain("var(--a, 4px)", vars({})), ["--a → (no value) → 4px (fallback)"]);
   assert.deepEqual(resolveChain("var(--a, 4px)", vars({ "--a": "8px" })), ["--a → 8px"]);

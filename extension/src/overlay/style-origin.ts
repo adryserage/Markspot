@@ -280,12 +280,12 @@ function readerOf(element: Element, { index, registered }: Rules, shown: boolean
         const written = found?.style.getPropertyValue(name).trim() ?? "";
         const property = registered.get(name);
         if (found && !KEYWORD.test(written)) {
-          // Refused by its @property, or without a value, the variable takes another one than its text.
-          if (property) {
-            const { text } = resolveVars(written, lookupFrom(at));
+          // Refused by its @property, or without a value, the variable takes another one than its text. Told by the
+          // resolution that asked for it, which knows the circles and counts the lookups.
+          const settled = property && ((text: string | null) => {
             if (text === null || KEYWORD.test(text) || (property.syntax !== "*" && !CSS.supports(TAKES[property.syntax] ?? "", text))) doubt = true;
-          }
-          return { value: written, next: lookupFrom(at) };
+          });
+          return { value: written, ...(settled ? { settled } : {}), next: lookupFrom(at) };
         }
         if (/^initial$/i.test(written)) return property?.initial ? { value: property.initial, next: lookupFrom(at) } : null;
         if (at.parentElement && (property?.inherits !== false || /^inherit$/i.test(written))) continue;

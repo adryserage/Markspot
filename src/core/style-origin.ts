@@ -113,8 +113,9 @@ function varsOf(value: string): VarUse[] {
  * Finds the declaration of a variable, null when it has none. next looks from where that declaration
  * applies: a variable of :root reads the others in :root. The same place must give the same function.
  * computed: what the browser gives for it, "" when it has no value or an empty one.
+ * settled: called with the text of the variable once its own variables are replaced, null when it has none or when it is not known.
  */
-export type Lookup = (name: string) => { value: string; computed?: string; next: Lookup } | null;
+export type Lookup = (name: string) => { value: string; computed?: string; settled?: (text: string | null) => void; next: Lookup } | null;
 
 const MAX_LOOKUPS = 60;
 const MAX_TEXT = 5000;
@@ -174,16 +175,18 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
       // Every variable of a circle has no value, even with a fallback in the circle.
       if (inner.loop <= depth) result.text = null;
       if (inner.loop >= depth) result.loop = Infinity;
+      found.settled?.(result.text);
       // The browser has the last word: a sheet that cannot be read may have changed the variable.
       const computed = found.computed?.trim();
       // For a variable, "initial" is not a text: it takes its value away, unless @property gives it one.
       const gone = result.text !== null && (/^initial$/i.test(squeeze(result.text)) || (computed === "" && squeeze(result.text) !== ""));
       if (gone) result = { ...result, text: null, steps: [...result.steps, "(no value)"] };
-      if (computed && left > 0 && (result.text === null || squeeze(result.text) !== squeeze(computed))) {
+      if (computed && (result.text === null || squeeze(result.text) !== squeeze(computed))) {
         result = { text: computed, loop: Infinity, steps: [computed], lines: [] };
       }
     }
-    if (fallback === null || left <= 0 || (result.text !== null && path.length === 0)) return result;
+    // After the last lookup a fallback is still read: its text needs none. Once one was refused, the value is cut anyway.
+    if (fallback === null || left < 0 || (result.text !== null && path.length === 0)) return result;
     const other = read(fallback, from);
     // A fallback counts for a circle even when it is not used. Inside a circle, it changes nothing.
     if (result.text !== null) return other.loop < Infinity ? { text: null, loop: other.loop, steps: ["(circular)"], lines: [] } : result;

@@ -13,6 +13,8 @@ import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension
 import { assertTyping, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const box = "height: 30px; background: #eee";
+/** Registered variables that each send to the next one: checked one after the other, 2 to this power otherwise. */
+const LINKS = 30;
 const MAIN = `<!doctype html><title>Screens</title>
 <style>
   @import "/narrow.css" (max-width: 500px);
@@ -50,8 +52,14 @@ const MAIN = `<!doctype html><title>Screens</title>
   @media (max-width: 500px) { #contained { gap: 2px } }
   @media (max-width: 375px) { #exact { opacity: 0.3 } }
   @container (min-width: 1px) { #contained { opacity: 0.4 } }
+  @property --loop { syntax: "<length>"; inherits: false; initial-value: 1px }
+  #circle { gap: 1px }
+  @media (max-width: 500px) { #circle { --loop: var(--loop); width: var(--loop); gap: 2px } }
+  ${Array.from({ length: LINKS }, (_, i) => `@property --r${i} { syntax: "<length>"; inherits: false; initial-value: 0px } #chained { --r${i}: ${i + 1 < LINKS ? `var(--r${i + 1})` : "4px"} }`).join("\n  ")}
+  #chained { letter-spacing: var(--r0) }
+  @media (max-width: 500px) { #chained { --r${LINKS - 1}: 6px } }
 </style>
-${["card", "token", "imported", "loses", "same", "part", "registered", "dark", "gone", "exact", "invalid", "turned", "sides", "importing", "linking"].map((id) => `<div id="${id}" class="${id}" style="${box}">${id}</div>`).join("\n")}
+${["card", "token", "imported", "loses", "same", "part", "registered", "dark", "gone", "exact", "invalid", "turned", "sides", "importing", "linking", "circle", "chained"].map((id) => `<div id="${id}" class="${id}" style="${box}">${id}</div>`).join("\n")}
 <div id="parent"><div id="inherits" style="${box}">inherits</div></div>
 <div style="container-type: inline-size"><div id="contained" style="${box}">contained</div></div>
 <div id="hosted" style="${box}"><template shadowrootmode="closed"><style>@media (max-width: 500px) { :host { display: none } }</style>hosted</template></div>`;
@@ -164,6 +172,8 @@ try {
   assert.deepEqual(await narrow("invalid"), [[], "partial"], "values that the browser refuses are not given");
   assert.deepEqual(await narrow("turned"), [[["gap", "1px", "2px"]], "partial"], "the sides are not compared when the text turns");
   assert.deepEqual(await narrow("sides"), [[["margin-top", "10px", "20px"], ["margin-right", "10px", "20px"], ["margin-bottom", "10px", "20px"]], undefined], "a side that another rule gives is not in the shorthand");
+  assert.deepEqual(await narrow("circle"), [[["gap", "1px", "2px"]], "partial"], "a registered variable set to itself: that style alone is not given");
+  assert.deepEqual(await narrow("chained"), [[["letter-spacing", "4px", "6px"]], undefined], "a chain of registered variables is read once");
   const add = (html: string) => page.evaluate((text) => document.body.insertAdjacentHTML("beforeend", text), html);
   assert.deepEqual(await narrow("importing", () => add('<style id="late">@import "/never.css" (max-width: 500px);</style>')), [[], "partial"], "an @import still loading");
   await page.evaluate(() => document.getElementById("late")!.remove());
