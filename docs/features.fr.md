@@ -84,6 +84,21 @@ Une note plus ancienne, ou une session qui ne donne pas ses changements, ne mont
 
 Dans la fiche d'une note réglée, « Répondre » prend une nouvelle capture de l'élément, avec les mêmes masques que la première, et la montre au-dessus d'un champ. Écris ce qui ne va toujours pas, puis Entrée ou « Renvoyer à Claude » (« Renvoyer à l'agent » quand Codex est installé ou écoute) : la note est de nouveau ouverte avec tout son fil (ton commentaire, les réponses de Claude, les tiennes), et elle part à la session choisie dans « Envoyer à ». Si aucune session n'écoute, la réponse est gardée et le menu le dit : envoie la note plus tard avec « Envoyer à Claude ». « Annuler », Échap ou la fermeture de la fiche jettent la réponse et sa capture. Quand l'élément n'est pas à l'écran, la réponse part sans capture et la fiche le dit. Une demande d'annulation n'accepte pas de réponse : refais la demande depuis la fiche de la correction.
 
+### Suivre un ticket GitHub ou Linear
+
+Dans la fiche d'une note, « Lier un ticket » prend l'adresse d'un ticket qui existe déjà : `https://github.com/owner/repo/issues/42` ou `https://linear.app/…/issue/ABC-123`. La note garde ce lien. « Délier » le retire, sans rien changer au ticket.
+
+Rien ne sort de ton ordinateur tant que tu n'as pas coché « Synchroniser les notes de ce site avec leurs tickets ». Le choix se fait pour chaque site, sur chaque ordinateur. Ensuite :
+
+- quand une note liée est réglée, la réponse est ajoutée en commentaire au ticket, une seule fois, avec ton compte. Les secrets connus sont masqués, et le texte est dans un bloc de code : une mention ou un lien n'y a aucun effet ;
+- la fiche montre si le ticket est ouvert ou fermé, et ses trois derniers commentaires. Le ticket est lu quand tu ouvres la fiche, au plus une fois par minute ;
+- Markspot ne ferme jamais un ticket, et un ticket fermé ne règle pas la note. C'est à toi de le faire ;
+- Claude ne reçoit ni le lien ni les commentaires du ticket. Ce ne sont pas des messages de toi.
+
+Une note réglée avant la liaison, ou avant que tu actives la synchronisation, reste comme elle est : sa réponse ne part pas. Si le réseau ou l'accès manque, la note marche comme d'habitude et la fiche dit ce qui ne va pas. La réponse part à la prochaine ouverture de la fiche, ou quand le navigateur relance le programme local.
+
+Pour GitHub, Markspot passe par [GitHub CLI](https://cli.github.com) : installe-le et lance `gh auth login`. Pour Linear, crée une clé API personnelle dans Linear, puis lance `markspot linear login` dans un terminal et colle-la. La clé va dans le trousseau de ton système (sous Linux, il faut `secret-tool`). Avec `markspot link`, tout cela se passe sur l'ordinateur relié. GitHub Enterprise n'est pas pris en charge.
+
 ### Poser une question
 
 Une note, ou une réponse, qui commence par `?` est une question : « ? pourquoi ce bloc a-t-il une marge de 37 px ? ». Claude a pour consigne de répondre sur la pastille et de ne changer aucun fichier. C'est une consigne donnée à Claude, pas un verrou sur tes fichiers.
@@ -264,6 +279,7 @@ Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `in
 - `markspot uninstall` : défait chaque étape, puis supprime les notes et les dossiers de Markspot (un dossier de notes choisi avec `--data-dir` reste) ;
 - `markspot listen [--name <projet>] [--url <adresse>] [--timeout <secondes>]` : attend un envoi. Code 0 quand des notes arrivent, 2 après le délai (une heure par défaut, sans limite avec l'[écoute permanente](#écoute-permanente)) ;
 - `markspot link [--port <n>] [--url <adresse https>]` : prend les notes d'un navigateur sur un autre ordinateur. Affiche le lien à coller dans la page « Installation » ;
+- `markspot linear login` et `markspot linear logout` : garde ta clé API Linear dans le trousseau de ton système, ou la retire (voir [Suivre un ticket GitHub ou Linear](#suivre-un-ticket-github-ou-linear)) ;
 - `markspot launch [options de claude]` : ce que lance la fonction `claude` ajoutée par `install` (la question, puis claude avec ou sans Markspot) ;
 - `markspot claude [options de claude]` : lance Claude Code avec le canal Markspot, en mode « demande avant chaque commande » sauf si tu choisis un autre mode ;
 - `markspot mcp` et `markspot host` : lancés par Claude Code ou Codex et par le navigateur, jamais à la main.

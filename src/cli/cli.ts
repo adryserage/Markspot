@@ -7,12 +7,15 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { EXTENSION_ID, EXTENSION_ORIGIN, VERSION } from "../core/build.ts";
 import type { AnnotationId } from "../core/model.ts";
-import { currentPlatform } from "../core/paths.ts";
+import { currentPlatform, ticketSitesOf } from "../core/paths.ts";
 import type { WaitListener } from "../mcp/wait-listener.ts";
 import { runHost } from "../host/host.ts";
-import { loadConfig, openAgentStore, openHostStore } from "../store/store.ts";
+import { systemKeychain } from "../host/keychain.ts";
+import { runProgram, thisComputer } from "../host/program.ts";
+import { createTickets } from "../host/tickets.ts";
+import { loadConfig, openAgentStore, openHostStore, openTicketFiles, type HostStore, type StoreConfig } from "../store/store.ts";
 import { BROWSER_IDS, isBrowserId } from "./browsers.ts";
-import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, INSTALL_AGENTS, agentsLeft, doctor, install, installedAgents, isInstallAgent, readSettings, uninstall, type Context } from "./install.ts";
+import { CLI_LAUNCHER, DEFAULT_SETTINGS, HOST_STATUS_FILE, INSTALL_AGENTS, KEY_FILE, agentsLeft, doctor, install, installedAgents, isInstallAgent, readSettings, uninstall, type Context } from "./install.ts";
 import { stableNodePath } from "./launcher.ts";
 import { canOpen } from "./open-page.ts";
 import { installStatus } from "./status.ts";
@@ -49,6 +52,8 @@ const USAGE = `markspot ${VERSION}
   markspot link [--port <n>] [--url <https address>]
                                take the notes of a browser on another computer: shows a link to
                                paste in the extension's Setup page (works once, for 10 minutes)
+  markspot linear login        keep a Linear API key in this system's keychain, to sync notes with Linear issues
+  markspot linear logout       remove it
   markspot host <origin>       started by the browser, not by hand
 `;
 
@@ -131,6 +136,9 @@ function statusContext(): Promise<Context> {
   return context({});
 }
 
+const ticketsOf = (config: StoreConfig) => (store: HostStore) =>
+  createTickets({ store, files: openTicketFiles(config), settingsFile: ticketSitesOf(KEY_FILE), computer: thisComputer(), run: runProgram, request: fetch, keychain: systemKeychain() });
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   const log = (line: string) => console.log(line);
@@ -148,6 +156,7 @@ async function main(argv: string[]): Promise<number> {
         openStore: () => openHostStore(config),
         status: installStatus(config.dataDir, statusContext, installedAgents),
         agents: installedAgents,
+        tickets: ticketsOf(config),
       });
     }
     case "mcp": {
@@ -292,6 +301,7 @@ async function main(argv: string[]): Promise<number> {
             openStore: () => openHostStore(config),
             status: installStatus(config.dataDir, statusContext, installedAgents),
             agents: installedAgents,
+            tickets: ticketsOf(config),
           }),
       }).catch((error: NodeJS.ErrnoException) => {
         throw error.code === "EADDRINUSE" ? new Error(`port ${port} is taken: stop the other markspot link, or add --port <n>`) : error;
@@ -313,9 +323,16 @@ async function main(argv: string[]): Promise<number> {
       const { launch } = await import("./launch.ts");
       return launch(rest);
     }
+    case "linear": {
+      if (rest.length !== 1 || (rest[0] !== "login" && rest[0] !== "logout")) throw new Error("use markspot linear login, or markspot linear logout");
+      const { linearLogin, linearLogout } = await import("./linear.ts");
+      const computer = { settingsFile: ticketSitesOf(KEY_FILE), keychain: systemKeychain(), log };
+      await (rest[0] === "login" ? linearLogin({ ...computer, input: process.stdin, output: process.stderr }) : linearLogout(computer));
+      return 0;
+    }
     case "key": {
       // The dispatch key of this computer, to copy once to the other one (install --key-file).
-      const [{ readDispatchKey }, { KEY_FILE }] = await Promise.all([import("../store/dispatch.ts"), import("./install.ts")]);
+      const { readDispatchKey } = await import("../store/dispatch.ts");
       const key = await readDispatchKey(KEY_FILE);
       if (!key) {
         process.stderr.write(`markspot: no dispatch key in ${KEY_FILE}; run markspot install first\n`);

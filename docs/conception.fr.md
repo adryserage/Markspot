@@ -14,6 +14,7 @@ Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé 
 | Envoi à une session | aucun, la personne demande à Claude | « Envoyer à Claude » : envois signés (`src/store/dispatch.ts`), reçus par `markspot listen` ou par un canal de Claude Code (`src/mcp/channel.ts`) |
 | Confiance | `source.trust` | chaque note et chaque option sont signées avec une clé gardée hors du dossier des notes (`src/store/integrity.ts`) ; une note non signée a un auteur inconnu |
 | Transport | native messaging seulement | aussi `markspot link` : le même protocole en HTTP sur `127.0.0.1`, pour un autre ordinateur (`src/host/link-server.ts`) |
+| Tickets | aucun | une note peut être liée à un ticket GitHub ou Linear : `src/host/tickets.ts` est le seul code qui leur parle, éteint pour chaque site tant que la personne ne l'active pas. Il répond à des demandes et ne pousse rien : une ancienne extension prend une poussée inconnue pour une note supprimée |
 | Saisie du commentaire | champ dans la racine shadow fermée | iframe de l'extension, que la page ne peut pas lire (`compose-frame`) |
 | Captures | sans masquage | rectangles pleins sur ce qui semble sensible (`extension/src/overlay/masks.ts`, `capture.ts`) |
 | Erreurs de la page | rien | erreurs de console et requêtes échouées, gardées par un script du monde MAIN dès le premier Alt+C (`extension/src/page-hook.ts`), nettoyées et masquées par `src/core/page-events.ts`, sans permission nouvelle |
@@ -46,6 +47,8 @@ Qui écrit quoi :
 |---|---|---|
 | `local/<id>/annotation.json`, `zone.png`, `context.png` | hôte | une fois, par `rename` de `.staging/<id>/` |
 | `local/<id>/resolution.json` | un MCP | une fois, `link()` exclusif ; le premier gagne |
+| `local/<id>/ticket.json` | hôte | lien vers un ticket, signé ; remplacé par `rename` quand la personne le change |
+| `local/<id>/ticket-<marque>.<n>.json` | hôte | `link()` exclusif avant d'ajouter une réponse au ticket, puis remplacé une fois qu'elle y est. Un essai de plus de 10 minutes est suivi du numéro d'après, après une recherche sur le ticket |
 | suppression de `local/<id>/` | un MCP (`clear`) | `rename` vers `.trash/`, puis effacement |
 
 ## Types (src/core/model.ts)

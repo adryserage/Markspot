@@ -5,6 +5,7 @@
 // Each request carries a requestId that its reply repeats; pushes have none.
 
 import type { AnnotationId, CaptureKind, CaptureMeta, NewAnnotation, Thread, Turn } from "./model.ts";
+import type { TicketView } from "./ticket.ts";
 
 /** The coding agents that can listen. Absent wherever it is optional: Claude Code. */
 export const AGENTS = ["claude-code", "codex"] as const;
@@ -108,7 +109,13 @@ export type ExtensionToHost =
   | { type: "setDesktopSend"; requestId: number; on: boolean }
   /** The "Permanent listening" option, kept in the notes folder; "alwaysListen" answers both. */
   | { type: "getAlwaysListen"; requestId: number }
-  | { type: "setAlwaysListen"; requestId: number; on: boolean };
+  | { type: "setAlwaysListen"; requestId: number; on: boolean }
+  /** The ticket of this note: read on GitHub or Linear only if its site is turned on. "ticket" answers the three. */
+  | { type: "ticket"; requestId: number; id: AnnotationId }
+  /** The address of an issue, or null to unlink. */
+  | { type: "linkTicket"; requestId: number; id: AnnotationId; address: string | null }
+  /** origin: the site of the tab, which must also be the one of the note. The choice stays on the computer of the local program. */
+  | { type: "setTicketSync"; requestId: number; id: AnnotationId; origin: string; on: boolean };
 
 export type HostReply =
   | { type: "pong"; requestId: number; version: string; node: string }
@@ -131,6 +138,8 @@ export type HostReply =
   | { type: "wakeUp"; requestId: number; wakeUp: WakeUp }
   | { type: "desktopSend"; requestId: number; on: boolean }
   | { type: "alwaysListen"; requestId: number; on: boolean }
+  /** Never pushed: an older extension takes an unknown push for a removed note. */
+  | { type: "ticket"; requestId: number; ticket: TicketView }
   | { type: "rejected"; requestId: number | null; reason: string };
 
 export type HostPush =

@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { agentRecordOf, binDirOf, consumedDirOf, currentPlatform, pathsFor, type Paths, type Platform } from "../core/paths.ts";
+import { agentRecordOf, binDirOf, consumedDirOf, currentPlatform, pathsFor, ticketSitesOf, type Paths, type Platform } from "../core/paths.ts";
 import { HOST_NAME, type Agent } from "../core/protocol.ts";
 import { BROWSER_STEP } from "../core/setup.ts";
 import { BROWSER_IDS, hostTargets, isBrowserId, type BrowserId } from "./browsers.ts";
@@ -17,6 +17,8 @@ import { claudeCommand, realProbe } from "./claude-command.ts";
 import { launcherFor } from "./launcher.ts";
 import { openPage, waitTime } from "./open-page.ts";
 import { hasBlock, psBlock, rcTargets, removeBlock, shBlock, upsertBlock } from "./shell.ts";
+import { systemKeychain, type Keychain } from "../host/keychain.ts";
+import { readTicketSettings } from "../host/tickets.ts";
 import { newDispatchKey, readDispatchKey } from "../store/dispatch.ts";
 
 /** The agents of --agent, in the order of their steps. */
@@ -833,18 +835,25 @@ async function removeAgents(agents: InstallAgent[], ctx: Context, log: Log): Pro
 export async function uninstall(ctx: Context, log: Log): Promise<boolean> {
   const left = await removeAgents([...(ctx.removedAgents ?? []), ...[...ctx.agents].reverse()], ctx, log);
   await revertAll([...browserSteps(ctx), oldLaunchersStep(PATHS.dataDir)], log);
+  await removeLinearKey(ticketSitesOf(PATHS.keyFile), systemKeychain(), log);
   await removeLeftovers(PATHS, ctx.dataDir, log);
   return left.length === 0;
 }
 
+/** The key that `markspot linear login` put in the system's keychain. Without a login here, the keychain is left alone. */
+export async function removeLinearKey(settingsFile: string, keychain: Keychain, log: Log): Promise<void> {
+  if (!(await readTicketSettings(settingsFile)).linear) return;
+  await keychain.remove().then(() => log("removed  Linear key"), (error: Error) => log(`skipped  Linear key: ${error.message}`));
+}
+
 /**
- * After the steps: the notes, the consumed dispatches and Markspot's folders.
+ * After the steps: the notes, the consumed dispatches, the sites that follow their tickets and Markspot's folders.
  * A notes folder chosen with --data-dir may be used by another computer: it stays.
  * The configuration folder and the key's folder are only removed when empty, because on Linux
  * the configuration folder can hold other files (the extension's private key).
  */
 export async function removeLeftovers(paths: Paths, customDataDir: string | undefined, log: Log): Promise<void> {
-  for (const dir of [paths.dataDir, consumedDirOf(paths.keyFile)]) {
+  for (const dir of [paths.dataDir, consumedDirOf(paths.keyFile), ticketSitesOf(paths.keyFile)]) {
     if (!(await exists(dir))) continue;
     try {
       await rm(dir, { recursive: true, force: true });

@@ -2,6 +2,14 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## Unreleased
+
+After the update, run `markspot install`.
+
+### Added
+
+- Link a note to a GitHub or Linear issue from its card. If you turn the sync on for the site, the reply is added to the issue once when the note is resolved, and the card shows whether the issue is closed and its last comments. Off by default. GitHub goes through `gh`; for Linear, run `markspot linear login`. ([#149](https://github.com/adryserage/Markspot/issues/149))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.

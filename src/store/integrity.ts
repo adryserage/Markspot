@@ -54,6 +54,30 @@ export const signResolution = (key: Buffer, id: string, r: Pick<Resolution, "res
 export const resolutionSigned = (key: Buffer | null | undefined, id: string, raw: unknown): boolean =>
   Boolean(key) && same((raw as { sig?: unknown } | null)?.sig, signResolution(key!, id, raw as Resolution));
 
+/** The answer of a note, apart from its changes: only a signed one goes to the ticket. An older version neither writes nor reads it. */
+export const signReply = (key: Buffer, id: string, { resolvedAt, author, reply }: Pick<Resolution, "resolvedAt" | "author" | "reply">) =>
+  hmac(key, ["markspot-reply-v1", id, resolvedAt, author.kind, author.id, author.name, reply]);
+
+export function replySigned(key: Buffer | null | undefined, id: string, raw: unknown): boolean {
+  const { replySig, author } = raw as { replySig?: unknown; author?: unknown };
+  return Boolean(key) && typeof author === "object" && author !== null && same(replySig, signReply(key!, id, raw as Resolution));
+}
+
+/** The link from a note to its ticket: it says where the answers go, so nobody else may write it. */
+export const signTicketLink = (key: Buffer, id: string, { url, origin, at }: { url: string; origin: string; at: string }) =>
+  hmac(key, ["markspot-ticket-link-v1", id, url, origin, at]);
+
+export const ticketLinkSigned = (key: Buffer | null | undefined, id: string, link: { url: string; origin: string; at: string; sig: string }): boolean =>
+  Boolean(key) && same(link.sig, signTicketLink(key!, id, link));
+
+/** One answer on one ticket, in hexadecimal: the same on each of the person's computers, and nobody else can guess it. */
+export const ticketMark = (key: Buffer, id: string, resolvedAt: string, url: string): string =>
+  createHmac("sha256", key).update(JSON.stringify(["markspot-ticket-mark-v1", id, resolvedAt, url.toLowerCase()]), "utf8").digest("hex").slice(0, 32);
+
+export const signTicketSent = (key: Buffer, mark: string) => hmac(key, ["markspot-ticket-sent-v1", mark]);
+
+export const ticketSent = (key: Buffer | null | undefined, mark: string, sig: unknown): boolean => Boolean(key) && same(sig, signTicketSent(key!, mark));
+
 /** An option of the folder (automatic wake-up, sending by Claude Desktop or Claude Code): it wakes sessions, so it is signed. */
 export const signOption = (key: Buffer, name: string, value: unknown) => hmac(key, ["markspot-option-v1", name, value]);
 

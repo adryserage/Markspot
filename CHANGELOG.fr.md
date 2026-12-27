@@ -2,6 +2,14 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## Non publié
+
+Après la mise à jour, lance `markspot install`.
+
+### Ajouts
+
+- Lie une note à un ticket GitHub ou Linear depuis sa fiche. Si tu actives la synchronisation pour le site, la réponse est ajoutée une fois au ticket quand la note est réglée, et la fiche montre si le ticket est fermé et ses derniers commentaires. Éteint par défaut. GitHub passe par `gh` ; pour Linear, lance `markspot linear login`. ([#149](https://github.com/adryserage/Markspot/issues/149))
+
 ## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.

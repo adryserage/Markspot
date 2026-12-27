@@ -18,6 +18,7 @@ import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
 import { EventsField } from "./events-field.ts";
 import { changesView, compareView } from "./changes-view.ts";
+import { ticketView } from "./ticket-view.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
 import { commentForm, el, NotesMenu, stateLabel, stateOf } from "./menu.ts";
@@ -1206,7 +1207,7 @@ class Overlay {
         if (!e.isTrusted) return;
         disarm();
         problem.hidden = true;
-        void this.#startReply(note, panel, [shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions]);
+        void this.#startReply(note, panel, [shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), ...(ticket ? [ticket] : []), target, actions]);
       });
     }
     let png: string | null = null;
@@ -1256,10 +1257,19 @@ class Overlay {
       );
     };
     showUndo();
+    // A queued note is not with the local program yet, and a request to undo is not work to follow elsewhere.
+    const ticket = note.pending || annotation.undoes ? null : ticketView(annotation, {
+      // Escape closes the address field first, and a change of the note does not take the card away meanwhile.
+      opened: (cancel) => void (this.#cardCancel = cancel),
+      closed: (cancel) => {
+        if (this.#cardCancel === cancel) this.#cardCancel = null;
+      },
+      escape: () => this.#escape(),
+    });
     const actions = el("div", "actions");
     actions.append(...(replyButton ? [replyButton] : []), copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
     head.append(el("span", "grip"));
-    panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
+    panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), ...(ticket ? [ticket] : []), target, actions, problem);
     this.#openPanel(
       panel,
       () => {

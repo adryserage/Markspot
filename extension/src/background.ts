@@ -442,6 +442,9 @@ async function setupState(full: boolean): Promise<SetupState> {
   };
 }
 
+/** The local program reads the ticket, and may add an answer to it first: more than the usual timeout. */
+const TICKET_TIMEOUT_MS = 60_000;
+
 /** A note's page. The queue first: a note that leaves it is already in threads. */
 async function pageOf(id: AnnotationId): Promise<string | undefined> {
   const find = async () => ((await allAnnotations()).find((a) => a.id === id) ?? threads.get(id)?.annotation)?.page.url;
@@ -629,6 +632,22 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     case "undo":
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
       return askUndo(request.id, request.resolvedAt, sender.url);
+    case "ticket": {
+      const reply = threads.has(request.id) ? await host.request({ type: "ticket", id: request.id }, TICKET_TIMEOUT_MS).catch(() => null) : null;
+      return { ok: true, type: "ticket", ticket: reply?.type === "ticket" ? reply.ticket : null };
+    }
+    case "linkTicket":
+    case "setTicketSync": {
+      const reply = await host.request(
+        request.type === "linkTicket"
+          ? { type: "linkTicket", id: request.id, address: request.address?.slice(0, 2000) ?? null }
+          : { type: "setTicketSync", id: request.id, origin: new URL(sender.url!).origin, on: request.on },
+        TICKET_TIMEOUT_MS,
+      );
+      if (reply.type === "ticket") return { ok: true, type: "ticket", ticket: reply.ticket };
+      const reason = reply.type === "rejected" ? reply.reason : "";
+      return { ok: false, error: t(reason === "not a ticket" ? "worker.notATicket" : reason === "no dispatch key" ? "worker.noDispatchKey" : reason === "note not found" ? "worker.noteNotFound" : "worker.refused") };
+    }
     case "targets": {
       if (!__MARKSPOT_NATIVE__ || !sender.url) return { ok: true, type: "targets", listeners: [], chosen: null, codex: false };
       const reply = await host.request({ type: "listeners", url: sender.url }).catch(() => null);

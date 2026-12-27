@@ -2,7 +2,7 @@
 
 English: [PRIVACY.md](PRIVACY.md)
 
-Date d'entrée en vigueur : 25 décembre 2026.
+Date d'entrée en vigueur : 27 décembre 2026.
 
 Markspot est une extension Chrome et un programme local. Tu t'en sers pour laisser des notes sur des pages web, à l'intention de ta propre session Claude Code ou Codex. Cette politique couvre l'extension publiée sur le Chrome Web Store et le paquet npm `markspot`.
 
@@ -44,15 +44,21 @@ Ces événements ne sortent de la page que lorsque tu ouvres la boîte de commen
 
 - Si tu colles un lien de `markspot link` dans la page « Installation », l'extension envoie plutôt tes notes et tes captures à ton autre ordinateur, à l'adresse du lien. Elle n'accepte que les adresses HTTPS et les adresses de cet ordinateur, comme l'entrée d'un tunnel SSH. Tu peux l'annuler sur la même page.
 
-Markspot n'envoie rien au développeur ni à aucun autre serveur. Il n'a ni télémétrie, ni mesure d'audience, ni publicité, ni compte. Sans un tel lien, l'extension ne fait aucune requête réseau. Le programme local n'ouvre aucun port réseau ; `markspot link`, que tu lances toi-même, n'écoute que sur l'adresse propre à cet ordinateur (127.0.0.1).
+- Si tu lies une note à un ticket GitHub ou Linear et que tu coches « Synchroniser les notes de ce site avec leurs tickets », le programme local parle à GitHub ou à Linear pour les notes de ce site, avec ton propre compte :
+  - quand une note liée est réglée, il ajoute au ticket un commentaire avec la réponse et le nom de l'agent qui l'a écrite. Les secrets connus sont masqués avant. Ton commentaire, tes captures, l'adresse de la page et les diffs ne partent pas ;
+  - quand tu ouvres la fiche d'une note liée, ou avant d'ajouter une réponse, il lit le ticket : s'il est fermé, et ses commentaires. La fiche montre les trois derniers. Ils ne sont pas écrits sur le disque et n'arrivent pas à Claude.
+
+  C'est éteint par défaut, pour chaque site et sur chaque ordinateur. Tout le monde peut lire les tickets d'un dépôt public. Ce que GitHub ou Linear fait de ces données dépend de ton compte chez eux et de leurs conditions. Pour GitHub, Markspot passe par GitHub CLI (`gh`) et ne lit jamais son jeton. Pour Linear, ta clé reste dans le trousseau de ton système et ne va qu'à Linear.
+
+En dehors de ce que tu actives ci-dessus, Markspot n'envoie rien à un autre serveur, et il n'envoie jamais rien au développeur. Il n'a ni télémétrie, ni mesure d'audience, ni publicité, ni compte. Sans un tel lien, l'extension ne fait aucune requête réseau. Le programme local n'ouvre aucun port réseau ; `markspot link`, que tu lances toi-même, n'écoute que sur l'adresse propre à cet ordinateur (127.0.0.1).
 
 ## Partage et vente
 
-Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, et à Claude Desktop si tu le relies.
+Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, à Claude Desktop si tu le relies, et aux tickets GitHub ou Linear que tu lies si tu actives la synchronisation. Ces données ne vont jamais au développeur.
 
 ## Garder et supprimer les données
 
-Les notes restent sur ton ordinateur jusqu'à ce que tu les supprimes. Tu peux les supprimer dans l'extension (« Supprimer », « Effacer réglées », « Tout effacer ») ou en supprimant le dossier des notes. `markspot uninstall` supprime aussi les notes, sauf un dossier choisi avec `--data-dir`, qu'un autre ordinateur peut partager. Retirer l'extension de Chrome supprime ce qu'elle gardait dans le stockage du navigateur.
+Les notes restent sur ton ordinateur jusqu'à ce que tu les supprimes. Tu peux les supprimer dans l'extension (« Supprimer », « Effacer réglées », « Tout effacer ») ou en supprimant le dossier des notes. `markspot uninstall` supprime aussi les notes, sauf un dossier choisi avec `--data-dir`, qu'un autre ordinateur peut partager. Il retire aussi la clé Linear du trousseau. Un commentaire ajouté à un ticket GitHub ou Linear y reste : supprime-le chez eux. Retirer l'extension de Chrome supprime ce qu'elle gardait dans le stockage du navigateur.
 
 ## Changements
 

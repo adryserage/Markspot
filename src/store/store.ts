@@ -5,6 +5,8 @@
 //                         /resolution.json   created once (exclusive link)
 //                         /turns/<n>.json    one message of the thread, created once (exclusive link)
 //                         /turns/<id>-zone.png, <id>-context.png   screenshots of a reply
+//                         /ticket.json       the GitHub or Linear issue linked to the note, signed, replaced by rename
+//                         /ticket-<mark>.<n>.json   an answer on its way to the ticket, or there (exclusive link)
 //   <dataDir>/<scope>/.seq/<n>               reserved pin number (exclusive creation)
 //   <dataDir>/.staging/<pid>-<id>-<r>/           note being written, invisible to readers
 //   <dataDir>/.trash/                        notes being deleted
@@ -46,9 +48,9 @@ import type {
 import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
-import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
+import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TicketClaimSchema, TicketLinkSchema, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
-import { optionSigned, resolutionSigned, sha256, signNote, signOption, signResolution, verifyNote, type PngHashes } from "./integrity.ts";
+import { optionSigned, replySigned, resolutionSigned, sha256, signNote, signOption, signReply, signResolution, signTicketLink, signTicketSent, ticketLinkSigned, ticketMark, ticketSent, verifyNote, type PngHashes } from "./integrity.ts";
 
 export interface StoreConfig {
   dataDir: string;
@@ -621,7 +623,8 @@ async function writeResolution(
     reply,
     ...(key && work.changes ? work : {}),
   };
-  const body = JSON.stringify(key && resolution.changes ? { ...resolution, sig: signResolution(key, id, resolution) } : resolution, null, 2);
+  const signed = key && { ...resolution, ...(resolution.changes ? { sig: signResolution(key, id, resolution) } : {}), replySig: signReply(key, id, resolution) };
+  const body = JSON.stringify(signed || resolution, null, 2);
   const lost = async (): Promise<ResolveOutcome> => {
     // The other writer may be in the middle of writing (wx fallback): read again a little later.
     let now = await read.get(id);
@@ -1002,5 +1005,110 @@ export async function openAgentStore(config: StoreConfig): Promise<AgentStore> {
       }
       return removed;
     },
+  };
+}
+
+export interface TicketLink { url: string; /** The site of the note when it was linked. */ origin: string; at: string }
+
+/** One try to add an answer to a ticket. Until release, or for 10 minutes, no other browser or computer tries. */
+export interface TicketClaim {
+  /** The answer is on the ticket: nobody adds it again. */
+  sent(): Promise<void>;
+  /** The answer is surely not on the ticket: anyone may try again. */
+  release(): Promise<void>;
+}
+
+/** The ticket files of the notes. Apart from Thread: nothing of a ticket reaches Claude, a copy or an export. */
+export interface TicketFiles {
+  /** null: no link, or one that this person's computers did not sign. */
+  link(id: AnnotationId): Promise<TicketLink | null>;
+  setLink(id: AnnotationId, link: TicketLink | null): Promise<"written" | "gone" | "nokey">;
+  /** The answer in place. signed: written by one of the person's computers. mark: names it on this ticket. */
+  answer(id: AnnotationId, url: string): Promise<{ resolution: Resolution; signed: boolean; mark: string } | null>;
+  isSent(id: AnnotationId, mark: string): Promise<boolean>;
+  claim(id: AnnotationId, mark: string, now: number): Promise<TicketClaim | "sent" | "busy">;
+  /** The marks of all the answers of this note that left for a ticket. */
+  marks(id: AnnotationId): Promise<string[]>;
+}
+
+/** A try that did not end: its computer stopped, or the network did in the middle. Longer than any try. */
+export const STALE_CLAIM_MS = 10 * 60_000;
+
+export function openTicketFiles(config: StoreConfig): TicketFiles {
+  const paths = layout(config);
+  const key = config.dispatchKey;
+  const linkFile = config.linkFile ?? link;
+  /** Never through a link out of the notes folder, and never waiting on a pipe. */
+  const read = (id: AnnotationId, name: string): Promise<unknown> =>
+    readPlain(join(paths.note(id), name), { root: paths.scope, at: [id, name] }).then((bytes) => JSON.parse(bytes.toString("utf8")) as unknown).catch(() => undefined);
+  const isNote = (id: AnnotationId) => lstat(paths.note(id)).then((found) => found.isDirectory(), () => false);
+  async function replace(id: AnnotationId, name: string, value: object): Promise<void> {
+    const tmp = join(paths.note(id), tmpName("ticket"));
+    await writeFile(tmp, JSON.stringify(value, null, 2), { mode: FILE_MODE });
+    await renameRetry(tmp, join(paths.note(id), name)).catch(async (error) => {
+      await unlink(tmp).catch(() => undefined);
+      throw error;
+    });
+  }
+  /** [mark, n] of each ticket-<mark>.<n>.json of the note. */
+  const claimNames = async (id: AnnotationId): Promise<[string, number][]> =>
+    (await readdir(paths.note(id)).catch(() => [])).flatMap((name) => {
+      const found = /^ticket-([0-9a-f]{32})\.([1-9]\d{0,8})\.json$/.exec(name);
+      return found ? [[found[1]!, Number(found[2])] as [string, number]] : [];
+    });
+  const tries = async (id: AnnotationId, mark: string) => (await claimNames(id)).flatMap(([of, n]) => (of === mark ? [n] : [])).sort((a, b) => a - b);
+  const nameOf = (mark: string, n: number) => `ticket-${mark}.${n}.json`;
+  const readClaim = async (id: AnnotationId, mark: string, n: number) => TicketClaimSchema.safeParse(await read(id, nameOf(mark, n))).data;
+  const hasSent = async (id: AnnotationId, mark: string, numbers: number[]) =>
+    (await Promise.all(numbers.map((n) => readClaim(id, mark, n)))).some((claim) => ticketSent(key, mark, claim?.sent));
+
+  return {
+    async link(id) {
+      const parsed = TicketLinkSchema.safeParse(await read(id, "ticket.json"));
+      if (!parsed.success || !ticketLinkSigned(key, id, parsed.data)) return null;
+      const { url, origin, at } = parsed.data;
+      return { url, origin, at };
+    },
+
+    async setLink(id, wanted) {
+      if (!key) return "nokey";
+      if (!(await isNote(id))) return "gone";
+      if (wanted) await replace(id, "ticket.json", { schemaVersion: 1, ...wanted, sig: signTicketLink(key, id, wanted) });
+      else await rm(join(paths.note(id), "ticket.json"), { force: true });
+      return "written";
+    },
+
+    async answer(id, url) {
+      if (!key) return null;
+      const raw = await read(id, "resolution.json");
+      const parsed = ResolutionSchema.safeParse(raw);
+      if (!parsed.success) return null;
+      const resolution = parsed.data as unknown as Resolution;
+      return { resolution, signed: replySigned(key, id, raw), mark: ticketMark(key, id, resolution.resolvedAt, url) };
+    },
+
+    isSent: async (id, mark) => hasSent(id, mark, await tries(id, mark)),
+
+    async claim(id, mark, now) {
+      if (!key || !(await isNote(id))) return "busy";
+      const numbers = await tries(id, mark);
+      if (await hasSent(id, mark, numbers)) return "sent";
+      const last = numbers.at(-1) ?? 0;
+      if (last > 0) {
+        // Unreadable: being written, or left by a computer that stopped then. Its date says which.
+        const at = (await readClaim(id, mark, last))?.at ?? (await stat(join(paths.note(id), nameOf(mark, last))).then((file) => file.mtimeMs, () => now));
+        if (Math.abs(now - at) < STALE_CLAIM_MS) return "busy";
+      }
+      // A stale try is not taken away but followed by the next number: of two that see it, only one creates that file.
+      const name = nameOf(mark, last + 1);
+      const claim = { schemaVersion: 1, at: now };
+      if ((await writeOnce(join(paths.note(id), tmpName("ticket")), join(paths.note(id), name), JSON.stringify(claim), linkFile)) !== "written") return "busy";
+      return {
+        sent: () => replace(id, name, { ...claim, sent: signTicketSent(key, mark) }),
+        release: () => rm(join(paths.note(id), name), { force: true }),
+      };
+    },
+
+    marks: async (id) => [...new Set((await claimNames(id)).map(([mark]) => mark))],
   };
 }

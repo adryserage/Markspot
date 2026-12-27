@@ -2,7 +2,7 @@
 
 Français : [PRIVACY.fr.md](PRIVACY.fr.md)
 
-Effective date: December 25, 2026.
+Effective date: December 27, 2026.
 
 Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code or Codex session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
 
@@ -44,15 +44,21 @@ These events leave the page only when you open the comment box, which lists them
 
 - If you paste a link from `markspot link` in the Setup page, the extension sends your notes and screenshots to that other computer of yours instead, at the address in the link. It accepts only HTTPS addresses and addresses of this computer, such as the entry of an SSH tunnel. You can undo it on the same page.
 
-Markspot sends nothing to the developer or to any other server. It has no telemetry, no analytics, no advertising and no account. Without such a link, the extension makes no network requests. The local program opens no network port; `markspot link`, which you start yourself, listens on that computer's own address (127.0.0.1) only.
+- If you link a note to a GitHub or Linear issue and turn on "Sync this site's notes with their tickets", the local program talks to GitHub or Linear for the notes of that site, under your own account:
+  - when a linked note is resolved, it adds a comment to the issue with the reply and the name of the agent that wrote it. Known secrets are masked first. Your comment, your screenshots, the page address and the diffs are not sent;
+  - when you open the card of a linked note, or before it adds a reply, it reads the issue: whether it is closed, and its comments. The card shows the last three. They are not written to the disk and do not reach Claude.
+
+  This is off by default, for each site and on each computer. Anyone can read the issues of a public repository. What GitHub or Linear does with this data is governed by your account there and by their terms. For GitHub, Markspot goes through GitHub CLI (`gh`) and never reads its token. For Linear, your API key stays in the keychain of your system, and goes only to Linear.
+
+Apart from what you turn on above, Markspot sends nothing to any other server, and it never sends anything to the developer. It has no telemetry, no analytics, no advertising and no account. Without such a link, the extension makes no network requests. The local program opens no network port; `markspot link`, which you start yourself, listens on that computer's own address (127.0.0.1) only.
 
 ## Sharing and sale
 
-The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code or Codex session, and to Claude Desktop if you connect it.
+The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code or Codex session, to Claude Desktop if you connect it, and to the GitHub or Linear issues you link if you turn the sync on. This data never goes to the developer.
 
 ## Keeping and deleting data
 
-Notes stay on your computer until you delete them. You can delete them in the extension ("Delete", "Clear resolved", "Clear all") or by deleting the notes folder. `markspot uninstall` deletes the notes too, except a notes folder you chose with `--data-dir`, which another computer may share. Removing the extension from Chrome deletes what it kept in browser storage.
+Notes stay on your computer until you delete them. You can delete them in the extension ("Delete", "Clear resolved", "Clear all") or by deleting the notes folder. `markspot uninstall` deletes the notes too, except a notes folder you chose with `--data-dir`, which another computer may share. It also removes the Linear key from the keychain. A comment added to a GitHub or Linear issue stays there: delete it on that service. Removing the extension from Chrome deletes what it kept in browser storage.
 
 ## Changes
 
