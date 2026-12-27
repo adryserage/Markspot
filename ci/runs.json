@@ -1,0 +1,7 @@
+{
+  "app": {
+    "lancer": "npm ci && npm run build && node scripts/film-app.ts 4173",
+    "adresse": "http://127.0.0.1:4173",
+    "extension": "extension"
+  }
+}
