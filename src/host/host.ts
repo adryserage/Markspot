@@ -155,7 +155,7 @@ async function handle(
       return;
     }
     case "edit": {
-      const outcome = await store.editComment(message.id, message.comment);
+      const outcome = await store.editComment(message.id, message.comment, message.priority);
       if (outcome.kind === "edited") send({ type: "edited", requestId: message.requestId, thread: outcome.thread });
       else
         send({

@@ -2,6 +2,17 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## Unreleased
+
+After the update, run `markspot install`.
+
+### Added
+
+- A note can have a priority: "Blocker", "Normal" (the default) or "Polish", in the "New note" box or later with "Edit". Claude fixes the blockers first. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- "Group by" in the notes menu sorts the notes by page, priority or component, and "Send this group" sends only the open notes of a group. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- "Copy the summary for a PR" copies the resolved notes in Markdown, by component, without local addresses, absolute paths or known secrets. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- `markspot_list_annotations` gives the priority and the component of each note, and can keep one priority. ([#143](https://github.com/adryserage/Markspot/issues/143))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.

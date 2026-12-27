@@ -2,6 +2,17 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## Non publié
+
+Après la mise à jour, lance `markspot install`.
+
+### Ajouts
+
+- Une note peut avoir une priorité : « Bloquante », « Normale » (par défaut) ou « Finition », dans la boîte « Nouvelle note » ou après coup avec « Modifier ». Claude règle les bloquantes d'abord. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- « Grouper par », dans le menu des notes, range les notes par page, priorité ou composant, et « Envoyer ce groupe » n'envoie que les notes ouvertes d'un groupe. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- « Copier le résumé pour une PR » copie les notes réglées en Markdown, par composant, sans adresse locale, chemin absolu ni secret connu. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- `markspot_list_annotations` donne la priorité et le composant de chaque note, et peut ne garder qu'une priorité. ([#143](https://github.com/adryserage/Markspot/issues/143))
+
 ## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.

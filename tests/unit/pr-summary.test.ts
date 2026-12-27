@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { setLang } from "../../src/core/i18n.ts";
+import { type Annotation, type Priority, type Resolution, type Turn } from "../../src/core/model.ts";
+import { notesToSum, renderPrSummary } from "../../src/core/pr-summary.ts";
+import { sampleNote } from "../fixtures/note.ts";
+
+afterEach(() => setLang("en"));
+
+const CLAUDE = { kind: "agent", id: "claude-code", name: "Claude" } as const;
+const USER = { kind: "user", id: "local", name: "local" } as const;
+const AT = "2026-11-12T09:00:00.000Z" as Resolution["resolvedAt"];
+
+interface Over { priority?: Priority; file?: string | null; paths?: string[]; by?: typeof CLAUDE | typeof USER; turns?: string[]; undoes?: Annotation }
+/** A resolved note; reply null: still open. */
+function note(seq: number, comment: string, reply: string | null, over: Over = {}) {
+  const id = `01JD8${String(seq).padStart(21, "0")}` as Annotation["id"];
+  const base = sampleNote(id);
+  const annotation: Annotation = { ...base, schemaVersion: 1, seq, comment, ...(over.priority ? { priority: over.priority } : {}) };
+  if (over.file) annotation.mark.anchor.sourceHint = { framework: "react", component: null, file: over.file, line: null, column: null };
+  if (over.undoes) annotation.undoes = { id: over.undoes.id, resolvedAt: AT };
+  const changes = over.paths?.map((path) => ({ path, op: "modified" as const, diff: "@@ -1 +1 @@\n-a\n+b" }));
+  const resolution: Resolution | null = reply === null ? null : { schemaVersion: 1, annotationId: id, resolvedAt: AT, author: over.by ?? CLAUDE, reply, ...(changes ? { changes } : {}) };
+  const turns = (over.turns ?? []).map((text, i) => ({ n: i + 1, author: i % 2 ? USER : CLAUDE, text })) as unknown as Turn[];
+  return { annotation, resolution, turns };
+}
+/** The text of one note, without the title of the summary nor of its group. */
+const lineOf = (comment: string, reply = "Fait.") => renderPrSummary([note(1, comment, reply)]).split("\n").find((line) => line.startsWith("- "))!;
+
+test("the example of the issue, in French and in English", () => {
+  const card = "src/components/PricingCard.tsx";
+  const notes = [
+    note(1, "Marge trop grande", "37 px → var(--space-4).", { priority: "polish", file: `/home/jane/site/${card}`, paths: [card] }),
+    note(2, "Menu coupé sur mobile", "débordement corrigé.", { file: "src/components/Header.tsx", paths: ["src/components/Header.tsx", card] }),
+    note(3, "Texte illisible.", "couleur passée à var(--ink-900). Contraste 9,1:1.", { priority: "blocker", file: `/home/jane/site/${card}`, paths: [card] }),
+    note(4, "Encore ouverte", null, { priority: "blocker", file: card }),
+  ];
+  setLang("fr");
+  assert.equal(
+    renderPrSummary(notes),
+    `## Corrections visuelles (3 notes)
+
+### PricingCard.tsx
+- [blocker] Texte illisible : couleur passée à var(--ink-900). Contraste 9,1:1.
+- [polish] Marge trop grande : 37 px → var(--space-4).
+
+### Header.tsx
+- Menu coupé sur mobile : débordement corrigé.
+
+Fichiers : src/components/PricingCard.tsx, src/components/Header.tsx
+`,
+  );
+  setLang("en");
+  assert.match(renderPrSummary(notes), /^## Visual fixes \(3 notes\)\n\n### PricingCard\.tsx\n- \[blocker\] Texte illisible: couleur[^]*\nFiles: src\/components\/PricingCard\.tsx, src\/components\/Header\.tsx\n$/);
+});
+
+test("without a hint: Others, last. Resolved by hand: the comment alone. Without changes: no list of files", () => {
+  const text = renderPrSummary([
+    note(1, "Sans composant", "Resolved by hand.", { by: USER, priority: "blocker" }),
+    note(2, "Deux", "ok", { file: "a/index.tsx" }),
+    note(3, "Trois", "ok", { file: "b/index.tsx", priority: "blocker" }),
+  ]);
+  assert.equal(text, "## Visual fixes (3 notes)\n\n### index.tsx\n- [blocker] Trois: ok\n- Deux: ok\n\n### Others\n- [blocker] Sans composant\n");
+});
+
+test("open notes, questions, requests to undo and undone fixes are left out", () => {
+  const undone = note(1, "Annulée ensuite", "fait");
+  const refused = note(2, "Annulation refusée", "fait");
+  const asked = note(3, "Annulation demandée", "fait");
+  const notes = [
+    undone,
+    refused,
+    asked,
+    note(4, "Annule la 1", "annulé", { undoes: undone.annotation, paths: ["a.ts"], file: null }),
+    note(5, "Annule la 2", "un fichier a changé", { undoes: refused.annotation }),
+    note(6, "Annule la 3", null, { undoes: asked.annotation }),
+    note(7, "? pourquoi 37 px", "à cause de la grille"),
+    note(8, "Marge", "expliquée", { turns: ["corrigé", "? pourquoi"] }),
+    note(9, "Ouverte", null),
+  ];
+  assert.deepEqual(notesToSum(notes).map((n) => n.annotation.seq), [2, 3]);
+  assert.doesNotMatch(renderPrSummary(notes), /Files|Annule|pourquoi|Ouverte/);
+});
+
+test("a note stays on one line, its comment is cut after 90 characters, and no tag gets out", () => {
+  assert.equal(lineOf("Un\n\n# Titre\n- [x] deux", "a\r\nb"), "- Un # Titre - [x] deux: a b");
+  const cut = lineOf(`${"mot ".repeat(40)}`, "ok");
+  assert.ok(cut.startsWith("- mot mot") && cut.endsWith("mot…: ok") && cut.length < 100, cut);
+  assert.equal(lineOf("<!-- x", "le `<div>` et </details>"), "- &lt;!-- x: le `<div>` et &lt;/details>");
+});
+
+test("local addresses are hidden, public ones are not", () => {
+  for (const local of [
+    "http://localhost:3000/prix?x=1", "localhost", "LOCALHOST:8080", "app.localhost:3000/a", "127.0.0.1:9223", "http://127.1/x", "http://2130706433/", "0.0.0.0:80", "[::1]:3000", "::1", "http://[fd00::1]/x",
+    "10.1.2.3", "172.20.0.4/x", "192.168.1.20:8080/admin", "169.254.1.1", "100.100.1.2", "poste.local", "https://nas.local:5001/x", "http://devbox/x", "devbox:3000", "devbox:3000/prix", "file:///home/jane/a.html",
+    "ws://localhost:1234", "https://example.com/?next=http%3A%2F%2Flocalhost%3A3000%2Fx", "https://example.com/?next=http%253A%252F%252Flocalhost%253A3000", "https://example.com/go/http%3A%2F%2Flocalhost%3A3000%2Fx", "https://example.com/?f=%2Fhome%2Fjane%2Fa", "http://jane@localhost:3000/x", "http://localhost./x",
+  ]) assert.equal(lineOf(`Voir ${local}, puis`), "- Voir …, puis: Fait.", local);
+  for (const open of ["https://example.com/a/b?c=d#e", "https://example.com/a%20b/c?q=%C3%A9t%C3%A9", "http://example.com:8080/a/b", "https://localhost.example.com/x", "8.8.8.8", "172.32.0.1", ".env.local", "z-index:1000", "width:300px", "9,1:1", "16:9", "Card.tsx:1200", "//cdn.example.com/a/b.js"])
+    assert.equal(lineOf(`Voir ${open} puis`), `- Voir ${open} puis: Fait.`, open);
+});
+
+test("absolute paths are hidden down to the file name, relative ones are not", () => {
+  for (const [path, shown] of [
+    ["/home/jane/site/src/a.tsx", "a.tsx"], ["/home/jane/site/src/a.tsx:12:3", "a.tsx:12:3"], ["/home/jane", "…"], ["/home/jane.doe", "…"], ["/Users/jane/", "…"], ["~/site/a.tsx", "a.tsx"], ["~jane/site", "…"],
+    ["C:\\Users\\jane\\a.tsx", "a.tsx"], ["c:/Users/jane", "…"], ["\\\\serveur\\partage\\a.tsx", "a.tsx"], ["\\\\serveur", "…"], ["`/Users/Jane Doe/mon site/a.tsx`", "`a.tsx`"], ["(/srv/app/a.tsx)", "(a.tsx)"],
+    ["**/home/jane/a.tsx**", "**a.tsx**"], ["src=/home/jane/x", "src=…"], ["src/a.tsx,/home/jane/b.tsx", "src/a.tsx,b.tsx"],
+  ] as const) assert.equal(lineOf(`Voir ${path} puis`), `- Voir ${shown} puis: Fait.`, path);
+  for (const kept of ["src/a.tsx", "./a/b", "../a/b", "1/2", "et/ou/non", "/prix", "@/components/Card.tsx", "app/(shop)/[id]/page.tsx", "src/**/a.tsx", "a / b"]) assert.equal(lineOf(`Voir ${kept} puis`), `- Voir ${kept} puis: Fait.`, kept);
+});
+
+test("whatever surrounds them, no local address, absolute path nor secret gets out", () => {
+  const seed = Number(process.env.MARKSPOT_FUZZ_SEED ?? 143);
+  let state = seed;
+  // mulberry32
+  const int = (n: number) => {
+    state = (state + 0x6d2b79f5) | 0;
+    let x = Math.imul(state ^ (state >>> 15), 1 | state);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return Math.floor((((x ^ (x >>> 14)) >>> 0) / 4294967296) * n);
+  };
+  const pick = <T>(all: readonly T[]): T => all[int(all.length)]!;
+  // Each leak, and the part of it that must never be read.
+  const leaks: Array<() => [string, string]> = [
+    () => [`${pick(["http://", "https://", "ws://", ""])}${pick(["localhost", "zurg.localhost", "127.0.0.1", "0.0.0.0", "[::1]", "10.20.30.40", "192.168.7.9", "zurg.local"])}${pick(["", ":3000", ":8080/zurg/x?y=1", "/zurg"])}`, "zurg|localhost|127\\.0|0\\.0\\.0|::1|10\\.20|192\\.168"],
+    () => [`${pick(["http://zurg", "file:///zurg/zurg", "http://zurg:3000/x"])}`, "zurg"],
+    () => [`${pick(["/home/zurg", "/Users/zurg", "/var/zurg/zurg", "~/zurg", "C:\\Users\\zurg", "d:/zurg", "\\\\zurg\\part"])}${pick(["", "/src/a.tsx", "/src/", "/b.css:12"])}`, "zurg"],
+    () => pick([
+      [`ghp_${"Zz9".repeat(12)}`, "ghp_|Zz9Z"],
+      [`sk-ant-${"Zz9".repeat(12)}`, "Zz9Z"],
+      [`AKIA${"Z9".repeat(8)}`, "AKIA"],
+      ["password=Zz9Zz9Zz9", "Zz9Z"],
+      ["Bearer Zz9Zz9Zz9Zz9", "Zz9Z"],
+      ["https://example.com/cb?token=Zz9Zz9Zz9", "Zz9Z"],
+    ] as Array<[string, string]>),
+  ];
+  const before = ["", " ", "\n", "(", "« ", "\"", "'", "`", ", ", ": ", "=", "**", "<", "\t", "\u2028"];
+  const after = ["", " ", "\n", ")", " »", "\"", "'", "`", ", ", ".", ". ", "**", ">", "…"];
+  const words = ["le bouton", "déborde", "src/a.tsx", "à 90 px", "var(--x)", "<b>", "c'est", "`code`", "3/4", "https://example.com/a"];
+  for (let run = 0; run < 5_000; run++) {
+    const [leak, never] = pick(leaks)();
+    // Up to the cut of the comment, at 90 characters, and past it.
+    let text = "";
+    while (text.length < int(130)) text += `${pick(words)} `;
+    text += `${pick(before)}${leak}${pick(after)}${int(2) ? ` ${pick(words)}` : ""}`;
+    for (const summary of [renderPrSummary([note(1, `x ${text}`, "ok")]), renderPrSummary([note(1, "x", text)])]) {
+      assert.doesNotMatch(summary, new RegExp(never, "i"), `seed ${seed}, run ${run}: ${JSON.stringify(text)}`);
+    }
+  }
+});
+
+test("the names of the components and of the files are cleaned too", () => {
+  const text = renderPrSummary([note(1, "x", "y", { file: "/home/jane/10.0.0.1", paths: [`src/ghp_${"a1B".repeat(12)}.ts`, "app/(shop)/[id]/page.tsx"] })]);
+  assert.doesNotMatch(text, /10\.0|ghp_|jane/);
+  assert.match(text, /, app\/\(shop\)\/\[id\]\/page\.tsx\n$/);
+});

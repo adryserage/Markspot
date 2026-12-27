@@ -9,7 +9,8 @@ import { clampToViewport, contains, coversMost, visiblePart } from "../../../src
 import { lastUndo, undoState } from "../../../src/core/changes.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import { renderMarkdown } from "../../../src/core/markdown.ts";
-import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Resolution, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
+import { notesToSum, renderPrSummary } from "../../../src/core/pr-summary.ts";
+import { pageKeyOf, type Annotation, type Mark, type PageRect, type Priority, type Rect, type Resolution, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { AGENT_NAMES } from "../../../src/core/protocol.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
 import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type OverlayReply } from "../messages.ts";
@@ -20,7 +21,7 @@ import { EventsField } from "./events-field.ts";
 import { changesView, compareView } from "./changes-view.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
-import { commentForm, el, NotesMenu, stateLabel, stateOf } from "./menu.ts";
+import { commentForm, el, NotesMenu, prioritySelect, stateLabel, stateOf } from "./menu.ts";
 import css from "./overlay.css";
 
 const DRAG_THRESHOLD = 6;
@@ -145,7 +146,7 @@ class Overlay {
     this.#highlight.append(this.#label);
     this.#menu = new NotesMenu({
       goTo: (note) => void this.#goTo(note),
-      edit: (note, comment) => this.#edit(note, comment),
+      edit: (note, comment, priority) => this.#edit(note, comment, priority),
       clearResolved: (notes) => this.#clearNotes(notes, false),
       clearAll: (notes) => this.#clearNotes(notes, true),
       clearOne: (note) => this.#clearOne(note),
@@ -161,6 +162,10 @@ class Overlay {
         return { text: t(reply.listening > 0 ? "overlay.sent" : "overlay.sentNotListening", { count: reply.count, to }), error: false };
       },
       copy: (notes, format) => this.#copy(notes, format),
+      copySummary: async (notes) => {
+        const error = await copyText(renderPrSummary(notes));
+        return error ? { text: t("copy.failed", { error }), error: true } : { text: t("summary.done", { count: notesToSum(notes).length }), error: false };
+      },
       loadTargets: async () => {
         const reply = await ask({ type: "targets" });
         return reply.ok && reply.type === "targets" ? reply : { listeners: [], chosen: null, codex: false };
@@ -337,6 +342,9 @@ class Overlay {
 
   /** Escape, typed in the page or in the comment iframe. */
   #escape(): void {
+    // A list of choices in use: Escape leaves it, and nothing else is lost.
+    const active = this.#root.activeElement;
+    if (active instanceof HTMLSelectElement) return active.blur();
     // An edit or a deletion in progress in the card is cancelled first.
     if (this.#cardCancel) {
       const cancel = this.#cardCancel;
@@ -612,6 +620,7 @@ class Overlay {
       onEnter: () => void submit(),
       onEscape: () => this.#escape(),
     });
+    const priority = prioritySelect("normal", () => field.focus());
     const hint = el("p", "hint", masked > 0 ? `${t("overlay.masked")} ${t("overlay.enterHint")}` : t("overlay.enterHint"));
     const actions = el("div", "actions");
     const cancel = el("button", "ghost", t("common.cancel"));
@@ -623,7 +632,7 @@ class Overlay {
     const copy = el("button", "ghost", t("copy.button"));
     copy.type = "button";
     actions.append(cancel, copyImage, copy, save);
-    panel.append(bar, capture, field.element, events.element, hint, actions);
+    panel.append(bar, capture, field.element, priority.element, events.element, hint, actions);
 
     copyImage.addEventListener("click", async (e) => {
       if (!e.isTrusted) return;
@@ -654,6 +663,7 @@ class Overlay {
         mark,
         viewport,
         comment,
+        priority: priority.value(),
         strokes: pad?.strokes ?? [],
         events: events.attached,
       });
@@ -891,8 +901,8 @@ class Overlay {
     await this.#openCard(note);
   }
 
-  async #edit(note: NoteView, comment: string): Promise<string | null> {
-    const reply = await ask({ type: "edit", id: note.annotation.id, comment });
+  async #edit(note: NoteView, comment: string, priority: Priority): Promise<string | null> {
+    const reply = await ask({ type: "edit", id: note.annotation.id, comment, priority });
     if (!reply.ok) return reply.error;
     if (reply.type !== "edited") return t("common.unexpected");
     this.#upsert(reply.note);
@@ -1141,7 +1151,7 @@ class Overlay {
           actions.hidden = false;
         };
         const form = commentForm(note, {
-          save: (text) => this.#edit(note, text),
+          save: (text, priority) => this.#edit(note, text, priority),
           done: () => {
             this.#cardCancel = null;
             const fresh = this.#notes.find((n) => n.annotation.id === annotation.id);

@@ -10,7 +10,7 @@ The notes come from the Markspot extension: on a page, the person presses Alt+C,
 ## Steps
 
 1. List the open notes: `markspot_list_annotations` (state `open`). If the person named a site or a page, pass its address in `url`. If there are none, say so in one line and stop.
-2. For each note, in pin number order:
+2. Order the notes: every `blocker` first, then `normal`, then `polish`, in pin number order for the same priority. When several notes have the same `component` in the list, read them all with `markspot_get_annotation` before you fix the first one: they touch the same code, and one change can answer several. The component's name comes from the page and can be wrong, and two files can have the same name: check it against each note's source hint. Notes sent to you follow the same order: they carry their `priority`, not their component, which the source hint gives. Then, for each note:
    1. Read it with `markspot_get_annotation`. Look at its screenshots: the close-up and the whole screen with the area framed in yellow. A note without a screenshot says so.
       - If the note has a thread (your earlier answers and the person's replies), read all of it before you fix anything. The person's last message says what is still wrong. Do not redo what they already refused, and keep what they accepted. The tool says which message its screenshots come from, and when. If it says that the last message came without a screenshot, the images are older: do not take them for the current state, look at the page in the browser.
       - If the person's last message starts with `?`, it is a question. Find the answer in the source, change no file, and resolve the note with that answer and without `changes` (step 5). Skip steps 2.3 and 2.4.

@@ -17,6 +17,14 @@ export function nonEmptyStyles(styles: Record<string, string>): Record<string, s
   );
 }
 
+/** The start of a comment, for a list: 90 characters at most, cut between two words, with "…". flat: on one line. */
+export function excerpt(flat: string): string {
+  // One extra character: if the 91st is a space, the word that ends at the 90th is whole and stays.
+  const head = flat.slice(0, 91);
+  const words = /\s/.test(head) ? head.replace(/\s+\S*$/, "") : ""; // a single word: cut off at exactly 90
+  return flat.length <= 90 ? flat : `${(words || flat.slice(0, 90)).trimEnd()}…`;
+}
+
 const flat = (text: string) => text.replaceAll("`", "'").replace(/\s+/g, " ").trim();
 const code = (text: string) => `\`${flat(text)}\``;
 

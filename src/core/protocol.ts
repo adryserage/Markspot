@@ -4,7 +4,7 @@
 // one by one, and a screenshot is sent back only if it fits within the limit.
 // Each request carries a requestId that its reply repeats; pushes have none.
 
-import type { AnnotationId, CaptureKind, CaptureMeta, NewAnnotation, Thread, Turn } from "./model.ts";
+import type { AnnotationId, CaptureKind, CaptureMeta, NewAnnotation, Priority, Thread, Turn } from "./model.ts";
 
 /** The coding agents that can listen. Absent wherever it is optional: Claude Code. */
 export const AGENTS = ["claude-code", "codex"] as const;
@@ -72,8 +72,11 @@ export type ExtensionToHost =
   | { type: "capture"; requestId: number; id: AnnotationId }
   /** The messages of a thread numbered between after and before, both excluded: as many as fit in a frame, oldest first. */
   | { type: "turns"; requestId: number; id: AnnotationId; after: number; before: number }
-  /** New comment; refused if the note is already resolved, or asks to undo a fix. */
-  | { type: "edit"; requestId: number; id: AnnotationId; comment: string }
+  /**
+   * New comment and priority; refused if the note is already resolved, or asks to undo a fix. Without priority, the
+   * note keeps its own. An older local program ignores the priority without saying so: compare the one returned.
+   */
+  | { type: "edit"; requestId: number; id: AnnotationId; comment: string; priority?: Priority }
   /** Removes these notes: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; requestId: number; ids: AnnotationId[]; includeOpen?: boolean }
   /** The person resolves the note by hand. */

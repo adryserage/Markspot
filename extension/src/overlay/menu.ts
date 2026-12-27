@@ -1,18 +1,21 @@
 // Notes menu, in the top right corner during annotation mode. "This page": the list of the
-// page's notes; "Whole site": those of the same origin, grouped by page, to find a note
-// whose page no longer exists. In the page, a click goes to the note, "Edit" changes the comment of an open note,
+// page's notes; "Whole site": those of the same origin, to find a note whose page no longer
+// exists. "Group by" sorts both by page, priority or component. In the page, a click goes to the note, "Edit" changes the comment of an open note,
 // and "Clear resolved notes" removes those Claude has already resolved.
 
 import { t, type Key } from "../../../src/core/i18n.ts";
 import { AGENT_NAMES, agentOf, type PublicListener, type SendTarget } from "../../../src/core/protocol.ts";
-import { pageKeyOf } from "../../../src/core/model.ts";
+import { GROUPINGS, groupNotes, type Grouping, type NoteGroup } from "../../../src/core/groups.ts";
+import { excerpt } from "../../../src/core/markdown.ts";
+import { PRIORITIES, priorityOf, type Priority } from "../../../src/core/model.ts";
+import { notesToSum } from "../../../src/core/pr-summary.ts";
 import type { NoteView } from "../messages.ts";
 import { CommentField } from "./comment-field.ts";
 
 interface MenuActions {
   goTo(note: NoteView): void;
   /** Returns an error message, or null if it is saved. */
-  edit(note: NoteView, comment: string): Promise<string | null>;
+  edit(note: NoteView, comment: string, priority: Priority): Promise<string | null>;
   clearResolved(notes: NoteView[]): Promise<string | null>;
   clearAll(notes: NoteView[]): Promise<string | null>;
   /** Deletes this note only, open or resolved. */
@@ -28,6 +31,8 @@ interface MenuActions {
   sendToClaude(notes: NoteView[]): Promise<{ text: string; error: boolean; choose?: boolean }>;
   /** Copies these notes to the clipboard; returns the message to show. */
   copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }>;
+  /** Copies the summary of the resolved notes among these, for a pull request; returns the message to show. */
+  copySummary(notes: NoteView[]): Promise<{ text: string; error: boolean }>;
   /** The sessions listening to this page, the project chosen for this site, and whether Codex is installed or listens. */
   loadTargets(): Promise<{ listeners: PublicListener[]; chosen: SendTarget | null; codex: boolean }>;
   setTarget(target: SendTarget | null): Promise<void>;
@@ -36,12 +41,36 @@ interface MenuActions {
 const UNDO_MS = 8000;
 
 /**
- * The form that edits a comment, both in the menu and in a note's card.
+ * "Priority" and its list. onPicked: after a choice with the mouse, the focus goes back to the comment, where the next
+ * letters are expected. At the keyboard each key can change the choice: the focus stays, and Enter saves.
+ */
+export function prioritySelect(current: Priority, onPicked: () => void): { element: HTMLElement; value(): Priority } {
+  const element = el("label", "menu-choice priority-choice");
+  const select = el("select", "menu-choice-select");
+  select.append(...PRIORITIES.map((priority) => new Option(t(`priority.${priority}`), priority)));
+  select.value = current;
+  let byMouse = false;
+  select.addEventListener("pointerdown", () => (byMouse = true));
+  select.addEventListener("keydown", (e) => {
+    byMouse = false;
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    select.form?.requestSubmit();
+  });
+  select.addEventListener("change", () => {
+    if (byMouse) onPicked();
+  });
+  element.append(el("span", "", t("priority.label")), select);
+  return { element, value: () => select.value as Priority };
+}
+
+/**
+ * The form that edits a comment and its priority, both in the menu and in a note's card.
  * save returns an error message, or null: done is then called.
  */
 export function commentForm(
   note: NoteView,
-  handlers: { save(comment: string): Promise<string | null>; done(): void; cancel(): void },
+  handlers: { save(comment: string, priority: Priority): Promise<string | null>; done(): void; cancel(): void },
 ): HTMLFormElement {
   const form = el("form", "menu-edit");
   const field = new CommentField({
@@ -49,6 +78,7 @@ export function commentForm(
     label: t("menu.commentLabel", { seq: note.annotation.seq }),
     onEscape: handlers.cancel,
   });
+  const priority = prioritySelect(priorityOf(note.annotation), () => field.focus());
   const message = el("p", "hint");
   const actions = el("div", "actions");
   const cancel = el("button", "ghost", t("common.cancel"));
@@ -56,7 +86,7 @@ export function commentForm(
   const save = el("button", "primary", t("common.save"));
   save.type = "submit";
   actions.append(cancel, save);
-  form.append(field.element, message, actions);
+  form.append(field.element, priority.element, message, actions);
   void field.ready.then(() => field.focus());
   cancel.addEventListener("click", (e) => {
     if (e.isTrusted) handlers.cancel();
@@ -66,7 +96,7 @@ export function commentForm(
     const comment = field.value.trim();
     if (!comment) return field.focus();
     save.disabled = true;
-    const error = await handlers.save(comment);
+    const error = await handlers.save(comment, priority.value());
     save.disabled = false;
     if (error) {
       message.textContent = t("common.notSaved", { error });
@@ -96,24 +126,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: str
 /** The comment in the list: 90 characters at most, cut between two words, with "…". In full on hover. */
 function menuComment(comment: string): HTMLSpanElement {
   const flat = comment.replace(/\s+/g, " ").trim();
-  // One extra character: if the 91st is a space, the word that ends at the 90th is whole and stays.
-  const head = flat.slice(0, 91);
-  const words = /\s/.test(head) ? head.replace(/\s+\S*$/, "") : ""; // a single word: cut off at exactly 90
-  const cut = flat.length <= 90 ? flat : `${(words || flat.slice(0, 90)).trimEnd()}…`;
-  const span = el("span", "menu-comment", cut);
+  const span = el("span", "menu-comment", excerpt(flat));
   span.title = flat;
   return span;
-}
-
-/** Notes by page: pages with the most recent notes first. */
-function byPage(notes: NoteView[]): NoteView[][] {
-  const pages = new Map<string, NoteView[]>();
-  for (const note of notes) {
-    const key = pageKeyOf(note.annotation.page.url);
-    pages.set(key, [...(pages.get(key) ?? []), note]);
-  }
-  const latest = (group: NoteView[]) => group.reduce((max, n) => (n.annotation.createdAt > max ? n.annotation.createdAt : max), "");
-  return [...pages.values()].sort((a, b) => latest(b).localeCompare(latest(a)));
 }
 
 type View = "page" | "site";
@@ -139,6 +154,8 @@ export class NotesMenu {
   /** Replaces "Send to Claude" in the quick buttons when the local program is missing. */
   readonly #quickCopy = el("button", "quick-button send");
   readonly #copyRow = el("div", "menu-copy-row");
+  /** The summary of the resolved notes, for a pull request. */
+  readonly #copySummary = el("button", "ghost menu-clear");
   readonly #copyAll = el("button", "ghost");
   readonly #copyJson = el("button", "ghost");
   readonly #quickResolve = el("button", "quick-button");
@@ -153,6 +170,11 @@ export class NotesMenu {
   readonly #panel = el("div", "menu-panel");
   readonly #views = el("div", "menu-views");
   readonly #viewButtons: Record<View, HTMLButtonElement> = { page: el("button", "menu-view"), site: el("button", "menu-view") };
+  /** Outside the list, which is drawn again at each note received. */
+  readonly #groupRow = el("label", "menu-choice");
+  readonly #groupLabel = el("span", "");
+  readonly #groupSelect = el("select", "menu-choice-select");
+  #by: Grouping = "page";
   readonly #list = el("ol", "menu-list");
   readonly #clear = el("button", "ghost menu-clear");
   readonly #clearAll = el("button", "ghost menu-clear danger");
@@ -207,7 +229,21 @@ export class NotesMenu {
       button.addEventListener("click", () => this.#show(view));
       this.#views.append(button);
     }
-    this.#panel.append(this.#install, this.#views, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#copyRow, this.#clear, this.#clearAll, this.#confirm);
+    this.#panel.append(this.#install, this.#views, this.#groupRow, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#copyRow, this.#copySummary, this.#clear, this.#clearAll, this.#confirm);
+
+    this.#groupRow.append(this.#groupLabel, this.#groupSelect);
+    this.#groupSelect.append(...GROUPINGS.map((by) => new Option("", by)));
+    this.#groupSelect.addEventListener("change", () => {
+      this.#editing = false;
+      this.#by = this.#groupSelect.value as Grouping;
+      this.#render();
+    });
+    this.#copySummary.type = "button";
+    this.#copySummary.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return;
+      const { text, error } = await this.actions.copySummary(this.#shown);
+      this.#say(text, error);
+    });
 
     this.#target.append(this.#targetLabel, this.#targetSelect);
     this.#refresh.type = "button";
@@ -301,8 +337,11 @@ export class NotesMenu {
       [this.#no, "menu.keep"],
       [this.#yes, "menu.yesClear"],
       [this.#targetLabel, "menu.sendTo"],
+      [this.#groupLabel, "menu.groupBy"],
+      [this.#copySummary, "summary.copy"],
     ];
     for (const [node, key] of labels) node.textContent = t(key);
+    for (const option of this.#groupSelect.options) option.textContent = t(`menu.by.${option.value as Grouping}`);
     this.#refresh.title = t("menu.refreshTitle");
     this.#copyJson.title = t("copy.jsonTitle");
   }
@@ -362,12 +401,19 @@ export class NotesMenu {
     this.#sendInPanel.title = this.#hostMissing ? t("menu.sendNeedsHost") : "";
     this.#copyAll.textContent = t(onPage ? "copy.all" : "copy.site", { count: open });
     this.#copyAll.disabled = this.#copyJson.disabled = open === 0;
+    this.#groupRow.hidden = this.#shown.length === 0;
+    this.#copySummary.hidden = notesToSum(this.#shown).length === 0;
     this.#sendInPanel.textContent = onPage ? t(this.#sendKey) : t("menu.sendSite", { count: open });
+  }
+
+  /** The notes of the view on screen. */
+  get #shown(): NoteView[] {
+    return this.#view === "page" ? this.#notes : this.#site;
   }
 
   /** The open notes of the view on screen: what the panel button sends. */
   #openShown(): NoteView[] {
-    return (this.#view === "page" ? this.#notes : this.#site).filter((n) => stateOf(n) !== "resolved");
+    return this.#shown.filter((n) => stateOf(n) !== "resolved");
   }
 
   #show(view: View): void {
@@ -603,17 +649,38 @@ export class NotesMenu {
 
   #render(keepMessage = false): void {
     if (!keepMessage) this.#message.textContent = "";
-    if (this.#view === "page") this.#list.replaceChildren(...this.#notes.map((note) => this.#item(note, true)));
-    else this.#list.replaceChildren(...byPage(this.#site).map((group) => this.#pageGroup(group)));
+    // A single page is a single group: the plain list.
+    if (this.#view === "page" && this.#by === "page") this.#list.replaceChildren(...this.#notes.map((note) => this.#item(note, true)));
+    else this.#list.replaceChildren(...groupNotes(this.#shown, this.#by).map((group) => this.#group(group)));
     if (this.#list.childElementCount === 0) this.#list.append(el("li", "menu-empty", t("menu.empty")));
   }
 
-  /** A page of the site and its notes. Its title opens it in a new tab. */
-  #pageGroup(notes: NoteView[]): HTMLLIElement {
+  /** A group with its title, its notes, and the button that sends the open ones. */
+  #group({ key, name, notes }: NoteGroup<NoteView>): HTMLLIElement {
+    const group = el("li", "menu-page");
+    const head = this.#by === "page" ? this.#pageHead(notes) : el("div", "menu-page-head");
+    if (this.#by !== "page") head.append(el("strong", "", this.#by === "priority" ? t(`priority.${key as Priority}`) : (name ?? t("menu.others"))));
+    const open = notes.filter((n) => stateOf(n) !== "resolved");
+    if (open.length > 0 && this.#canSend && !this.#hostMissing) {
+      const send = el("button", "ghost small", t("menu.sendGroup"));
+      send.type = "button";
+      send.addEventListener("click", (e) => {
+        if (e.isTrusted) void this.#send(send, open);
+      });
+      head.append(send);
+    }
+    const here = new Set(this.#notes.map((n) => n.annotation.id));
+    const list = el("ol", "menu-list");
+    list.append(...notes.map((note) => this.#item(note, here.has(note.annotation.id))));
+    group.append(head, list);
+    return group;
+  }
+
+  /** The title of a page of the site opens it in a new tab. */
+  #pageHead(notes: NoteView[]): HTMLDivElement {
     const here = this.#notes.some((n) => n.annotation.id === notes[0]!.annotation.id);
     const { url, title } = notes.at(-1)!.annotation.page;
     const { pathname } = new URL(url);
-    const group = el("li", "menu-page");
     const head = el("div", "menu-page-head");
     if (here) head.append(el("strong", "", title || pathname), el("span", "menu-here", t("menu.thisPage")));
     else {
@@ -625,10 +692,7 @@ export class NotesMenu {
       head.append(link);
     }
     head.append(el("code", "", pathname));
-    const list = el("ol", "menu-list");
-    list.append(...notes.map((note) => this.#item(note, here)));
-    group.append(head, list);
-    return group;
+    return head;
   }
 
   /** here: the note is on the open page, a click goes to it. Otherwise it is sent from here. */
@@ -638,8 +702,10 @@ export class NotesMenu {
     const go = here ? el("button", "menu-go") : el("div", "menu-go away");
     const { author } = note.annotation;
     const text = el("span", "menu-text");
+    const priority = priorityOf(note.annotation);
     text.append(
       menuComment(note.annotation.comment),
+      ...(priority === "normal" ? [] : [el("span", `menu-priority ${priority}`, t(`priority.${priority}`))]),
       ...(author.kind === "agent" ? [el("span", "menu-author", t("overlay.author", { name: author.name }))] : []),
     );
     go.append(el("span", `menu-seq ${state}`, String(note.annotation.seq)), text);
@@ -698,7 +764,7 @@ export class NotesMenu {
     this.#editing = true;
     item.replaceChildren(
       commentForm(note, {
-        save: (comment) => this.actions.edit(note, comment),
+        save: (comment, priority) => this.actions.edit(note, comment, priority),
         done: () => this.cancelEdit(),
         cancel: () => this.cancelEdit(),
       }),

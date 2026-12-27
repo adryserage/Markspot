@@ -10,10 +10,12 @@
 
 import {
   CAPTURE_KINDS,
+  priorityField,
   type Annotation,
   type AnnotationId,
   type CaptureKind,
   type IsoTime,
+  type Priority,
   type Resolution,
   type NewAnnotation,
 } from "../../src/core/model.ts";
@@ -121,13 +123,14 @@ export async function setQueuedResolution(id: AnnotationId, resolution: Resoluti
   return true;
 }
 
-/** Changes the comment of a note still queued. null if it is no longer there, "resolved" if it is resolved. */
-export async function editQueued(id: AnnotationId, comment: string): Promise<Annotation | "resolved" | null> {
+/** Changes the comment and the priority of a note still queued. null if it is no longer there, "resolved" if it is resolved. */
+export async function editQueued(id: AnnotationId, comment: string, priority: Priority): Promise<Annotation | "resolved" | null> {
   const key = ANN + id;
   const note = (await chrome.storage.local.get(key))[key] as Annotation | undefined;
   if (!note) return null;
   if ((await chrome.storage.local.get(RES + id))[RES + id]) return "resolved";
-  const next: Annotation = { ...note, comment, revision: (note.revision ?? 0) + 1, updatedAt: new Date().toISOString() as IsoTime };
+  const { priority: _before, ...rest } = note;
+  const next: Annotation = { ...rest, comment, ...priorityField(priority), revision: (note.revision ?? 0) + 1, updatedAt: new Date().toISOString() as IsoTime };
   await chrome.storage.local.set({ [key]: next });
   return next;
 }

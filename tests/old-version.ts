@@ -116,6 +116,24 @@ try {
   const again = (await host.get(note.id))!;
   assert.deepEqual([again.annotation.comment, ...again.turns!.map((t) => t.text)], ["Le bouton déborde encore", "Contraste corrigé.", "Garde le bleu.", "Fond remis au bleu."]);
 
+  // A note with a priority: the old version lists it, reads it and leaves its file alone. Its edits lose the priority, not the note.
+  const urgent = { ...sampleNote("01JD8000000000000000000005"), priority: "blocker" as const };
+  await host.create(urgent, { zone: PNG, context: PNG });
+  const urgentFile = join(dataDir, "local", urgent.id, "annotation.json");
+  const written = await readFile(urgentFile, "utf8");
+  assert.ok((await oldHost({ type: "sync" })).some((a) => a.thread?.annotation.id === urgent.id));
+  const reader = new Client({ name: "markspot-smoke", version: "1.0.0" });
+  await reader.connect(new StdioClientTransport({ command: process.execPath, args: [oldCli, "mcp"], env }));
+  assert.match(JSON.stringify((await reader.callTool({ name: "markspot_list_annotations", arguments: {} })).content), new RegExp(urgent.id));
+  assert.match(JSON.stringify((await reader.callTool({ name: "markspot_get_annotation", arguments: { id: urgent.id } })).content), /Le bouton déborde/);
+  await reader.close();
+  assert.equal(await readFile(urgentFile, "utf8"), written);
+  const kept = (await host.get(urgent.id))!;
+  assert.deepEqual([kept.annotation.priority, kept.verified], ["blocker", true]);
+  const [ignored] = (await oldHost({ type: "edit", id: urgent.id, comment: "Autre", priority: "polish" })).filter((a) => a.type === "edited");
+  assert.equal(ignored?.thread?.annotation.priority, undefined, "it returns the note without a priority: the page then says to update it");
+  assert.equal((await host.get(urgent.id))!.annotation.comment, "Autre");
+
   // It refuses a reply it does not know, and the note is unchanged: the page then says to update it.
   const refused = await oldHost({ type: "reply", id: note.id, turnId: "01JD8000000000000000000004", resolvedAt: last, text: "Encore" });
   assert.ok(refused.some((a) => a.type === "rejected" && a.reason === "invalid message"), JSON.stringify(refused));
