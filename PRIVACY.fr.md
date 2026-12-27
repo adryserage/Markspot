@@ -2,7 +2,7 @@
 
 English: [PRIVACY.md](PRIVACY.md)
 
-Date d'entrée en vigueur : 25 décembre 2026.
+Date d'entrée en vigueur : 27 décembre 2026.
 
 Markspot est une extension Chrome et un programme local. Tu t'en sers pour laisser des notes sur des pages web, à l'intention de ta propre session Claude Code ou Codex. Cette politique couvre l'extension publiée sur le Chrome Web Store et le paquet npm `markspot`.
 
@@ -43,12 +43,13 @@ Ces événements ne sortent de la page que lorsque tu ouvres la boîte de commen
 - Ta session Claude Code lit les notes quand tu le lui demandes. Ce que Claude Code envoie ensuite à Anthropic dépend de ton compte Claude Code et des conditions d'Anthropic, pas de Markspot. Si tu relies Claude Desktop, il peut lire les notes aussi, dans les mêmes conditions. Si tu as installé Markspot pour Codex, ta session Codex les lit de la même façon, et ce que Codex envoie à OpenAI dépend de ton compte Codex et des conditions d'OpenAI.
 
 - Si tu colles un lien de `markspot link` dans la page « Installation », l'extension envoie plutôt tes notes et tes captures à ton autre ordinateur, à l'adresse du lien. Elle n'accepte que les adresses HTTPS et les adresses de cet ordinateur, comme l'entrée d'un tunnel SSH. Tu peux l'annuler sur la même page.
+- Si tu cliques sur « Créer une issue GitHub » (ou « Créer un ticket Linear ») sur une note, puis sur « Ouvrir », Markspot ouvre un nouvel onglet de ton navigateur chez GitHub ou Linear. L'adresse de cet onglet contient le texte du ticket : ton commentaire, l'adresse de la page, et le sélecteur, le composant, le fichier source et les styles de l'élément. GitHub ou Linear reçoit ce texte dès l'ouverture de l'onglet, avant que tu valides le ticket, et ton navigateur peut garder l'adresse dans son historique. Ce qu'ils en font dépend de leurs conditions et de ton compte chez eux. Dans un dépôt public, tout le monde peut lire le ticket une fois validé. Les secrets de forme connue sont masqués, et un dossier personnel au début d'un chemin, qui contient ton nom d'utilisateur, devient `~/`. Les erreurs de console et les requêtes échouées de la page, son titre, le texte et les attributs de l'élément, et le fil de la note n'y sont pas. Le gros plan masqué va seulement dans ton presse-papiers : il part quand tu le colles. Le dépôt ou l'équipe que tu as choisi est gardé pour chaque site dans le stockage de l'extension, dans le navigateur.
 
-Markspot n'envoie rien au développeur ni à aucun autre serveur. Il n'a ni télémétrie, ni mesure d'audience, ni publicité, ni compte. Sans un tel lien, l'extension ne fait aucune requête réseau. Le programme local n'ouvre aucun port réseau ; `markspot link`, que tu lances toi-même, n'écoute que sur l'adresse propre à cet ordinateur (127.0.0.1).
+En dehors de ces deux choix de ta part, Markspot n'envoie rien à aucun serveur, et jamais rien au développeur. Il n'a ni télémétrie, ni mesure d'audience, ni publicité, ni compte. Sans lien vers un autre ordinateur, l'extension ne fait aucune requête réseau : pour un ticket, c'est ton navigateur qui ouvre l'onglet. Le programme local n'ouvre aucun port réseau ; `markspot link`, que tu lances toi-même, n'écoute que sur l'adresse propre à cet ordinateur (127.0.0.1).
 
 ## Partage et vente
 
-Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, et à Claude Desktop si tu le relies.
+Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, à Claude Desktop si tu le relies, et à GitHub ou Linear quand tu y ouvres un ticket.
 
 ## Garder et supprimer les données
 

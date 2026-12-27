@@ -79,7 +79,7 @@ WHAT CLAUDE RECEIVES
 - If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
 
 PRIVACY
-Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it.
+Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it. GitHub or Linear receives the text of a note only when you open a ticket with it.
 
 SETUP
 Nothing to install to try it: "Copy for Claude" copies your note as text. Paste it in Claude Code or any other agent.
@@ -122,7 +122,7 @@ CE QUE CLAUDE REÇOIT
 - Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
 
 CONFIDENTIALITÉ
-Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies.
+Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle.
 
 INSTALLATION
 Rien à installer pour l'essayer : « Copier pour Claude » copie ta note en texte. Colle-la dans Claude Code ou un autre agent.

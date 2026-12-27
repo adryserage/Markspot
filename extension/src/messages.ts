@@ -63,6 +63,13 @@ export type OverlayRequest =
    * the same text, which is then written once. draftId: the new screenshot, or null without one.
    */
   | { type: "reply"; id: AnnotationId; turnId: string; draftId: string | null; resolvedAt: string; text: string }
+  /** The repository or the team that receives this site's tickets. */
+  | { type: "tracker" }
+  /**
+   * Opens a ticket filled with this open note in a new tab, and keeps tracker for the site.
+   * image: its close-up is in the clipboard. The page never sends an address: the worker builds it.
+   */
+  | { type: "openIssue"; id: AnnotationId; tracker: string; image: boolean }
   /** Opens the export page in a new tab. */
   | { type: "openExport" }
   /** Opens the "Setup" page in a new tab. */
@@ -124,6 +131,8 @@ export type OverlayReply =
   /** The request is note seq. error: it is written, but the session did not get it. */
   | { ok: true; type: "undo"; seq: number; to: string; listening: number; error?: string }
   | { ok: true; type: "rate"; show: boolean }
+  /** As parseTracker reads it; null: none is chosen for this site. */
+  | { ok: true; type: "tracker"; tracker: string | null }
   /**
    * missing: the browser does not find the local program (not installed on this computer).
    * lang: the interface language, chosen in the icon's menu.

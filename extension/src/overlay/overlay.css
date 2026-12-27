@@ -541,6 +541,11 @@ button:focus-visible,
   overflow: auto;
 }
 
+/* The ticket form keeps its warning and its button in sight: the panel scrolls instead of the list. */
+.menu-panel > .menu-list:has(.issue-form) {
+  min-height: 330px;
+}
+
 /* "This page" and "Whole site". */
 .menu-views {
   display: flex;

@@ -8,6 +8,7 @@ import { buildExport } from "../../../src/core/export.ts";
 import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
 import { lastUndo, undoState } from "../../../src/core/changes.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
+import { parseTracker, trackerText } from "../../../src/core/issue.ts";
 import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Resolution, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { AGENT_NAMES } from "../../../src/core/protocol.ts";
@@ -20,7 +21,7 @@ import { EventsField } from "./events-field.ts";
 import { changesView, compareView } from "./changes-view.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
-import { commentForm, el, NotesMenu, stateLabel, stateOf } from "./menu.ts";
+import { commentForm, el, issueForm, issueLabel, NotesMenu, stateLabel, stateOf, type IssueDraft } from "./menu.ts";
 import css from "./overlay.css";
 
 const DRAG_THRESHOLD = 6;
@@ -129,6 +130,8 @@ class Overlay {
   /** All the notes of the site, including those of the page. */
   #site: NoteView[] = [];
   #page = "";
+  /** The repository or the team kept for this site, "" when there is none. */
+  #tracker = "";
   #port: chrome.runtime.Port | null = null;
   #target: Element | null = null;
   #dragStart: { x: number; y: number } | null = null;
@@ -161,6 +164,7 @@ class Overlay {
         return { text: t(reply.listening > 0 ? "overlay.sent" : "overlay.sentNotListening", { count: reply.count, to }), error: false };
       },
       copy: (notes, format) => this.#copy(notes, format),
+      issue: (note) => this.#issue(note),
       loadTargets: async () => {
         const reply = await ask({ type: "targets" });
         return reply.ok && reply.type === "targets" ? reply : { listeners: [], chosen: null, codex: false };
@@ -815,7 +819,8 @@ class Overlay {
   // -------------------------------------------------------------- pins
 
   async #refresh(): Promise<void> {
-    const reply = await ask({ type: "list" });
+    const [reply, kept] = await Promise.all([ask({ type: "list" }), ask({ type: "tracker" })]);
+    if (kept.ok && kept.type === "tracker") this.#setTracker(kept.tracker ?? "");
     if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
   }
 
@@ -927,6 +932,37 @@ class Overlay {
     const reply = await ask({ type: "copied", notes: notes.map((n) => ({ id: n.annotation.id, turn: n.turns.at(-1)?.id ?? "" })) });
     if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
     return { text: t("copy.done", { count: notes.length }), error: false };
+  }
+
+  #setTracker(tracker: string): void {
+    this.#tracker = tracker;
+    this.#menu.setTracker(tracker);
+  }
+
+  /** "Create a GitHub issue": the close-up goes to the clipboard, the text to the address of a new tab. */
+  #issue({ annotation }: NoteView): IssueDraft {
+    // Only a capture taken by the extension went through the masks.
+    const covered = annotation.author.kind === "user" && annotation.source.kind === "extension";
+    const reading = covered ? ask({ type: "thumbnail", id: annotation.id }) : null;
+    const copyShot = async (): Promise<string | null> => {
+      if (!reading) return t("issue.uncovered");
+      const shot = await reading;
+      if (!shot.ok) return shot.error;
+      if (shot.type !== "thumbnail" || !shot.png) return t("issue.noImage");
+      return copyPng(new Blob([fromBase64(shot.png)], { type: "image/png" }));
+    };
+    return {
+      tracker: this.#tracker,
+      open: async (tracker, wanted) => {
+        // Before the tab opens: the browser refuses the clipboard to a page behind another.
+        const missing = await copyShot();
+        if (!wanted()) return { text: "", error: true };
+        const reply = await ask({ type: "openIssue", id: annotation.id, tracker, image: missing === null });
+        if (!reply.ok) return { text: t("issue.notOpened", { error: reply.error }), error: true };
+        this.#setTracker(trackerText(parseTracker(tracker)!));
+        return { text: missing === null ? t("issue.opened") : t("issue.openedNoImage", { error: missing }), error: false };
+      },
+    };
   }
 
   async #clearNotes(notes: NoteView[], includeOpen: boolean): Promise<string | null> {
@@ -1233,6 +1269,31 @@ class Overlay {
       const error = await copyPng(new Blob([fromBase64(png)], { type: "image/png" }));
       say(error && t("copy.failed", { error }), t("copy.imageDone"));
     });
+    const issue = resolution || annotation.undoes ? null : el("button", "ghost", issueLabel(this.#tracker));
+    if (issue) {
+      issue.type = "button";
+      issue.addEventListener("click", (e) => {
+        if (!e.isTrusted) return;
+        disarm();
+        problem.hidden = true;
+        const restore = () => {
+          this.#cardCancel = null;
+          form.remove();
+          actions.hidden = false;
+        };
+        const form = issueForm(this.#issue(note), {
+          done: (text) => {
+            restore();
+            issue.textContent = issueLabel(this.#tracker);
+            say(null, text);
+          },
+          cancel: restore,
+        });
+        actions.after(form);
+        actions.hidden = true;
+        this.#cardCancel = restore;
+      });
+    }
     // "Undo this change": asks the session that made it. The button goes while a request is open, or once it is done.
     const undoButton = el("button", "ghost", t("overlay.undoChange"));
     undoButton.type = "button";
@@ -1257,7 +1318,7 @@ class Overlay {
     };
     showUndo();
     const actions = el("div", "actions");
-    actions.append(...(replyButton ? [replyButton] : []), copy, copyImage, toggle, ...(editButton ? [editButton] : []), remove, close);
+    actions.append(...(replyButton ? [replyButton] : []), copy, copyImage, ...(issue ? [issue] : []), toggle, ...(editButton ? [editButton] : []), remove, close);
     head.append(el("span", "grip"));
     panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
     this.#openPanel(

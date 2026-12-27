@@ -28,6 +28,7 @@ import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type LangChoice } from "../../src/core/i18n.ts";
 import { agentOf, type SendTarget } from "../../src/core/protocol.ts";
 import { canUndo } from "../../src/core/changes.ts";
+import { issueUrl, parseTracker, trackerText } from "../../src/core/issue.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab, captureZones } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
@@ -339,6 +340,9 @@ async function saveTarget(url: string, target: SendTarget | null): Promise<void>
   } else await chrome.storage.local.remove(targetKey(url));
 }
 
+/** The repository or the team that receives a site's tickets, kept per origin like the project above. */
+const trackerKey = (url: string) => `tracker:${new URL(url).origin}`;
+
 /** Sends these notes, already with the local program. The reply is "sent", "choose" or an error. */
 async function sendNotes(ids: AnnotationId[], url: string, to: SendTarget | null) {
   const reply = await host.request({
@@ -642,6 +646,21 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
       await saveTarget(sender.url, request.target);
       return { ok: true, type: "done" };
+    case "tracker": {
+      if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
+      const key = trackerKey(sender.url);
+      const tracker = parseTracker((await chrome.storage.local.get(key))[key]);
+      return { ok: true, type: "tracker", tracker: tracker && trackerText(tracker) };
+    }
+    case "openIssue": {
+      const tracker = parseTracker(request.tracker);
+      if (!tracker) return { ok: false, error: t("issue.badTracker") };
+      const note = (await notesForSite(sender.url!)).find((n) => n.annotation.id === request.id);
+      if (!note || note.resolution || note.annotation.undoes) return { ok: false, error: t("worker.noteNotFound") };
+      await chrome.storage.local.set({ [trackerKey(sender.url!)]: trackerText(tracker) });
+      await openPage(issueUrl(tracker, note.annotation, { image: request.image }), sender.tab);
+      return { ok: true, type: "done" };
+    }
     case "openExport":
       await openExportPage(sender.tab);
       return { ok: true, type: "done" };

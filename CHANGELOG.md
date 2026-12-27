@@ -2,6 +2,12 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## Unreleased
+
+### Added
+
+- "Create a GitHub issue", in an open note's card and in the menu, opens a new tab with the issue already filled in: your comment, the page address, the element, its component and its styles. You read it there and submit it yourself. The covered close-up goes to the clipboard, ready to paste. Linear works too: paste the address of a team. The choice is kept for each site. The text goes to GitHub or Linear as soon as the tab opens, and the form says so. No new permission, no token. ([#145](https://github.com/adryserage/Markspot/issues/145))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.
