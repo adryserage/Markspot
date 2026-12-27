@@ -43,11 +43,16 @@ const NAMED_SECRET = new RegExp(
   `(?:(?<=(?<around>["'\`])[\\w-]{0,50})|)(?<name>(?:${SECRET_NAME}[\\w-]{0,100}[\\\\"'\`*]{0,10}\\s*[:=]=?=?>?\\*{0,2}\\s*|(?<=(?<![\\w-])--[\\w-]{0,50})${SECRET_NAME}\\s+(?!-)|\\bbearer(?:\\s+|\\s*[:=]\\s*)(?!(?:tokens?|jetons?)(?:[\\s.,;:!?)]|$))))${SECRET_VALUE}`,
   "giu",
 );
-/** A parameter of a header: username="jane doe", Signature=abc. */
-const PARAMETER = "[\\w-]+=(?:\"[^\"\\n]*\"|[^\\s,]*)";
-/** The Authorization header is hidden whole, whatever its scheme (Bot, Digest, AWS4-HMAC-SHA256) and its parameters. Between quotes, NAMED_SECRET reads it. */
+/** A space of the line. */
+const GAP = "[^\\S\\n]";
+/** A parameter of a header: username="jane doe", Signature=abc, response = "a b". A quote that never closes: up to the end of the line. */
+const PARAMETER = `[\\w.-]+${GAP}*=${GAP}*(?:"[^"\\n]*"|'[^'\\n]*'|["'][^\\n]*|[^\\s,;]*)`;
+/**
+ * The Authorization header is hidden whole, whatever its scheme (Bot, Digest, AWS4-HMAC-SHA256, My.Scheme) and its parameters.
+ * When what follows on the line still looks like a value (a "=", a quote, two apostrophes), the rest of the line goes too. Between quotes, NAMED_SECRET reads it.
+ */
 const AUTHORIZATION = new RegExp(
-  `(?<name>authorization[\\\\"'\`*]{0,10}\\s*[:=]\\*{0,2}\\s*)(?![\\\\"'\`«“‘])(?:[a-z][\\w-]*[^\\S\\n]+)?(?:${PARAMETER}|"[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|«[^»\\n]*»|“[^”\\n]*”|‘[^’\\n]*’|["'\`«“‘][^\\n]*|\\S+?(?=[\`*)\\]}»”"'.,;:>]{0,8}(?:\\s|$)))(?:(?:[^\\S\\n]*,[^\\S\\n]*|[^\\S\\n]+)${PARAMETER})*`,
+  `(?<name>authorization[\\\\"'\`*]{0,10}\\s*[:=]\\*{0,2}\\s*)(?![\\\\"'\`«“‘])(?:[a-z][\\w.-]*${GAP}+)?(?:${PARAMETER}|"[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|«[^»\\n]*»|“[^”\\n]*”|‘[^’\\n]*’|["'\`«“‘][^\\n]*|\\S+?(?=[\`*)\\]}»”"'.,;:>]{0,8}(?:\\s|$)))(?:(?:${GAP}*[,;]${GAP}*|${GAP}+)${PARAMETER})*(?:[^\\n=]*=[^\\n]*|(?=[^\\n]*["\`«“‘]|[^\\n']*'[^\\n']*')[^\\n]*)?`,
   "giu",
 );
 const hideNamedSecrets = (text: string): string => text.replace(AUTHORIZATION, `$<name>${MASK}`).replace(NAMED_SECRET, `$<name>${MASK}`);
@@ -64,10 +69,10 @@ const BARE_ADDRESS = new RegExp(
   `(?<![\\p{L}\\p{N}_.-])(?:[\\w.+-]{1,64}@)?(?:(?:${LOCAL_NAME}|${PRIVATE_IP})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])(?::\\d+)?|${LOCAL_ENDING}(?::\\d+|(?=/))|\\[[\\da-f.]*:[\\da-f.]*:[\\da-f:.]*(?:%\\w+)?\\](?::\\d+)?|(?:f[cd][\\da-f]{2}|fe[89ab][\\da-f]):[\\da-f:]*:[\\da-f:.]*(?:%\\w+)?|::(?:1|ffff:[\\da-f.:]+)(?![\\p{L}\\p{N}:])|(?<![/:])(?!${NOT_A_HOST}:)[a-z][a-z\\d_-]{0,62}:\\d{1,5}(?![\\p{L}\\p{N}_-]|[.,]\\d)|(?<=@)[a-z][a-z\\d_-]{0,62}:(?=[~/\\\\]))(?:[/?#\\\\]${REST})?`,
   "giu",
 );
-/** 127.1:3000, 0x7f000001:80, 10.1/admin: the browser reads a shortened address too. 10.5:1 is a contrast, 127.1 px a length; 127.2:9/x has a path, so it is an address. */
+/** 127.1:3000, 0x7f000001:80, 10.1/admin: the browser reads a shortened address too. 10.5:1 is a contrast, 127.1 px a length; after a port, "/", "?x" or "#x" makes an address of it (127.2:9/). */
 const NUMBER = "(?:0x[\\da-f]+|\\d+)";
 const SHORT_IP = new RegExp(
-  `(?<![\\p{L}\\p{N}_.,-])(?:(${NUMBER}(?:\\.${NUMBER}){1,3}|0x[\\da-f]{8}|\\d{8,11})(?::\\d{2,5}(?![\\p{L}\\p{N}_.,-]*\\d)|(?::\\d)?(?=[/?#][a-z_~]))|(0):(?:80|443|\\d{4,5})(?!\\d)|(127(?:\\.0{1,3}){0,2}\\.0{0,2}1)(?![\\p{L}\\p{N}_]|[.,]\\d|:\\d(?!\\d)|\\s?(?:px|r?em|%|m?s|v[hw])(?![\\p{L}])))(?:[/?#]${REST})?`,
+  `(?<![\\p{L}\\p{N}_.,-])(?:(${NUMBER}(?:\\.${NUMBER}){1,3}|0x[\\da-f]{8}|\\d{8,11})(?::\\d{2,5}(?![\\p{L}\\p{N}_.,-]*\\d)|:\\d(?=/|[?#]\\S)|(?=[/?#][a-z_~]))|(0):(?:80|443|\\d{4,5})(?!\\d)|(127(?:\\.0{1,3}){0,2}\\.0{0,2}1)(?![\\p{L}\\p{N}_]|[.,]\\d|:\\d(?!\\d)|\\s?(?:px|r?em|%|m?s|v[hw])(?![\\p{L}])))(?:[/?#]${REST})?`,
   "giu",
 );
 const FULL_ADDRESS = /[a-z][a-z\d+.-]{0,30}:\/\/[^\s"'`<>]*/gi;
@@ -113,11 +118,17 @@ function isPublic(raw: string, depth: number): boolean {
   return !hides(url.pathname, (path) => address(path) || nested(path, address)) && !hides(url.search.slice(1), inside) && !hides(url.hash.slice(1), inside);
 }
 
-/** A name and a number at the end of a public address is one of its pages (/guide/part:2), not a machine and its port: that needs a path after it (/go/devbox:3000/a). */
-const PAGE = /^[a-z][a-z\d_-]*:\d+$/i;
+/**
+ * In a public address, a name and a number is one of its pages (/guide/part:2, /guide/part:2/intro), not a machine and its port:
+ * that needs a port of two digits or more and a path after it (/go/devbox:3000/a).
+ */
+const PAGE = /^[a-z][a-z\d_-]*:(\d+)$/i;
 function nested(path: string, address: (text: string) => boolean): boolean {
   const segments = path.replace(/\/+$/, "").split("/");
-  return segments.some((segment, at) => address(segment) && !(at === segments.length - 1 && PAGE.test(segment)));
+  return segments.some((segment, at) => {
+    const port = PAGE.exec(segment)?.[1];
+    return address(segment) && !(port && (at === segments.length - 1 || port.length === 1));
+  });
 }
 
 /** Folders of a computer: after "@", "#" or a word between brackets, the path is absolute too (@/home/jane/a.tsx). */
