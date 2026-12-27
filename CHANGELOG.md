@@ -8,6 +8,10 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 - A note gives the element's accessibility: its role, its accessible name and where the name comes from, its states, the contrast of its text with the ratio WCAG AA asks for, and the closest elements around it that have a role. When the ratio is not certain (image, gradient, translucent background), the note says so instead of giving a number. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
+### Fixed
+
+- A note no longer keeps the text of an editable area, nor what is chosen in a list made by the page, in the element's visible text. A half of a token cut between two elements is masked too. ([#139](https://github.com/adryserage/Markspot/issues/139))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.

@@ -9,14 +9,15 @@ import {
   type ComputedStyles,
   type ElementAnchor,
 } from "../../../src/core/model.ts";
-import { MASK, findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
+import { findSecrets, maskSecrets } from "../../../src/core/secrets.ts";
 import { accessibilityOf } from "./accessibility.ts";
-import { pageSecrets } from "./page-text.ts";
+import { shownText } from "./page-text.ts";
 import { styleOriginsOf } from "./style-origin.ts";
 import { uniqueSelector } from "../../../src/core/selector.ts";
 
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
-const FORM_FIELDS = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION"]);
+/** What a person set in a slider or a field made by the page. */
+const VALUES = new Set(["aria-valuetext", "aria-valuenow"]);
 const MAX_ATTRIBUTE = 200;
 
 function isUnique(selector: string, element: Element): boolean {
@@ -30,24 +31,15 @@ function isUnique(selector: string, element: Element): boolean {
   }
 }
 
-function visibleText(element: Element): string {
-  if (FORM_FIELDS.has(element.tagName)) return "";
-  let text = (element as HTMLElement).innerText ?? element.textContent ?? "";
-  const nodes: Text[] = [];
-  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-  // Longest first: a token can contain another one. Case-insensitive: text-transform changes innerText.
-  const secrets = pageSecrets(nodes).map((secret) => secret.text).sort((x, y) => y.length - x.length);
-  for (const secret of secrets) text = text.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), () => MASK);
-  // Masked before the cut: a cut token no longer has its shape.
-  return maskSecrets(text.replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
-}
+// Masked before the cut: a cut token no longer has its shape.
+const visibleText = (element: Element): string => maskSecrets(shownText(element).replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
 
 function attributesOf(element: Element): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const attribute of element.attributes) {
     const name = attribute.name;
     if (!KEPT_ATTRIBUTES.includes(name) && !name.startsWith("data-") && !name.startsWith("aria-")) continue;
+    if (VALUES.has(name)) continue;
     let value = redactAttribute(name, attribute.value);
     if (name === "href" || name === "src") {
       try {

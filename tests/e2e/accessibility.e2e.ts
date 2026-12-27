@@ -12,14 +12,14 @@ import { ACCESSIBILITY_BUDGET, describeAccessibility, type Accessibility, type C
 import type { ElementAnchor } from "../../src/core/model.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
-import { until } from "./ui.ts";
+import { assertTyping, until } from "./ui.ts";
 
 const TOKEN = `ghp_${"a1B2".repeat(9)}`;
 const TYPED = "0612345678";
 const html = (await readFile(join(import.meta.dirname, "../fixtures/accessibility.html"), "utf8"))
   .replaceAll("{{TOKEN}}", TOKEN)
-  .replace("{{START}}", TOKEN.slice(0, 12))
-  .replace("{{END}}", TOKEN.slice(12));
+  .replaceAll("{{START}}", TOKEN.slice(0, 12))
+  .replaceAll("{{END}}", TOKEN.slice(12));
 const server = createServer((_request, response) => {
   response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
   response.end(html);
@@ -41,6 +41,18 @@ const page = await opened;
 await page.waitForLoadState("load");
 await page.bringToFront();
 await page.locator("#phone").fill(TYPED);
+await page.locator("#rich").fill(`Rich ${TYPED}`);
+await page.locator("#author").fill(TYPED);
+// One huge text, that ends its reading in the middle of a secret, and as many references as an attribute can hold.
+await page.evaluate((token) => {
+  const long = document.getElementById("long")!;
+  long.textContent = `${" ".repeat(9_980)}${token} ${"a ".repeat(2_000_000)}`;
+  const button = document.createElement("button");
+  button.id = "referring";
+  button.className = "box";
+  button.setAttribute("aria-labelledby", "long ".repeat(200_000));
+  long.before(button);
+}, TOKEN);
 await startAnnotating(cdp, page);
 
 /** Marks the element like a person and reads the saved note. */
@@ -49,7 +61,7 @@ async function mark(id: string): Promise<ElementAnchor> {
   const box = (await page.locator(`#${id}`).boundingBox())!;
   // The right end: away from the text and the icons, which can be elements of their own.
   await page.mouse.click(box.x + box.width - 8, box.y + box.height - 3);
-  await page.waitForTimeout(900);
+  await assertTyping(page, `the field of #${id}`);
   await page.keyboard.type(`note ${id}`);
   await page.keyboard.press("Enter");
   let found: ElementAnchor | undefined;
@@ -63,8 +75,10 @@ try {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const fields = new Map<string, Accessibility>();
-  for (const id of ["icon", "pale", "inherited", "faded", "oklch", "large", "clipped", "gradient", "translucent", "filtered", "before", "outside", "below", "through", "secret", "split", "wrapping", "pointed", "named", "send", "more", "open"]) {
-    const { selector, accessibility } = await mark(id);
+  const texts = new Map<string, string>();
+  for (const id of ["icon", "pale", "inherited", "faded", "oklch", "large", "clipped", "gradient", "translucent", "filtered", "before", "outside", "below", "through", "secret", "split", "wrapping", "pointed", "named", "send", "more", "open", "halves", "half", "edged", "shaded", "nested", "chosen", "combo", "rich", "around", "ghost", "revived", "meters", "unnamed", "signup", "long", "referring"]) {
+    const { selector, accessibility, text } = await mark(id);
+    texts.set(id, text);
     assert.equal(selector, `#${id}`);
     assert.ok(accessibility, `#${id} has no accessibility`);
     fields.set(id, accessibility);
@@ -96,6 +110,9 @@ try {
     outside: { reason: "outside" },
     below: { reason: "overlap" },
     through: { reason: "overlap" },
+    edged: { reason: "pseudo" },
+    shaded: { reason: "pseudo" },
+    nested: { reason: "overlap" },
   };
   for (const [id, contrast] of Object.entries(contrasts)) assert.deepEqual(of(id).contrast, contrast, id);
   const oklch = of("oklch").contrast;
@@ -109,6 +126,14 @@ try {
     send: ["button", null, "browser"],
     more: [null, "More", "text"],
     open: ["button", "Menu of the site", "text"],
+    halves: ["heading", "Token [masqué]", "text"],
+    half: ["link", "[masqué]", "text"],
+    chosen: ["button", null, "aria-labelledby"],
+    combo: ["combobox", null, null],
+    ghost: ["button", null, null],
+    revived: ["button", "Yes", "text"],
+    long: ["heading", "…", "text"],
+    referring: ["button", "…", "aria-labelledby"],
   };
   for (const [id, expected] of Object.entries(names)) assert.deepEqual([of(id).role, of(id).name, of(id).nameFrom], expected, id);
   assert.deepEqual(of("secret").ancestors, [{ role: "navigation", name: "Copy [masqué]" }]);
@@ -116,11 +141,18 @@ try {
   assert.deepEqual(of("pointed").ancestors, [{ role: "group", name: null }], "a name made of a value is not kept");
   assert.deepEqual([of("more").states, of("open").states], [["expanded"], ["collapsed"]]);
 
+  assert.deepEqual(of("halves").children, [{ role: "link", name: "[masqué]" }, { role: "link", name: "[masqué]" }], "no half of the token");
+  assert.deepEqual(of("chosen").ancestors, [{ role: "group", name: null }], "a part of an option is a choice");
+  assert.deepEqual(of("meters").children, [{ role: "meter", name: "Disk" }, { role: "progressbar", name: "Copy" }]);
+  assert.deepEqual(of("unnamed").ancestors, []);
+  assert.deepEqual(of("signup").ancestors, [{ role: "form", name: "Sign up" }]);
+  assert.deepEqual(["split", "half", "rich", "around", "combo"].map((id) => texts.get(id)), ["Token [masqué]", "[masqué]", "", "Written by", ""], "the visible text follows the same rules");
+
   // In the whole file of each note, not only in this field.
   const files = await readdir(config.dataDir, { recursive: true });
   const notes = await Promise.all(files.filter((file) => file.endsWith("annotation.json")).map((file) => readFile(join(config.dataDir, file), "utf8")));
   assert.equal(notes.length, fields.size);
-  for (const note of notes) for (const hidden of [TOKEN, TOKEN.slice(0, 12), TOKEN.slice(12), TYPED]) assert.ok(!note.includes(hidden), `${hidden} in ${note}`);
+  for (const note of notes) for (const hidden of [TOKEN, TOKEN.slice(0, 12), TOKEN.slice(12), "ghp_", TYPED, "Turquoise"]) assert.ok(!note.includes(hidden), `${hidden} in ${note}`);
   assert.deepEqual(errors, [], "an error in the page");
   console.log("ok: names and states, without a secret nor what was typed");
 } finally {

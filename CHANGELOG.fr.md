@@ -8,6 +8,10 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 - Une note donne l'accessibilité de l'élément : son rôle, son nom accessible et d'où il vient, ses états, le contraste de son texte avec le ratio que demande WCAG AA, et les éléments les plus proches qui ont un rôle. Quand le ratio n'est pas sûr (image, dégradé, fond semi-transparent), la note le dit au lieu de donner un chiffre. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
+### Corrections
+
+- Une note ne garde plus, dans le texte visible de l'élément, le texte d'une zone modifiable ni le choix fait dans une liste construite par la page. La moitié d'un jeton coupé entre deux éléments est masquée aussi. ([#139](https://github.com/adryserage/Markspot/issues/139))
+
 ## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.

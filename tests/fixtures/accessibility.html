@@ -22,6 +22,13 @@
   #large { font-size: 24px; line-height: 1; }
   #outside { height: 10px; padding: 0; background: rgb(0, 0, 0); color: rgb(255, 255, 255); line-height: 40px; }
   #clipped { background: rgb(0, 0, 0); color: rgb(255, 255, 255); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #edged, #shaded { position: relative; z-index: 0; }
+  #edged::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 20px solid black; }
+  #shaded::before { content: ""; position: absolute; inset: 0; z-index: -1; box-shadow: inset 0 0 0 100px black; }
+  #nested { position: relative; }
+  .deco img { pointer-events: none; }
+  #picker, #picker::picker(select) { appearance: base-select; }
+  #ghost img { visibility: hidden; width: 20px; height: 20px; }
   .away { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>
 <nav aria-label="Principal"><ul><li><button id="icon" class="box pale"><svg viewBox="0 0 10 10"><path d="M0 0h10v10z"/></svg></button></li></ul></nav>
@@ -40,6 +47,7 @@
 <div id="through" class="box"><i></i>Under a decoration</div>
 <nav aria-label="Copy {{TOKEN}}"><a id="secret" class="box" style="display: block" href="#x" aria-label="Key {{TOKEN}}">Copy</a></nav>
 <h2 id="split" class="box">Token <span>{{START}}</span><span>{{END}}</span></h2>
+<h2 id="halves" class="box" style="font-size: 12px">Token <span id="half" role="link">{{START}}</span><span role="link">{{END}}</span></h2>
 <label id="wrapping" class="box" style="display: block">Phone <input id="phone"></label>
 <div role="group" aria-labelledby="phone"><p id="pointed" class="box">In a group named by a field</p></div>
 <button id="named" class="box" aria-labelledby="hint phone">Pay</button><span id="hint" hidden>Pay for</span>
@@ -50,3 +58,17 @@
 <h3 id="blocks" class="box"><div>One</div><div>Two</div></h3>
 <section id="plain" class="box"><span>First</span> <span>Second</span></section>
 <table><tr><th id="head" class="box">Total</th><td id="cell" class="box">3</td></tr></table>
+<p id="edged" class="box">Over the border of a pseudo-element</p>
+<p id="shaded" class="box">Over the shadow of a pseudo-element</p>
+<div class="box stack"><div class="deco"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></div><span id="nested">Over a nested decoration</span></div>
+<select id="picker"><option><span id="choice">Turquoise</span></option></select>
+<div role="group" aria-labelledby="choice"><button id="chosen" class="box" aria-labelledby="choice">Color</button></div>
+<button id="combo" class="box" role="combobox" aria-valuetext="Turquoise">Turquoise</button>
+<div id="rich" class="box" contenteditable></div>
+<div id="around" class="box">Written by <span id="author" contenteditable>?</span></div>
+<button id="ghost" class="box"><img alt="Ghost" src="data:,"></button>
+<button id="revived" class="box"><span style="visibility: hidden" aria-label="No"><b style="visibility: visible">Yes</b></span></button>
+<div id="meters" class="box"><meter aria-label="Disk" value="0.5"></meter> <progress aria-label="Copy"></progress></div>
+<form><p id="unnamed" class="box">In a form</p></form>
+<form aria-label="Sign up"><p id="signup" class="box">In a named form</p></form>
+<h2 id="long" class="box" style="overflow: hidden"></h2>

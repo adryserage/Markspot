@@ -48,12 +48,13 @@ const REASONS = {
   hidden: "its text is not visible on the screen",
   image: "an image or a gradient is behind the text",
   translucent: "a background behind the text is translucent",
-  effect: "a filter, a mask or a blend mode changes the colors",
+  effect: "a filter, a shadow, a mask or a blend mode changes the colors",
   clip: "a background is clipped to the text",
   pseudo: "a ::before or ::after may be painted behind the text",
   shadow: "a shadow tree is around the text",
   outside: "the text goes out of the box that has the background",
   overlap: "another element is painted at the same place",
+  size: "the page is too large to check what is painted at the same place",
   scheme: "the page has no background and uses a dark color scheme",
   color: "a color could not be read",
 } as const;
@@ -116,7 +117,7 @@ export interface RoleFacts {
 
 const TAG_ROLES: Record<string, Role> = {
   article: "article", blockquote: "blockquote", button: "button", caption: "caption", code: "code", datalist: "listbox", dd: "definition",
-  del: "deletion", details: "group", dfn: "term", dialog: "dialog", dt: "term", em: "emphasis", fieldset: "group", figure: "figure", form: "form",
+  del: "deletion", details: "group", dfn: "term", dialog: "dialog", dt: "term", em: "emphasis", fieldset: "group", figure: "figure",
   h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading", address: "group", hgroup: "group", hr: "separator",
   html: "document", ins: "insertion", main: "main", mark: "mark", math: "math", menu: "list", meter: "meter", nav: "navigation", ol: "list",
   optgroup: "group", option: "option", output: "status", p: "paragraph", progress: "progressbar", s: "deletion", search: "search",
@@ -147,6 +148,7 @@ export function implicitRole(facts: RoleFacts): Role | null {
     case "header": return facts.inSection || facts.inMain ? "generic" : "banner";
     case "footer": return facts.inSection || facts.inMain ? "generic" : "contentinfo";
     case "section": return named ? "region" : "generic";
+    case "form": return named ? "form" : "generic";
     case "li": return facts.inList ? "listitem" : "generic";
     case "img": return facts.emptyAlt && !named ? "none" : "img";
     case "select": return facts.listbox ? "listbox" : "combobox";

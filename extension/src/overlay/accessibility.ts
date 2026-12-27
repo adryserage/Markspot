@@ -23,14 +23,10 @@ import {
   type Role,
   type State,
 } from "../../../src/core/accessibility.ts";
+import { splitList } from "../../../src/core/style-origin.ts";
 import { redactAttribute } from "../../../src/core/model.ts";
-import { MASK } from "../../../src/core/secrets.ts";
 import { shadowOf } from "./masks.ts";
-import { pageSecrets } from "./page-text.ts";
-
-/** Beyond this, the end of a text is not read. */
-const MAX_NODES = 1000;
-const MAX_CHARS = 10_000;
+import { MAX_CHARS, MAX_NODES, inField, isField, isNativeField, maskedTexts, outerOf, withoutEnd } from "./page-text.ts";
 
 // ---------------------------------------------------------------- role
 
@@ -68,33 +64,41 @@ export function roleOf(element: Element): { role: Role | null; implicit: boolean
 
 // ---------------------------------------------------------------- name
 
-/** Never read: they hold what a person typed or chose. */
-const FIELDS = new Set(["input", "textarea", "select", "option", "optgroup", "datalist"]);
-const FIELD_ROLES = new Set<Role | null>(["textbox", "searchbox", "combobox", "listbox", "spinbutton", "slider"]);
 /** Nothing in them is shown as text. */
 const SILENT = new Set(["script", "style", "noscript", "template", "iframe", "object", "video", "audio", "canvas", "title", "desc", "defs", "symbol", "metadata", "meter", "progress"]);
 /** The inputs whose value is a label written by the page: nobody types it. */
 const LABEL_INPUTS = new Set(["submit", "reset", "button"]);
 const VALUELESS_INPUTS = new Set([...LABEL_INPUTS, "checkbox", "radio", "image", "hidden"]);
 
-const isEditable = (element: Element) => (element as HTMLElement).isContentEditable === true;
-const isField = (element: Element) => FIELDS.has(element.localName) || isEditable(element) || FIELD_ROLES.has(writtenRole(element.getAttribute("role"), true));
-
 function references(element: Element): Element[] {
   const root = element.getRootNode() as Document | ShadowRoot;
-  const ids = element.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
+  const ids = element.getAttribute("aria-labelledby")?.slice(0, MAX_CHARS).split(/\s+/) ?? [];
   return ids.flatMap((id) => (id && root.getElementById?.(id)) || []);
 }
 
 /** The text of an attribute without its secrets, "" when there is none. */
-const attribute = (element: Element, name: string) => redactAttribute(name, element.getAttribute(name) ?? "").trim();
-const childNamed = (element: Element, tag: string) => [...element.children].find((child) => child.localName === tag);
+function attribute(element: Element, name: string): string {
+  const value = element.getAttribute(name) ?? "";
+  return redactAttribute(name, value.length > MAX_CHARS ? withoutEnd(value.slice(0, MAX_CHARS)) : value).trim();
+}
+/** The first children of an element, without a copy of a long list. */
+function* firstOf<T>(list: Iterable<T>): Generator<T> {
+  let left = MAX_NODES;
+  for (const one of list) {
+    if (left-- <= 0) return;
+    yield one;
+  }
+}
+function childNamed(element: Element, tag: string): Element | undefined {
+  for (const child of firstOf(element.children)) if (child.localName === tag) return child;
+  return undefined;
+}
 
 /** text: null when what makes the name is in a field. */
 interface Reading { text: string | null }
 
 /** The text of these elements, as a screen reader puts it together. inside: without their own aria-label. named: the field they name, not a part of its own name. */
-function readText(elements: Element[], { inside = false, named }: { inside?: boolean; named?: Element } = {}): Reading {
+function readText(elements: Iterable<Element>, { inside = false, named }: { inside?: boolean; named?: Element } = {}): Reading {
   /** Texts of the page, and texts of attributes already masked. */
   const pieces: Array<Text | string> = [];
   let [nodes, chars, withheld] = [0, 0, false];
@@ -106,60 +110,69 @@ function readText(elements: Element[], { inside = false, named }: { inside?: boo
 
   /** hidden: aria-labelledby can point to an element that is not shown, all of it then counts. follow: a reference is not followed from another one. */
   function visit(element: Element, hidden: boolean, follow: boolean) {
-    nodes++;
     if (element === named || SILENT.has(element.localName)) return;
+    const style = getComputedStyle(element);
+    if (!hidden && (style.display === "none" || element.getAttribute("aria-hidden") === "true")) return;
+    const shown = hidden || style.visibility === "visible";
     if (isField(element)) {
       const type = element.localName === "input" ? (element as HTMLInputElement).type : "";
+      if (!shown) return;
       if (LABEL_INPUTS.has(type)) add(` ${attribute(element, "value")} `);
       else if (!VALUELESS_INPUTS.has(type)) withheld = true;
       return;
     }
-    const style = getComputedStyle(element);
-    if (!hidden && (style.display === "none" || element.getAttribute("aria-hidden") === "true")) return;
     const gap = /^(?:inline|contents)/.test(style.display) ? "" : " ";
     add(gap);
-    const targets = follow ? references(element) : [];
-    const svgTitle = element.localName === "svg" ? childNamed(element, "title") : undefined;
-    const label = attribute(element, "aria-label") || (element.localName === "img" ? attribute(element, "alt") || attribute(element, "title") : "");
-    if (targets.length > 0) for (const target of targets) visitReference(target);
-    else if (label) add(label);
-    else if (svgTitle) for (const node of svgTitle.childNodes) addText(node);
-    else visitInside(element, hidden, follow, hidden || style.visibility === "visible");
+    // A hidden element gives no name, but something inside it can be shown again.
+    if (!shown || !visitName(element, follow)) visitInside(element, hidden, follow, shown);
     add(gap);
   }
 
-  const addText = (node: Node) => node.nodeType === Node.TEXT_NODE && add(node as Text);
+  /** The name that its attributes or its <title> give to an element inside, if any. */
+  function visitName(element: Element, follow: boolean): boolean {
+    const targets = follow ? references(element) : [];
+    if (targets.length > 0) {
+      for (const target of targets) visitReference(target);
+      return true;
+    }
+    const label = attribute(element, "aria-label") || (element.localName === "img" ? attribute(element, "alt") || attribute(element, "title") : "");
+    if (label) add(label);
+    const title = !label && element.localName === "svg" ? childNamed(element, "title") : undefined;
+    if (title) visitInside(title, true, false, true);
+    return Boolean(label || title);
+  }
 
   function visitInside(element: Element, hidden: boolean, follow: boolean, shown: boolean) {
     const slotted = element.localName === "slot" ? (element as HTMLSlotElement).assignedNodes({ flatten: true }) : [];
     for (const node of slotted.length > 0 ? slotted : (shadowOf(element) ?? element).childNodes) {
       if (isFull()) return;
+      nodes++;
       if (node.nodeType === Node.ELEMENT_NODE) visit(node as Element, hidden, follow);
-      else if (shown) addText(node);
+      else if (shown && node.nodeType === Node.TEXT_NODE) add(node as Text);
     }
   }
 
   function visitReference(target: Element) {
+    if (isFull()) return;
+    nodes++;
     add(" ");
-    visit(target, !target.checkVisibility({ visibilityProperty: true }) || target.closest("[aria-hidden=true]") !== null, false);
+    // A part of a field is what a person chose: a <span> in an <option>.
+    const outer = outerOf(target);
+    if (outer && inField(outer)) withheld = true;
+    else visit(target, !target.checkVisibility({ visibilityProperty: true }) || target.closest("[aria-hidden=true]") !== null, false);
     add(" ");
   }
 
   for (const element of elements) {
+    if (isFull()) break;
     if (!inside) visitReference(element);
-    else if (isEditable(element)) withheld = true;
+    else if (inField(element)) withheld = true;
     else visitInside(element, false, true, true);
   }
 
-  // A secret can be cut between several elements: it is looked for in all of them together, then taken out piece by piece.
-  const texts = pieces.filter((piece) => typeof piece !== "string");
-  const letters = new Map(texts.map((node) => [node, node.data.split("")]));
-  for (const { parts } of pageSecrets(texts)) {
-    for (const [i, { node, from, to }] of parts.entries()) letters.get(node)!.fill("", from, to).splice(from, 1, i === 0 ? MASK : "");
-  }
-  const joined = pieces.map((piece) => (typeof piece === "string" ? piece : letters.get(piece)!.join(""))).join("");
-  // Where the reading stopped, the last word may be the start of a secret that no longer has its shape.
-  const text = (isFull() ? joined.replace(/\S+$/, "…") : joined).trim();
+  const masked = maskedTexts(pieces.filter((piece) => typeof piece !== "string"));
+  const joined = pieces.map((piece) => (typeof piece === "string" ? piece : masked.get(piece)!)).join("");
+  const text = (isFull() ? withoutEnd(joined) : joined).trim();
   return { text: text || (withheld ? null : "") };
 }
 
@@ -170,7 +183,7 @@ function nativeName(element: Element): [from: NameSource, reading: Reading] | nu
   const tag = element.localName;
   const type = tag === "input" ? (element as HTMLInputElement).type : "";
   if (LABELABLE.has(tag)) {
-    const reading = readText([...((element as HTMLInputElement).labels ?? [])], { named: element });
+    const reading = readText((element as HTMLInputElement).labels ?? [], { named: element });
     if (reading.text !== "") return ["label", reading];
   }
   if (LABEL_INPUTS.has(type)) {
@@ -197,8 +210,7 @@ export function nameOf(element: Element): { name: string | null; nameFrom: NameS
   if (label) return { name: label, nameFrom: "aria-label" };
   const native = nativeName(element);
   if (native) return { name: native[1].text, nameFrom: native[0] };
-  if (element.localName === "option") return { name: null, nameFrom: "text" };
-  if ((namedByText(roleOf(element).role) || element.localName === "summary") && !FIELDS.has(element.localName)) {
+  if ((namedByText(roleOf(element).role) || element.localName === "summary") && element.localName !== "input") {
     const { text } = readText([element], { inside: true });
     if (text !== "") return { name: text, nameFrom: "text" };
   }
@@ -231,8 +243,6 @@ function neighbor(element: Element): Neighbor[] {
   return isTelling(role) ? [{ role, name: nameOf(element).name }] : [];
 }
 
-const outerOf = (element: Element): Element | null => element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
-
 function ancestorsOf(element: Element): Neighbor[] {
   const found: Neighbor[] = [];
   for (let at = outerOf(element); at && at.localName !== "body" && at.localName !== "html" && found.length < MAX_NEIGHBORS; at = outerOf(at)) found.unshift(...neighbor(at));
@@ -241,9 +251,9 @@ function ancestorsOf(element: Element): Neighbor[] {
 
 function childrenOf(element: Element): Neighbor[] {
   const found: Neighbor[] = [];
-  for (const child of [...element.children].slice(0, MAX_NODES)) {
+  for (const child of firstOf(element.children)) {
     if (found.length >= MAX_NEIGHBORS) break;
-    if (!SILENT.has(child.localName) && child.getAttribute("aria-hidden") !== "true" && child.checkVisibility({ visibilityProperty: true })) found.push(...neighbor(child));
+    if (child.getAttribute("aria-hidden") !== "true" && child.checkVisibility({ visibilityProperty: true })) found.push(...neighbor(child));
   }
   return found;
 }
@@ -253,6 +263,8 @@ function childrenOf(element: Element): Neighbor[] {
 const SVG = "http://www.w3.org/2000/svg";
 const HOST = "markspot-overlay";
 const MAX_LINES = 5;
+/** Reading a box is quick: this is a few hundredths of a second. */
+const MAX_BOXES = 20_000;
 /** They paint something of their own. */
 const PICTURES = new Set(["img", "video", "canvas", "iframe", "embed", "object"]);
 
@@ -283,22 +295,24 @@ function textIn(element: Element): Shown | Reason {
     });
     return rects.length > 0 ? { holder, rects } : null;
   };
-  const written = (holder: Element) => [...holder.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && /\S/.test((node as Text).data));
+  const written = (holder: Element) => [...firstOf(holder.childNodes)].filter((node) => node.nodeType === Node.TEXT_NODE && /\S/.test((node as Text).data));
 
-  if (FIELDS.has(element.localName)) {
+  if (isNativeField(element)) {
     const { type } = element as HTMLInputElement;
     if (!LABEL_INPUTS.has(type)) return "field";
     return attribute(element, "value") || (type !== "button" && !element.hasAttribute("value")) ? { holder: element, rects: [element.getBoundingClientRect()] } : "none";
   }
   const own = written(element);
   if (own.length > 0) return shown(element, own) ?? "hidden";
+  let read = 0;
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_ELEMENT, (node) =>
-    SILENT.has((node as Element).localName) || FIELDS.has((node as Element).localName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    read++ >= MAX_NODES ? NodeFilter.FILTER_ACCEPT :
+    SILENT.has((node as Element).localName) || isNativeField(node as Element) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   );
   let found: Shown | null = null;
   let missing: Reason = shadowOf(element) ? "shadow" : "none";
-  for (let read = 0; walker.nextNode(); read++) {
-    if (read >= MAX_NODES) return "several";
+  while (walker.nextNode()) {
+    if (read > MAX_NODES) return "size";
     const holder = walker.currentNode as Element;
     if (shadowOf(holder)) missing = "shadow";
     const nodes = written(holder);
@@ -331,10 +345,19 @@ function measure(element: Element): Contrast {
   if (!ink) return { reason: "color" };
 
   const isPainted = (style: CSSStyleDeclaration) => style.backgroundImage !== "none" || read(style.backgroundColor)?.[3] !== 0;
+  /** A wide shadow inside the box covers the background; a thin one is a border. */
+  const isShaded = (style: CSSStyleDeclaration) => splitList(style.boxShadow).some((shadow) => /\binset\b/.test(shadow) && (shadow.match(/-?[\d.]+(?=px)/g) ?? []).some((n) => Math.abs(Number(n)) > 3));
+  /** The size of the borders, the outline and the shadows of a pseudo-element is not measured: any of them can be behind the text. */
+  const isDrawn = (style: CSSStyleDeclaration) =>
+    isPainted(style) || style.boxShadow !== "none" || style.backdropFilter !== "none" || style.borderImageSource !== "none" ||
+    ["border-top", "border-right", "border-bottom", "border-left", "outline"].some((line) => {
+      const value = (what: string) => style.getPropertyValue(`${line}-${what}`);
+      return value("style") !== "none" && parseFloat(value("width")) > 0 && read(value("color"))?.[3] !== 0;
+    });
   const paintsAround = (layer: Element) =>
     ["::before", "::after"].some((pseudo) => {
       const style = getComputedStyle(layer, pseudo);
-      return style.content !== "none" && style.content !== "normal" && style.display !== "none" && style.opacity !== "0" && (isPainted(style) || style.content.includes("url("));
+      return style.content !== "none" && style.content !== "normal" && style.display !== "none" && style.opacity !== "0" && (isDrawn(style) || style.content.includes("url("));
     });
   const html = holder.ownerDocument.documentElement;
   // The background of the page is that of <html>, or else that of <body>: it fills the window, whatever their boxes.
@@ -349,7 +372,6 @@ function measure(element: Element): Contrast {
   let pixels = pixelsOf(ink);
   let ground: Element | null = null;
   let seen = ink[3];
-  const layers: Element[] = [];
   for (let layer: Element | null = holder; layer; layer = layer.parentElement) {
     const style = getComputedStyle(layer);
     if (style.display === "contents") continue;
@@ -360,9 +382,8 @@ function measure(element: Element): Contrast {
     let color: Color = [0, 0, 0, 0];
     if (!isSolid(pixels)) {
       ground = null;
-      layers.push(layer);
       if (shadowOf(layer)) return { reason: "shadow" };
-      if (style.backdropFilter !== "none") return { reason: "effect" };
+      if (style.backdropFilter !== "none" || isShaded(style)) return { reason: "effect" };
       if (style.backgroundClip.includes("text")) return { reason: "clip" };
       if (paintsAround(layer)) return { reason: "pseudo" };
       if (layer !== page) {
@@ -397,10 +418,19 @@ function measure(element: Element): Contrast {
   }
 
   // Something else at the same place: under the text, or over it.
+  /** Does the border of this element, thick enough, go under the text? */
+  const isEdged = (other: Element, style: CSSStyleDeclaration) => {
+    const box = other.getBoundingClientRect();
+    const [top, right, bottom, left] = ["top", "right", "bottom", "left"].map((side) => (style.getPropertyValue(`border-${side}-style`) === "none" || read(style.getPropertyValue(`border-${side}-color`))?.[3] === 0 ? 0 : parseFloat(style.getPropertyValue(`border-${side}-width`)))) as [number, number, number, number];
+    const edges = [new DOMRect(box.x, box.y, box.width, top), new DOMRect(box.x, box.bottom - bottom, box.width, bottom), new DOMRect(box.x, box.y, left, box.height), new DOMRect(box.right - right, box.y, right, box.height)];
+    return edges.some((edge) => rects.some((rect) => touches(rect, edge)));
+  };
   const isForeign = (other: Element) => {
     if (other.localName === HOST || other.contains(holder)) return false;
     if (!other.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
-    return PICTURES.has(other.localName) || other.namespaceURI === SVG || shadowOf(other) !== null || isPainted(getComputedStyle(other)) || paintsAround(other);
+    if (PICTURES.has(other.localName) || other.namespaceURI === SVG || shadowOf(other) !== null) return true;
+    const style = getComputedStyle(other);
+    return isPainted(style) || isShaded(style) || style.backdropFilter !== "none" || isEdged(other, style) || paintsAround(other);
   };
   for (const { left, right, top, height } of rects) {
     for (const x of [left + 1, (left + right) / 2, right - 1]) {
@@ -410,13 +440,15 @@ function measure(element: Element): Contrast {
       }
     }
   }
-  // elementsFromPoint does not give the elements that let the clicks through, such as a decoration.
-  let left = MAX_NODES;
-  for (const layer of layers) {
-    for (const other of layer.children) {
-      if (left-- <= 0) break;
-      if (getComputedStyle(other).pointerEvents === "none" && rects.some((rect) => touches(rect, other.getBoundingClientRect())) && isForeign(other)) return { reason: "overlap" };
-    }
+  // elementsFromPoint does not give the elements that let the clicks through, such as a decoration: they are
+  // looked for in the whole page. One that is under the background counts too: which one is over is not known.
+  let left = MAX_BOXES;
+  const walker = holder.ownerDocument.createTreeWalker(html, NodeFilter.SHOW_ELEMENT);
+  while (walker.nextNode()) {
+    if (left-- <= 0) return { reason: "size" };
+    const other = walker.currentNode as Element;
+    const box = other.getBoundingClientRect();
+    if (rects.some((rect) => touches(rect, box)) && getComputedStyle(other).pointerEvents === "none" && isForeign(other)) return { reason: "overlap" };
   }
   return contrastOf(pixels, requiredRatio(size, Number(own.fontWeight)));
 }
