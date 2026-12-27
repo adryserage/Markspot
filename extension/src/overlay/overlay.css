@@ -779,12 +779,14 @@ button.small {
 }
 
 /* Drawing on the screenshot. */
-.events {
+.events,
+.screens {
   margin-top: 8px;
   font-size: 13px;
 }
 
-.events label {
+.events label,
+.screens {
   display: flex;
   align-items: center;
   gap: 6px;
