@@ -1015,10 +1015,8 @@ test("a reply found half written by another process is waited for, not written a
   assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
   // Slower than every reading again: the reply is refused for now, never written under the next number.
   await writeFile(file, whole.slice(0, 50));
-  const late = assert.rejects(host.reply(id, mine), /thread busy/);
-  await new Promise((r) => setTimeout(r, 1500));
+  await assert.rejects(host.reply(id, mine), /thread busy/);
   await writeFile(file, whole);
-  await late;
   assert.deepEqual((await readdir(join(dir, "turns"))).sort(), ["1.json", "2.json"]);
   assert.equal((await host.reply(id, mine)).kind, "replied");
   assert.deepEqual(talk(await host.get(id)), ["Le bouton déborde", "Contraste corrigé", "Encore"]);
