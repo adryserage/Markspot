@@ -434,6 +434,20 @@ async function comparedOnPage(ratio: number): Promise<void> {
     await until(async () => !(await says("may not line up")));
     assert.equal(await says("may not line up"), false, "the warning stays");
 
+    // Another density at the same width, as on another screen: twice, since the bar must keep watching.
+    const width = await tab.evaluate(() => innerWidth);
+    await tab.evaluate(() => addEventListener("resize", (e) => e.stopImmediatePropagation(), true)); // a real change of screen may send none
+    for (let i = 0; i < 2; i++) {
+      await tree.send("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: 3, mobile: false });
+      await until(() => says("may not line up"));
+      assert.deepEqual(await tab.evaluate(() => [innerWidth, devicePixelRatio]), [width, 3]);
+      assert.ok(await says("may not line up"), "no warning for another density");
+      await tree.send("Emulation.clearDeviceMetricsOverride");
+      await until(async () => !(await says("may not line up")));
+      assert.deepEqual(await tab.evaluate(() => [innerWidth, devicePixelRatio]), [width, ratio]);
+      assert.equal(await says("may not line up"), false, "the warning for another density stays");
+    }
+
     // The element goes away during the comparison, then before the click, then before the card opens.
     const display = (value: string) => tab.evaluate((to) => { document.getElementById("net")!.style.display = to; }, value);
     await display("none");

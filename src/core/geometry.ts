@@ -41,20 +41,20 @@ export function cropBox(
 
 /**
  * Where a capture starts, from the corner of its area as it is now, in CSS px. rect: what it shows of the page.
- * It has only what the window showed, and starts on a whole pixel (cropBox). whole: size of the area, hidden parts included.
- * now: corner of the area in the page. For an area larger than the window, only the page's position tells which part it is.
+ * It has only what the window showed, and starts on a whole pixel (cropBox). whole: size of the area then, hidden parts included.
+ * now: the area in the page. Larger than the window, or of an unknown size then (null), only its position tells which part was hidden.
  */
-export function beforeOffset(rect: Rect, whole: { width: number; height: number }, viewport: Viewport, now: { x: number; y: number }): { x: number; y: number } {
+export function beforeOffset(rect: Rect, whole: { width: number; height: number } | null, viewport: Viewport, now: Rect): { x: number; y: number } {
   const EPSILON = 1e-3; // the scroll was added to the position, then taken away
   const axis = (start: number, shown: number, size: number, room: number, at: number, scroll: number) => {
     const inWindow = start - scroll;
     if (inWindow > EPSILON) return Math.floor(inWindow * viewport.devicePixelRatio + EPSILON) / viewport.devicePixelRatio - inWindow;
     const hidden = Math.max(0, size - shown);
-    return inWindow + shown < room - EPSILON ? hidden : Math.min(Math.max(0, start - at), hidden);
+    return whole && inWindow + shown < room - EPSILON ? hidden : Math.min(Math.max(0, start - at), hidden);
   };
   return {
-    x: axis(rect.x, rect.width, whole.width, viewport.width, now.x, viewport.scrollX),
-    y: axis(rect.y, rect.height, whole.height, viewport.height, now.y, viewport.scrollY),
+    x: axis(rect.x, rect.width, (whole ?? now).width, viewport.width, now.x, viewport.scrollX),
+    y: axis(rect.y, rect.height, (whole ?? now).height, viewport.height, now.y, viewport.scrollY),
   };
 }
 

@@ -1143,7 +1143,7 @@ class Overlay {
         const now = this.#anchorZone(annotation);
         image.hidden = !now;
         if (now) {
-          const offset = beforeOffset(rect, whole ?? now, viewport, { x: now.x + scrollX, y: now.y + scrollY });
+          const offset = beforeOffset(rect, whole, viewport, { ...now, x: now.x + scrollX, y: now.y + scrollY });
           const snap = (at: number) => `${Math.round(at * devicePixelRatio) / devicePixelRatio}px`;
           image.style.left = snap(now.x + offset.x);
           image.style.top = snap(now.y + offset.y);
@@ -1155,8 +1155,15 @@ class Overlay {
       };
       const mode = this.#mode;
       const shown = { bar: this.#bar.hidden, pins: this.#pins.hidden, active: this.#layer.classList.contains("active") };
+      // Moved to a screen of another density, the window can keep its size: no resize then.
+      const listening = new AbortController();
+      const watchDensity = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
+        place();
+        watchDensity();
+      }, { once: true, signal: listening.signal });
       const remove = () => {
         this.#compared = null;
+        listening.abort();
         image.remove();
         bar.remove();
         panel.hidden = false;
@@ -1174,6 +1181,7 @@ class Overlay {
       this.#layer.after(image);
       this.#bar.after(bar);
       place();
+      watchDensity();
       slider.focus();
     };
     button.addEventListener("click", (e) => {

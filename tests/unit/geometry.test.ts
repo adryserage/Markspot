@@ -42,7 +42,7 @@ function captured(zone: Rect, ratio: number, scroll: { x: number; y: number }) {
     rect: { ...shown, x: shown.x + scroll.x, y: shown.y + scroll.y },
     window: { ...viewport, devicePixelRatio: ratio, scrollX: scroll.x, scrollY: scroll.y },
     box: cropBox(shown, viewport, { width: viewport.width * ratio, height: viewport.height * ratio }),
-    page: { x: zone.x + scroll.x, y: zone.y + scroll.y },
+    page: { ...zone, x: zone.x + scroll.x, y: zone.y + scroll.y },
   };
 }
 
@@ -62,7 +62,16 @@ test("beforeOffset finds the start of the capture: whole area, cut on one side, 
 test("beforeOffset never puts the capture outside an area that moved in the page", () => {
   const zone = { x: -30, y: -40, width: 2000, height: 3000 };
   const { rect, window, page } = captured(zone, 1, { x: 0, y: 2000 });
-  assert.deepEqual(beforeOffset(rect, zone, window, { x: page.x - 5000, y: page.y + 5000 }), { x: 1000, y: 0 });
+  assert.deepEqual(beforeOffset(rect, zone, window, { ...page, x: page.x - 5000, y: page.y + 5000 }), { x: 1000, y: 0 });
+});
+
+test("beforeOffset does not take the growth of an area for a hidden part, when its size then is not known", () => {
+  const { rect, window, page } = captured({ x: 0, y: 0, width: 100, height: 100 }, 1, { x: 0, y: 0 });
+  assert.deepEqual(beforeOffset(rect, null, window, { ...page, width: 100, height: 150 }), { x: 0, y: 0 }, "at the top");
+  assert.deepEqual(beforeOffset(rect, null, window, { ...page, width: 150, height: 100 }), { x: 0, y: 0 }, "at the left");
+  const cut = captured({ x: -30, y: -40, width: 100, height: 100 }, 1, { x: 200, y: 300 });
+  assert.deepEqual(beforeOffset(cut.rect, null, cut.window, { ...cut.page, width: 150, height: 150 }), { x: 30, y: 40 }, "really cut");
+  assert.deepEqual(beforeOffset(cut.rect, null, cut.window, { ...cut.page, width: 80, height: 80 }), { x: 10, y: 20 }, "smaller since");
 });
 
 test("property: nothing moved, or only scrolled, the capture is on the pixels it was taken from", () => {
@@ -77,8 +86,8 @@ test("property: nothing moved, or only scrolled, the capture is on the pixels it
     if (!visiblePart(zone, viewport.width, viewport.height)) continue;
     const scroll = { x: Math.floor(random(0, 500)) / ratio, y: Math.floor(random(0, 9000)) / ratio };
     const { rect, window, box, page } = captured(zone, ratio, scroll);
-    const offset = beforeOffset(rect, zone, window, page);
-    for (const moved of [0, 37]) { // image pixels scrolled since
+    // The size then is not known for a reply: the position is enough as long as nothing moved.
+    for (const [offset, moved] of [zone, null].flatMap((whole) => [0, 37].map((by) => [beforeOffset(rect, whole, window, page), by] as const))) { // image pixels scrolled since
       const seen = (corner: number, axis: "x" | "y") => Math.round((corner - moved / ratio + offset[axis]) * ratio);
       assert.deepEqual([seen(zone.x, "x"), seen(zone.y, "y")], [box.x - moved, box.y - moved], JSON.stringify({ zone, ratio, scroll }));
     }
