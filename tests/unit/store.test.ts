@@ -293,6 +293,21 @@ test("style origins add 5 KB at most to the file; a malformed field never refuse
   assert.ok(added > 4800 && added <= 5120, `${added} bytes`);
 });
 
+test("the other screen sizes are kept; a malformed field never refuses the note; an old note has none", async () => {
+  const store = await openHostStore(await config());
+  const withScreens = (screens: unknown) => {
+    const note = newAnnotation();
+    return NewAnnotationSchema.parse({ ...note, mark: { ...note.mark, anchor: { ...note.mark.anchor, screens } } }) as unknown as NewAnnotation;
+  };
+  const one = { width: 375, changes: [{ property: "display", before: "flex", after: "none" }], problem: "partial" };
+  const [old, good, bad, damaged] = [newAnnotation(), withScreens([one]), withScreens({ evil: true }), withScreens([{ width: 375, changes: "x" }])];
+  for (const note of [old, good, bad, damaged]) await store.create(note, pngs);
+  const anchor = async (note: NewAnnotation) => (await store.get(note.id))!.annotation.mark.anchor;
+  assert.deepEqual((await anchor(good)).screens, [one]);
+  for (const note of [old, bad]) assert.ok(!("screens" in (await anchor(note))));
+  assert.deepEqual((await anchor(damaged)).screens, [{ width: 375, changes: [], problem: "unread" }]);
+});
+
 test("the accessibility adds 2 KB at most to the file; a malformed field never refuses the note; an old note has none", async () => {
   const cfg = await config();
   const store = await openHostStore(cfg);

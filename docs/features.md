@@ -53,6 +53,22 @@ The "New note" box shows the count, for example "2 errors, 1 failed request". Cl
 
 A request keeps its method, address, status and duration, never its headers or body. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. When the site had replaced `fetch` before you turned Markspot on (a monitoring tool, a mock), a `no-cors` request to another site, or a request sent with `redirect: "manual"`, that gets no response is not listed either, because the browser does not tell it apart from a reply that the page may not read. On such a site, requests to the same address started in the same instant show the method `UNKNOWN`, and a request started before you turned Markspot on is not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
 
+### Attaching other screen sizes
+
+A note describes the element at the size of your window. Check "Attach other screen sizes" in the "New note" box, and it also says what changes on the element at 375, 768 and 1440 px. The box is unchecked for each new note, and the widths can be changed in [the options](#choosing-the-screen-sizes). Claude receives this, for a note taken at 1440 px:
+
+```
+375 px: display "flex" → "none"
+768 px: font-size "18px" → "16px" · width "340px" → "100%"
+1440 px: no change found
+```
+
+Markspot reads the style sheets of the page: it does not resize or reload the page, and it takes no screenshot at these sizes. The values are those written in the CSS, with their variables replaced. "not set" means that no rule sets the style at that size. The skill asks Claude to open the page at each size before it resolves the note.
+
+A size that could not be read says so, for example when the element left the page before you saved. "incomplete" means that something is missing: a style sheet from another origin (a CDN), a rule under `@container` or `@scope`, a component with its own styles (shadow DOM), a style sheet still loading or not found, a text direction that changes with the size, a variable whose value the browser refuses, or a list cut because it was too long. In all, the sizes add 5 KB at most to a note.
+
+Some changes are not seen, and the note cannot tell: a layout made by JavaScript, a parent hidden at that size, a value in `em` or `%` whose base changes, and a page that serves other HTML to phones.
+
 ### Drawing on the screenshot
 
 You draw on the box's screenshot with the mouse. The tools:
@@ -167,11 +183,15 @@ The question that `markspot launch` asks follows the terminal language (`LC_ALL`
 
 ### The options page
 
-Right-click the Markspot icon, then "Options". The language and "Listen from page load on localhost" are kept in the browser. The other three options, described below, are kept in the notes folder and signed, so every computer that uses that folder with the same key follows them. They show only while the extension is connected to the local program, so the trial version does not have them.
+Right-click the Markspot icon, then "Options". The language, "Listen from page load on localhost" and the screen sizes are kept in the browser. The other three options, described below, are kept in the notes folder and signed, so every computer that uses that folder with the same key follows them. They show only while the extension is connected to the local program, so the trial version does not have them.
 
 ### Listening from page load
 
 "Listen from page load on localhost" also keeps the errors and failed requests that happen while a page loads, on `localhost`, `*.localhost`, `127.0.0.1` and `[::1]`. It is off by default. The browser only allows it in a tab where you already pressed Alt+C: it then works at each reload, until the tab goes to another site. The box says "Listed since the page loaded." when it is the case.
+
+### Choosing the screen sizes
+
+"Screen sizes" holds the widths that "Attach other screen sizes" uses: 375, 768 and 1440 px at first. Type one to five whole numbers from 200 to 4000, separated by commas, semicolons or spaces. A width typed twice is kept once, and the field then shows the list as it was saved. If one of the numbers is not valid, or without any number, nothing is saved, and the page says so.
 
 ### Permanent listening
 

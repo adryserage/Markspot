@@ -7,6 +7,7 @@ import { cleanAccessibility } from "./accessibility.ts";
 import { cleanPageEvents } from "./page-events.ts";
 import { MAX_CHANGES, MAX_DIFF_CHARS, isProjectPath, readDiff } from "./changes.ts";
 import { cleanSourceHint } from "./source-hint.ts";
+import { cleanScreens } from "./screens.ts";
 import { cleanStyleOrigins } from "./style-origin.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
@@ -92,6 +93,7 @@ export const NewAnnotationSchema = z.object({
       // A malformed hint never refuses the note: it becomes null.
       sourceHint: z.unknown().optional().transform((raw) => (raw === undefined ? undefined : cleanSourceHint(raw))),
       styleOrigins: z.unknown().optional().transform(cleanStyleOrigins),
+      screens: z.unknown().optional().transform(cleanScreens),
       accessibility: z.unknown().optional().transform(cleanAccessibility),
     }),
     rect: RectSchema,
