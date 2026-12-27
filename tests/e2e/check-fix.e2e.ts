@@ -17,15 +17,25 @@ import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 let fixed = false;
-const server = createServer((_request, response) => {
+/** Set: the page loads until it is called, and only then has "carte". */
+let endLoad: (() => void) | undefined;
+let late = false;
+const server = createServer((request, response) => {
+  if (request.url === "/slow.png") {
+    endLoad = () => void (response.writableEnded || response.writeHead(404).end());
+    return;
+  }
   response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-  const box = (id: string, style: string) => `<div id="${id}" style="width:300px;height:40px;margin:0 0 30px;${style}">Bloc ${id}</div>`;
+  // The note keeps half of the emoji: the check must not take it for a change.
+  const long = `${"a".repeat(199)}😀`;
+  const box = (id: string, style: string) => `<div id="${id}" title="${long}" style="width:300px;height:40px;margin:0 0 30px;${style}">Bloc ${id}</div>`;
   response.end(`<!doctype html><title>Vérification</title><body style="margin:40px">
     ${box("carte", fixed ? "color:rgb(255, 255, 255);background:rgb(29, 78, 216)" : "color:rgb(153, 170, 187);background:rgb(204, 221, 238)")}
     ${box("pareil", "")}
     ${fixed ? "" : box("parti", "")}
     ${box("double", "")}${fixed ? box("double", "") : ""}
-    ${box("question", "")}`);
+    ${box("question", "")}
+    ${late ? `<script>const late = document.querySelector("#carte"); late.id = ""; addEventListener("load", () => (late.id = "carte"));</script><img src="/slow.png">` : ""}`);
 });
 await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -156,6 +166,25 @@ try {
   assert.ok((await texts()).includes("Renvoyer à Claude"), "the reply form");
   await click(page, dom, button("Annuler"), "Annuler");
 
+  // Opened while the page loads: the card follows the check made at the end of the load, as the pin does.
+  late = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  await until(() => shown("resolved"));
+  await openCard(card!.seq);
+  assert.equal(await page.evaluate(() => document.readyState), "interactive");
+  assert.equal(await headResult(), "Introuvable");
+  assert.equal(await pinResult(card!.seq), "check-missing");
+  await until(async () => !!endLoad);
+  endLoad!();
+  await until(async () => (await pinResult(card!.seq)) === "check-changed");
+  assert.equal(await pinResult(card!.seq), "check-changed");
+  assert.equal(await headResult(), "Changé");
+  assert.ok((await texts()).includes("rgb(153, 170, 187) → rgb(255, 255, 255)"), (await texts()).join("|"));
+  assert.equal((await flat(dom)).filter(cls("card")).length, 1);
+  console.log("ok: a card opened during the load is updated at its end");
+
   assert.deepEqual((await resolved()).map((t) => t.annotation.id).sort(), notes.map((n) => n!.id).sort(), "a note was reopened");
   console.log("check fix test passed");
 } finally {
@@ -164,5 +193,6 @@ try {
   await page?.close().catch(() => undefined);
   await session.close().catch(() => undefined);
   await browser.close().catch(() => undefined);
+  endLoad?.();
   server.close();
 }

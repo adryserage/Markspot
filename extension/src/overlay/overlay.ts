@@ -121,6 +121,8 @@ class Overlay {
   #cardNote: NoteView | null = null;
   /** Shows the state of the request to undo in the open card, each time the notes change. */
   #showUndo: (() => void) | null = null;
+  /** Shows the result of the check in the open card, each time the page is read again. */
+  #showCheck: (() => void) | null = null;
   /** What the page showed of each fix, by note id. In memory only: read again from the page. */
   #checks = new Map<string, { resolvedAt: string; check: Check }>();
   /** The captures "after" in progress: one at a time. */
@@ -608,6 +610,7 @@ class Overlay {
     if (this.#mode === "idle") return;
     this.#check(this.#notes);
     this.#renderPins();
+    this.#showCheck?.();
   }
 
   /** Nothing for a note reopened or fixed again since. */
@@ -842,6 +845,7 @@ class Overlay {
     this.#cardCancel = null;
     this.#cardNote = null;
     this.#showUndo = null;
+    this.#showCheck = null;
     this.#panelListeners?.abort();
     this.#panelListeners = null;
     this.#panel?.remove();
@@ -1351,6 +1355,7 @@ class Overlay {
     );
     this.#cardNote = note;
     this.#showUndo = showUndo;
+    this.#showCheck = showCheck;
     if (thread) thread.scrollTop = thread.scrollHeight;
     close.focus();
 

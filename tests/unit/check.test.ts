@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canCheck, compareElement, type Seen } from "../../src/core/check.ts";
-import { ANCHOR_TEXT_MAX, STYLE_PROPS, type Annotation, type ComputedStyles, type Resolution, type Turn, type Viewport } from "../../src/core/model.ts";
+import { ANCHOR_TEXT_MAX, ATTRIBUTE_NAME_MAX, STYLE_PROPS, VALUE_MAX, type Annotation, type ComputedStyles, type Resolution, type Turn, type Viewport } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
 
 const RESOLVED = "2026-01-02T10:00:00.000Z";
@@ -34,6 +34,15 @@ const annotation = (seen: Seen = element(), over: Record<string, unknown> = {}) 
     captures: {},
     ...over,
   }) as unknown as Annotation;
+
+/** Kept as the browser does: half an emoji, left by a cut, becomes U+FFFD on its way to the storage. */
+const kept = (seen: Seen) => {
+  const note = annotation(seen);
+  const whole = (all: object) => Object.fromEntries(Object.entries(all).map(([name, value]) => [name.toWellFormed(), (value as string).toWellFormed()]));
+  const { anchor } = note.mark;
+  Object.assign(anchor, { text: anchor.text.toWellFormed(), attributes: whole(anchor.attributes), styles: whole(anchor.styles) });
+  return note;
+};
 
 const compare = (before: Seen, after: Seen | null, now: Viewport = viewport) => compareElement(annotation(before), after, now);
 
@@ -86,6 +95,26 @@ test("long values and more than 40 attributes are not differences", () => {
   assert.equal(compareElement(annotation(long), reversed, viewport).result, "same");
 });
 
+test("an emoji cut in half is not a difference, in the text, a style, an attribute or its name", () => {
+  const cutAt = (max: number) => `${"a".repeat(max - 1)}😀 more`;
+  const cases: Partial<Seen>[] = [
+    { text: cutAt(ANCHOR_TEXT_MAX) },
+    { styles: styles({ "font-family": cutAt(VALUE_MAX) }) },
+    { attributes: { title: cutAt(VALUE_MAX) } },
+    { attributes: { [cutAt(ATTRIBUTE_NAME_MAX)]: "1" } },
+  ];
+  for (const over of cases) {
+    const seen = element(over);
+    assert.match(JSON.stringify(kept(seen)), /\uFFFD/);
+    // The overlay may read the element already cut, or not.
+    const cut = { ...seen, text: seen.text.slice(0, ANCHOR_TEXT_MAX) };
+    for (const now of [seen, cut]) assert.deepEqual(compareElement(kept(seen), now, viewport), { result: "same", differences: [] });
+    assert.equal(compareElement(annotation(seen), seen, viewport).result, "same");
+  }
+  const other = element({ text: `b${cutAt(ANCHOR_TEXT_MAX - 1)}` });
+  assert.equal(compareElement(kept(element(cases[0])), other, viewport).result, "changed");
+});
+
 test("the color of a border of no width is not a difference, its style and width are", () => {
   const border = (value: string) => element({ styles: styles({ ...element().styles, border: value }) });
   assert.equal(compare(element(), border("0px none rgb(9, 9, 9)")).result, "same");
@@ -133,6 +162,8 @@ test("property: an element compared to its own note is always the same", () => {
       attributes: Object.fromEntries(Array.from({ length: int(60) }, (_, n) => [`data-${n}${text(90)}`, text(300)])),
       styles: styles(Object.fromEntries(STYLE_PROPS.map((p) => [p, int(3) === 0 ? "" : text(260)]))),
     });
-    assert.deepEqual(compare(seen, seen), { result: "same", differences: [] }, `run ${i}`);
+    for (const note of [annotation(seen), kept(seen)]) {
+      assert.deepEqual(compareElement(note, seen, viewport), { result: "same", differences: [] }, `run ${i}`);
+    }
   }
 });

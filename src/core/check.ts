@@ -31,6 +31,11 @@ const borderless = (value: string) => /^0px \S+/.exec(value)?.[0] ?? value;
 const sameStyle = (name: string, before: string, after: string) =>
   name === "border" ? borderless(before) === borderless(after) : before === after;
 
+/** Cut as the note was stored. Half an emoji left by the cut became U+FFFD on the way to the storage. */
+const cut = (value: string, max: number) => value.slice(0, max).toWellFormed();
+const cutAll = (attributes: Record<string, string>) =>
+  new Map(Object.entries(attributes).map(([name, value]) => [cut(name, ATTRIBUTE_NAME_MAX), cut(value, VALUE_MAX)]));
+
 /** seen: null when the selector finds no element, or several. viewport: the window now. */
 export function compareElement(annotation: Pick<Annotation, "mark" | "viewport">, seen: Seen | null, viewport: Viewport): Check {
   if (!seen) return { result: "missing", differences: [] };
@@ -41,25 +46,26 @@ export function compareElement(annotation: Pick<Annotation, "mark" | "viewport">
   const differences: Difference[] = [];
 
   for (const name of STYLE_PROPS) {
-    const before = anchor.styles[name];
+    const before = cut(anchor.styles[name] ?? "", VALUE_MAX);
     if (!before || (!sameWindow && (name === "width" || name === "height"))) continue;
-    const after = (seen.styles[name] ?? "").slice(0, VALUE_MAX);
+    const after = cut(seen.styles[name] ?? "", VALUE_MAX);
     if (!sameStyle(name, before, after)) differences.push({ name, before, after });
   }
 
-  const text = seen.text.slice(0, ANCHOR_TEXT_MAX);
-  if (text !== anchor.text) differences.push({ name: "text", before: anchor.text, after: text });
+  const text = cut(anchor.text, ANCHOR_TEXT_MAX);
+  const textNow = cut(seen.text, ANCHOR_TEXT_MAX);
+  if (textNow !== text) differences.push({ name: "text", before: text, after: textNow });
 
-  // Cut as the note was stored. By name: the browser's storage does not keep the order.
-  const now = new Map(Object.entries(seen.attributes).map(([name, value]) => [name.slice(0, ATTRIBUTE_NAME_MAX), value.slice(0, VALUE_MAX)]));
-  const kept = Object.entries(anchor.attributes);
+  // By name: the browser's storage does not keep the order.
+  const now = cutAll(seen.attributes);
+  const kept = cutAll(anchor.attributes);
   for (const [name, before] of kept) {
     const after = now.get(name) ?? null;
     if (after !== before) differences.push({ name, before, after });
   }
   // A full note may have left attributes out: one more cannot be told from one left out.
-  if (kept.length < ATTRIBUTES_MAX) {
-    for (const [name, after] of now) if (!Object.hasOwn(anchor.attributes, name)) differences.push({ name, before: null, after });
+  if (kept.size < ATTRIBUTES_MAX) {
+    for (const [name, after] of now) if (!kept.has(name)) differences.push({ name, before: null, after });
   }
 
   return { result: differences.length > 0 ? "changed" : "same", differences };
