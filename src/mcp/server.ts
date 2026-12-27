@@ -166,13 +166,14 @@ export function createServer(
         }
         // A "Send to Claude" dispatch for this session. last_seq does not move: these notes can
         // have a smaller number, and following it would skip notes.
-        const sent = options.dispatches ? await options.dispatches.next() : null;
-        if (sent) {
+        const { dispatches } = options;
+        const sent = await dispatches?.next();
+        if (dispatches && sent) {
           if (signal?.aborted) {
-            await options.dispatches!.release(sent.dispatch);
+            await dispatches.release(sent.dispatch);
             break;
           }
-          await options.dispatches!.complete(sent.dispatch);
+          await dispatches.complete(sent.dispatch);
           const result = { last_seq: baseline, more: false, dispatch_id: sent.dispatch.id, annotations: sent.open.map(dispatchSummary) };
           return {
             content: [{ type: "text", text: `${renderDispatch(sent.dispatch.id, sent.open)}\n\n${JSON.stringify(result)}` }],

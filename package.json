@@ -40,7 +40,7 @@
     "icons": "node scripts/icons.mjs",
     "site": "node site/build.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/unit/",
+    "test": "node --test --test-timeout=60000 --test-force-exit tests/unit/",
     "smoke": "node --test tests/smoke-*.ts",
     "smoke:old": "node tests/old-version.ts",
     "e2e:store": "node tests/e2e/store-extension.e2e.ts",
