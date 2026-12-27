@@ -1,6 +1,7 @@
 // Test on the dedicated Chrome (CDP 127.0.0.1:9223): the card of a note Claude resolved. The diff is text, a
 // long one is cut, the capture "after" comes once the page is reloaded, and a request to undo goes to the
 // session that made the fix, whose refusal shows in the card. Needs the local program.
+// Then "Compare on the page", in two Chromes of its own: one image pixel per CSS px, then two.
 // Run: npm run build && node tests/e2e/resolved-card.e2e.ts
 
 import assert from "node:assert/strict";
@@ -12,10 +13,13 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { chromium, type CDPSession, type Page } from "playwright-core";
+import { ulid } from "ulid";
+import { LOCAL_SCOPE } from "../../src/core/model.ts";
 import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
+import { ownChrome } from "./own-chrome.ts";
 import { button, classes, click, flat, isVisible, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -247,3 +251,296 @@ try {
   server.close();
   await rm(root, { recursive: true, force: true });
 }
+
+/**
+ * The capture "before" over the page. The element changes its colors after the note, not its place: at 100 %, the
+ * window must be pixel for pixel the one of the note, and at 0 % the page of now. The scale is an argument of Chrome:
+ * with Emulation, the page says 2 but captureVisibleTab still gives one pixel per CSS px.
+ */
+async function comparedOnPage(ratio: number): Promise<void> {
+  const html = `<!doctype html><title>Page</title><style>
+    body { margin: 0; height: 3000px; background: #fff }
+    div { position: absolute; background: repeating-linear-gradient(90deg, #06c 0 7px, #fc0 7px 11px); border: 1px solid #000 }
+    div.new { background: repeating-linear-gradient(0deg, #0a4 0 5px, #fff 5px 13px) }
+    #net { left: 33.4px; top: 320.3px; width: 301.6px; height: 90.2px }
+    #haut { left: 500.7px; top: 900.6px; width: 260.3px; height: 400.7px }
+    </style><div id="net"></div><div id="haut"></div><script>addEventListener("click", (e) => { if (e.target.localName === "div") document.title = "clicked"; })</script>`;
+  const pages = createServer((_request, response) => void response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(html));
+  await new Promise<void>((done) => pages.listen(0, "127.0.0.1", done));
+  const address = `http://127.0.0.1:${(pages.address() as AddressInfo).port}/`;
+  const home = await mkdtemp(join(tmpdir(), "markspot-page-"));
+  let own: Awaited<ReturnType<typeof ownChrome>> | undefined;
+  try {
+    own = await ownChrome(home, "extension", undefined, [`--force-device-scale-factor=${ratio}`]);
+    const { agent, browser: chrome, cdp: control } = own;
+    const opening = chrome.contexts()[0]!.waitForEvent("page", (p) => p.url().startsWith(address));
+    await control.send("Target.createTarget", { url: address, ...WINDOW });
+    const tab = await opening;
+    await tab.waitForLoadState("load");
+    await tab.bringToFront();
+    assert.equal(await tab.evaluate(() => devicePixelRatio), ratio);
+    // The page as it will be once fixed, before Markspot is on it.
+    const whole = { x: 0, y: 0, width: 1200, height: 700 };
+    await tab.evaluate(() => document.getElementById("net")!.classList.add("new"));
+    const alone = await tab.screenshot({ clip: whole, scale: "device" });
+    await tab.evaluate(() => document.getElementById("net")!.classList.remove("new"));
+    await startAnnotating(control, tab);
+    const tree = await chrome.contexts()[0]!.newCDPSession(tab);
+    await tree.send("DOM.enable");
+
+    const node = async (name: string) => (await flat(tree)).find(cls(name));
+    const there = async (name: string) => { const n = await node(name); return n ? isVisible(tree, n) : false; };
+    const says = async (text: string) => (await flat(tree)).some((n) => textOf(n).includes(text));
+    const styleOf = async () => attribute((await node("page-before"))!, "style");
+    const scroll = async (y: number) => { await tab.evaluate((top) => scrollTo(0, top), y); await tab.waitForTimeout(200); };
+    const repaint = async (id: string, fixed: boolean) => { await tab.evaluate(([name, on]) => document.getElementById(name)!.classList.toggle("new", on), [id, fixed] as const); };
+    /** The window around the element, 4 px more on each side: a capture one pixel off shows. */
+    const around = async (id: string) => {
+      const box = (await tab.locator(`#${id}`).boundingBox())!;
+      const [x, y] = [Math.floor(box.x) - 4, Math.max(0, Math.floor(box.y) - 4)];
+      return { x, y, width: Math.ceil(box.x + box.width) + 4 - x, height: Math.min(await tab.evaluate(() => innerHeight), Math.ceil(box.y + box.height) + 4) - y };
+    };
+    type Clip = Awaited<ReturnType<typeof around>>;
+    const photo = (clip: Clip) => tab.screenshot({ clip, scale: "device" });
+    /** The same without Markspot, hidden as #shoot does, or transparent as #shootAfter does. */
+    const bare = async (clip: Clip, [name, off, on] = ["visibility", "hidden", "visible"]) => {
+      const set = (value: string) => tab.evaluate(([key, to]) => (document.querySelector("markspot-overlay") as HTMLElement).style.setProperty(key!, to!, "important"), [name, value]);
+      await set(off!);
+      const image = await photo(clip);
+      await set(on!);
+      const slider = await node("page-compare") && (await flat(tree)).findLast(cls("compare-slider"));
+      if (slider) await tree.send("DOM.focus", { nodeId: slider.nodeId }); // what is hidden loses the focus
+      return image;
+    };
+    const noteOn = async (id: string, y: number) => {
+      const box = (await tab.locator(`#${id}`).boundingBox())!;
+      await tab.mouse.click(box.x + 40, y);
+      await until(() => there("composer"));
+      await tab.waitForTimeout(400);
+      await tab.keyboard.type(`Note sur ${id}`);
+      await tab.keyboard.press("Enter");
+      const find = async () => (await agent.list({ urlPrefix: address, state: "open" })).find((n) => n.annotation.comment === `Note sur ${id}`);
+      await until(async () => Boolean(await find()));
+      return (await find())!.annotation;
+    };
+    const by = { kind: "agent", id: "claude-code", name: "Claude" } as const;
+    const fixNote = async (id: Parameters<typeof agent.resolve>[0], text: string) => {
+      await agent.resolve(id, text, by);
+      await until(async () => (await flat(tree)).some((n) => cls("pin")(n) && classes(n).includes("resolved")));
+    };
+    const openIt = async (seq: number) => {
+      await click(tab, tree, pin(seq), `pin ${seq}`);
+      await until(() => there("compare-page"));
+      assert.ok(await there("compare-page"), "no button in the card");
+    };
+    const compare = async () => {
+      await click(tab, tree, button("Compare on the page"), "Compare on the page");
+      await until(() => there("page-compare"));
+      assert.ok(await there("page-compare"), "the comparison does not open");
+    };
+    const same = (a: Buffer, b: Buffer, what: string) => assert.ok(a.equals(b), `${what} (scale ${ratio})`);
+    const differ = (a: Buffer, b: Buffer, what: string) => assert.ok(!a.equals(b), `${what} (scale ${ratio})`);
+
+    // Two notes: one whole, one cut by the top of the window.
+    const net = await around("net");
+    const before = await bare(net);
+    const first = await noteOn("net", 340);
+    await scroll(1000);
+    const second = await noteOn("haut", 200);
+    assert.ok(second.mark.rect.height < second.mark.rectInAnchor.height - 90, "the second element is cut");
+    await scroll(0);
+    await repaint("net", true);
+    await fixNote(first.id, "Fait.");
+    const now = await bare(net);
+    differ(before, now, "the fix does not show");
+
+    // Slider.
+    await openIt(first.seq);
+    await compare();
+    assert.deepEqual([await there("card"), await there("pins"), await there("bar")], [false, false, false], "the card would cover the element");
+    assert.match(await styleOf(), /inset\(0(?:px)? 50%/);
+    await tab.keyboard.press("ArrowRight");
+    assert.match(await styleOf(), /inset\(0(?:px)? 49%/, "the slider does not have the focus");
+    await tab.keyboard.press("ArrowLeft");
+    const half = Math.round((33.4 + 302 / 2));
+    const left = { ...net, width: half - 6 - net.x };
+    const right = { ...net, x: half + 8, width: net.x + net.width - half - 8 };
+    const sides = await Promise.all([left, right].map((clip) => bare(clip)));
+    same(await photo(right), sides[1]!, "the right half is not the page");
+    differ(await photo(left), sides[0]!, "the left half is the page");
+    await tab.keyboard.press("End");
+    same(await photo(net), before, "the capture is not on its element");
+    await tab.keyboard.press("Home");
+    same(await photo(net), now, "at 0, something hides the page");
+
+    // It follows the element.
+    await tab.keyboard.press("End");
+    await scroll(117);
+    const scrolled = await around("net");
+    const over = await photo(scrolled);
+    await repaint("net", false);
+    same(over, await bare(scrolled), "the capture does not follow its element");
+    await repaint("net", true);
+    differ(over, await bare(scrolled), "the capture is not there after the scroll");
+    await scroll(0);
+
+    // Transparency.
+    await click(tab, tree, button("Transparency"), "Transparency");
+    same(await photo(net), before, "opaque, the capture alone shows");
+    await tab.keyboard.press("Home");
+    same(await photo(net), now, "transparent, the page alone shows");
+    for (let i = 0; i < 3; i++) await tab.keyboard.press("PageUp");
+    const mixed = await photo(net);
+    differ(mixed, before, "no transparency");
+    differ(mixed, now, "nothing of the capture");
+    assert.match(await styleOf(), /opacity: 0\.\d/);
+    assert.doesNotMatch(await styleOf(), /inset/, "the slider still cuts the capture");
+    await click(tab, tree, button("Slider"), "Slider");
+    assert.doesNotMatch(await styleOf(), /opacity/, "the capture is still transparent");
+    await tab.keyboard.press("End");
+
+    // Out of every capture that Markspot takes, bar included.
+    differ(await photo(whole), alone, "nothing to hide");
+    same(await bare(whole), alone, "the comparison shows in the capture of a note");
+    same(await bare(whole, ["opacity", "0", "1"]), alone, "the comparison shows in the capture after the fix");
+
+    // The page gets no click and no new note starts. Escape, then "Close", give the card and the mode back.
+    await tab.mouse.click(net.x + 50, net.y + 50);
+    assert.equal(await tab.title(), "Page", "the click reached the page");
+    assert.equal(await there("composer"), false);
+    const focused = () => tree.send("Runtime.evaluate", { expression: "document.activeElement?.localName", returnByValue: true }).then((r) => r.result.value as string);
+    for (const leave of [() => tab.keyboard.press("Escape"), () => click(tab, tree, button("Close"), "Close")]) {
+      if (!(await there("page-compare"))) await compare();
+      const at = attribute((await node("card"))!, "style");
+      await leave();
+      await until(() => there("card"));
+      assert.deepEqual([await there("card"), await there("pins"), await there("bar")], [true, true, true], "the card and the mode are not back");
+      assert.equal((await node("page-before")) ?? (await node("page-compare")), undefined, "the comparison stays");
+      await tab.waitForTimeout(200);
+      assert.equal(attribute((await node("card"))!, "style"), at, "the card moved");
+      assert.equal(await focused(), "markspot-overlay");
+    }
+    await tab.keyboard.press("Enter"); // the focus is back on the button
+    await until(() => there("page-compare"));
+    assert.ok(await there("page-compare"), "the focus is not back on the button");
+
+    // The window is narrower: the capture may no longer line up, and the bar says it.
+    assert.equal(await says("may not line up"), false);
+    const { windowId, bounds } = await tree.send("Browser.getWindowForTarget");
+    await tree.send("Browser.setWindowBounds", { windowId, bounds: { width: bounds.width! - 200 } });
+    await until(() => says("may not line up"));
+    assert.ok(await says("may not line up"), "no warning");
+    await tree.send("Browser.setWindowBounds", { windowId, bounds: { width: bounds.width! } });
+    await until(async () => !(await says("may not line up")));
+    assert.equal(await says("may not line up"), false, "the warning stays");
+
+    // The element goes away during the comparison, then before the click, then before the card opens.
+    const display = (value: string) => tab.evaluate((to) => { document.getElementById("net")!.style.display = to; }, value);
+    await display("none");
+    await scroll(10);
+    assert.ok(await says("no longer on the page"), "the bar does not say it");
+    assert.equal(await there("page-before"), false, "the capture covers something else");
+    await scroll(0);
+    const off = async () => attribute((await flat(tree)).find((n) => button("Compare on the page")(n, textOf(n)))!, "disabled") === "" && (await says("no longer on the page"));
+    await tab.keyboard.press("Escape");
+    assert.ok(await off(), "back in the card, the button is on");
+    await click(tab, tree, button("Close"), "Close");
+    await openIt(first.seq);
+    assert.ok(await off(), "the button is on without its element");
+    await click(tab, tree, button("Close"), "Close");
+    await display("");
+    await openIt(first.seq);
+    assert.equal(await says("no longer on the page"), false);
+    await display("none");
+    await click(tab, tree, button("Compare on the page"), "Compare on the page");
+    assert.ok((await off()) && !(await there("page-compare")), "the click does not look at the page again");
+    await click(tab, tree, button("Close"), "Close");
+    await tab.evaluate(() => document.getElementById("net")!.remove());
+    await openIt(first.seq);
+    assert.ok(await off(), "the button is on without its element");
+    await click(tab, tree, button("Close"), "Close");
+
+    // Cut by the window when the note was taken: the capture goes on the part it shows.
+    await agent.clear({ state: "resolved", urlPrefix: address });
+    await until(async () => (await flat(tree)).filter(cls("pin")).length === 1);
+    await scroll(1000);
+    const old = await bare(whole);
+    await repaint("haut", true);
+    await fixNote(second.id, "Fait.");
+    await scroll(880); // its top and its pin are in the window
+    await openIt(second.seq);
+    await compare();
+    await scroll(1000);
+    await tab.keyboard.press("End");
+    const haut = { x: 480, y: 120, width: 300, height: 200 }; // under the bar
+    differ(await bare(haut), await photo(haut), "nothing on the cut element");
+    const cut = await photo(haut);
+    await repaint("haut", false);
+    same(cut, await bare(haut), "the capture of a cut element is not on its part");
+    same(old, await bare(whole), "the page is not as in the note");
+    await repaint("haut", true);
+    await scroll(880);
+    await tab.keyboard.press("Escape");
+
+    // After a reply, "Before" is the capture of the reply, taken elsewhere in the window.
+    await click(tab, tree, button("Reply"), "Reply");
+    await until(() => says("Send back to Claude"));
+    await tab.waitForTimeout(700);
+    await tab.keyboard.type("Encore");
+    await tab.keyboard.press("Enter");
+    await until(async () => (await agent.list({ urlPrefix: address, state: "open" })).length === 1);
+    const thread = (await agent.list({ urlPrefix: address, state: "open" }))[0]!;
+    assert.ok(thread.turns?.at(-1)?.captures?.zone, "the reply has no capture");
+    await repaint("haut", false);
+    await fixNote(second.id, "Refait.");
+    await openIt(second.seq);
+    await compare();
+    await tab.keyboard.press("End");
+    const replied = await photo(haut);
+    differ(replied, await bare(haut), "nothing of the reply's capture");
+    await repaint("haut", true);
+    same(replied, await bare(haut), "the reply's capture is not on its element");
+
+    // Reopened elsewhere meanwhile: the card that comes back is the one of an open note.
+    const host = await openHostStore({ dataDir: own.dataDir, scope: LOCAL_SCOPE, dispatchKey: own.dispatchKey });
+    await host.reopen(second.id, (await host.get(second.id))!.resolution!.resolvedAt);
+    await until(async () => !(await flat(tree)).some((n) => cls("pin")(n) && classes(n).includes("resolved")));
+    assert.ok(await there("page-compare"), "the comparison closes by itself");
+    await tab.keyboard.press("Escape");
+    await until(() => says("Mark resolved"));
+    assert.ok((await says("Mark resolved")) && !(await says("Compare on the page")), "the card is not up to date");
+
+    // A note without the size of its window, as an agent prepares it: no scale, so no comparison.
+    const { viewport: _, seq: __, schemaVersion: ___, ...rest } = second;
+    const agentNote = await agent.create({ ...rest, id: ulid() as typeof second.id }, { zone: (await agent.capture(second.id, "zone"))!, context: (await agent.capture(second.id, "context"))! });
+    await fixNote(agentNote.annotation.id, "Fait.");
+    await click(tab, tree, button("Close"), "Close");
+    await tab.evaluate(() => scrollTo(0, 880));
+    await click(tab, tree, (n, text) => cls("pin")(n) && classes(n).includes("resolved") && text !== String(second.seq), "the pin of the agent's note");
+    await until(() => there("compare-page"));
+    assert.ok(await says("does not say the size of its window"), "no reason in the card");
+    await click(tab, tree, button("Compare on the page"), "Compare on the page");
+    assert.equal(await there("page-compare"), false);
+
+    // The note goes away: the comparison goes with it.
+    await agent.clear({ state: "resolved", urlPrefix: address });
+    await until(async () => (await flat(tree)).filter(cls("pin")).length === 1);
+    await fixNote(second.id, "Encore refait.");
+    await openIt(second.seq);
+    await compare();
+    await agent.clear({ state: "all", urlPrefix: address });
+    await until(async () => !(await node("page-compare")));
+    assert.deepEqual([await node("page-before"), await node("page-compare"), await node("card")], [undefined, undefined, undefined]);
+    assert.ok(await there("bar"), "the mode is not back");
+    console.log(`ok: compared on the page, scale ${ratio}`);
+  } finally {
+    await own?.browser.close().catch(() => undefined);
+    own?.chrome.kill();
+    pages.close();
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+}
+
+// Each one closes its Chrome, even when the other fails.
+for (const end of await Promise.allSettled([1, 2].map(comparedOnPage))) if (end.status === "rejected") throw end.reason;
+console.log("comparison on the page passed");

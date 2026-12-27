@@ -75,6 +75,7 @@ A note has one of these states:
 When Claude resolved the note, its card can also show:
 
 - "Before" and "After": the capture of the note next to one of the same element after the fix, with a slider. Reload the page, then open Markspot on it: the capture is taken then, or when you open the card if the element was out of the window. It stays in this browser;
+- "Compare on the page": puts the capture "Before" over the element as it is now, in its place and at its real size. "Slider" cuts the capture, "Transparency" fades it, and the arrow keys, Home and End move the setting. The capture follows the element when you scroll. Esc or "Close" brings the card back. The capture includes what you drew on it and the dark rectangles that hide sensitive parts. If the bar warns that the window width or the zoom has changed since the note, the page may be laid out differently and the capture may not line up. The button is off when the element is gone or hidden, or when the size of the window is not known, as in a note prepared by an agent;
 - "Files changed": each file with its added and removed lines. Click a file to see its diff, cut after 200 lines;
 - "Undo this change": sends a new note to the session's project that made the fix. Markspot compares the files first. If none changed since, Claude applies the reverse of the diffs; otherwise it changes nothing and the card says why. Another fix in the same file counts as a change, and so does a link or a folder in place of the file. The text of this request cannot be edited: delete the note to give up.
 

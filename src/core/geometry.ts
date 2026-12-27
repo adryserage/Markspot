@@ -1,6 +1,6 @@
 // Calculations to crop the captures. Pure, tested in tests/unit/geometry.test.ts.
 
-import type { Rect } from "./model.ts";
+import type { CaptureKind, CaptureMeta, Rect, Viewport } from "./model.ts";
 
 const CONTEXT_MAX_WIDTH = 1600;
 
@@ -37,6 +37,37 @@ export function cropBox(
   const right = Math.min(image.width, Math.ceil((zone.x + zone.width) * scaleX));
   const bottom = Math.min(image.height, Math.ceil((zone.y + zone.height) * scaleY));
   return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
+}
+
+/**
+ * Where a capture starts, from the corner of its area as it is now, in CSS px. rect: what it shows of the page.
+ * It has only what the window showed, and starts on a whole pixel (cropBox). whole: size of the area, hidden parts included.
+ * now: corner of the area in the page. For an area larger than the window, only the page's position tells which part it is.
+ */
+export function beforeOffset(rect: Rect, whole: { width: number; height: number }, viewport: Viewport, now: { x: number; y: number }): { x: number; y: number } {
+  const EPSILON = 1e-3; // the scroll was added to the position, then taken away
+  const axis = (start: number, shown: number, size: number, room: number, at: number, scroll: number) => {
+    const inWindow = start - scroll;
+    if (inWindow > EPSILON) return Math.floor(inWindow * viewport.devicePixelRatio + EPSILON) / viewport.devicePixelRatio - inWindow;
+    const hidden = Math.max(0, size - shown);
+    return inWindow + shown < room - EPSILON ? hidden : Math.min(Math.max(0, start - at), hidden);
+  };
+  return {
+    x: axis(rect.x, rect.width, whole.width, viewport.width, now.x, viewport.scrollX),
+    y: axis(rect.y, rect.height, whole.height, viewport.height, now.y, viewport.scrollY),
+  };
+}
+
+/**
+ * Image pixels per CSS px of the screenshots of a reply, which do not keep it: the first of these scales that gives
+ * images of this size, or the one measured on the close-up, a pixel or two off.
+ */
+export function captureRatio({ zone, context }: Record<CaptureKind, CaptureMeta>, likely: number[]): number {
+  const rounded = (pixels: number, size: number, ratio: number) => pixels > size * ratio - 1e-3 && pixels < size * ratio + 2;
+  const fits = (ratio: number) =>
+    Math.abs(contextSize({ width: context.rect.width * ratio, height: 1 }).width - context.width) <= 1 &&
+    rounded(zone.width, zone.rect.width, ratio) && rounded(zone.height, zone.rect.height, ratio);
+  return [...likely, context.width / context.rect.width].find(fits) ?? zone.width / zone.rect.width;
 }
 
 /** Size of the context image: the full capture, scaled down to at most CONTEXT_MAX_WIDTH wide. */

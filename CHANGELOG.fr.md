@@ -2,6 +2,12 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## À venir
+
+### Ajouts
+
+- « Comparer sur la page », dans la fiche d'une note réglée, pose la capture « Avant » sur l'élément à sa taille réelle, avec un curseur ou une transparence réglable. ([#142](https://github.com/adryserage/Markspot/issues/142))
+
 ## 0.6.1 (2026-12-27)
 
 Après la mise à jour, lance `markspot install`.

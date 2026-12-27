@@ -2,6 +2,12 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## Unreleased
+
+### Added
+
+- "Compare on the page", in the card of a resolved note, puts the capture "Before" over the element at its real size, with a slider or an adjustable transparency. ([#142](https://github.com/adryserage/Markspot/issues/142))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.

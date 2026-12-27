@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampToViewport, contains, contextSize, coversMost, cropBox, visiblePart } from "../../src/core/geometry.ts";
+import { beforeOffset, captureRatio, clampToViewport, contains, contextSize, coversMost, cropBox, visiblePart } from "../../src/core/geometry.ts";
+import type { PageRect, Rect } from "../../src/core/model.ts";
 import { pageKeyOf, redactAttribute, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
 
 const viewport = { width: 1000, height: 800 };
@@ -32,6 +33,70 @@ test("visiblePart clips to the viewport and returns null when fully outside", ()
     height: 100,
   });
   assert.equal(visiblePart({ x: 0, y: 900, width: 50, height: 50 }, 1000, 800), null);
+});
+
+/** What #compose keeps of an area of the window, and the capture that cropBox makes of it. */
+function captured(zone: Rect, ratio: number, scroll: { x: number; y: number }) {
+  const shown = visiblePart(zone, viewport.width, viewport.height)!;
+  return {
+    rect: { ...shown, x: shown.x + scroll.x, y: shown.y + scroll.y },
+    window: { ...viewport, devicePixelRatio: ratio, scrollX: scroll.x, scrollY: scroll.y },
+    box: cropBox(shown, viewport, { width: viewport.width * ratio, height: viewport.height * ratio }),
+    page: { x: zone.x + scroll.x, y: zone.y + scroll.y },
+  };
+}
+
+test("beforeOffset finds the start of the capture: whole area, cut on one side, cut on both", () => {
+  const at = (zone: Rect, ratio = 1) => {
+    const { rect, window, page } = captured(zone, ratio, { x: 0, y: 2000 });
+    return beforeOffset(rect, zone, window, page);
+  };
+  assert.deepEqual(at({ x: 10, y: 20, width: 100, height: 50 }), { x: 0, y: 0 });
+  assert.deepEqual(at({ x: 0, y: 0, width: 100, height: 50 }), { x: 0, y: 0 });
+  assert.deepEqual(at({ x: -30, y: -40, width: 100, height: 50 }), { x: 30, y: 40 }, "top and left");
+  assert.deepEqual(at({ x: 950, y: 790, width: 100, height: 50 }), { x: 0, y: 0 }, "bottom and right");
+  assert.deepEqual(at({ x: -30, y: -40, width: 2000, height: 3000 }), { x: 30, y: 40 }, "both sides");
+  assert.deepEqual(at({ x: 10.75, y: 20.25, width: 100, height: 50 }, 2), { x: -0.25, y: -0.25 });
+});
+
+test("beforeOffset never puts the capture outside an area that moved in the page", () => {
+  const zone = { x: -30, y: -40, width: 2000, height: 3000 };
+  const { rect, window, page } = captured(zone, 1, { x: 0, y: 2000 });
+  assert.deepEqual(beforeOffset(rect, zone, window, { x: page.x - 5000, y: page.y + 5000 }), { x: 1000, y: 0 });
+});
+
+test("property: nothing moved, or only scrolled, the capture is on the pixels it was taken from", () => {
+  let seed = 142;
+  const random = (from: number, to: number) => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return from + Math.floor((seed / 2 ** 31) * (to - from) * 64) / 64; // Chrome's layout counts in 1/64 px
+  };
+  for (let i = 0; i < 5000; i++) {
+    const ratio = [1, 1.25, 1.5, 2][i % 4]!;
+    const zone = { x: random(-1500, 990), y: random(-1500, 790), width: random(1, 3000), height: random(1, 3000) };
+    if (!visiblePart(zone, viewport.width, viewport.height)) continue;
+    const scroll = { x: Math.floor(random(0, 500)) / ratio, y: Math.floor(random(0, 9000)) / ratio };
+    const { rect, window, box, page } = captured(zone, ratio, scroll);
+    const offset = beforeOffset(rect, zone, window, page);
+    for (const moved of [0, 37]) { // image pixels scrolled since
+      const seen = (corner: number, axis: "x" | "y") => Math.round((corner - moved / ratio + offset[axis]) * ratio);
+      assert.deepEqual([seen(zone.x, "x"), seen(zone.y, "y")], [box.x - moved, box.y - moved], JSON.stringify({ zone, ratio, scroll }));
+    }
+  }
+});
+
+test("captureRatio finds the scale of a reply's screenshots, small or scaled down", () => {
+  for (const ratio of [1, 1.25, 1.5, 2, 3]) {
+    const { rect, box } = captured({ x: 10.3, y: 20.6, width: 300.2, height: 50.1 }, ratio, { x: 0, y: 100 });
+    const { width, height } = contextSize({ width: viewport.width * ratio, height: viewport.height * ratio });
+    const captures = {
+      zone: { rect: rect as PageRect, width: box.width, height: box.height },
+      context: { rect: { x: 0, y: 100, ...viewport } as PageRect, width, height },
+    };
+    assert.equal(captureRatio(captures, [ratio === 1 ? 2 : 1, ratio]), ratio, "among the likely ones");
+    if (width < 1600) assert.equal(captureRatio(captures, []), ratio, "from the whole screen");
+    else assert.ok(Math.abs(captureRatio(captures, []) - ratio) < 2 / 300, "measured");
+  }
 });
 
 test("coversMost counts only the visible part", () => {
