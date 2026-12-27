@@ -13,6 +13,7 @@ Quand tu annotes une page, Markspot enregistre :
 - l'adresse et le titre de la page ;
 - l'élément que tu as marqué : son sélecteur, son texte visible, ses attributs utiles, ses styles calculés et, pour ces styles, la déclaration CSS d'origine (avec ses variables, son sélecteur et le fichier de sa feuille de style, quand la page laisse l'extension la lire) ;
 - la taille de la fenêtre du navigateur ;
+- si tu coches « Joindre d'autres tailles d'écran », décoché par défaut, les valeurs CSS de cet élément qui changent aux largeurs choisies dans les options. Aucune capture n'est prise à ces tailles ;
 - deux captures de l'onglet visible : un gros plan de la zone, et l'écran entier avec la zone encadrée ;
 - ton commentaire, et le dessin que tu ajoutes à la capture s'il y en a un ;
 - quand tu réponds à Claude : ta réponse et deux nouvelles captures du même genre, prises au clic sur « Répondre », si l'élément est à l'écran. Les réponses de Claude sont gardées avec la note ;

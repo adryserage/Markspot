@@ -63,6 +63,23 @@ await withOptions(resolve("dist/cli.js"), async ({ page, dataDir, dispatchKey, e
   await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[name="eventsFromLoad"]')?.checked);
   console.log("ok: from page load, off by default, kept after a reload");
 
+  const widths = page.getByLabel("Widths in pixels");
+  assert.equal(await widths.inputValue(), "375, 768, 1440", "by default");
+  await widths.fill("1280;390 390");
+  await widths.press("Enter");
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[name="screenWidths"]')?.value === "1280, 390");
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[name="screenWidths"]')?.value === "1280, 390");
+  await widths.fill("390, wide");
+  await widths.press("Tab");
+  await page.getByText("Not saved: give one to five whole numbers").waitFor();
+  assert.equal(await widths.inputValue(), "390, wide", "left there to be corrected");
+  assert.equal(await widths.getAttribute("aria-invalid"), "true");
+  if (shots) await page.screenshot({ path: join(shots, "options-widths.png") });
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[name="screenWidths"]')?.value === "1280, 390");
+  console.log("ok: screen sizes, changed, kept after a reload, refused when they are not valid");
+
   await page.getByLabel("Always listen to Markspot").check();
   await page.getByLabel("Claude Desktop and Claude Code can send notes").check();
   for (let i = 0; i < 40 && !(await readDesktopSend(dataDir, dispatchKey)); i++) await page.waitForTimeout(100);

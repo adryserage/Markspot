@@ -45,6 +45,22 @@ La boîte « Nouvelle note » montre le compte, par exemple « 2 erreurs, 1 requ
 
 Une requête garde sa méthode, son adresse, son statut et sa durée, jamais ses en-têtes ni son corps. Un objet écrit dans la console ne garde que son type, et une erreur son nom, son message et le début de sa pile. Les requêtes que la page annule, les avertissements, les cadres, et les images ou scripts qui ne se chargent pas ne sont pas listés. Si le site avait remplacé `fetch` avant l'activation de Markspot (outil de suivi, simulation), une requête `no-cors` sans réponse vers un autre site, ou une requête sans réponse envoyée avec `redirect: "manual"`, n'est pas listée non plus, car le navigateur ne la distingue pas d'une réponse que la page n'a pas le droit de lire. Sur un tel site, des requêtes vers la même adresse lancées au même instant portent la méthode `UNKNOWN`, et une requête lancée avant l'activation de Markspot n'est pas listée. Les lignes de pile sont celles du code reçu par le navigateur : sans source map, elles peuvent différer de ton fichier source.
 
+### Joindre d'autres tailles d'écran
+
+Une note décrit l'élément à la taille de ta fenêtre. Coche « Joindre d'autres tailles d'écran » dans la boîte « Nouvelle note », et elle dit aussi ce qui change sur l'élément à 375, 768 et 1440 px. La case est décochée à chaque nouvelle note, et les largeurs se changent dans [les options](#choisir-les-tailles-décran). Claude reçoit ceci, pour une note prise à 1440 px :
+
+```
+375 px: display "flex" → "none"
+768 px: font-size "18px" → "16px" · width "340px" → "100%"
+1440 px: no change found
+```
+
+Markspot lit les feuilles de style de la page : il ne la redimensionne pas, ne la recharge pas et ne prend pas de capture à ces tailles. Les valeurs sont celles du CSS, une fois leurs variables remplacées. « not set » veut dire qu'aucune règle ne donne ce style à cette taille. Le skill demande à Claude d'ouvrir la page à chaque taille avant de régler la note.
+
+Une taille qui n'a pas pu être lue le dit, par exemple quand l'élément a quitté la page avant l'enregistrement. « incomplete » veut dire qu'il manque quelque chose : une feuille de style d'une autre origine (un CDN), une règle sous `@container` ou `@scope`, un composant qui a ses propres styles (shadow DOM), ou une liste coupée car trop longue. En tout, les tailles ajoutent 5 Ko au plus à une note.
+
+Certains changements ne sont pas vus, et la note ne peut pas le dire : une mise en page faite en JavaScript, un parent masqué à cette taille, une valeur en `em` ou en `%` dont la base change, et une page qui envoie un autre HTML aux téléphones.
+
 ### Dessiner sur la capture
 
 Tu dessines à la souris sur la capture de la boîte. Les outils :
@@ -157,11 +173,15 @@ L'interface est en anglais par défaut, et aussi en français. Clic droit sur l'
 
 ### La page d'options
 
-Clic droit sur l'icône Markspot, puis « Options ». La langue et « Écouter dès le chargement sur localhost » sont gardées dans le navigateur. Les trois autres options, décrites plus bas, sont gardées dans le dossier des notes et signées : chaque poste qui utilise ce dossier avec la même clé les suit. Elles n'apparaissent que lorsque l'extension est reliée au programme local : la version d'essai ne les a pas.
+Clic droit sur l'icône Markspot, puis « Options ». La langue, « Écouter dès le chargement sur localhost » et les tailles d'écran sont gardées dans le navigateur. Les trois autres options, décrites plus bas, sont gardées dans le dossier des notes et signées : chaque poste qui utilise ce dossier avec la même clé les suit. Elles n'apparaissent que lorsque l'extension est reliée au programme local : la version d'essai ne les a pas.
 
 ### Écouter dès le chargement
 
 « Écouter dès le chargement sur localhost » garde aussi les erreurs et les requêtes échouées qui arrivent pendant le chargement d'une page, sur `localhost`, `*.localhost`, `127.0.0.1` et `[::1]`. L'option est éteinte par défaut. Le navigateur ne le permet que dans un onglet où tu as déjà appuyé sur Alt+C : ça marche ensuite à chaque rechargement, tant que l'onglet reste sur le même site. La boîte dit alors « Liste depuis le chargement de la page. »
+
+### Choisir les tailles d'écran
+
+« Tailles d'écran » contient les largeurs qu'utilise « Joindre d'autres tailles d'écran » : 375, 768 et 1440 px au départ. Écris un à cinq nombres entiers de 200 à 4000, séparés par des virgules. Toute autre saisie n'est pas enregistrée, et la page le dit.
 
 ### Écoute permanente
 

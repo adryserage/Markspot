@@ -2,6 +2,12 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## Unreleased
+
+### Added
+
+- "Attach other screen sizes", in the "New note" box, off by default: the note says which declared styles of the element change at 375, 768 and 1440 px, or at the widths you choose in the options. Claude is asked to check each size before it resolves the note. The page is neither resized nor reloaded, and no screenshot is added: the style sheets are read. A size that could not be read, or not entirely, is reported. ([#140](https://github.com/adryserage/Markspot/issues/140))
+
 ## 0.6.1 (2026-12-27)
 
 After the update, run `markspot install`.

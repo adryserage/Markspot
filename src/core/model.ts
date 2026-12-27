@@ -3,6 +3,7 @@
 import type { PageEvent } from "./page-events.ts";
 import type { FileChange } from "./changes.ts";
 import type { SourceHint } from "./source-hint.ts";
+import type { ScreenStyles } from "./screens.ts";
 import type { StyleOrigin } from "./style-origin.ts";
 import type { Stroke } from "./drawing.ts";
 import { MASK, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
@@ -67,6 +68,8 @@ export interface ElementAnchor {
   sourceHint?: SourceHint | null;
   /** Where the styles are written: declaration, var() chain, selector, file. Page data. */
   styleOrigins?: StyleOrigin[];
+  /** What changes at other screen sizes, when the person asked for it. Page data. */
+  screens?: ScreenStyles[];
 }
 
 export interface Mark {

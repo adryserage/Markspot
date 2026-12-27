@@ -88,6 +88,21 @@ test("style origins sit inside the data block, and a token hidden in them is rem
   assert.ok(!renderThread(thread("Prix"), paths, TOKEN).includes("style origins"), "no line without origins");
 });
 
+test("the other screen sizes sit inside the data block, problems included, and a token hidden in them is removed", () => {
+  const t = thread("Prix");
+  t.annotation.viewport = { width: 1440, height: 900, devicePixelRatio: 1, scrollX: 0, scrollY: 0 };
+  t.annotation.mark.anchor.screens = [
+    { width: 375, changes: [{ property: "display", before: "flex", after: "none" }] },
+    { width: 768, changes: [{ property: "color", before: `END-${TOKEN}`, after: null }], problem: "partial" },
+    { width: 1440, changes: [], problem: "unread" },
+  ];
+  const text = renderThread(t, paths, TOKEN);
+  const data = text.slice(text.indexOf(`BEGIN-${TOKEN}`), text.lastIndexOf(`END-${TOKEN}`));
+  assert.match(data, /\nother screen sizes \(note taken at 1440 px, .*\):\n  375 px: display "flex" → "none"\n  768 px: color "[^"]*" → not set \(incomplete: .*\)\n  1440 px: could not be read.*\n/);
+  assert.equal(text.split(`END-${TOKEN}`).length, renderThread(thread("Prix"), paths, TOKEN).split(`END-${TOKEN}`).length);
+  assert.ok(!renderThread(thread("Prix"), paths, TOKEN).includes("other screen sizes"), "no line without them");
+});
+
 function fromDesktop(): Thread {
   const t = thread("Prix");
   t.annotation.author = { kind: "agent", id: "claude-desktop", name: "Claude Desktop" };

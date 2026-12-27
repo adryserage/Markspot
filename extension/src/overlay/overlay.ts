@@ -12,12 +12,14 @@ import { renderMarkdown } from "../../../src/core/markdown.ts";
 import { pageKeyOf, type Annotation, type Mark, type PageRect, type Rect, type Resolution, type Viewport, type ViewportRect } from "../../../src/core/model.ts";
 import { AGENT_NAMES } from "../../../src/core/protocol.ts";
 import { LANG_KEY, langOf } from "../lang.ts";
+import { readScreenWidths } from "../screens.ts";
 import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type OverlayReply } from "../messages.ts";
 import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
 import { EventsField } from "./events-field.ts";
 import { changesView, compareView } from "./changes-view.ts";
+import { screensOf } from "./style-origin.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
 import { commentForm, el, NotesMenu, stateLabel, stateOf } from "./menu.ts";
@@ -481,7 +483,7 @@ class Overlay {
     }
     this.#draftId = reply.draftId;
     this.#bar.hidden = true;
-    await this.#openComposer(mark, viewport, reply.png, reply.masked);
+    await this.#openComposer(element, mark, viewport, reply.png, reply.masked);
   }
 
   /** The screenshot of a zone, without Markspot on it. */
@@ -580,7 +582,7 @@ class Overlay {
   }
 
   /** The box opens directly on the screenshot, ready for drawing. */
-  async #openComposer(mark: Mark, viewport: Viewport, png: string, masked: number): Promise<void> {
+  async #openComposer(element: Element, mark: Mark, viewport: Viewport, png: string, masked: number): Promise<void> {
     const panel = el("form", "panel composer wide");
     const bar = el("div", "panel-bar");
     bar.append(el("span", "panel-title", t("overlay.newNote")), el("span", "grip"));
@@ -612,6 +614,10 @@ class Overlay {
       onEnter: () => void submit(),
       onEscape: () => this.#escape(),
     });
+    const screens = el("label", "screens");
+    const attachScreens = el("input", "");
+    attachScreens.type = "checkbox";
+    screens.append(attachScreens, t("overlay.attachScreens"));
     const hint = el("p", "hint", masked > 0 ? `${t("overlay.masked")} ${t("overlay.enterHint")}` : t("overlay.enterHint"));
     const actions = el("div", "actions");
     const cancel = el("button", "ghost", t("common.cancel"));
@@ -623,7 +629,7 @@ class Overlay {
     const copy = el("button", "ghost", t("copy.button"));
     copy.type = "button";
     actions.append(cancel, copyImage, copy, save);
-    panel.append(bar, capture, field.element, events.element, hint, actions);
+    panel.append(bar, capture, field.element, events.element, screens, hint, actions);
 
     copyImage.addEventListener("click", async (e) => {
       if (!e.isTrusted) return;
@@ -641,17 +647,25 @@ class Overlay {
     const submit = async (andCopy = false) => {
       if (save.disabled) return;
       const comment = field.value.trim();
-      if (!comment || !this.#draftId) {
+      const draftId = this.#draftId;
+      if (!comment || !draftId) {
         field.focus();
         return;
       }
       save.disabled = copy.disabled = true;
+      let marked = mark;
+      if (attachScreens.checked) {
+        const widths = await readScreenWidths();
+        // Escape meanwhile: the person has left.
+        if (this.#draftId !== draftId) return;
+        marked = { ...mark, anchor: { ...mark.anchor, screens: screensOf(element, widths, viewport, this.#root) } };
+      }
       const reply = await ask({
         type: "save",
-        draftId: this.#draftId,
+        draftId,
         url: location.href,
         title: document.title,
-        mark,
+        mark: marked,
         viewport,
         comment,
         strokes: pad?.strokes ?? [],

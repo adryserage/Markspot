@@ -458,6 +458,9 @@ function clean(raw: unknown, tail = 0, mask = (text: string) => text): string {
   return shorten(maskSecrets(withoutUrls(mask(raw.slice(0, 10_000).replace(UNSAFE, " ")))).trim(), TEXT_MAX, tail);
 }
 
+/** The value of a declaration as a note keeps it: on one line, without addresses or secrets, cut. */
+export const cleanDeclared = (raw: unknown): string => clean(raw);
+
 /** The address of a sheet without its query, or a path as the build tool gives it. */
 function cleanFile(raw: unknown): string | null {
   if (typeof raw !== "string" || /^(?:data|blob):/i.test(raw)) return null;

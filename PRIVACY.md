@@ -13,6 +13,7 @@ When you annotate a page, Markspot records:
 - the page address and title;
 - the element you marked: its selector, visible text, useful attributes, computed styles and, for these styles, the CSS declaration behind them (with its variables, its selector and the file of its style sheet, when the page lets the extension read it);
 - the size of the browser window;
+- if you check "Attach other screen sizes", which is off by default, the CSS values of that element that change at the widths chosen in the options. No screenshot is taken at these sizes;
 - two screenshots of the visible tab: a close-up of the area and the whole screen with the area framed;
 - your comment, and any drawing you add to the screenshot;
 - when you reply to an answer from Claude: your reply and two new screenshots of the same kind, taken when you click "Reply", if the element is on screen. Claude's answers are kept with the note;
