@@ -26,8 +26,12 @@ ${Array.from({ length: RULES }, (_, i) => (i % 2 ? `.u${i}, .x > .u${i} { paddin
 ${Array.from({ length: ELEMENTS / 5 }, (_, i) => `<div class="x"><p class="u${(i * 2 + 1) % RULES}">a</p><p class="u${(i * 6 + 1) % RULES}">b</p><p class="u1">c</p><p class="u3">d</p></div>`).join("\n")}`;
 const PAGES: Record<string, string> = {
   "/big": BIG,
-  "/moving": `<!doctype html><title>Moving</title><style>:root { --red: #ff0000; --brand: #1d4ed8 } @keyframes a { from, to { color: var(--brand) } }
-    .on, .off { color: red } .on { animation: a 1s infinite }</style><p class="on">Animated</p><p class="off">Still</p>`,
+  "/moving": `<!doctype html><title>Moving</title><style>:root { --red: #ff0000; --brand: #1d4ed8; --space: 16px; --large: 32px } @keyframes a { from, to { color: var(--brand) } }
+    .on, .off { color: red } .on { animation: a 1s infinite }
+    @keyframes grow { from { padding-top: 16px } to { padding-top: var(--large) } } .card { padding-top: 16px; animation: grow 1s -2s forwards }
+    @keyframes lift { to { margin-top: var(--large) } } .done { margin-top: 16px; animation: lift 1s -2s forwards } .held { margin-top: 16px; animation: lift 1s paused }
+    @keyframes nudge { from { margin-left: 0px } to { margin-left: 2px } } .added { margin-left: 16px; animation: nudge 1s -2s forwards; animation-composition: add }</style>
+    <p class="on">Animated</p><p class="off">Still</p><p class="card">Written first frame</p><p class="done">Over</p><p class="held">Held</p><p class="added">Added</p>`,
   "/bare": '<!doctype html><title>Bare</title><style>.a { --local: 15px; padding: 15px; color: #1d4ed8 }</style><p class="a" style="margin: 15px">No token</p>',
 };
 const server = createServer((request, response) => {
@@ -264,7 +268,11 @@ try {
   const moving = await open(`${url}moving`);
   await click(moving.page, moving.dom, button("Revue de design"), "Revue de design");
   await finished(moving.dom, "Lecture des styles de la page…");
-  assert.deepEqual(await rows(moving.dom), [".on, .off | 1 élément | color: red = var(--red)"]);
+  assert.deepEqual(await rows(moving.dom), [
+    ".on, .off | 1 élément | color: red = var(--red)",
+    ".held | 1 élément | margin-top: 16px = var(--space)",
+    ".added | 1 élément | margin-left: 16px = var(--space)",
+  ], "a written first frame with the value of the rule does not show it once the animation is at its end");
   await moving.page.close();
   console.log("ok: a value that an animation replaces is not reported");
 

@@ -63,9 +63,13 @@ function layerIn(root: Layer, from: Layer | null, name: string): Layer {
   return at;
 }
 
-/** The rules of the page that may apply, by declared property. hidden: how many sheets could not be read. Can pause after each rule. */
-function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<string, Rule[]>; hidden: number }> {
+/**
+ * The rules of the page that may apply, by declared property. hidden: how many sheets could not be read.
+ * keyframes: the last @keyframes of each name. Can pause after each rule.
+ */
+function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<string, Rule[]>; hidden: number; keyframes: Map<string, CSSKeyframesRule> }> {
   const index = new Map<string, Rule[]>();
+  const keyframes = new Map<string, CSSKeyframesRule>();
   const layers: Layer = { path: [], children: new Map() };
   let count = 0;
   let hidden = 0;
@@ -130,6 +134,9 @@ function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<s
           if (styleSheet) yield* walkSheet(styleSheet, layer, context.uncertain);
           break;
         }
+        case "CSSKeyframesRule":
+          keyframes.set((rule as CSSKeyframesRule).name, rule as CSSKeyframesRule);
+          break;
         case "CSSStartingStyleRule":
           break; // only for the first frame of a transition
         case "CSSScopeRule": {
@@ -146,7 +153,7 @@ function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<s
   }
 
   for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) yield* walkSheet(sheet, null, false);
-  return { index, hidden };
+  return { index, hidden, keyframes };
 }
 
 const matches = (media: MediaList): boolean => media.mediaText === "" || matchMedia(media.mediaText).matches;
@@ -202,7 +209,7 @@ function fileOf(sheet: CSSStyleSheet): string | null {
 
 /** Reads the rules once, for any number of elements of the root. Can pause: next() until done gives the reader. */
 export function* readStyles(root: Document | ShadowRoot) {
-  const { index, hidden } = yield* readRules(root);
+  const { index, hidden, keyframes } = yield* readRules(root);
 
   const computedOf = new Map<Element, CSSStyleDeclaration>();
   function computed(of: Element, name: string): string {
@@ -410,7 +417,7 @@ export function* readStyles(root: Document | ShadowRoot) {
     return file;
   }
 
-  return { index, hidden, computed, gather, declaredOn, originOf, declared, confirmed, color, fileFor };
+  return { index, hidden, keyframes, computed, gather, declaredOn, originOf, declared, confirmed, color, fileFor };
 }
 
 function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {

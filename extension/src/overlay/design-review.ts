@@ -38,31 +38,49 @@ export function isShown(element: Element): boolean {
   return width > 0 && height > 0;
 }
 
+/** Whether a keyframe is written for this property at this end (0 or 1). Keyframes that cannot be read: as if written. */
+function isWritten(rule: CSSKeyframesRule | undefined, name: string, end: number): boolean {
+  if (!rule) return true;
+  const names = [name, ...longhandsOf(name)];
+  return [...rule.cssRules].some((frame) => {
+    const { keyText, style } = frame as CSSKeyframeRule;
+    return keyText.split(",").some((key) => parseFloat(key) === end * 100) && names.some((one) => style.getPropertyValue(one) !== "" || [...style].includes(one));
+  });
+}
+
 /**
- * The properties where a running animation replaces what the rules of each element give, with the values of its first
- * and last frames. A transition does not count: it goes to the value of the rule. Nor does an added effect: the value
- * of the rule is still in what the page shows. Where the keyframes have no end, the browser gives a frame with the
- * value of the rule.
+ * The properties where a running animation replaces what the rules of each element give. A transition does not count:
+ * it goes to the value of the rule. Nor does an added effect: the value of the rule is still in what the page shows.
+ * Where the keyframes have no end, the browser starts from or goes to the value of the rule: it shows too, unless the
+ * animation rests at the other end.
  */
-function* readAnimated(): Generator<void, Map<Element, Map<string, string[]>>> {
-  const animated = new Map<Element, Map<string, string[]>>();
+function* readAnimated(keyframes: Map<string, CSSKeyframesRule>): Generator<void, Map<Element, Set<string>>> {
+  const animated = new Map<Element, Set<string>>();
   for (const animation of document.getAnimations()) {
     yield;
     const { effect } = animation;
     if (animation instanceof CSSTransition || !(effect instanceof KeyframeEffect) || !effect.target || effect.pseudoElement) continue;
-    if (effect.getComputedTiming().progress === null) continue; // waiting, or over
-    /** Per property: whether a frame keeps the value of the rule, and the values at the two ends. */
-    const frames = new Map<string, { kept: boolean; ends: Map<number, string> }>();
+    const { progress } = effect.getComputedTiming();
+    if (progress === null) continue; // waiting, or over
+    /** Per property: whether a frame keeps the value of the rule, and the ends that have a frame. */
+    const frames = new Map<string, { kept: boolean; ends: Set<number> }>();
     for (const { offset: _offset, easing: _easing, composite, computedOffset, ...values } of effect.getKeyframes()) {
-      for (const [name, value] of Object.entries(values)) {
-        const frame = frames.get(name) ?? { kept: false, ends: new Map() };
+      for (const name of Object.keys(values)) {
+        const frame = frames.get(name) ?? { kept: false, ends: new Set() };
         if ((composite === "auto" ? effect.composite : composite) !== "replace") frame.kept = true;
-        if (computedOffset === 0 || computedOffset === 1) frame.ends.set(computedOffset, String(value));
+        frame.ends.add(computedOffset);
         frames.set(name, frame);
       }
     }
-    const names = animated.get(effect.target) ?? new Map<string, string[]>();
-    for (const [name, { kept, ends }] of frames) if (!kept && ends.size === 2) names.set(name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), [...ends.values()]);
+    const rule = animation instanceof CSSAnimation ? keyframes.get(animation.animationName) : undefined;
+    const names = animated.get(effect.target) ?? new Set();
+    for (const [property, { kept, ends }] of frames) {
+      const name = property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+      if (kept || !ends.has(0) || !ends.has(1)) continue;
+      // The browser gives the frame that the keyframes of a CSS animation do not write, with the value of the rule.
+      const given = animation instanceof CSSAnimation ? [0, 1].find((end) => !isWritten(rule, name, end)) : undefined;
+      if (given === undefined || (progress === 1 - given && animation.playState !== "running")) names.add(name);
+    }
     animated.set(effect.target, names);
   }
   return animated;
@@ -146,7 +164,7 @@ function* findGaps(): Generator<void, Result> {
     }
   }
   const rulesOf = yield* reader.gather(NAMES);
-  const animated = yield* readAnimated();
+  const animated = yield* readAnimated(reader.keyframes);
   const groups = new GapGroups<Element>();
   for (const element of document.body ? [document.body, ...document.body.querySelectorAll("*")] : []) {
     yield;
@@ -164,10 +182,7 @@ function* findGaps(): Generator<void, Result> {
       const moving = animated.get(element);
       if (moving && style.getPropertyPriority(item) !== "important") {
         const logical = logicalName(longhand, reader.computed(element, "writing-mode"), reader.computed(element, "direction"));
-        const names = [longhand, ...(logical ? [logical] : [])];
-        // An end with the same value: the value of the rule shows there.
-        const kept = names.some((name) => moving.get(name)?.some((end) => final(end) === final(text)));
-        if (!kept && names.some((one) => [one, ...shorthandsOf(one)].some((name) => moving.has(name)))) continue;
+        if ([longhand, ...(logical ? [logical] : [])].some((one) => [one, ...shorthandsOf(one)].some((name) => moving.has(name)))) continue;
       }
       // A color without a border does not show: "* { border: 0 solid #e5e7eb }".
       if (/^border-.*color$/.test(longhand) && reader.computed(element, longhand.replace("color", "width")) === "0px") continue;
