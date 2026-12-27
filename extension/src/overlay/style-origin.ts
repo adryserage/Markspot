@@ -31,6 +31,12 @@ const MAX_SOURCE = 5_000_000;
 const INHERITED = new Set(["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "text-align", "color", "writing-mode", "direction"]);
 /** The browser gives these their own font and color: they do not take their parent's. */
 const FORM_FIELDS = new Set(["button", "input", "select", "textarea", "option"]);
+/** They turn the names relative to the text (margin-inline-start) into sides. */
+const AXES = ["writing-mode", "direction"];
+const inheritsOn = (on: Element, longhand: string) => INHERITED.has(longhand) && (AXES.includes(longhand) || !FORM_FIELDS.has(on.localName));
+const KEYWORD = /^(?:initial|inherit|unset|revert|revert-layer)$/i;
+/** A property that takes the values of a syntax of @property, and no other. */
+const TAKES: Record<string, string> = { "<length>": "outline-offset", "<length-percentage>": "text-indent", "<color>": "color", "<number>": "flex-grow", "<integer>": "order" };
 
 interface Part { selector: string; specificity: Weight["specificity"] }
 interface Rule {
@@ -65,9 +71,11 @@ interface Rules {
   /** The rules that may apply, by declared property. */
   index: Map<string, { rule: Rule; at: number }[]>;
   /** The variables declared with @property. */
-  registered: Map<string, { inherits: boolean; initial: string | null }>;
+  registered: Map<string, { syntax: string; inherits: boolean; initial: string | null }>;
   /** A sheet could not be read. */
   hidden: boolean;
+  /** A sheet that applies is not there: still loading, or not found. */
+  missing: boolean;
 }
 
 const inPage: MediaTest = (media) => matchMedia(media).matches;
@@ -80,6 +88,7 @@ function readRules(root: Document | ShadowRoot, test: MediaTest): Rules {
   const layers: Layer = { path: [], children: new Map() };
   let count = 0;
   let hidden = false;
+  let missing = false;
 
   function add(style: CSSStyleDeclaration, selector: string, { sheet, layer, uncertain }: Context): void {
     if (++count > MAX_RULES) throw new Error("too many rules");
@@ -137,11 +146,12 @@ function readRules(root: Document | ShadowRoot, test: MediaTest): Rules {
           if (!matches(media) || (supportsText !== null && !CSS.supports(supportsText))) break;
           const layer = layerName === null ? context.layer : layerIn(layers, context.layer, layerName);
           if (styleSheet) walkSheet(styleSheet, layer, context.uncertain);
+          else missing = true;
           break;
         }
         case "CSSPropertyRule": {
-          const { name, inherits, initialValue } = rule as CSSPropertyRule;
-          registered.set(name, { inherits, initial: initialValue });
+          const { name, syntax, inherits, initialValue } = rule as CSSPropertyRule;
+          registered.set(name, { syntax, inherits, initial: initialValue });
           break;
         }
         case "CSSStartingStyleRule":
@@ -160,7 +170,11 @@ function readRules(root: Document | ShadowRoot, test: MediaTest): Rules {
   }
 
   for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) walkSheet(sheet, null, false);
-  return { index, registered, hidden };
+  // Until it is loaded, the sheet of a link is not in the list.
+  for (const link of root.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet" i]:not([rel~="alternate" i], [disabled])')) {
+    if (!link.sheet && /^(?:text\/css)?$/i.test(link.type) && (link.media === "" || test(link.media))) missing = true;
+  }
+  return { index, registered, hidden, missing };
 }
 
 function takes(element: Element, selector: string): boolean {
@@ -213,7 +227,7 @@ function fileOf(sheet: CSSStyleSheet): string | null {
  * displayed, so its computed values settle what the rules do not say. For another screen they say nothing.
  */
 function readerOf(element: Element, { index, registered }: Rules, shown: boolean) {
-  /** An uncertain rule was met since it was last set to false. */
+  /** Something whose effect is not known was met since it was last set to false. */
   let doubt = false;
 
   const computedOf = new Map<Element, CSSStyleDeclaration>();
@@ -265,7 +279,15 @@ function readerOf(element: Element, { index, registered }: Rules, shown: boolean
         if (found?.rule?.uncertain) doubt = true;
         const written = found?.style.getPropertyValue(name).trim() ?? "";
         const property = registered.get(name);
-        if (found && !/^(?:inherit|unset|revert)$/i.test(written)) return { value: written, next: lookupFrom(at) };
+        if (found && !KEYWORD.test(written)) {
+          // Refused by its @property, or without a value, the variable takes another one than its text.
+          if (property) {
+            const { text } = resolveVars(written, lookupFrom(at));
+            if (text === null || KEYWORD.test(text) || (property.syntax !== "*" && !CSS.supports(TAKES[property.syntax] ?? "", text))) doubt = true;
+          }
+          return { value: written, next: lookupFrom(at) };
+        }
+        if (/^initial$/i.test(written)) return property?.initial ? { value: property.initial, next: lookupFrom(at) } : null;
         if (at.parentElement && (property?.inherits !== false || /^inherit$/i.test(written))) continue;
         return property?.initial ? { value: property.initial, next: lookupFrom(at) } : null;
       }
@@ -291,7 +313,7 @@ function readerOf(element: Element, { index, registered }: Rules, shown: boolean
         return null;
       }
       const value = found?.style.getPropertyValue(found.item).trim().toLowerCase();
-      const inherits = found ? value === "inherit" || (value === "unset" && INHERITED.has(longhand)) || (value === "revert" && INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName)) : INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName);
+      const inherits = found ? value === "inherit" || (value === "unset" && INHERITED.has(longhand)) || (value === "revert" && inheritsOn(on, longhand)) : inheritsOn(on, longhand);
       if (!inherits) return found && { ...found, on };
       if (!shown) continue;
       // Another value on the parent: the style comes from the browser, or from a sheet that cannot be read.
@@ -404,13 +426,17 @@ function readerOf(element: Element, { index, registered }: Rules, shown: boolean
     doubt = false;
     const found = originOf(longhand);
     const read = found && declared(found);
-    // "…": the chain was too long to be followed.
-    if (doubt || read?.chain.some((line) => line.endsWith("…"))) return undefined;
+    if (doubt || read?.cut) return undefined;
     if (!found || !read) return null;
     const { name, value, text } = read;
+    if (text === null) return { found, name, value, text, own: null };
+    // A keyword that comes from a variable acts on the property, as if it were written there: not followed.
+    if (KEYWORD.test(text.trim()) && text !== value) return undefined;
     probe.cssText = "";
-    if (text !== null) probe.setProperty(name, text);
-    return { found, name, value, text, own: probe.getPropertyValue(found.item) || text };
+    probe.setProperty(name, text);
+    const own = probe.getPropertyValue(found.item);
+    // The browser refuses the value once its variables are replaced: the style is not the one written.
+    return own === "" ? undefined : { found, name, value, text, own };
   }
 
   return { originOf, declared, confirmed, written };
@@ -463,41 +489,46 @@ export function styleOriginsOf(element: Element, styles: ComputedStyles): StyleO
 }
 
 /** What changes between two readings of the same element. partial: a style that cannot be told, or that contradicts the page. */
-function changesBetween(from: Reading, to: Reading): { changes: ScreenChange[]; partial: boolean } {
+function changesBetween(element: Element, from: Reading, to: Reading): { changes: ScreenChange[]; partial: boolean } {
   const changes: ScreenChange[] = [];
   let partial = from.hidden || to.hidden;
-  // They turn the names relative to the text (margin-inline-start) into sides: read once, for the page as it is.
-  for (const name of ["writing-mode", "direction"]) {
+  const { writingMode, direction } = getComputedStyle(element);
+  // When the text turns, width is no longer the same side of the element as inline-size: neither is compared.
+  const turned = AXES.some((name) => {
     const [before, after] = [from.written(name), to.written(name)];
-    if (before === undefined || after === undefined || before?.own !== after?.own) partial = true;
-  }
-  for (const property of STYLE_PROPS) {
-    const sides = longhandsOf(property).map((longhand) => ({ longhand, before: from.written(longhand), after: to.written(longhand) }));
-    /** Every longhand that this side takes from this declaration has none on the other side. */
-    const alone = (side: "before" | "after", one: Written) =>
-      sides.every((row) => row[side]?.found.style !== one.found.style || row[side]?.name !== one.name || row[side === "before" ? "after" : "before"] === null);
-    for (const { longhand, before, after } of sides) {
-      if (before === undefined || after === undefined) {
-        partial = true;
-        continue;
-      }
-      if ((before?.own ?? null) === (after?.own ?? null) && (before?.text === null) === (after?.text === null)) {
-        // Two different declarations whose variables have no value: nothing says that they give the same style.
-        if (before?.text === null && before.value !== after?.value) partial = true;
-        continue;
-      }
-      if ((before?.text === null || after?.text === null) && before?.value !== after?.value) {
-        partial = true;
-        continue;
-      }
-      // Another sheet, that cannot be read, wins over this declaration.
-      if (from.hidden && before && !from.confirmed(before.found, longhand, before.name, before.text)) continue;
-      const whole = before && after ? before.name === after.name : before ? alone("before", before) : alone("after", after!);
-      const change = whole
-        ? { property: (before ?? after)!.name, before: before?.text ?? null, after: after?.text ?? null }
-        : { property: longhand, before: before?.own ?? null, after: after?.own ?? null };
-      if (!changes.some((one) => one.property === change.property && one.before === change.before && one.after === change.after)) changes.push(change);
+    return before === undefined || after === undefined || before?.text === null || after?.text === null || before?.own !== after?.own;
+  });
+  partial ||= turned;
+  const rows = STYLE_PROPS.flatMap(longhandsOf).flatMap((longhand) => {
+    const logical = logicalName(longhand, writingMode, direction);
+    if (turned && logical) return [];
+    const names = [longhand, ...(logical ? [logical] : [])];
+    return [{ names: [...names, ...names.flatMap(shorthandsOf)], longhand, before: from.written(longhand), after: to.written(longhand) }];
+  });
+  /** Whether this declaration gives all that its name covers. null: whether nothing gives any of it. */
+  const gives = (side: "before" | "after", one: Written | null, name: string) =>
+    rows.every(({ names, [side]: row }) => !names.includes(name) || (one ? row?.found.style === one.found.style && row.name === name : row === null));
+  for (const { longhand, before, after } of rows) {
+    if (before === undefined || after === undefined) {
+      partial = true;
+      continue;
     }
+    if ((before?.own ?? null) === (after?.own ?? null) && (before?.text === null) === (after?.text === null)) {
+      // Two different declarations whose variables have no value: nothing says that they give the same style.
+      if (before?.text === null && before.value !== after?.value) partial = true;
+      continue;
+    }
+    if ((before?.text === null || after?.text === null) && before?.value !== after?.value) {
+      partial = true;
+      continue;
+    }
+    // Another sheet, that cannot be read, wins over this declaration.
+    if (from.hidden && before && !from.confirmed(before.found, longhand, before.name, before.text)) continue;
+    const { name } = (before ?? after)!;
+    const change = gives("before", before, name) && gives("after", after, name)
+      ? { property: name, before: before?.text ?? null, after: after?.text ?? null }
+      : { property: longhand, before: before?.own ?? null, after: after?.own ?? null };
+    if (!changes.some((one) => one.property === change.property && one.before === change.before && one.after === change.after)) changes.push(change);
   }
   return { changes, partial };
 }
@@ -523,14 +554,14 @@ export function screensOf(element: Element, widths: number[], { width: noteWidth
     const view = frame.contentWindow!;
     if (!view.matchMedia(`(width: ${width}px)`).matches) throw new Error("not the width asked for");
     const rules = readRules(document, (media) => view.matchMedia(media).matches);
-    return { ...readerOf(element, rules, false), hidden: rules.hidden || hosted };
+    return { ...readerOf(element, rules, false), hidden: rules.hidden || rules.missing || hosted };
   }
   let screens: ScreenStyles[];
   try {
     const note = readAt(noteWidth);
     screens = widths.map((width) => {
       try {
-        const { changes, partial } = changesBetween(note, readAt(width));
+        const { changes, partial } = changesBetween(element, note, readAt(width));
         return { width, changes, ...(partial ? { problem: "partial" as const } : {}) };
       } catch {
         return { width, changes: [], problem: "unread" };

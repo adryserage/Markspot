@@ -57,7 +57,7 @@ Une note décrit l'élément à la taille de ta fenêtre. Coche « Joindre d'aut
 
 Markspot lit les feuilles de style de la page : il ne la redimensionne pas, ne la recharge pas et ne prend pas de capture à ces tailles. Les valeurs sont celles du CSS, une fois leurs variables remplacées. « not set » veut dire qu'aucune règle ne donne ce style à cette taille. Le skill demande à Claude d'ouvrir la page à chaque taille avant de régler la note.
 
-Une taille qui n'a pas pu être lue le dit, par exemple quand l'élément a quitté la page avant l'enregistrement. « incomplete » veut dire qu'il manque quelque chose : une feuille de style d'une autre origine (un CDN), une règle sous `@container` ou `@scope`, un composant qui a ses propres styles (shadow DOM), ou une liste coupée car trop longue. En tout, les tailles ajoutent 5 Ko au plus à une note.
+Une taille qui n'a pas pu être lue le dit, par exemple quand l'élément a quitté la page avant l'enregistrement. « incomplete » veut dire qu'il manque quelque chose : une feuille de style d'une autre origine (un CDN), une règle sous `@container` ou `@scope`, un composant qui a ses propres styles (shadow DOM), une feuille de style encore en chargement ou introuvable, un sens du texte qui change avec la taille, une variable dont le navigateur refuse la valeur, ou une liste coupée car trop longue. En tout, les tailles ajoutent 5 Ko au plus à une note.
 
 Certains changements ne sont pas vus, et la note ne peut pas le dire : une mise en page faite en JavaScript, un parent masqué à cette taille, une valeur en `em` ou en `%` dont la base change, et une page qui envoie un autre HTML aux téléphones.
 
@@ -181,7 +181,7 @@ Clic droit sur l'icône Markspot, puis « Options ». La langue, « Écouter dè
 
 ### Choisir les tailles d'écran
 
-« Tailles d'écran » contient les largeurs qu'utilise « Joindre d'autres tailles d'écran » : 375, 768 et 1440 px au départ. Écris un à cinq nombres entiers de 200 à 4000, séparés par des virgules. Toute autre saisie n'est pas enregistrée, et la page le dit.
+« Tailles d'écran » contient les largeurs qu'utilise « Joindre d'autres tailles d'écran » : 375, 768 et 1440 px au départ. Écris un à cinq nombres entiers de 200 à 4000, séparés par des virgules, des points-virgules ou des espaces. Une largeur écrite deux fois n'est gardée qu'une fois, et le champ montre alors la liste telle qu'elle est enregistrée. Si un des nombres n'est pas valide, ou s'il n'y en a aucun, rien n'est enregistré, et la page le dit.
 
 ### Écoute permanente
 

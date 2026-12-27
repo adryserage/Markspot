@@ -123,10 +123,15 @@ const squeeze = (text: string) => text.replace(/\/\*[^]*?\*\//g, "").replace(/\s
 /** One line per variable of a value, each followed to its final value. */
 export const resolveChain = (value: string, lookup: Lookup): string[] => resolveVars(value, lookup).chain;
 
-/** text: the value once its variables are replaced, null when one of them has no value. */
-export function resolveVars(value: string, lookup: Lookup): { text: string | null; chain: string[] } {
+/** text: the value once its variables are replaced, null when one of them has no value. cut: a limit was reached, the text is not the whole value. */
+export function resolveVars(value: string, lookup: Lookup): { text: string | null; chain: string[]; cut: boolean } {
   const path: { name: string; lookup: Lookup }[] = [];
   let left = MAX_LOOKUPS;
+  let cut = false;
+  function limited(text: string): string {
+    if (text.length > MAX_TEXT) cut = true;
+    return text.slice(0, MAX_TEXT);
+  }
 
   /** The final text of a value, null when it has none. loop: the oldest variable of the path it comes back to. */
   interface Read { text: string | null; loop: number; steps: string[]; lines: string[] }
@@ -143,7 +148,7 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
       else result.lines.push([use.name, ...one.steps].join(" → "));
       result.lines.push(...one.lines);
       result.loop = Math.min(result.loop, one.loop);
-      result.text = result.text === null || one.text === null ? null : (result.text + written.slice(at, use.start) + one.text).slice(0, MAX_TEXT);
+      result.text = result.text === null || one.text === null ? null : limited(result.text + written.slice(at, use.start) + one.text);
       at = use.end;
     }
     if (result.text !== null) result.text += written.slice(at);
@@ -151,15 +156,17 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
   }
 
   function follow({ name, fallback }: VarUse, from: Lookup): Read {
-    const cut = (): Read => ({ text: null, loop: Infinity, steps: ["…"], lines: [] });
-    if (left-- <= 0) return cut();
+    if (left-- <= 0) {
+      cut = true;
+      return { text: null, loop: Infinity, steps: ["…"], lines: [] };
+    }
     const found = from(name);
     const depth = path.length;
     let result: Read = { text: null, loop: Infinity, steps: ["(no value)"], lines: [] };
     if (found) {
       const seen = path.findIndex((step) => step.name === name && step.lookup === found.next);
       if (seen >= 0) return { text: null, loop: seen, steps: ["(circular)"], lines: [] };
-      const written = found.value.trim().slice(0, MAX_TEXT);
+      const written = limited(found.value.trim());
       path.push({ name, lookup: found.next });
       const inner = read(written, found.next);
       path.pop();
@@ -184,9 +191,9 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
     return { text: other.text, loop: other.loop, steps: [...result.steps, `${fallback || "(empty)"} (fallback)`, ...other.steps], lines: [...result.lines, ...other.lines] };
   }
 
-  const { text, steps, lines } = read(value.trim().slice(0, MAX_TEXT), lookup);
+  const { text, steps, lines } = read(limited(value.trim()), lookup);
   const [first] = varsOf(value.trim());
-  return { text, chain: [...new Set([...(steps.length > 0 && first ? [[first.name, ...steps].join(" → ")] : []), ...lines])] };
+  return { text, cut, chain: [...new Set([...(steps.length > 0 && first ? [[first.name, ...steps].join(" → ")] : []), ...lines])] };
 }
 
 // ---------------------------------------------------------------- cascade

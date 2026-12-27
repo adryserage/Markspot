@@ -40,6 +40,14 @@ test("a secret, an address and a line break in a value never reach the note", ()
   assert.ok(!after.includes(token) && !after.includes("\n"), after);
 });
 
+test("two values that come out the same once cut or masked are not a change: the size says that something is missing", () => {
+  const long = "a".repeat(210);
+  const secret = (end: string) => "ghp_".padEnd(39, "a1B2") + end;
+  for (const [before, after] of [[`${long}, serif`, `${long}, monospace`], [secret("x"), secret("y")], ["url(a.png)", "url(b.png)"]]) {
+    assert.deepEqual(cleanScreens([{ width: 375, changes: [{ property: "font-family", before, after }, change(1)] }]), [{ width: 375, changes: [change(1)], problem: "partial" }]);
+  }
+});
+
 test("a malformed part is dropped and the size says so; a size without a valid width is not one", () => {
   assert.deepEqual(cleanScreens([{ width: 375, changes: [change(1), { property: "x;y", before: "1", after: "2" }, { property: "width", before: 1, after: null }, null] }]), [{ width: 375, changes: [change(1)], problem: "partial" }]);
   assert.deepEqual(cleanScreens([{ width: 375 }, { width: 768, changes: [change(1)], problem: "unread" }, { width: 1440, changes: [], problem: "other" }]), [

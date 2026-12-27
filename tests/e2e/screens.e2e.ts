@@ -12,10 +12,11 @@ import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { assertTyping, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
-const box = "height: 40px; background: #eee";
+const box = "height: 30px; background: #eee";
 const MAIN = `<!doctype html><title>Screens</title>
 <style>
   @import "/narrow.css" (max-width: 500px);
+  @property --pad { syntax: "<length>"; inherits: false; initial-value: 8px }
   @property --line { syntax: "*"; inherits: false; initial-value: solid }
   body { margin: 0; width: 2000px; height: 3000px }
   :root { --gap: 24px; --text: 18px }
@@ -36,12 +37,21 @@ const MAIN = `<!doctype html><title>Screens</title>
   @media (max-width: 500px) and (orientation: portrait) { #dark { z-index: 5 } }
   @media (max-width: 500px) and (prefers-color-scheme: dark) { #dark { opacity: 0.5 } }
   @media (max-width: 500px) and (prefers-color-scheme: light) { #dark { opacity: 0.1 } }
+  #registered { padding: var(--pad, 99px) }
+  @media (max-width: 500px) { #registered { --pad: initial } }
+  #invalid { --w: 100px; width: var(--w); --pad: 3px; margin: var(--pad) }
+  @media (max-width: 500px) { #invalid { --w: red; --pad: red } }
+  #turned { width: 100px; gap: 1px }
+  @media (max-width: 500px) { #turned { writing-mode: vertical-rl; inline-size: 200px; gap: 2px } }
+  .sides { margin: 10px }
+  @media (max-width: 500px) { .sides { margin: 20px } }
+  #sides { margin-left: 5px }
   #contained { opacity: 1; gap: 1px }
   @media (max-width: 500px) { #contained { gap: 2px } }
   @media (max-width: 375px) { #exact { opacity: 0.3 } }
   @container (min-width: 1px) { #contained { opacity: 0.4 } }
 </style>
-${["card", "token", "imported", "loses", "same", "part", "registered", "dark", "gone", "exact"].map((id) => `<div id="${id}" style="${box}">${id}</div>`).join("\n")}
+${["card", "token", "imported", "loses", "same", "part", "registered", "dark", "gone", "exact", "invalid", "turned", "sides", "importing", "linking"].map((id) => `<div id="${id}" class="${id}" style="${box}">${id}</div>`).join("\n")}
 <div id="parent"><div id="inherits" style="${box}">inherits</div></div>
 <div style="container-type: inline-size"><div id="contained" style="${box}">contained</div></div>
 <div id="hosted" style="${box}"><template shadowrootmode="closed"><style>@media (max-width: 500px) { :host { display: none } }</style>hosted</template></div>`;
@@ -53,6 +63,7 @@ const FOREIGN = (cdn: string) => `<!doctype html><title>Foreign</title>
 const BROKEN = `<!doctype html><title>Broken</title><style>body { width: 2000px; height: 3000px } @media (max-width: 500px) { ${`.${"a".repeat(6000)}`} { color: red } } #broken { ${box} }</style><div id="broken">broken</div>`;
 
 const server = createServer((request, response) => {
+  if (request.url === "/never.css") return; // still loading when the note is saved
   const css = request.url === "/narrow.css" ? "#imported { opacity: 0.5 !important }" : request.url === "/cdn.css" ? "div#foreign { width: 200px }" : null;
   const policy = request.url === "/csp" ? { "content-security-policy": "frame-src 'none'; default-src 'self' 'unsafe-inline'" } : {};
   response.writeHead(200, { "content-type": `text/${css === null ? "html" : "css"}; charset=utf-8`, ...policy });
@@ -150,6 +161,13 @@ try {
   assert.deepEqual(await narrow("dark"), [[["opacity", null, "0.5"], ["z-index", null, "5"]], undefined], "the color scheme of the page, the height of the window");
   assert.deepEqual(await narrow("contained"), [[["gap", "1px", "2px"]], "partial"], "a container: said, never guessed");
   assert.deepEqual(await narrow("gone", () => page.evaluate(() => document.getElementById("gone")!.remove())), [[], "unread"], "the element left the page");
+  assert.deepEqual(await narrow("invalid"), [[], "partial"], "values that the browser refuses are not given");
+  assert.deepEqual(await narrow("turned"), [[["gap", "1px", "2px"]], "partial"], "the sides are not compared when the text turns");
+  assert.deepEqual(await narrow("sides"), [[["margin-top", "10px", "20px"], ["margin-right", "10px", "20px"], ["margin-bottom", "10px", "20px"]], undefined], "a side that another rule gives is not in the shorthand");
+  const add = (html: string) => page.evaluate((text) => document.body.insertAdjacentHTML("beforeend", text), html);
+  assert.deepEqual(await narrow("importing", () => add('<style id="late">@import "/never.css" (max-width: 500px);</style>')), [[], "partial"], "an @import still loading");
+  await page.evaluate(() => document.getElementById("late")!.remove());
+  assert.deepEqual(await narrow("linking", () => add('<link rel="stylesheet" href="/never.css" media="(max-width: 500px)">')), [[], "partial"], "a sheet still loading");
   assert.deepEqual(errors, [], "an error in the page");
   await page.close();
   console.log("ok: variables, @import, cascade, shorthands, inheritance, @property, container, element gone");
@@ -182,4 +200,5 @@ try {
   await store.clear({ state: "all", urlPrefix: url });
   await browser.close();
   server.close();
+  server.closeAllConnections();
 }

@@ -44,7 +44,8 @@ function cleanChange(raw: unknown): ScreenChange | null {
   if (typeof property !== "string" || !/^[a-z-]{1,60}$/.test(property)) return null;
   if (![before, after].every((value) => value === null || typeof value === "string")) return null;
   const [from, to] = [before, after].map((value) => (value === null ? null : cleanDeclared(value))) as [string | null, string | null];
-  return { property, before: from, after: to };
+  // The difference was in what is cut or masked: the same text twice says nothing.
+  return from === to ? null : { property, before: from, after: to };
 }
 
 /** Rebuilds the sizes, secrets masked. A size is never dropped for its content: what is missing from it becomes its problem. */

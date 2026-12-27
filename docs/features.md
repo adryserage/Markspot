@@ -57,7 +57,7 @@ A note describes the element at the size of your window. Check "Attach other scr
 
 Markspot reads the style sheets of the page: it does not resize or reload the page, and it takes no screenshot at these sizes. The values are those written in the CSS, with their variables replaced. "not set" means that no rule sets the style at that size. The skill asks Claude to open the page at each size before it resolves the note.
 
-A size that could not be read says so, for example when the element left the page before you saved. "incomplete" means that something is missing: a style sheet from another origin (a CDN), a rule under `@container` or `@scope`, a component with its own styles (shadow DOM), or a list cut because it was too long. In all, the sizes add 5 KB at most to a note.
+A size that could not be read says so, for example when the element left the page before you saved. "incomplete" means that something is missing: a style sheet from another origin (a CDN), a rule under `@container` or `@scope`, a component with its own styles (shadow DOM), a style sheet still loading or not found, a text direction that changes with the size, a variable whose value the browser refuses, or a list cut because it was too long. In all, the sizes add 5 KB at most to a note.
 
 Some changes are not seen, and the note cannot tell: a layout made by JavaScript, a parent hidden at that size, a value in `em` or `%` whose base changes, and a page that serves other HTML to phones.
 
@@ -183,7 +183,7 @@ Right-click the Markspot icon, then "Options". The language, "Listen from page l
 
 ### Choosing the screen sizes
 
-"Screen sizes" holds the widths that "Attach other screen sizes" uses: 375, 768 and 1440 px at first. Type one to five whole numbers from 200 to 4000, separated by commas. Anything else is not saved, and the page says so.
+"Screen sizes" holds the widths that "Attach other screen sizes" uses: 375, 768 and 1440 px at first. Type one to five whole numbers from 200 to 4000, separated by commas, semicolons or spaces. A width typed twice is kept once, and the field then shows the list as it was saved. If one of the numbers is not valid, or without any number, nothing is saved, and the page says so.
 
 ### Permanent listening
 

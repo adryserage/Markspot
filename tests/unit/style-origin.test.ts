@@ -32,6 +32,16 @@ test("a chain goes from the variable to its final value", () => {
   assert.deepEqual(resolveChain('"var(--a)" /* var(--a) */ myvar(--a)', vars({ "--a": "1" })), [], "text, comments and other functions are not variables");
 });
 
+test("a value that reaches a limit says that it is cut", () => {
+  const long = "a".repeat(5001);
+  const many = Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`--v${i}`, `var(--v${i + 1})`]));
+  assert.equal(resolveVars(long, vars({})).cut, true, "the value");
+  assert.equal(resolveVars("var(--a)", vars({ "--a": long })).cut, true, "a variable");
+  assert.equal(resolveVars("var(--a) var(--a)", vars({ "--a": "a".repeat(3000) })).cut, true, "all of them together");
+  assert.equal(resolveVars("var(--v0)", vars(many)).cut, true, "too many variables");
+  assert.equal(resolveVars("var(--a, 1px)", vars({ "--a": "2px" })).cut, false);
+});
+
 test("the fallback is used only when the variable has no value", () => {
   assert.deepEqual(resolveChain("var(--a, 4px)", vars({})), ["--a → (no value) → 4px (fallback)"]);
   assert.deepEqual(resolveChain("var(--a, 4px)", vars({ "--a": "8px" })), ["--a → 8px"]);
