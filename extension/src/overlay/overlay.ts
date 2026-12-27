@@ -5,7 +5,7 @@
 
 import { fromBase64 } from "../../../src/core/base64.ts";
 import { buildExport } from "../../../src/core/export.ts";
-import { clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
+import { beforeOffset, captureRatio, clampToViewport, contains, coversMost, visiblePart } from "../../../src/core/geometry.ts";
 import { lastUndo, undoState } from "../../../src/core/changes.ts";
 import { currentLang, parseLangChoice, setLang, t, type Lang } from "../../../src/core/i18n.ts";
 import { renderMarkdown } from "../../../src/core/markdown.ts";
@@ -18,7 +18,7 @@ import { describeElement } from "./anchor.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
 import { EventsField } from "./events-field.ts";
-import { changesView, compareView } from "./changes-view.ts";
+import { changesView, compareView, pageCompare } from "./changes-view.ts";
 import { screensOf } from "./style-origin.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
@@ -33,7 +33,7 @@ const UNDO_TEXT = { open: "overlay.undoAsked", done: "overlay.undone", refused: 
 /** Who resolved the note, by its id: the name in the file is not signed. */
 const agentName = ({ author }: Resolution): string => (author.id === "codex" ? AGENT_NAMES.codex : "Claude");
 
-type Mode = "idle" | "picking" | "composing";
+type Mode = "idle" | "picking" | "composing" | "comparing";
 
 function place(node: HTMLElement, rect: Rect): void {
   node.style.left = `${rect.x}px`;
@@ -58,6 +58,23 @@ function currentViewport(): Viewport {
 
 const stateClass = stateOf;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** What the capture "before" shows: the part of the page, its window then, and the size of the whole area if it is known. */
+interface Shot { rect: Rect; viewport: Viewport; whole: { width: number; height: number } | null }
+
+/** The capture "before" of a card is the one of the last reply, if there is one (host.ts). null: its window is not known. */
+function shotOf({ annotation: { captures, mark, viewport }, turns }: NoteView, png: string): Shot | null {
+  const header = new DataView(fromBase64(png).buffer); // of a PNG: its size
+  const [width, height] = [header.getUint32(16), header.getUint32(20)];
+  const is = (meta: { width: number; height: number } | undefined) => meta?.width === width && meta.height === height;
+  const { zone, context } = turns.findLast((turn) => turn.captures?.zone)?.captures ?? {};
+  if (zone && context && is(zone)) {
+    const { x, y, ...size } = context.rect;
+    const ratio = captureRatio({ zone, context }, [devicePixelRatio, ...(viewport ? [viewport.devicePixelRatio] : [])]);
+    return { rect: zone.rect, viewport: { ...size, scrollX: x, scrollY: y, devicePixelRatio: ratio }, whole: null };
+  }
+  return viewport && is(captures.zone) ? { rect: mark.rect, viewport, whole: mark.rectInAnchor } : null;
+}
 
 /** Notes captured "after" from one image of the page. */
 const AFTER_AT_ONCE = 20;
@@ -121,6 +138,8 @@ class Overlay {
   #cardNote: NoteView | null = null;
   /** Shows the state of the request to undo in the open card, each time the notes change. */
   #showUndo: (() => void) | null = null;
+  /** The capture "before" shown over the page: follows its element, and leaves with the card. */
+  #compared: { place: () => void; remove: () => void } | null = null;
   /** The captures "after" in progress: one at a time. */
   #afterShots: Promise<void> = Promise.resolve();
   /** The message of the bar, read again if the language changes. */
@@ -776,7 +795,7 @@ class Overlay {
     });
     // The panel grows afterwards (thumbnail, enlarged field) or the window shrinks: it stays visible.
     const keepInside = () => {
-      if (panel.isConnected) moveTo(panel.offsetLeft, panel.offsetTop);
+      if (panel.isConnected && !panel.hidden) moveTo(panel.offsetLeft, panel.offsetTop);
     };
     const listeners = new AbortController();
     this.#panelListeners = listeners;
@@ -799,6 +818,7 @@ class Overlay {
   }
 
   #closePanel(): void {
+    this.#compared?.remove();
     this.#discardReply();
     this.#cardCancel = null;
     this.#cardNote = null;
@@ -998,6 +1018,7 @@ class Overlay {
     this.#frame = requestAnimationFrame(() => {
       this.#frame = 0;
       this.#renderPins();
+      this.#compared?.place();
     });
   }
 
@@ -1096,6 +1117,93 @@ class Overlay {
     panel.append(form);
     await field.ready;
     if (form.isConnected) field.focus();
+  }
+
+  /** "Compare on the page", in the card of a resolved note: the button, and why it is off. */
+  #comparePage(note: NoteView, panel: HTMLElement, png: string, before: () => void): HTMLElement {
+    const { annotation, resolution } = note;
+    const shot = shotOf(note, png);
+    const button = el("button", "ghost", t("overlay.comparePage"));
+    button.type = "button";
+    const reason = el("p", "hint");
+    reason.id = "compare-page-reason";
+    button.setAttribute("aria-describedby", reason.id);
+    const check = () => {
+      reason.textContent = !shot ? t("overlay.compareNoWindow") : this.#anchorZone(annotation) ? "" : t("overlay.compareGone");
+      reason.hidden = !reason.textContent;
+      button.disabled = !reason.hidden;
+      return !button.disabled;
+    };
+    check();
+
+    const start = async () => {
+      if (!check() || !shot) return;
+      const { rect, viewport, whole } = shot;
+      before();
+      const close = () => {
+        this.#cardCancel = null;
+        this.#compared?.remove();
+        // Answered again or reopened meanwhile: the card shows a fix that is no longer the last one.
+        const fresh = this.#site.find((n) => n.annotation.id === annotation.id);
+        if (fresh && fresh.resolution?.resolvedAt !== resolution?.resolvedAt) return void this.#openCard(fresh);
+        if (check()) button.focus();
+        else panel.querySelector<HTMLElement>(".panel-bar")?.focus();
+      };
+      const view = await pageCompare(png, viewport.devicePixelRatio, close).catch(() => null);
+      // Meanwhile: card closed, reply started, or a second click.
+      if (!view || this.#panel !== panel || this.#cardCancel) return;
+      const { image, bar, slider, warning } = view;
+      const place = () => {
+        const now = this.#anchorZone(annotation);
+        image.hidden = !now;
+        if (now) {
+          const offset = beforeOffset(rect, whole, viewport, { ...now, x: now.x + scrollX, y: now.y + scrollY });
+          const snap = (at: number) => `${Math.round(at * devicePixelRatio) / devicePixelRatio}px`;
+          image.style.left = snap(now.x + offset.x);
+          image.style.top = snap(now.y + offset.y);
+        }
+        const resized = innerWidth !== viewport.width || devicePixelRatio !== viewport.devicePixelRatio;
+        const text = !now ? t("overlay.compareGone") : resized ? t("overlay.compareResized") : "";
+        if (warning.textContent !== text) warning.textContent = text; // the same text is not announced again on each scroll
+        warning.hidden = !text;
+      };
+      const mode = this.#mode;
+      const shown = { bar: this.#bar.hidden, pins: this.#pins.hidden, active: this.#layer.classList.contains("active") };
+      // Moved to a screen of another density, the window can keep its size: no resize then.
+      const listening = new AbortController();
+      const watchDensity = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
+        place();
+        watchDensity();
+      }, { once: true, signal: listening.signal });
+      const remove = () => {
+        this.#compared = null;
+        listening.abort();
+        image.remove();
+        bar.remove();
+        panel.hidden = false;
+        this.#mode = mode;
+        this.#bar.hidden = shown.bar;
+        this.#pins.hidden = shown.pins;
+        this.#layer.classList.toggle("active", shown.active);
+      };
+      this.#compared = { place, remove };
+      this.#cardCancel = close;
+      this.#mode = "comparing";
+      this.#clearTarget();
+      this.#layer.classList.add("active"); // no click reaches the page
+      panel.hidden = this.#bar.hidden = this.#pins.hidden = true;
+      this.#layer.after(image);
+      this.#bar.after(bar);
+      place();
+      watchDensity();
+      slider.focus();
+    };
+    button.addEventListener("click", (e) => {
+      if (e.isTrusted) void start();
+    });
+    const view = el("div", "compare-page");
+    view.append(button, reason);
+    return view;
   }
 
   async #openCard(note: NoteView): Promise<void> {
@@ -1295,6 +1403,13 @@ class Overlay {
       const compared = reply.after ? await compareView(png, reply.after).catch(() => null) : null;
       if (compared) preview.replaceWith(compared);
       else await drawPng(preview, png, 316, 160);
+      if (resolution) {
+        shots.append(this.#comparePage(note, panel, png, () => {
+          disarm();
+          this.#cardCancel = null;
+          problem.hidden = true;
+        }));
+      }
     } else preview.remove();
     // Card already closed: the link shows only once, so it waits for the next one.
     if (!answer || resolution?.author.kind !== "agent" || !panel.isConnected) return;
