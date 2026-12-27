@@ -39,18 +39,30 @@ export function isShown(element: Element): boolean {
 }
 
 /**
- * The properties that a running animation gives to each element instead of its rules. A transition does not count:
- * it goes to the value of the rule.
+ * The properties where a running animation replaces what the rules of each element give, with the values of its first
+ * and last frames. A transition does not count: it goes to the value of the rule. Nor does an added effect: the value
+ * of the rule is still in what the page shows. Where the keyframes have no end, the browser gives a frame with the
+ * value of the rule.
  */
-function* readAnimated(): Generator<void, Map<Element, Set<string>>> {
-  const animated = new Map<Element, Set<string>>();
+function* readAnimated(): Generator<void, Map<Element, Map<string, string[]>>> {
+  const animated = new Map<Element, Map<string, string[]>>();
   for (const animation of document.getAnimations()) {
     yield;
     const { effect } = animation;
     if (animation instanceof CSSTransition || !(effect instanceof KeyframeEffect) || !effect.target || effect.pseudoElement) continue;
     if (effect.getComputedTiming().progress === null) continue; // waiting, or over
-    const names = animated.get(effect.target) ?? new Set();
-    for (const frame of effect.getKeyframes()) for (const name of Object.keys(frame)) names.add(name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
+    /** Per property: whether a frame keeps the value of the rule, and the values at the two ends. */
+    const frames = new Map<string, { kept: boolean; ends: Map<number, string> }>();
+    for (const { offset: _offset, easing: _easing, composite, computedOffset, ...values } of effect.getKeyframes()) {
+      for (const [name, value] of Object.entries(values)) {
+        const frame = frames.get(name) ?? { kept: false, ends: new Map() };
+        if ((composite === "auto" ? effect.composite : composite) !== "replace") frame.kept = true;
+        if (computedOffset === 0 || computedOffset === 1) frame.ends.set(computedOffset, String(value));
+        frames.set(name, frame);
+      }
+    }
+    const names = animated.get(effect.target) ?? new Map<string, string[]>();
+    for (const [name, { kept, ends }] of frames) if (!kept && ends.size === 2) names.set(name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), [...ends.values()]);
     animated.set(effect.target, names);
   }
   return animated;
@@ -99,6 +111,16 @@ function* findGaps(): Generator<void, Result> {
     if (value !== null) tokens.push({ name, value });
     yield;
   }
+  /** One text per final value: "1rem" and "16px", "#fff" and "white". null: no value, or not one of a token. */
+  const finals = new Map<string, string | null>();
+  function final(text: string): string | null {
+    let found = finals.get(text);
+    if (found === undefined) {
+      const value = length(text) ?? paint(text);
+      finals.set(text, (found = value === null ? null : valueText(value)));
+    }
+    return found;
+  }
   if (tokens.length === 0) return { groups: [], tokens: 0, hidden: reader.hidden };
 
   const known = new Map<string, { value: string; matches: Match[] } | null>();
@@ -137,12 +159,15 @@ function* findGaps(): Generator<void, Result> {
       const text = style.getPropertyValue(item).trim();
       const hardCoded = match(longhand, text);
       // Another value here (.dark { --space: 32px }), or none: the token would change what the page shows.
-      const best = hardCoded?.matches.find(({ token }) => reader.computed(element, token.name) === reader.computed(html, token.name));
+      const best = hardCoded?.matches.find(({ token }) => final(reader.computed(element, token.name)) === valueText(token.value));
       if (!hardCoded || !best) continue;
       const moving = animated.get(element);
       if (moving && style.getPropertyPriority(item) !== "important") {
         const logical = logicalName(longhand, reader.computed(element, "writing-mode"), reader.computed(element, "direction"));
-        if ([longhand, ...(logical ? [logical] : [])].some((one) => [one, ...shorthandsOf(one)].some((name) => moving.has(name)))) continue;
+        const names = [longhand, ...(logical ? [logical] : [])];
+        // An end with the same value: the value of the rule shows there.
+        const kept = names.some((name) => moving.get(name)?.some((end) => final(end) === final(text)));
+        if (!kept && names.some((one) => [one, ...shorthandsOf(one)].some((name) => moving.has(name)))) continue;
       }
       // A color without a border does not show: "* { border: 0 solid #e5e7eb }".
       if (/^border-.*color$/.test(longhand) && reader.computed(element, longhand.replace("color", "width")) === "0px") continue;

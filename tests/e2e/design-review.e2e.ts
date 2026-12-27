@@ -133,10 +133,14 @@ try {
     ".layered | 1 element | padding-top: 15px ≈ var(--space-4) (16px)",
     ".waiting | 1 element | color: #1d4ed8 = var(--brand-600)",
     ".strong | 1 element | color: #1d4ed8 = var(--brand-600)",
+    ".added | 1 element | margin-left: 16px = var(--space-4)",
+    ".partial | 1 element | padding-top: 15px ≈ var(--space-4) (16px)",
+    ".same | 1 element | color: #00ff00 = var(--ring)",
+    ".same | 1 element | padding: 16px = var(--space-4)",
   ];
   assert.deepEqual(await rows(dom), expected, "var(), a beaten, inherited, animated or hidden value, and keywords are never reported");
-  assert.equal(await status(dom), "16 hard-coded values. Click one to write a note. 1 style sheet from another site could not be read: it was ignored.");
-  assert.deepEqual(await signs(dom), [...Array(19).fill("="), "= ≈", ...Array(10).fill("≈")].sort(), "one outline per element, equal or close");
+  assert.equal(await status(dom), "20 hard-coded values. Click one to write a note. 1 style sheet from another site could not be read: it was ignored.");
+  assert.deepEqual(await signs(dom), [...Array(21).fill("="), "= ≈", ...Array(11).fill("≈")].sort(), "one outline per element, equal or close");
   console.log("ok: equal and close values, grouped by rule, and never one that goes through var()");
 
   // The outlines follow the page: those out of the window go.
@@ -144,8 +148,8 @@ try {
   await until(async () => (await signs(dom)).length === 0);
   assert.deepEqual(await signs(dom), []);
   await page.evaluate(() => scrollTo(0, 0));
-  await until(async () => (await signs(dom)).length === 30);
-  assert.equal((await signs(dom)).length, 30);
+  await until(async () => (await signs(dom)).length === 33);
+  assert.equal((await signs(dom)).length, 33);
 
   // A click opens a note to read again: nothing is saved until the person does.
   await row(".card")(page, dom);
@@ -167,7 +171,7 @@ try {
   assert.equal(note.mark.anchor.selector, "#badge");
   assert.deepEqual(others, [], "one note only");
   await assertModal(page, false, "saved");
-  assert.equal((await rows(dom)).length, 16, "the results stay for the next note");
+  assert.equal((await rows(dom)).length, 20, "the results stay for the next note");
 
   // A note being edited in its card is kept too.
   await click(page, dom, (n) => classes(n).includes("pin"), "pin");
@@ -185,8 +189,8 @@ try {
 
   // The language changes while the results are on screen.
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  await until(async () => (await status(dom)).startsWith("16 écarts"));
-  assert.match(await status(dom), /^16 écarts\. .* 1 feuille de style d'un autre site/);
+  await until(async () => (await status(dom)).startsWith("20 écarts"));
+  assert.match(await status(dom), /^20 écarts\. .* 1 feuille de style d'un autre site/);
   await row(".card")(page, dom);
   await assertTyping(page, "the note is open in French");
   await page.keyboard.press("Enter");
@@ -244,7 +248,7 @@ try {
   const start = async () => {
     await click(page, dom, button("Revue de design"), "Revue de design");
     await finished(dom, "Lecture des styles de la page…");
-    assert.equal((await rows(dom)).length, 14);
+    assert.equal((await rows(dom)).length, 18);
   };
   await start();
   await click(page, dom, button("Revue de design"), "Revue de design");

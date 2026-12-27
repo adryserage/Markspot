@@ -46,6 +46,14 @@ p.beaten { padding: var(--space-4); color: var(--brand-600) }
 .animated { color: #1d4ed8; padding: 15px; animation: tint 1s paused }
 .waiting { color: #1d4ed8; animation: tint 1s 3600s }
 .strong { color: #1d4ed8 !important; padding: 15px; animation: tint 1s paused }
+/* An added effect, or one with no frame at an end, keeps the value of the rule in what shows. */
+@keyframes nudge { from { margin-left: 0px } to { margin-left: 2px } }
+@keyframes grow { to { padding-top: var(--space-4) } }
+.added { margin-left: 16px; animation: nudge 1s paused; animation-composition: add }
+.partial { padding-top: 15px; animation: grow 1s paused }
+
+/* The same final value written another way is the same token. */
+.same { --space-4: 16px; --ring: lime; padding: 16px; color: #00ff00 }
 
 /* Does not apply, does not show, or has nothing to be compared with. */
 .lost { padding: 15px }
@@ -68,7 +76,7 @@ p.beaten { padding: var(--space-4); color: var(--brand-600) }
 <p class="sides">sides</p><p class="deep">deep</p><p class="framed">framed</p><p class="both" id="both">both</p>
 <p class="lost">lost</p><p class="flat">flat</p><p class="gone">gone</p><p class="ignored">ignored</p><p class="ring">ring</p><p class="far">far</p>
 <p><b class="local"><i class="inner">inner</i></b> <i class="own">own</i> <i class="none">none</i> <i class="layered">layered</i> <i class="layered special">special</i>
-<i class="animated">animated</i> <i class="waiting">waiting</i> <i class="strong">strong</i></p>
+<i class="animated">animated</i> <i class="waiting">waiting</i> <i class="strong">strong</i> <i class="added">added</i> <i class="partial">partial</i> <i class="same">same</i></p>
 <div style="height: 1500px"></div>
 <p id="end">end</p>
 </body>
