@@ -1288,6 +1288,14 @@ test("an old link put back in the shared folder is not followed, and a deleted n
   await two.prune(Date.now());
   await writeFile(file, last);
   assert.deepEqual([await seen(one), await seen(two)], [["1", false], ["1", false]]);
+  // And when it watched while another ticket had taken the place of the one it followed.
+  await one.setLink(note.id, to(1));
+  await two.setLink(note.id, to(1));
+  const first = await readFile(file, "utf8");
+  await one.setLink(note.id, to(2));
+  await two.prune(Date.now());
+  await writeFile(file, first);
+  assert.deepEqual([await seen(one), await seen(two)], [["1", false], ["1", false]]);
 
   await one.setLink(note.id, to(1));
   await one.claim(note.id, "b".repeat(32), Date.now());

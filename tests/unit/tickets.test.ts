@@ -484,6 +484,38 @@ both("unlinked on one computer, the link put back before the other one looks: th
   assert.match(service.added[0]!.body, /Autre réponse/);
 });
 
+both("another ticket took the place of the link, then the old link is put back: an answer written on the computer that only watched is not sent", async (which) => {
+  const { tickets, another, config, root, store, reopen, service, linkAndTurnOn, folder } = await place();
+  await linkAndTurnOn(which);
+  // The second computer follows the same ticket, and writes its own answers.
+  const ticketsDir = join(root, "other", "tickets");
+  const files = openTicketFiles(config, ticketsDir);
+  const second = another({ files, ticketsDir });
+  const agent = await openAgentStore({ ...config, ticketsDir });
+  assert.equal(view(await second.link(ID, ADDRESS[which])).link?.here, true);
+  await second.setSync(ID, SITE, true);
+  const old = await readFile(join(folder, "ticket.json"), "utf8");
+  const other = which === "github" ? "https://github.com/ada/site/issues/43" : "https://linear.app/ada/issue/WEB-8";
+  assert.equal(view(await tickets.link(ID, other)).link?.url, other);
+  await second.scanned(); // it sees the other ticket, as the watch of the notes does
+  await writeFile(join(folder, "ticket.json"), old);
+  const before = service.calls.length;
+  pass(1000);
+  await agent.resolve(ID, "Écrite sur le second.", CLAUDE);
+  await second.resolved(ID);
+  await another({ files, ticketsDir }).catchUp();
+  const shown = view(await second.view(ID));
+  assert.deepEqual([shown.link?.here, shown.sent, service.added.length, service.calls.length - before], [false, "none", 0, 0]);
+  assert.equal((await store.get(ID))!.resolution!.reply, "Écrite sur le second.", "the note itself is resolved as usual");
+  // Linked again there by the person: the next answer goes, once.
+  assert.equal(view(await second.link(ID, ADDRESS[which])).link?.here, true);
+  await reopen();
+  pass(1000);
+  await agent.resolve(ID, "Encore.", CLAUDE);
+  await second.resolved(ID);
+  assert.deepEqual(service.added.map(({ body }) => /Encore/.test(body)), [true]);
+});
+
 both("the first account signed in again takes up its own try", async (which) => {
   const { another, resolve, service, linkAndTurnOn } = await place();
   await linkAndTurnOn(which);

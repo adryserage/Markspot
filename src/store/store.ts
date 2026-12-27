@@ -1215,10 +1215,12 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
       for (const name of await names("links")) {
         const id = parseAnnotationId(/^(.*)\.json$/.exec(name)?.[1]);
         if (!id) continue;
-        // The note, or its link: taken away by the person's other computer, it is not followed again if it is put back.
-        const isGone = await lstat(join(paths.note(id), "ticket.json")).then(() => false, (error) => code(error) === "ENOENT");
+        const isGone = await lstat(paths.note(id)).then(() => false, (error) => code(error) === "ENOENT");
         // Not when the whole folder is away, as with a share that is cut off.
         if (isGone && (await lstat(paths.scope).then(() => true, () => false))) await rm(join(ticketsDir, "links", name), { force: true });
+        // Its link taken away, or another ticket in its place, by the person's other computer: read as for a card, so
+        // that it is not followed again if the old one is put back.
+        else if (!isGone) await this.link(id).catch(() => undefined);
       }
     },
   };
