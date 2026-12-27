@@ -170,6 +170,10 @@ Lis [ce qui est gardé et ce qui n'est pas protégé](docs/privacy-and-security.
 
 Signale les bogues dans les [issues](https://github.com/adryserage/Markspot/issues). Pose tes questions et propose tes idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Seuls les collaborateurs peuvent ouvrir une pull request : commence par là. [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) explique pourquoi, et comment construire depuis un clone.
 
+## Auteur
+
+Markspot est créé et maintenu par [Adryan Serage](https://adryanserage.ca/).
+
 ## Licence
 
 Apache 2.0. Voir les fichiers LICENSE et NOTICE (les polices Atkinson Hyperlegible sont sous licence SIL OFL 1.1).

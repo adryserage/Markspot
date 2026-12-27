@@ -7,6 +7,13 @@ English: [CHANGELOG.md](CHANGELOG.md)
 ### Ajouts
 
 - Une fois la page rechargée, Markspot vérifie chaque note réglée par Claude ou Codex : la pastille et la fiche disent « Changé », « Rien n'a changé » ou « Introuvable ». La fiche liste les écarts, à côté de « Répondre », et « Vérifier de nouveau » relit l'élément. Aucune note n'est rouverte toute seule. ([#144](https://github.com/adryserage/Markspot/issues/144))
+- « Comparer sur la page », dans la fiche d'une note réglée, pose la capture « Avant » sur l'élément à sa taille réelle, avec un curseur ou une transparence réglable. ([#142](https://github.com/adryserage/Markspot/issues/142))
+- « Joindre d'autres tailles d'écran », dans la boîte « Nouvelle note », décochée par défaut : la note dit quels styles déclarés de l'élément changent à 375, 768 et 1440 px, ou aux largeurs choisies dans les options. Claude a pour consigne de vérifier chaque taille avant de régler la note. La page n'est ni redimensionnée ni rechargée, et aucune capture n'est ajoutée : les feuilles de style sont lues. Une taille qui n'a pas pu être lue, ou pas en entier, est signalée. ([#140](https://github.com/adryserage/Markspot/issues/140))
+- Une note donne l'accessibilité de l'élément : son rôle, son nom accessible et d'où il vient, ses états, le contraste de son texte avec le ratio que demande WCAG AA, et les éléments les plus proches qui ont un rôle. Quand le ratio n'est pas sûr (image, dégradé, fond semi-transparent), la note le dit au lieu de donner un chiffre. ([#139](https://github.com/adryserage/Markspot/issues/139))
+
+### Corrections
+
+- Une note ne garde plus, dans le texte visible de l'élément, le texte d'une zone modifiable ni le choix fait dans une liste construite par la page. La moitié d'un jeton coupé entre deux éléments est masquée aussi. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
 ## 0.6.1 (2026-12-27)
 

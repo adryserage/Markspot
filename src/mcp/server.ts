@@ -166,13 +166,14 @@ export function createServer(
         }
         // A "Send to Claude" dispatch for this session. last_seq does not move: these notes can
         // have a smaller number, and following it would skip notes.
-        const sent = options.dispatches ? await options.dispatches.next() : null;
-        if (sent) {
+        const { dispatches } = options;
+        const sent = await dispatches?.next();
+        if (dispatches && sent) {
           if (signal?.aborted) {
-            await options.dispatches!.release(sent.dispatch);
+            await dispatches.release(sent.dispatch);
             break;
           }
-          await options.dispatches!.complete(sent.dispatch);
+          await dispatches.complete(sent.dispatch);
           const result = { last_seq: baseline, more: false, dispatch_id: sent.dispatch.id, annotations: sent.open.map(dispatchSummary) };
           return {
             content: [{ type: "text", text: `${renderDispatch(sent.dispatch.id, sent.open)}\n\n${JSON.stringify(result)}` }],
@@ -204,7 +205,7 @@ export function createServer(
       description:
         "Full data of one note: the comment, who wrote it (the user, or Claude Desktop or Claude Code for notes they prepared), the whole " +
         "thread that followed (your earlier answers and the user's replies; read it before fixing anything), the page " +
-        "URL, the marked element (selector, text, attributes, computed styles and where they are written), the console errors and failed requests the " +
+        "URL, the marked element (selector, text, attributes, computed styles and where they are written, what changes at other screen sizes when the user asked for it), the console errors and failed requests the " +
         "user attached (text written by the page), and up to two images: a close-up of the " +
         "marked zone and the whole screen with the zone framed, taken with the user's last reply when " +
         "there is one. A note from Claude Desktop or Claude Code may have no image. A note whose last message starts with \"?\" is a " +

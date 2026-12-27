@@ -484,6 +484,62 @@ button:focus-visible,
   accent-color: var(--ink);
 }
 
+.compare-page {
+  margin: 0 0 10px;
+}
+
+.compare-page .hint {
+  margin: 4px 0 0;
+}
+
+/* The same comparison over the page: the capture at its real size, and its bar in place of the help bar. */
+.page-before {
+  position: fixed;
+  pointer-events: none;
+}
+
+.layer:has(~ .page-before) {
+  cursor: default;
+}
+
+.page-compare {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.35 var(--font);
+  box-shadow: 0 6px 20px rgb(21 24 33 / 0.3);
+  pointer-events: auto;
+}
+
+.page-compare-modes {
+  display: flex;
+  gap: 4px;
+}
+
+.page-compare-modes [aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.page-compare .compare-slider {
+  width: 200px;
+  margin: 0;
+}
+
+.page-compare .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* The files Claude changed: only this list scrolls. */
 .changes {
   max-height: 240px;
@@ -789,12 +845,14 @@ button.small {
 }
 
 /* Drawing on the screenshot. */
-.events {
+.events,
+.screens {
   margin-top: 8px;
   font-size: 13px;
 }
 
-.events label {
+.events label,
+.screens {
   display: flex;
   align-items: center;
   gap: 6px;
