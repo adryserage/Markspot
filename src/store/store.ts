@@ -1122,7 +1122,8 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
       return; // gone already
     }
     // A newer one in its place stays.
-    if (TicketConsentSchema.safeParse(await readLocal(aside)).data?.at !== at) await linkFile(aside, file).catch(() => undefined);
+    const held = TicketConsentSchema.safeParse(await readLocal(aside)).data;
+    if (held && held.at !== at) await writeOnce(`${aside}.tmp`, file, JSON.stringify(held), linkFile).catch(() => undefined);
     await rm(aside, { force: true });
   }
 

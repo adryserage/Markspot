@@ -135,8 +135,9 @@ test("the note keeps its link after a restart, and only the one the person's com
   assert.deepEqual(await keyless.another({ files: none }).link(ID, ADDRESS.github), { ok: false, reason: "no dispatch key" });
 });
 
-test("a link made while an older one is being forgotten is followed", async () => {
-  const { tickets, files, folder, ticketsDir } = await place();
+for (const linkFile of [undefined, () => Promise.reject(Object.assign(new Error("no link"), { code: "EPERM" }))]) test(`a link made while an older one is being forgotten is followed${linkFile ? ", on a disk without hard links" : ""}`, async () => {
+  const { tickets, config, folder, ticketsDir } = await place();
+  const files = openTicketFiles({ ...config, ...(linkFile ? { linkFile } : {}) }, ticketsDir);
   for (let i = 0; i < 60; i++) {
     assert.ok((await tickets.link(ID, ADDRESS.github)).ok);
     // Taken away, or replaced, by the person's other computer: each reading forgets the consent of this one.
