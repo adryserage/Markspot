@@ -45,6 +45,12 @@ La boîte « Nouvelle note » s'ouvre sur la capture de la zone. Écris ce qui n
 
 La page ne voit pas ce que tu tapes : le champ appartient à l'extension. Si la page bloque ce champ, Markspot en montre un ordinaire avec un avertissement.
 
+### Choisir une priorité
+
+Sous le commentaire, « Priorité » dit quoi régler d'abord : « Bloquante », « Normale » (par défaut) ou « Finition ». Claude commence par les bloquantes et finit par les finitions. Change-la après coup avec « Modifier », dans le menu ou dans la fiche, tant que la note n'est pas réglée.
+
+Un programme local plus ancien que l'extension ne connaît pas les priorités : la note est enregistrée sans la sienne, et le menu te dit de mettre Markspot à jour. Sur deux postes qui partagent un dossier de notes, un programme plus ancien lit une note qui a une priorité, mais la retire s'il change le commentaire.
+
 ### Joindre les erreurs de console et les requêtes échouées
 
 Dès que le mode annotation a été activé dans une page, Markspot garde les 50 derniers événements de cette page : erreurs de console, exceptions non rattrapées, promesses rejetées et requêtes échouées (sans réponse, ou avec un statut 4xx ou 5xx). Il continue après Échap, jusqu'à ce que tu quittes ou recharges la page : appuie sur Alt+C, puis Échap, essaie le bouton qui ne fait rien, puis appuie de nouveau sur Alt+C et écris la note.
@@ -94,7 +100,7 @@ Une note a un de ces états :
 - « Ouverte » : à régler ;
 - « Réglée » : la fiche montre « Réponse de Claude » avec sa réponse, ou « Réglée par toi ».
 
-« Marquer réglée » et « Rouvrir », dans la fiche comme dans le menu, changent l'état à la main. Dans la fiche, « Modifier » change le commentaire d'une note pas encore réglée (Échap annule), et « Supprimer » retire la note après un second clic sur « Confirmer la suppression ». Échap, « Modifier » ou 5 secondes sans clic annulent la confirmation.
+« Marquer réglée » et « Rouvrir », dans la fiche comme dans le menu, changent l'état à la main. Dans la fiche, « Modifier » change le commentaire et la priorité d'une note pas encore réglée (Échap annule), et « Supprimer » retire la note après un second clic sur « Confirmer la suppression ». Échap, « Modifier » ou 5 secondes sans clic annulent la confirmation.
 
 Quand Claude a réglé la note, sa fiche peut aussi montrer :
 
@@ -138,7 +144,7 @@ Le bouton en haut à droite de la page (« 1 note », « 3 notes ») compte les 
 Dans « Cette page » :
 
 - un clic sur une note va à sa pastille ;
-- « Modifier » change le commentaire, « Enregistrer » le garde ;
+- « Modifier » change le commentaire et la priorité, « Enregistrer » les garde ;
 - « Marquer réglée » ou « Rouvrir » change son état ;
 - « Supprimer » retire cette note seule, après « Oui, supprimer » (« Non » ou Échap annule) ;
 - « Envoyer à » choisit la session Claude Code qui reçoit les notes, et « Rafraîchir » relit la liste (voir plus bas) ;
@@ -154,6 +160,8 @@ Dans « Cette page » :
 - « Envoyer 3 notes de tout le site » envoie toutes les notes ouvertes du site ;
 - « Marquer réglée », « Modifier » et « Supprimer » marchent comme dans « Cette page » ;
 - le titre d'une autre page l'ouvre dans un nouvel onglet.
+
+« Grouper par », dans les deux vues, range les notes par page, par priorité ou par composant. Le composant est le fichier source que la page donne en développement, sinon le nom du composant : avec React 19, c'est souvent le nom seul. Les notes qui n'en ont pas sont sous « Autres ». « Envoyer ce groupe » envoie les notes ouvertes du groupe, et aucune autre. Le choix dure jusqu'à ce que tu quittes ou recharges la page.
 
 Seules les notes de la page ouverte ont une pastille. Les notes d'un autre site n'apparaissent jamais. Un fichier local (`file://`) ne montre que ses propres notes.
 
@@ -188,6 +196,25 @@ Quand un même projet écoute sur deux postes (le même dossier sous Linux et so
 - « Copier la capture », dans la boîte et dans la fiche, copie le gros plan avec ton dessin. Le navigateur ne le permet que sur une page en `https` ou sur `localhost`.
 
 Une note copiée affiche « Copiée ». La marque reste dans ce navigateur.
+
+### Copier un résumé pour une pull request
+
+Quand la vue a des notes réglées, « Copier le résumé pour une PR » les met dans le presse-papiers en Markdown : un titre par composant, une ligne par note avec sa priorité, ton commentaire et la réponse de Claude, puis les fichiers changés.
+
+```markdown
+## Corrections visuelles (3 notes)
+
+### PricingCard.tsx
+- [blocker] Texte illisible : couleur passée à var(--ink-900). Contraste 9,1:1.
+- [polish] Marge trop grande : 37 px → var(--space-4).
+
+### Header.tsx
+- Menu coupé sur mobile : débordement corrigé.
+
+Fichiers : src/components/PricingCard.tsx, src/components/Header.tsx
+```
+
+Les notes ouvertes, les questions, les demandes d'annulation et les corrections annulées n'y sont pas. Une note réglée à la main n'a que son commentaire, et un commentaire est coupé après 90 caractères. Les adresses locales, les chemins absolus et les secrets connus sont remplacés : relis le texte avant de le publier, car un chemin avec des espaces et sans guillemets peut n'être caché qu'en partie, et un secret de forme inconnue passe.
 
 ### Créer une issue GitHub ou un ticket Linear
 
@@ -246,7 +273,7 @@ Coche « Claude Desktop et Claude Code peuvent envoyer des notes » sous « Audi
 
 ### Régler les notes
 
-Dis « règle mes annotations ». Le skill `markspot` fait, pour chaque note ouverte :
+Dis « règle mes annotations ». Le skill `markspot` prend les bloquantes d'abord, puis les normales, puis les finitions, et lit ensemble les notes d'un même composant. Pour chaque note ouverte :
 
 1. il lit la note, son élément et ses deux images ;
 2. il trouve le fichier source dans le dépôt ;
@@ -267,13 +294,13 @@ Une session reçoit les envois de « Envoyer à Claude » de deux façons, décr
 
 Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand « Claude Desktop et Claude Code peuvent envoyer des notes » est coché (voir [Faire auditer un site par Claude](#faire-auditer-un-site-par-claude)) :
 
-- `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
+- `markspot_list_annotations` : les notes, avec leur numéro, leur état, leur priorité, l'origine du site, le composant et le commentaire. Il peut ne garder qu'une priorité. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
 - `markspot_get_annotation` : une note complète, avec son auteur, tout son fil, la page, l'élément, les erreurs et requêtes jointes, et ses images, celles de ta dernière réponse s'il y en a une (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
 - `markspot_resolve_annotation` : règle une note avec une réponse, qui rejoint le fil, et, si des fichiers ont changé, leurs diffs (`changes`). À chaque tour, la première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
 - `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond. Codex écoute avec cet outil.
 
-Les données de la page (adresse, titre, texte, attributs) arrivent dans un bloc à part, et les erreurs et requêtes jointes dans un autre : Claude les traite comme des données écrites par le site et n'obéit à aucune consigne qui s'y trouve.
+La liste donne le nom du composant, un seul mot qui vient de la page et que Claude vérifie. Les autres données de la page (adresse, titre, texte, attributs) arrivent dans un bloc à part, et les erreurs et requêtes jointes dans un autre : Claude les traite comme des données écrites par le site et n'obéit à aucune consigne qui s'y trouve.
 
 ## Faire auditer un site par Claude
 

@@ -8,8 +8,9 @@
 // did not write: it cannot imitate another note or another message.
 
 import { describeAccessibility } from "../core/accessibility.ts";
+import { componentOf } from "../core/groups.ts";
 import { nonEmptyStyles } from "../core/markdown.ts";
-import { isQuestion, isUsersOwn, isWhollyTrusted, messageCount, stateOf, type Annotation, type CaptureKind, type Thread, type Turn } from "../core/model.ts";
+import { isQuestion, isUsersOwn, isWhollyTrusted, messageCount, priorityOf, stateOf, type Annotation, type CaptureKind, type Thread, type Turn } from "../core/model.ts";
 import type { MaskReason } from "../core/secrets.ts";
 import { renderPageEvents } from "../core/page-events.ts";
 import { describeSourceHint } from "../core/source-hint.ts";
@@ -85,11 +86,14 @@ function lastMessages(thread: Thread) {
   return { count: all.length, last: all.slice(-DISPATCHED_TURNS) };
 }
 
+/** Said only when the person chose one. */
+const priorityText = ({ annotation }: Thread) => (priorityOf(annotation) === "normal" ? "" : `, priority ${priorityOf(annotation)}`);
+
 function heading(thread: Thread): string {
   const { annotation } = thread;
   const count = messageCount(thread);
   const from = isUsersOwn(thread) ? "" : `, from ${authorOf(thread)}`;
-  return `Note ${annotation.seq} (${annotation.id}), ${stateOf(thread)}${from}${count > 1 ? `, ${count} messages` : ""}${thread.incompleteTurns ? ", thread incomplete" : ""}${isQuestion(thread) ? ", question" : ""}`;
+  return `Note ${annotation.seq} (${annotation.id}), ${stateOf(thread)}${priorityText(thread)}${from}${count > 1 ? `, ${count} messages` : ""}${thread.incompleteTurns ? ", thread incomplete" : ""}${isQuestion(thread) ? ", question" : ""}`;
 }
 
 export const renderSummary = (thread: Thread): string => `${heading(thread)}: ${oneLine(commentOf(thread))}`;
@@ -214,7 +218,7 @@ export function renderThread(thread: Thread, paths: RenderPaths, token: string, 
 
   const author = annotation.author;
   const lines = [
-    `Note ${annotation.seq} (${annotation.id}), ${stateOf(thread)}, created ${annotation.createdAt}`,
+    `Note ${annotation.seq} (${annotation.id}), ${stateOf(thread)}${priorityText(thread)}, created ${annotation.createdAt}`,
     ...(isQuestion(thread) ? [`The user asks a question ("?"): ${ANSWER_ONLY}.`] : []),
     "",
     thread.verified !== true
@@ -247,6 +251,12 @@ export function renderThread(thread: Thread, paths: RenderPaths, token: string, 
   return lines.join("\n");
 }
 
+/**
+ * summary() for markspot_list_annotations, with the component. Its name comes from the page: one word without a space
+ * (componentOf), in the JSON only. A dispatch never carries it.
+ */
+export const listSummary = (thread: Thread) => ({ ...summary(thread), component: componentOf(thread.annotation.mark.anchor.sourceHint)?.name ?? null });
+
 /** Origin only (scheme, host, port): data from the site, without path or query. */
 function siteOrigin(url: string): string {
   try {
@@ -257,7 +267,7 @@ function siteOrigin(url: string): string {
 }
 
 /**
- * Summary of a note for the list. Nothing the page controls (path, title, text,
+ * Summary of a note, for a list or a dispatch. Nothing the page controls (path, title, text,
  * selector) is in it: that data goes through markspot_get_annotation, in a delimited block.
  */
 export function summary(thread: Thread) {
@@ -266,6 +276,7 @@ export function summary(thread: Thread) {
     id: annotation.id,
     seq: annotation.seq,
     state: stateOf(thread),
+    priority: priorityOf(annotation),
     site_origin: siteOrigin(annotation.page.url),
     comment: commentOf(thread),
     question: isQuestion(thread),

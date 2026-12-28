@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { promisify } from "node:util";
 import { buildExport } from "../../src/core/export.ts";
 import { renderThread } from "../../src/mcp/render.ts";
-import { CODEX, LOCAL_SCOPE, STYLE_PROPS, isWhollyTrusted, type AnnotationId, type IsoTime, type NewAnnotation, type Thread } from "../../src/core/model.ts";
+import { CODEX, LOCAL_SCOPE, STYLE_PROPS, isWhollyTrusted, priorityOf, type AnnotationId, type IsoTime, type NewAnnotation, type Thread } from "../../src/core/model.ts";
 import { NewAnnotationSchema } from "../../src/core/schema.ts";
 import { beat, claimNext, commentHash, dispatchPaths, notesToDeliver, removeBeat, signPayload, type Dispatch, type Listener } from "../../src/store/dispatch.ts";
 import { signOption } from "../../src/store/integrity.ts";
@@ -161,6 +161,53 @@ test("editComment bumps the revision, and a resolved note no longer changes", as
   await (await openAgentStore(cfg)).resolve(note.id, "Fait", agent);
   assert.equal((await host.editComment(note.id, "Autre chose")).kind, "already_resolved");
   assert.equal((await host.editComment("01JD8ZZZZZZZZZZZZZZZZZZZZZ" as AnnotationId, "x")).kind, "not_found");
+});
+
+test("a note without a priority, or with one this version does not know, reads as normal and is never refused", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const read = async (priority: unknown) => {
+    const note = NewAnnotationSchema.parse({ ...newAnnotation(), ...(priority === undefined ? {} : { priority }) }) as unknown as NewAnnotation;
+    const { annotation, verified } = await host.create(note, pngs);
+    assert.equal(verified, true);
+    const written = JSON.parse(await readFile(join(dirname(host.capturePath(annotation.id, "zone")), "annotation.json"), "utf8"));
+    assert.equal(written.priority, priorityOf(annotation) === "normal" ? undefined : priorityOf(annotation), "normal is not written");
+    assert.equal("priority" in written, priorityOf(annotation) !== "normal");
+    return priorityOf(annotation);
+  };
+  assert.deepEqual([await read(undefined), await read("urgent"), await read(3), await read(null), await read("normal"), await read("blocker"), await read("polish")], ["normal", "normal", "normal", "normal", "normal", "blocker", "polish"]);
+  const seqs = async (filter: Parameters<typeof host.list>[0]) => (await host.list(filter)).map((t) => t.annotation.seq);
+  assert.deepEqual(await seqs({ priority: "normal" }), [1, 2, 3, 4, 5]);
+  assert.deepEqual(await seqs({ priority: "blocker" }), [6]);
+  assert.deepEqual(await seqs({ priority: "polish", state: "open" }), [7]);
+  assert.deepEqual(await seqs({ priority: "polish", state: "resolved" }), []);
+  assert.equal((await seqs({})).length, 7);
+});
+
+test("the priority alone can change: the note stays signed, normal is not written, and an edit without a priority keeps it", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  const file = join(dirname(host.capturePath(note.id, "zone")), "annotation.json");
+  const edit = async (comment: string, priority?: "blocker" | "normal" | "polish") => {
+    const outcome = await host.editComment(note.id, comment, priority);
+    assert.equal(outcome.kind, "edited");
+    const { annotation, verified } = (await host.get(note.id))!;
+    return [annotation.comment, priorityOf(annotation), annotation.revision, verified, "priority" in JSON.parse(await readFile(file, "utf8"))];
+  };
+  const same = note.comment;
+  assert.deepEqual(await edit(same, "normal"), [same, "normal", undefined, true, false], "nothing to change");
+  assert.deepEqual(await edit(same, "blocker"), [same, "blocker", 1, true, true]);
+  assert.deepEqual(await edit(same, "blocker"), [same, "blocker", 1, true, true]);
+  assert.deepEqual(await edit("Autre", undefined), ["Autre", "blocker", 2, true, true]);
+  assert.deepEqual(await edit("Autre", "polish"), ["Autre", "polish", 3, true, true]);
+  assert.deepEqual(await edit("Autre", "normal"), ["Autre", "normal", 4, true, false]);
+  assert.ok(await host.capture(note.id, "zone", true), "its screenshots are still signed");
+
+  await (await openAgentStore(cfg)).resolve(note.id, "Fait", agent);
+  assert.equal((await host.editComment(note.id, "Autre", "blocker")).kind, "already_resolved");
+  assert.equal(priorityOf((await host.get(note.id))!.annotation), "normal");
 });
 
 test("clearNotes removes resolved notes, and open ones only with includeOpen", async () => {
@@ -509,6 +556,7 @@ test("a note is signed as a whole: any change made in the folder is seen, a chan
     (n: any) => (n.page.url = "http://localhost:3000/autre"),
     (n: any) => (n.mark.anchor.selector = "#autre"),
     (n: any) => (n.comment = "Autre chose"),
+    (n: any) => (n.priority = "blocker"),
     (n: any) => (n.captures.zone.width = 4),
     (n: any) => (n.integrity.zone = "0".repeat(64)),
     (n: any) => delete n.integrity.context,
@@ -522,6 +570,8 @@ test("a note is signed as a whole: any change made in the folder is seen, a chan
     // An edit from the page does not make a note changed in the folder trusted again.
     await store.editComment(note.id, "Modifié depuis la page");
     assert.equal(await verified(), false, `edited after ${change.toString()}`);
+    await store.editComment(note.id, "Modifié depuis la page", "polish");
+    assert.equal(await verified(), false, `priority changed after ${change.toString()}`);
   }
 
   await writeFile(file, original);
