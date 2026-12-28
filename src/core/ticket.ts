@@ -54,7 +54,7 @@ export interface TicketView {
   state: "open" | "closed" | "unknown";
   /**
    * The answer of the note on the ticket. waiting: not there yet. before: resolved before the link or the choice of
-   * the site, so it stays here. unsigned: not written by one of the person's computers, so it stays here too.
+   * the site, or put back after the note was reopened, so it stays here. unsigned: not written by one of the person's computers, so it stays here too.
    */
   sent: "none" | "waiting" | "added" | "before" | "unsigned";
   /** The last ones, oldest first, without those Markspot added. */

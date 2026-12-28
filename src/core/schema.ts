@@ -149,7 +149,7 @@ export const ResolutionSchema = z.object({
 /** <note>/ticket.json. */
 export const TicketLinkSchema = z.object({ schemaVersion: z.literal(1), url: z.string().max(400), origin: z.string().max(2000), at: z.iso.datetime(), sig: z.string() });
 
-/** tickets/links/<id>.json, next to the key: the link that the person made on this computer. */
+/** tickets/links/<id>/<random>.json, next to the key: the link that the person made on this computer. */
 export const TicketConsentSchema = TicketLinkSchema.omit({ sig: true });
 
 /** <note>/ticket-<mark>.<n>.json: an answer is on its way to the ticket. by: with which account, once it may be there. sent: it is there. Both signed. */

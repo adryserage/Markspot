@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { AsyncLocalStorage } from "node:async_hooks";
+import fs, { mkdtemp, readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, mock, test } from "node:test";
@@ -151,8 +153,119 @@ for (const linkFile of [undefined, () => Promise.reject(Object.assign(new Error(
     await Promise.all(readings);
     assert.deepEqual(await files.link(ID), { ...link, here: true }, `run ${i}`);
   }
-  assert.deepEqual(await readdir(join(ticketsDir, "links")), [`${ID}.json`], "nothing is left aside");
+  assert.equal((await readdir(join(ticketsDir, "links", ID))).length, 1, "nothing is left aside");
 });
+
+both("the answer is taken off the ticket, then the tries are wiped from the shared folder: it is not added again, on either computer", async (which) => {
+  const { another, config, root, resolve, service, linkAndTurnOn, folder } = await place();
+  await linkAndTurnOn(which);
+  const ticketsDir = join(root, "other", "tickets");
+  const second = () => another({ files: openTicketFiles(config, ticketsDir), ticketsDir });
+  await second().link(ID, ADDRESS[which]);
+  await second().setSync(ID, SITE, true);
+  await resolve();
+  await another().resolved(ID);
+  assert.equal(service.added.length, 1);
+  await second().scanned(); // it only watches the folder
+  service.issue.comments = [];
+  for (const name of await readdir(folder)) if (/^ticket-/.test(name)) await unlink(join(folder, name));
+  pass(2 * STALE_CLAIM_MS);
+  for (const computer of [another, second]) {
+    await computer().catchUp();
+    assert.equal(view(await computer().view(ID)).sent, "added");
+  }
+  assert.equal(service.added.length, 0);
+});
+
+both("an answer never sent, put back after the note was reopened, is not sent; the next one is", async (which) => {
+  const { tickets, another, resolve, reopen, service, linkAndTurnOn, folder } = await place();
+  await linkAndTurnOn(which);
+  service.trouble = "offline";
+  await resolve("Ancienne.");
+  await tickets.resolved(ID);
+  const file = join(folder, "resolution.json");
+  const old = await readFile(file, "utf8");
+  await reopen();
+  await tickets.scanned();
+  service.trouble = null;
+  pass(2 * MINUTE);
+  await writeFile(file, old);
+  await another().catchUp();
+  assert.equal(view(await another().view(ID)).sent, "before");
+  assert.equal(service.added.length, 0);
+  await reopen();
+  await resolve("Nouvelle.");
+  await another().resolved(ID);
+  // Put back once more, in the place of the new one.
+  await writeFile(file, old);
+  await another().catchUp();
+  assert.deepEqual(service.added.map(({ body }) => /Nouvelle/.test(body)), [true]);
+});
+
+/**
+ * Another process can be stopped before each of its calls to the disk, while this one goes on. pausing runs `work` with
+ * a function that does one such reading, with what happens before each call, and returns the number of calls.
+ */
+async function pausing(work: (read: (reading: () => Promise<unknown>, before: [number, () => Promise<unknown>][]) => Promise<number>) => Promise<void>): Promise<void> {
+  const current = new AsyncLocalStorage<{ calls: number; before: Map<number, () => Promise<unknown>> }>();
+  const spies = (["link", "lstat", "open", "readdir", "readFile", "rename", "rm", "unlink", "writeFile"] as const).map((name) => {
+    const real = fs[name] as (...args: unknown[]) => Promise<unknown>;
+    return mock.method(fs, name, async (...args: unknown[]) => {
+      const at = current.getStore();
+      if (at) await current.exit(() => at.before.get(at.calls++)?.());
+      return real(...args);
+    });
+  });
+  syncBuiltinESMExports();
+  try {
+    await work(async (reading, before) => {
+      const at = { calls: 0, before: new Map(before) };
+      await current.run(at, reading);
+      return at.calls;
+    });
+  } finally {
+    for (const spy of spies) spy.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+for (const hasLinks of [true, false]) test(`a note unlinked while an older link is being forgotten stays unlinked, wherever that reading is${hasLinks ? "" : ", on a disk without hard links"}`, () => pausing(async (read) => {
+  const { tickets, config, folder, ticketsDir } = await place();
+  const files = openTicketFiles({ ...config, ...(hasLinks ? {} : { linkFile: () => Promise.reject(Object.assign(new Error("no link"), { code: "EPERM" })) }) }, ticketsDir);
+  const file = join(folder, "ticket.json");
+  let most = 1;
+  for (let linked = 0; linked < most; linked++) for (let unlinked = linked + 1; unlinked <= most; unlinked++) {
+    await tickets.link(ID, ADDRESS.github);
+    await unlink(file); // by the person's other computer
+    pass(1000);
+    let signed = "";
+    const linkIt = async () => {
+      await files.setLink(ID, { url: ADDRESS.linear, origin: SITE, at: new Date().toISOString() });
+      signed = await readFile(file, "utf8");
+    };
+    const unlinkIt = () => files.setLink(ID, null);
+    const calls = await read(() => files.link(ID), [[linked, linkIt], [unlinked, unlinkIt]]);
+    most = Math.max(most, calls);
+    if (calls <= unlinked) await unlinkIt();
+    if (!signed) continue; // the reading ended before
+    await writeFile(file, signed);
+    assert.equal((await files.link(ID))?.here, false, `linked before call ${linked}, unlinked before call ${unlinked}`);
+  }
+  assert.ok(most > 3, "the reading was really stopped");
+}));
+
+test("an answer written and seen while another program reads the note does not pass for one put back", () => pausing(async (read) => {
+  const { files, resolve, reopen, linkAndTurnOn } = await place();
+  await linkAndTurnOn();
+  let calls = 1;
+  for (let at = 0; at < calls; at++) {
+    calls = await read(() => files.answer(ID, ADDRESS.github), [[at, async () => (await resolve(`Réponse ${at}`), await files.answer(ID, ADDRESS.github))]]);
+    assert.equal((await files.answer(ID, ADDRESS.github))?.isBack, false, `before call ${at}`);
+    await reopen();
+    await files.answer(ID, ADDRESS.github);
+  }
+  assert.ok(calls > 2);
+}));
 
 both("a resolved note adds its answer to the ticket, and nothing closes the ticket", async (which) => {
   const { tickets, another, resolve, service, linkAndTurnOn } = await place();
@@ -613,7 +726,7 @@ both("the cards of two notes of the same ticket, opened together, read it once",
   pass(2 * MINUTE);
   let isFirst = true;
   service.delay = async () => {
-    if (isFirst) await rm(join(ticketsDir, "links", `${ID}.json`));
+    if (isFirst) await rm(join(ticketsDir, "links", ID), { recursive: true });
     isFirst = false;
   };
   const [gone, still] = await Promise.all([tickets.view(ID), tickets.view(other)]);

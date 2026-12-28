@@ -379,7 +379,7 @@ export function createTickets({ store, files, ticketsDir, computer, run, request
     const at = Date.parse(answer.resolution.resolvedAt);
     // Written for this ticket, by a computer that followed it then: a link put back in the notes folder does not make it go.
     const isFor = answer.ticket?.url === link.url && answer.ticket.origin === link.origin;
-    return isFor && at >= Date.parse(link.at) && at >= Date.parse(since) ? "waiting" : "before";
+    return isFor && !answer.isBack && at >= Date.parse(link.at) && at >= Date.parse(since) ? "waiting" : "before";
   }
 
   const state = async (id: AnnotationId, thread: Thread) => {
