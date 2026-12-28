@@ -7,6 +7,8 @@ import { test } from "node:test";
 import { LOCAL_SCOPE, type Thread, type Turn } from "../../src/core/model.ts";
 import type { Agent, WakeUp } from "../../src/core/protocol.ts";
 import { FrameDecoder, encodeFrame, fitThread, runHost } from "../../src/host/host.ts";
+import type { TicketView } from "../../src/core/ticket.ts";
+import type { Tickets } from "../../src/host/tickets.ts";
 import { openAgentStore, openHostStore, type HostStore, type Reply, type ThreadChange } from "../../src/store/store.ts";
 import { PNG, sampleNote } from "../fixtures/note.ts";
 
@@ -65,8 +67,8 @@ function fakeStore(): HostStore & { emit(change: ThreadChange): void; saved: Wak
       listening.push(on);
       return on;
     },
-    watch(onChange) {
-      listener = onChange;
+    watch(onChange, onScan) {
+      listener = (change) => (onChange(change), onScan?.());
       return { close() {} };
     },
     emit: (change) => listener(change),
@@ -501,4 +503,60 @@ test("the agent travels both ways, and the installed agents show only when Codex
     ]);
     assert.deepEqual(asked, ["codex", undefined]);
   }
+});
+
+test("a slow ticket holds back neither the notes nor their pushes, and a resolved note is told to the tickets", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received = collect(output);
+  const store = fakeStore();
+  const ticket: TicketView = { link: null, sync: false, state: "unknown", sent: "none", comments: [], error: null };
+  const asked: unknown[] = [];
+  let answer = () => {};
+  const tickets: Tickets = {
+    view: (id) => (asked.push(["view", id]), new Promise((done) => (answer = () => done({ ok: true, ticket })))),
+    link: async (id, address) => (asked.push(["link", id, address]), { ok: false, reason: "not a ticket" }),
+    setSync: async (id, origin, on) => (asked.push(["setSync", id, origin, on]), Promise.reject(new Error("gho_secret"))),
+    resolved: async (id) => void asked.push(["resolved", id]),
+    catchUp: async () => void asked.push(["catchUp"]),
+    scanned: async () => void asked.push(["scanned"]),
+    close: () => void asked.push(["close"]),
+  };
+  const done = runHost({ ...options(input, output, store), tickets: () => tickets });
+  const id = thread.annotation.id;
+  input.write(frame({ type: "ticket", requestId: 1, id }));
+  input.write(frame({ type: "linkTicket", requestId: 2, id, address: "x" }));
+  input.write(frame({ type: "linkTicket", requestId: 3, id, address: null }));
+  input.write(frame({ type: "setTicketSync", requestId: 4, id, origin: "http://localhost:3000", on: true }));
+  input.write(frame({ type: "setTicketSync", requestId: 5, id, origin: "http://localhost:3000", on: "yes" }));
+  input.write(frame({ type: "ping", requestId: 6 }));
+  while (received().length < 5) await new Promise((r) => setImmediate(r));
+  const resolved = { ...thread, resolution: { resolvedAt: "2026-12-27T10:00:00.000Z" } } as unknown as Thread;
+  store.emit({ kind: "upserted", thread });
+  store.emit({ kind: "upserted", thread: resolved });
+  store.emit({ kind: "removed", id });
+  answer();
+  input.end();
+  await done;
+  const byId = Object.fromEntries((received() as { requestId?: number }[]).filter((m) => m.requestId).map((m) => [m.requestId, m]));
+  assert.deepEqual(byId[1], { type: "ticket", requestId: 1, ticket });
+  assert.deepEqual(byId[2], { type: "rejected", requestId: 2, reason: "not a ticket" });
+  assert.deepEqual(byId[4], { type: "rejected", requestId: 4, reason: "ticket not read" }, "an error does not leave as it is");
+  assert.deepEqual(byId[5], { type: "rejected", requestId: 5, reason: "invalid message" });
+  assert.ok(received().findIndex((m) => (m as { requestId?: number }).requestId === 6) < received().findIndex((m) => (m as { requestId?: number }).requestId === 1));
+  assert.deepEqual(asked.slice(0, 10), [["catchUp"], ["view", id], ["link", id, "x"], ["link", id, null], ["setSync", id, "http://localhost:3000", true], ["scanned"], ["resolved", id], ["scanned"], ["scanned"], ["close"]]);
+  // An extension from before tickets takes any push it does not know for a removed note.
+  for (const message of received()) assert.ok("requestId" in (message as object) || ["thread", "removed"].includes((message as { type: string }).type));
+});
+
+test("without tickets, their requests are refused and the notes go on", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received = collect(output);
+  const done = runHost(options(input, output));
+  input.write(frame({ type: "ticket", requestId: 1, id: thread.annotation.id }));
+  input.write(frame({ type: "ping", requestId: 2 }));
+  input.end();
+  await done;
+  assert.deepEqual((received() as { type: string }[]).map(({ type }) => type).sort(), ["pong", "rejected"]);
 });

@@ -151,7 +151,7 @@ Les options sont dans le [guide des fonctions](docs/features.fr.md#les-commandes
 
 ## Confidentialité et sécurité
 
-Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu l'as relié, ou quand tu les colles toi-même quelque part. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs.
+Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu l'as relié, ou quand tu les colles toi-même quelque part. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Le programme local n'en fait pas non plus, sauf si tu actives pour un site la [synchronisation avec les tickets GitHub ou Linear](docs/features.fr.md#suivre-un-ticket-github-ou-linear).
 
 Le masquage des captures ne reconnaît pas tout : un secret sans forme connue reste visible. Regarde l'aperçu avant d'enregistrer.
 

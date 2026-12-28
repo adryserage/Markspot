@@ -146,6 +146,21 @@ export const ResolutionSchema = z.object({
   project: z.object({ name: z.string().min(1).max(80), host: z.string().min(1).max(80), dir: z.string().regex(PROJECT_DIR) }).optional().catch(undefined),
 });
 
+/** <note>/ticket.json. */
+export const TicketLinkSchema = z.object({ schemaVersion: z.literal(1), url: z.string().max(400), origin: z.string().max(2000), at: z.iso.datetime(), sig: z.string() });
+
+/** tickets/links/<id>.json, next to the key: the link that the person made on this computer. */
+export const TicketConsentSchema = TicketLinkSchema.omit({ sig: true });
+
+/** <note>/ticket-<mark>.<n>.json: an answer is on its way to the ticket. by: with which account, once it may be there. sent: it is there. Both signed. */
+export const TicketClaimSchema = z.object({ schemaVersion: z.literal(1), id: z.string().max(100), by: z.string().optional(), sent: z.string().optional() });
+
+/** tickets/tries/<mark>.json, next to the key: since when, on the clock of this computer, the last try has not moved. */
+export const TicketTrySchema = z.object({ schemaVersion: z.literal(1), n: z.number(), id: z.string(), at: z.number() });
+
+/** tickets/sites/<sha256 of the origin>.json, next to the key: when this site was turned on. */
+export const TicketSiteSchema = z.object({ schemaVersion: z.literal(1), origin: z.string(), at: z.iso.datetime() });
+
 /** Highest number a message can have: nine digits, as the reader of turns/ accepts. */
 export const TURNS_MAX = 999_999_999;
 
@@ -230,6 +245,9 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("setDesktopSend"), requestId: z.number().int(), on: z.boolean() }),
   z.object({ type: z.literal("getAlwaysListen"), requestId: z.number().int() }),
   z.object({ type: z.literal("setAlwaysListen"), requestId: z.number().int(), on: z.boolean() }),
+  z.object({ type: z.literal("ticket"), requestId: z.number().int(), id: AnnotationIdSchema }),
+  z.object({ type: z.literal("linkTicket"), requestId: z.number().int(), id: AnnotationIdSchema, address: z.string().max(2000).nullable() }),
+  z.object({ type: z.literal("setTicketSync"), requestId: z.number().int(), id: AnnotationIdSchema, origin: z.string().max(2000), on: z.boolean() }),
 ]);
 
 /** <dataDir>/settings.json. Any other content, or a wrong signature, reads as absent (wake-up "ask"). */

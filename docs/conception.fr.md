@@ -14,6 +14,7 @@ Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé 
 | Envoi à une session | aucun, la personne demande à Claude | « Envoyer à Claude » : envois signés (`src/store/dispatch.ts`), reçus par `markspot listen` ou par un canal de Claude Code (`src/mcp/channel.ts`) |
 | Confiance | `source.trust` | chaque note et chaque option sont signées avec une clé gardée hors du dossier des notes (`src/store/integrity.ts`) ; une note non signée a un auteur inconnu |
 | Transport | native messaging seulement | aussi `markspot link` : le même protocole en HTTP sur `127.0.0.1`, pour un autre ordinateur (`src/host/link-server.ts`) |
+| Tickets | aucun | une note peut être liée à un ticket GitHub ou Linear : `src/host/tickets.ts` est le seul code qui leur parle, éteint pour chaque site tant que la personne ne l'active pas. Il répond à des demandes et ne pousse rien : une ancienne extension prend une poussée inconnue pour une note supprimée |
 | Saisie du commentaire | champ dans la racine shadow fermée | iframe de l'extension, que la page ne peut pas lire (`compose-frame`) |
 | Captures | sans masquage | rectangles pleins sur ce qui semble sensible (`extension/src/overlay/masks.ts`, `capture.ts`) |
 | Erreurs de la page | rien | erreurs de console et requêtes échouées, gardées par un script du monde MAIN dès le premier Alt+C (`extension/src/page-hook.ts`), nettoyées et masquées par `src/core/page-events.ts`, sans permission nouvelle. Les 5 dernières réponses en échec sont gardées sans être lues (`extension/src/held-bodies.ts`), et lues seulement quand la personne demande leurs extraits |
@@ -46,6 +47,9 @@ Qui écrit quoi :
 |---|---|---|
 | `local/<id>/annotation.json`, `zone.png`, `context.png` | hôte | une fois, par `rename` de `.staging/<id>/` |
 | `local/<id>/resolution.json` | un MCP | une fois, `link()` exclusif ; le premier gagne |
+| `local/<id>/ticket.json` | hôte | lien vers un ticket, signé ; remplacé par `rename` quand la personne le change. Un ordinateur ne le suit que si le même lien est dans son propre `tickets/links/`, à côté de la clé : un fichier du partage ne peut pas dire quel lien est le dernier |
+| `local/<id>/ticket-<marque>.<n>.json` | hôte | `link()` exclusif avant d'ajouter une réponse au ticket, puis remplacé avec le compte qui l'ajoute (signé, pas nommé), puis une fois qu'elle y est. Un essai qui n'a pas bougé depuis 10 minutes, comptées par l'ordinateur qui le regarde, est suivi du numéro d'après, après une recherche sur le ticket. Son auteur vérifie qu'il est toujours le dernier avant d'ajouter quoi que ce soit |
+| `tickets/` à côté de la clé | hôte, `markspot linear` | jamais dans le partage : un fichier par site activé, par lien fait ici et par essai vu, donc personne ne réécrit ce qu'un autre processus vient de changer |
 | suppression de `local/<id>/` | un MCP (`clear`) | `rename` vers `.trash/`, puis effacement |
 
 ## Types (src/core/model.ts)

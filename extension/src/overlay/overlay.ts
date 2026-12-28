@@ -24,6 +24,7 @@ import { DrawingPad } from "./drawing-pad.ts";
 import { EventsField } from "./events-field.ts";
 import { changesView, compareView, pageCompare } from "./changes-view.ts";
 import { screensOf } from "./style-origin.ts";
+import { ticketView } from "./ticket-view.ts";
 import { covered, findMasks, swept } from "./masks.ts";
 import { copyPng, copyText } from "./clipboard.ts";
 import { commentForm, el, issueForm, issueLabel, NotesMenu, prioritySelect, stateLabel, stateOf, type IssueDraft } from "./menu.ts";
@@ -1468,7 +1469,7 @@ class Overlay {
         if (!e.isTrusted) return;
         disarm();
         problem.hidden = true;
-        void this.#startReply(note, panel, [...(checkBox ? [checkBox] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions]);
+        void this.#startReply(note, panel, [...(checkBox ? [checkBox] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), ...(ticket ? [ticket] : []), target, actions]);
       });
     }
     // Whether the fix shows on the page: a result in the head, the differences under the answer, next to "Reply".
@@ -1569,10 +1570,19 @@ class Overlay {
       );
     };
     showUndo();
+    // A queued note is not with the local program yet, and a request to undo is not work to follow elsewhere.
+    const ticket = note.pending || annotation.undoes ? null : ticketView(annotation, {
+      // Escape closes the address field first, and a change of the note does not take the card away meanwhile.
+      opened: (cancel) => void (this.#cardCancel = cancel),
+      closed: (cancel) => {
+        if (this.#cardCancel === cancel) this.#cardCancel = null;
+      },
+      escape: () => this.#escape(),
+    });
     const actions = el("div", "actions");
     actions.append(...(replyButton && !checkBox ? [replyButton] : []), copy, copyImage, ...(issue ? [issue] : []), toggle, ...(editButton ? [editButton] : []), remove, close);
     head.append(...(checkBox ? [checkTag] : []), el("span", "grip"));
-    panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), ...(checkBox ? [checkBox] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), target, actions, problem);
+    panel.append(head, ...(author ? [author] : []), comment, ...(thread ? [thread] : answer ? [answer] : []), ...(checkBox ? [checkBox] : []), shots, ...(changes ? [changes] : []), ...(undo ? [undo] : []), ...(ticket ? [ticket] : []), target, actions, problem);
     this.#openPanel(
       panel,
       () => {

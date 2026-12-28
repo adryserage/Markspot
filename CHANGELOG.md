@@ -8,6 +8,7 @@ After the update, run `markspot install`.
 
 ### Added
 
+- Link a note to a GitHub or Linear issue from its card. If you turn the sync on for the site, the reply is added to the issue once when the note is resolved, and the card shows whether the issue is closed and its last comments. Off by default. GitHub goes through `gh`; for Linear, run `markspot linear login`. ([#149](https://github.com/adryserage/Markspot/issues/149))
 - "Design review", in the notes menu, outlines the elements of the page whose color, text size, padding, margin, gap or corner radius is hard-coded although a variable of `:root` has the same value, or a close one. The results are grouped by CSS rule, and a click opens a filled note for you to read before you save it. Nothing changes in the page. ([#147](https://github.com/adryserage/Markspot/issues/147))
 - A note can have a priority: "Blocker", "Normal" (the default) or "Polish", in the "New note" box or later with "Edit". Claude fixes the blockers first. ([#143](https://github.com/adryserage/Markspot/issues/143))
 - "Group by" in the notes menu sorts the notes by page, priority or component, and "Send this group" sends only the open notes of a group. ([#143](https://github.com/adryserage/Markspot/issues/143))

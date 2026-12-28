@@ -4,8 +4,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { oldLaunchersStep, removeLeftovers } from "../../src/cli/install.ts";
-import { agentRecordOf, binDirOf, pathsFor } from "../../src/core/paths.ts";
+import { oldLaunchersStep, removeLeftovers, removeLinearKey } from "../../src/cli/install.ts";
+import { agentRecordOf, binDirOf, pathsFor, ticketsDirOf } from "../../src/core/paths.ts";
+import { linearKeyKept } from "../../src/host/ticket-sites.ts";
+import { fakeKeychain } from "../fixtures/tickets.ts";
 
 async function file(path: string): Promise<void> {
   await mkdir(join(path, ".."), { recursive: true });
@@ -47,6 +49,7 @@ test("uninstall leaves nothing behind when the folders hold only Markspot files"
     await file(join(dir, "config.json"));
     await file(join(dir, "local", "01J", "zone.png"));
     await file(join(keyDir, "dispatch-consumed", "abc"));
+    for (const name of ["sites", "links", "tries"]) await file(join(keyDir, "tickets", name, "a.json"));
     await mkdir(join(keyDir, "bin")); // emptied by the steps
 
     await removeLeftovers({ configDir: dir, dataDir: dir, keyFile: join(keyDir, "dispatch.key") }, undefined, () => {});
@@ -89,6 +92,7 @@ test("the launchers sit outside the notes folder on every system", () => {
   for (const [platform, home] of [["linux", "/home/ada"], ["darwin", "/Users/ada"]] as const) {
     const paths = pathsFor(platform, {}, home);
     assert.ok(!binDirOf(paths.keyFile).startsWith(`${paths.dataDir}/`), platform);
+    assert.ok(!ticketsDirOf(paths.keyFile).startsWith(`${paths.dataDir}/`), `${platform}: the sites that follow their tickets too`);
   }
   const windows = pathsFor("win32", { LOCALAPPDATA: "C:\\L" }, "C:\\U");
   assert.ok(!windows.keyFile.startsWith(`${windows.dataDir}\\`));
@@ -105,6 +109,30 @@ test("install removes the launchers an older version left in the notes folder, a
     assert.equal(await step.satisfied(), true);
     assert.equal(existsSync(join(root, "bin")), false);
     assert.equal(existsSync(join(root, "local/01J/annotation.json")), true, "the notes stay");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("uninstall takes the Linear key out of the keychain, only if it was put there from here", async () => {
+  const root = await mkdtemp(join(tmpdir(), "markspot-linear-"));
+  try {
+    const tickets = join(root, "tickets");
+    await mkdir(tickets);
+    const keychain = fakeKeychain();
+    const lines: string[] = [];
+    const log = (line: string) => void lines.push(line);
+    assert.equal(await removeLinearKey(tickets, keychain, log), true);
+    assert.deepEqual([keychain.key !== null, keychain.reads, lines], [true, 0, []]);
+    await writeFile(join(tickets, "linear-key.json"), "{}");
+    assert.equal(await removeLinearKey(tickets, { ...keychain, remove: () => Promise.reject(new Error("locked")) }, log), false);
+    // What says that a key is left stays with it: the next uninstall tries again.
+    await removeLeftovers({ configDir: join(root, "none"), dataDir: join(root, "none"), keyFile: join(root, "dispatch.key") }, undefined, () => {});
+    assert.equal(await linearKeyKept(tickets), true);
+    assert.equal(await removeLinearKey(tickets, keychain, log), true);
+    assert.equal(keychain.key, null);
+    assert.match(lines[0]!, /^skipped  Linear key: locked\. It may still be there/);
+    assert.deepEqual(lines.slice(1), ["removed  Linear key"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -4,6 +4,7 @@ import type { Stroke } from "../../src/core/drawing.ts";
 import type { Lang } from "../../src/core/i18n.ts";
 import type { Agent, PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
+import type { TicketView } from "../../src/core/ticket.ts";
 import type { PageEvent, ShownEvent } from "../../src/core/page-events.ts";
 import type { Annotation, AnnotationId, Mark, Priority, Rect, Resolution, Turn, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
@@ -110,6 +111,12 @@ export type OverlayRequest =
   | { type: "saveAfter"; id: AnnotationId; resolvedAt: string; png: string }
   /** The person asks Claude, in the session that fixed the note, to undo the fix shown in the card (resolvedAt). */
   | { type: "undo"; id: AnnotationId; resolvedAt: string }
+  /** The ticket linked to this note. Only the local program talks to GitHub or Linear. */
+  | { type: "ticket"; id: AnnotationId }
+  /** The address of an issue the person pasted, or null to unlink. */
+  | { type: "linkTicket"; id: AnnotationId; address: string | null }
+  /** Turns the sync of this site's notes with their tickets on or off, on the computer of the local program. */
+  | { type: "setTicketSync"; id: AnnotationId; on: boolean }
   | { type: "status" };
 
 export type OverlayReply =
@@ -134,6 +141,8 @@ export type OverlayReply =
   /** The request is note seq. error: it is written, but the session did not get it. */
   | { ok: true; type: "undo"; seq: number; to: string; listening: number; error?: string }
   | { ok: true; type: "rate"; show: boolean }
+  /** null: no local program, or one too old to know tickets. */
+  | { ok: true; type: "ticket"; ticket: TicketView | null }
   /** As parseTracker reads it; null: none is chosen for this site. */
   | { ok: true; type: "tracker"; tracker: string | null }
   /** The comment changed since the person read it: the ticket is not opened. */
