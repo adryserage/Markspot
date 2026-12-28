@@ -444,6 +444,46 @@ button:focus-visible,
   overflow-wrap: anywhere;
 }
 
+/* The GitHub or Linear issue linked to the note: what others wrote there, apart from the thread. */
+.card-ticket {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.card-ticket p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.card-ticket a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ticket-comments {
+  max-height: 20vh;
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--line);
+  overflow: auto;
+}
+
+.ticket-comments p {
+  white-space: pre-wrap;
+}
+
+.ticket-sync {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 6px 0 2px;
+  cursor: pointer;
+}
+
+.card-ticket .actions {
+  margin: 6px 0 0;
+}
+
 /* Before and after the fix: the image after, on top, is cut at the slider. */
 .compare {
   display: grid;

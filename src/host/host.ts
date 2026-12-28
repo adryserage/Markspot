@@ -19,6 +19,7 @@ import {
 import { ExtensionToHostSchema } from "../core/schema.ts";
 import { sha256 } from "../store/integrity.ts";
 import type { HostStore } from "../store/store.ts";
+import type { Tickets } from "./tickets.ts";
 
 export function encodeFrame(message: HostToExtension): Buffer {
   const body = Buffer.from(JSON.stringify(message), "utf8");
@@ -114,6 +115,18 @@ export interface HostOptions {
   status: (full: boolean) => Promise<InstallStatus>;
   /** The agents Markspot is installed for, read at each request; undefined: Claude Code only. */
   agents?: () => Promise<Agent[] | undefined>;
+  /** The tickets linked to the notes (tickets.ts); absent: their requests are refused. */
+  tickets?: (store: HostStore) => Tickets;
+}
+
+type TicketRequest = Extract<ExtensionToHost, { type: "ticket" | "linkTicket" | "setTicketSync" }>;
+const isTicketRequest = (message: ExtensionToHost): message is TicketRequest => ["ticket", "linkTicket", "setTicketSync"].includes(message.type);
+
+async function handleTicket(message: TicketRequest, tickets: Tickets | undefined): Promise<HostToExtension> {
+  const { requestId, id } = message;
+  if (!tickets) return { type: "rejected", requestId, reason: "no tickets here" };
+  const outcome = await (message.type === "ticket" ? tickets.view(id) : message.type === "linkTicket" ? tickets.link(id, message.address) : tickets.setSync(id, message.origin, message.on));
+  return outcome.ok ? { type: "ticket", requestId, ticket: outcome.ticket } : { type: "rejected", requestId, reason: outcome.reason };
 }
 
 function requestIdOf(raw: unknown): number | null {
@@ -132,7 +145,7 @@ function undoId(origin: AnnotationId, resolvedAt: string, refused = ""): Annotat
 }
 
 async function handle(
-  message: Exclude<ExtensionToHost, { type: "status" }>,
+  message: Exclude<ExtensionToHost, { type: "status" } | TicketRequest>,
   store: HostStore,
   version: string,
   send: (m: HostToExtension) => void,
@@ -328,9 +341,12 @@ export async function runHost(options: HostOptions): Promise<number> {
   }
 
   const store = await options.openStore();
-  const watcher = store.watch((change) =>
-    send(change.kind === "upserted" ? { type: "thread", thread: change.thread } : { type: "removed", id: change.id }),
-  );
+  const tickets = options.tickets?.(store);
+  const watcher = store.watch((change) => {
+    send(change.kind === "upserted" ? { type: "thread", thread: change.thread } : { type: "removed", id: change.id });
+    if (change.kind === "upserted" && change.thread.resolution) void tickets?.resolved(change.thread.annotation.id);
+  }, () => void tickets?.scanned());
+  void tickets?.catchUp();
   const decoder = new FrameDecoder();
   let queue = Promise.resolve();
 
@@ -358,6 +374,12 @@ export async function runHost(options: HostOptions): Promise<number> {
             );
             return;
           }
+          if (isTicketRequest(message)) {
+            // It waits for GitHub or Linear: outside the queue too.
+            const { requestId } = message;
+            void handleTicket(message, tickets).then(send, () => send({ type: "rejected", requestId, reason: "ticket not read" }));
+            return;
+          }
           try {
             await handle(message, store, options.version, send, options.agents);
           } catch (error) {
@@ -369,6 +391,7 @@ export async function runHost(options: HostOptions): Promise<number> {
     });
     const finish = () => {
       watcher.close();
+      tickets?.close();
       void queue.then(() => resolve(decoder.broken ? 1 : 0));
     };
     input.on("end", finish);

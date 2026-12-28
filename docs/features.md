@@ -131,6 +131,21 @@ What the check does not tell:
 
 In the card of a resolved note, "Reply" takes a new screenshot of the element, with the same masks as the first one, and shows it above a field. Write what is still wrong, then press Enter or "Send back to Claude" ("Send back to agent" when Codex is installed or listens): the note is open again with its whole thread (your comment, Claude's answers, your replies), and it goes to the session chosen in "Send to". If no session listens, the reply is kept and the menu says so: send the note later with "Send to Claude". "Cancel", Esc or closing the card drops the reply and its screenshot. When the element is not on screen, the reply goes without a screenshot and the card says so. A request to undo a change takes no reply: ask again from the card of the fix.
 
+### Following a GitHub or Linear issue
+
+In the card of a note, "Link a ticket" takes the address of an issue that already exists: `https://github.com/owner/repo/issues/42` or `https://linear.app/…/issue/ABC-123`. The note keeps this link. "Unlink" removes it, and the ticket does not change.
+
+Nothing leaves your computer until you check "Sync this site's notes with their tickets". The choice is made for each site, on each computer. If your computers share a notes folder, a link made on one shows on the others, which follow it only after you click "Link here too". From then on:
+
+- when a linked note is resolved, the reply is added to the ticket as a comment, once, under your account. Known secrets are masked, and the text is in a code block, so a mention or a link in it does nothing;
+- the card shows whether the ticket is open or closed, and its last three comments. The ticket is read when you open the card, at most once a minute;
+- Markspot never closes a ticket, and a closed ticket does not resolve the note. Both are yours to do;
+- Claude gets neither the link nor the comments of the ticket. They are not messages from you.
+
+A note resolved before you linked it, or before you turned the sync on, stays as it is: its reply is not sent. The same goes for a note resolved on a computer where you did not link it, for example when Claude works on another computer of a shared notes folder. If the network or the access fails, the note works as usual and the card says what is wrong. The reply goes the next time you open the card, or when the browser starts the local program again. If a try was cut off and you have changed account since, the card asks you to sign in with the first account again, so that the reply is not added twice.
+
+For GitHub, Markspot uses [GitHub CLI](https://cli.github.com): install it and run `gh auth login`. For Linear, create a personal API key in Linear, then run `markspot linear login` in a terminal and paste it. The key goes to the keychain of your system (on Linux, this needs `secret-tool`). With `markspot link`, all this happens on the linked computer. GitHub Enterprise is not supported.
+
 ### Asking a question
 
 A note, or a reply, that starts with `?` is a question: "? why does this block have a 37 px margin?". Claude is told to answer on the pin and to change no file. This is an instruction given to Claude, not a lock on your files.
@@ -382,6 +397,7 @@ After `npm install -g markspot`, the `markspot` command is on your `PATH`. `inst
 - `markspot uninstall`: undoes each step, then deletes the notes and Markspot's folders (a notes folder chosen with `--data-dir` stays);
 - `markspot listen [--name <project>] [--url <prefix>] [--timeout <seconds>]`: waits for a dispatch. Exit code 0 when notes arrive, 2 after the timeout (one hour by default, no limit with [Permanent listening](#permanent-listening));
 - `markspot link [--port <n>] [--url <https address>]`: takes the notes of a browser on another computer. Prints the link to paste in the Setup page;
+- `markspot linear login` and `markspot linear logout`: keep your Linear API key in the keychain of your system, or remove it (see [Following a GitHub or Linear issue](#following-a-github-or-linear-issue));
 - `markspot launch [claude options]`: what the `claude` function added by `install` runs (the question, then claude with or without Markspot);
 - `markspot claude [claude options]`: starts Claude Code with the Markspot channel, in the "ask before each command" permission mode unless you choose another one;
 - `markspot mcp` and `markspot host`: started by Claude Code or Codex and by the browser, never by hand.

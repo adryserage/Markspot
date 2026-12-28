@@ -203,7 +203,7 @@ ${[
 <li class="agent"><h3>Claude Code, Codex${since("0.6.1")}</h3><p>${t("Your own session, with your own permissions. It fixes the code of your project.", "Ta propre session, avec tes propres permissions. Elle corrige le code de ton projet.")}</p></li>
 </ol>
 </div>
-<p class="outside">${t("What leaves this frame: what your session sends to its model when it reads a note, under your own Claude or OpenAI account, and your notes if you connect Claude Desktop or another computer of yours. Nothing goes to the developer of Markspot.", "Ce qui sort de ce cadre : ce que ta session envoie à son modèle quand elle lit une note, avec ton propre compte Claude ou OpenAI, et tes notes si tu relies Claude Desktop ou un autre de tes ordinateurs. Rien ne va au développeur de Markspot.")}</p>
+<p class="outside">${t("What leaves this frame: what your session sends to its model when it reads a note, under your own Claude or OpenAI account, and your notes if you connect Claude Desktop or another computer of yours. Nothing goes to the developer of Markspot.", "Ce qui sort de ce cadre : ce que ta session envoie à son modèle quand elle lit une note, avec ton propre compte Claude ou OpenAI, et tes notes si tu relies Claude Desktop ou un autre de tes ordinateurs. Rien ne va au développeur de Markspot.")} ${t("If you turn it on for a site, the reply of a note also goes to its GitHub or Linear issue.", "Si tu l’actives pour un site, la réponse d’une note va aussi à son ticket GitHub ou Linear.")}${since("0.9.0")}</p>
 </section>
 
 <section class="limits" aria-labelledby="limits">

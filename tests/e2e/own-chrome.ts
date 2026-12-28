@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { launcherFor } from "../../src/cli/launcher.ts";
 import { LOCAL_SCOPE } from "../../src/core/model.ts";
-import { currentPlatform, pathsFor } from "../../src/core/paths.ts";
+import { currentPlatform, pathsFor, ticketsDirOf } from "../../src/core/paths.ts";
 import { HOST_NAME } from "../../src/core/protocol.ts";
 import { openAgentStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
@@ -19,7 +19,9 @@ import { until } from "./ui.ts";
 /** cli: the local program that Chrome starts; null: none is installed. flags: more arguments for Chrome. */
 export async function ownChrome(root: string, extension: string, cli: string | null = resolve("dist/cli.js"), flags: string[] = []) {
   const profile = join(root, "chrome");
-  const env = { ...process.env, HOME: root, LOCALAPPDATA: join(root, "local"), XDG_CONFIG_HOME: join(root, ".config"), XDG_DATA_HOME: join(root, "share"), MARKSPOT_BYPASS: "0" };
+  // Programs that a test replaces (gh) go in bin: this Chrome and its local program find them first, nothing else does.
+  const fakeBin = join(root, "bin");
+  const env = { ...process.env, PATH: `${fakeBin}${delimiter}${process.env.PATH}`, MARKSPOT_FAKE_BIN: fakeBin, HOME: root, LOCALAPPDATA: join(root, "local"), XDG_CONFIG_HOME: join(root, ".config"), XDG_DATA_HOME: join(root, "share"), MARKSPOT_BYPASS: "0" };
   const paths = pathsFor(currentPlatform(), env, root);
   const dispatchKey = randomBytes(32);
   await mkdir(dirname(paths.keyFile), { recursive: true });
@@ -34,7 +36,8 @@ export async function ownChrome(root: string, extension: string, cli: string | n
       JSON.stringify({ name: HOST_NAME, description: "Markspot native host", path: launcherPath, type: "stdio", allowed_origins: [`chrome-extension://${EXTENSION_ID}/`] }),
     );
   }
-  const agent = await openAgentStore({ dataDir: paths.dataDir, scope: LOCAL_SCOPE, dispatchKey });
+  // As loadConfig does: an answer is written for the ticket that this computer follows.
+  const agent = await openAgentStore({ dataDir: paths.dataDir, scope: LOCAL_SCOPE, dispatchKey, ticketsDir: ticketsDirOf(paths.keyFile) });
   const chrome = spawn(
     process.env.MARKSPOT_CHROME ?? "google-chrome",
     ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--lang=en-US", ...flags, "about:blank"],

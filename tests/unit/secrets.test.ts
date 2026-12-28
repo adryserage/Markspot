@@ -12,6 +12,7 @@ const KEYS = [
   `ghp${"_"}${"a1B2".repeat(9)}`,
   `AKIA${"ABCD1234".repeat(2)}`,
   `xoxb${"-"}${"123456789012"}`,
+  `lin_api${"_"}${"a1B2".repeat(10)}`,
 ];
 
 test("known key shapes are masked inside a text, the rest stays", () => {

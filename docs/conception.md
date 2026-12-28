@@ -14,6 +14,7 @@ This document keeps the phase 1 design and the reasons for it. The code has move
 | Sending to a session | none, the person asks Claude | "Send to Claude": signed dispatches (`src/store/dispatch.ts`), received by `markspot listen` or by a Claude Code channel (`src/mcp/channel.ts`) |
 | Trust | `source.trust` | each note and each option is signed with a key kept outside the notes folder (`src/store/integrity.ts`); an unsigned note has an unknown author |
 | Transport | native messaging only | also `markspot link`: the same protocol over HTTP on `127.0.0.1`, for another computer (`src/host/link-server.ts`) |
+| Tickets | none | a note can be linked to a GitHub or Linear issue: `src/host/tickets.ts` is the only code that talks to them, off for each site until the person turns it on. Its answers are replies to requests, never pushes: an older extension takes an unknown push for a removed note |
 | Typing the comment | field in the closed shadow root | iframe of the extension, which the page cannot read (`compose-frame`) |
 | Screenshots | no masking | solid rectangles over what looks sensitive (`extension/src/overlay/masks.ts`, `capture.ts`) |
 | Errors of the page | nothing | console errors and failed requests, kept by a script in the MAIN world from the first Alt+C (`extension/src/page-hook.ts`), cleaned and masked by `src/core/page-events.ts`, with no new permission |
@@ -46,6 +47,9 @@ Who writes what:
 |---|---|---|
 | `local/<id>/annotation.json`, `zone.png`, `context.png` | host | once, by `rename` from `.staging/<id>/` |
 | `local/<id>/resolution.json` | an MCP server | once, exclusive `link()`; the first one wins |
+| `local/<id>/ticket.json` | host | link to an issue, signed; replaced by `rename` when the person changes it. A computer follows it only if the same link is in its own `tickets/links/`, next to the key: a file of the share cannot say which link is the last one |
+| `local/<id>/ticket-<mark>.<n>.json` | host | exclusive `link()` before a reply is added to the issue, then replaced with the account that adds it (signed, not named), then once it is there. A try that has not moved for 10 minutes, timed by the computer that looks at it, is followed by the next number, after a search on the issue. Its owner checks that it is still the last one before it adds anything |
+| `tickets/` next to the key | host, `markspot linear` | never in the share: one file for each site turned on, link made here and try seen, so nobody writes again what another process just changed |
 | deletion of `local/<id>/` | an MCP server (`clear`) | `rename` to `.trash/`, then erased |
 
 ## Types (src/core/model.ts)

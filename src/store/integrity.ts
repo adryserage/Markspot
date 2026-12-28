@@ -54,6 +54,53 @@ export const signResolution = (key: Buffer, id: string, r: Pick<Resolution, "res
 export const resolutionSigned = (key: Buffer | null | undefined, id: string, raw: unknown): boolean =>
   Boolean(key) && same((raw as { sig?: unknown } | null)?.sig, signResolution(key!, id, raw as Resolution));
 
+/** The ticket that the computer which wrote an answer followed for its note at that time. */
+export interface AnswerTicket { url: string; origin: string }
+
+/**
+ * The answer of a note, apart from its changes, with the ticket it was written for: only a signed one goes to a
+ * ticket, and only to that one. An older version neither writes nor reads it.
+ */
+export const signReply = (key: Buffer, id: string, { resolvedAt, author, reply }: Pick<Resolution, "resolvedAt" | "author" | "reply">, ticket: AnswerTicket | null) =>
+  hmac(key, ["markspot-reply-v1", id, resolvedAt, author.kind, author.id, author.name, reply, ...(ticket ? [ticket.url, ticket.origin] : [])]);
+
+/** undefined: not signed. Otherwise the ticket it was written for, or null. */
+export function replyTicket(key: Buffer | null | undefined, id: string, raw: unknown): AnswerTicket | null | undefined {
+  const { replySig, author, ticket: written } = raw as { replySig?: unknown; author?: unknown; ticket?: { url?: unknown; origin?: unknown } | null };
+  if (!key || typeof author !== "object" || author === null) return undefined;
+  const ticket = typeof written?.url === "string" && typeof written.origin === "string" ? { url: written.url, origin: written.origin } : null;
+  return same(replySig, signReply(key, id, raw as Resolution, ticket)) ? ticket : undefined;
+}
+
+/** The link from a note to its ticket: it says where the answers go, so nobody else may write it. */
+export const signTicketLink = (key: Buffer, id: string, { url, origin, at }: { url: string; origin: string; at: string }) =>
+  hmac(key, ["markspot-ticket-link-v1", id, url, origin, at]);
+
+export const ticketLinkSigned = (key: Buffer | null | undefined, id: string, link: { url: string; origin: string; at: string; sig: string }): boolean =>
+  Boolean(key) && same(link.sig, signTicketLink(key!, id, link));
+
+/**
+ * One answer on one ticket: the 32 digits of a UUID v4, the same on each of the person's computers. The second half
+ * signs the first one: the key alone tells that a comment comes from Markspot, whatever the note, even a deleted one.
+ */
+export function ticketMark(key: Buffer, id: string, resolvedAt: string, url: string): string {
+  const name = hex(key, ["markspot-ticket-mark-v1", id, resolvedAt, url.toLowerCase()]);
+  return withCheck(key, `${name.slice(0, 12)}4${name.slice(13, 16)}`);
+}
+const hex = (key: Buffer, parts: unknown[]) => createHmac("sha256", key).update(JSON.stringify(parts), "utf8").digest("hex");
+function withCheck(key: Buffer, name: string): string {
+  const check = hex(key, ["markspot-ticket-check-v1", name]);
+  return `${name}${((Number.parseInt(check[0]!, 16) & 3) | 8).toString(16)}${check.slice(1, 16)}`;
+}
+export const isTicketMark = (key: Buffer | null | undefined, mark: string): boolean => Boolean(key) && same(mark, withCheck(key!, mark.slice(0, 16)));
+
+/** The account of a try, without its name: the notes folder can be shared. */
+export const signTicketAccount = (key: Buffer, mark: string, account: string) => hmac(key, ["markspot-ticket-account-v1", mark, account]);
+
+export const signTicketSent = (key: Buffer, mark: string) => hmac(key, ["markspot-ticket-sent-v1", mark]);
+
+export const ticketSent = (key: Buffer | null | undefined, mark: string, sig: unknown): boolean => Boolean(key) && same(sig, signTicketSent(key!, mark));
+
 /** An option of the folder (automatic wake-up, sending by Claude Desktop or Claude Code): it wakes sessions, so it is signed. */
 export const signOption = (key: Buffer, name: string, value: unknown) => hmac(key, ["markspot-option-v1", name, value]);
 

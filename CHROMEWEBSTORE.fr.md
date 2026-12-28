@@ -80,7 +80,7 @@ WHAT CLAUDE RECEIVES
 - If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
 
 PRIVACY
-Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it. GitHub or Linear receives the text of a note only when you open a ticket with it.
+Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. GitHub or Linear receives the text of a note only when you open a ticket with it. If you link a note to a GitHub or Linear issue and turn the sync on for a site, off by default, the local program adds the reply to that issue under your own account. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it.
 
 SETUP
 Nothing to install to try it: "Copy for Claude" copies your note as text. Paste it in Claude Code or any other agent.
@@ -124,7 +124,7 @@ CE QUE CLAUDE REÇOIT
 - Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
 
 CONFIDENTIALITÉ
-Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle.
+Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle. Si tu lies une note à un ticket GitHub ou Linear et que tu actives la synchronisation pour un site, éteinte par défaut, le programme local ajoute la réponse à ce ticket avec ton propre compte. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies.
 
 INSTALLATION
 Rien à installer pour l'essayer : « Copier pour Claude » copie ta note en texte. Colle-la dans Claude Code ou un autre agent.
@@ -207,7 +207,7 @@ URL de la politique : `https://github.com/adryserage/Markspot/blob/main/PRIVACY.
 
 Formulaire de données. Le développeur ne reçoit aucune donnée. L'extension traite toutefois le contenu des pages annotées et le garde sur l'ordinateur ; cocher la catégorie évite un écart entre le formulaire et la politique :
 
-- Website content : oui (texte et captures des éléments annotés, gardés en local ou envoyés à l'autre ordinateur que la personne relie elle-même).
+- Website content : oui (texte et captures des éléments annotés, gardés en local ou envoyés à l'autre ordinateur que la personne relie elle-même ; la réponse d'une note va à son ticket GitHub ou Linear quand la personne active la synchronisation).
 - User activity : oui, par prudence, car la catégorie nomme la surveillance du réseau (requêtes échouées de la page annotée, gardées en local avec la note quand la personne les joint). À cocher à la main dans le tableau de bord à la prochaine publication : l'API de publication n'envoie pas ce formulaire.
 - Toutes les autres catégories : non.
 

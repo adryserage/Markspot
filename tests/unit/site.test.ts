@@ -59,7 +59,10 @@ test("the home page marks what the extension of the Chrome Web Store does not ha
   assert.match(home("0.6.0"), /\(Codex soon\)/);
   assert.doesNotMatch(home("0.6.0"), /Claude Code or Codex/);
   for (const store of ["0.6.1", "0.7.0", "0.10.0"]) {
-    assert.doesNotMatch(home(store), /soon/i, store);
+    // The tickets come with 0.9.0: until then, theirs is the only mark left.
+    const ticket = 'GitHub or Linear issue. <span class="soon">Coming soon</span>';
+    assert.equal(home(store).includes(ticket), store !== "0.10.0", store);
+    assert.doesNotMatch(home(store).replace(ticket, ""), /soon/i, store);
     assert.match(home(store), /Claude Code or Codex/);
   }
 });
