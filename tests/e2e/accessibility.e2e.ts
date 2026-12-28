@@ -79,7 +79,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   const fields = new Map<string, Accessibility>();
   const texts = new Map<string, string>();
-  for (const id of ["icon", "pale", "inherited", "faded", "oklch", "large", "clipped", "gradient", "translucent", "filtered", "before", "outside", "below", "through", "secret", "split", "wrapping", "pointed", "named", "send", "more", "open", "halves", "half", "parted", "boxless", "quiet", "edged", "shaded", "nested", "chosen", "combo", "rich", "around", "ghost", "revived", "meters", "unnamed", "signup", "long", "referring"]) {
+  for (const id of ["icon", "pale", "inherited", "faded", "oklch", "large", "clipped", "gradient", "translucent", "filtered", "before", "outside", "below", "through", "secret", "split", "wrapping", "pointed", "named", "send", "more", "open", "halves", "half", "parted", "filled", "boxless", "quiet", "edged", "shaded", "nested", "chosen", "combo", "rich", "around", "ghost", "revived", "meters", "unnamed", "signup", "long", "referring"]) {
     const { selector, accessibility, text } = await mark(id);
     texts.set(id, text);
     assert.equal(selector, `#${id}`);
@@ -163,6 +163,7 @@ try {
   assert.deepEqual(of("halves").children, [{ role: "link", name: "[masqué]" }, { role: "link", name: "[masqué]" }], "no half of the token");
   const masked = [{ role: "link", name: "[masqué]" }, { role: "link", name: "[masqué]" }];
   assert.deepEqual(of("parted").children, masked, "what is typed between the two halves does not hide the token");
+  assert.deepEqual(of("filled").children.filter(({ role }) => role === "link"), masked, "nor does a field with a block of its own");
   assert.deepEqual(of("boxless").children, masked, "a half without a box of its own is a half all the same");
   assert.deepEqual([of("parted").name, of("boxless").name], ["Token [masqué]", "Token [masqué]"]);
   assert.deepEqual(of("quiet").children, [{ role: "textbox", name: "Mobile" }]);

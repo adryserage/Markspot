@@ -3,7 +3,7 @@
 //
 // A pull request can be public: local addresses, absolute paths and known secrets are taken out of every text.
 
-import { lastUndo, undoState } from "./changes.ts";
+import { isUndone } from "./changes.ts";
 import { byUrgency, groupNotes } from "./groups.ts";
 import { t } from "./i18n.ts";
 import { excerpt } from "./markdown.ts";
@@ -15,11 +15,7 @@ interface SummedNote { annotation: Annotation; resolution: Resolution | null; tu
 
 /** The notes that tell a change still in the code: resolved, neither a question nor a request to undo, and not undone since. */
 export function notesToSum<T extends SummedNote>(notes: T[]): T[] {
-  return notes.filter((note) => {
-    if (!note.resolution || note.annotation.undoes || isQuestion(note)) return false;
-    const undo = lastUndo(notes, note);
-    return !undo || undoState(undo) !== "done";
-  });
+  return notes.filter((note) => note.resolution && !note.annotation.undoes && !isQuestion(note) && !isUndone(notes, note));
 }
 
 const HIDDEN = "…";

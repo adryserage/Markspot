@@ -25,18 +25,23 @@ export const classes = (n: FlatNode) => {
   return i >= 0 && i % 2 === 0 ? (a[i + 1] ?? "").split(/\s+/) : [];
 };
 export async function click(page: Page, cdp: CDPSession, pick: (n: FlatNode, text: string) => boolean, what: string) {
-  for (const n of await flat(cdp)) {
-    if (!pick(n, texts.get(n.nodeId) ?? "")) continue;
-    try {
-      await cdp.send("DOM.scrollIntoViewIfNeeded", { nodeId: n.nodeId }); // a long list scrolls
-      const { model } = (await cdp.send("DOM.getBoxModel", { nodeId: n.nodeId })) as { model: { content: number[] } };
-      const [x1, y1, x2, , , y3] = model.content as [number, number, number, number, number, number];
-      if (x2 <= x1) continue;
-      await page.mouse.click((x1 + x2) / 2, (y1 + y3) / 2);
-      await page.waitForTimeout(700);
-      return;
-    } catch {
-      // hidden node: next one
+  let replaced = true;
+  for (let left = 5; replaced && left > 0; left--) {
+    replaced = false;
+    for (const n of await flat(cdp)) {
+      if (!pick(n, texts.get(n.nodeId) ?? "")) continue;
+      try {
+        await cdp.send("DOM.scrollIntoViewIfNeeded", { nodeId: n.nodeId }); // a long list scrolls
+        const { model } = (await cdp.send("DOM.getBoxModel", { nodeId: n.nodeId })) as { model: { content: number[] } };
+        const [x1, y1, x2, , , y3] = model.content as [number, number, number, number, number, number];
+        if (x2 <= x1) continue;
+        await page.mouse.click((x1 + x2) / 2, (y1 + y3) / 2);
+        await page.waitForTimeout(700);
+        return;
+      } catch (error) {
+        // Hidden node: next one. A node drawn again since it was read, as a pin is when its note is saved: read again.
+        if (String(error).includes("Could not find node")) replaced = true;
+      }
     }
   }
   assert.fail(`${what} not found`);

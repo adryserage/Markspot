@@ -93,12 +93,13 @@ try {
   await dom.send("DOM.enable");
 
   const notes = [];
+  const changes = [{ path: "carte-parti.html", diff: "--- a/carte-parti.html\n+++ /dev/null\n@@ -1 +0,0 @@\n-a" }];
   for (const [id, comment] of [["carte", "En bleu"], ["pareil", "Plus grand"], ["parti", "Retire-le"], ["double", "Un seul"], ["question", "? pourquoi cette marge"]]) {
     notes.push(await annotate(id!, comment!));
   }
   const [card, same, gone, twice, question] = notes as [typeof notes[0], typeof notes[0], typeof notes[0], typeof notes[0], typeof notes[0]];
   for (const note of notes) {
-    const result = await session.callTool({ name: "markspot_resolve_annotation", arguments: { id: note!.id, reply: "Fait." } }, { timeout: 60_000 });
+    const result = await session.callTool({ name: "markspot_resolve_annotation", arguments: { id: note!.id, reply: "Fait.", ...(note === card ? { changes } : {}) } }, { timeout: 60_000 });
     assert.ok(!result.isError, JSON.stringify(result.content));
   }
   await until(async () => (await flat(dom)).filter((n) => cls("pin")(n) && classes(n).includes("resolved")).length === 5);
@@ -184,6 +185,140 @@ try {
   assert.ok((await texts()).includes("rgb(153, 170, 187) → rgb(255, 255, 255)"), (await texts()).join("|"));
   assert.equal((await flat(dom)).filter(cls("card")).length, 1);
   console.log("ok: a card opened during the load is updated at its end");
+
+  // In another window, a font size that differs tells nothing: neither sign nor word, and the card keeps its buttons.
+  late = false;
+  await page.reload({ waitUntil: "load" });
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  await until(async () => (await pinResult(same!.seq)) === "check-same");
+  await openCard(same!.seq);
+  assert.equal(await headResult(), "Rien n'a changé");
+  await page.evaluate(() => (document.querySelector<HTMLElement>("#pareil")!.style.fontSize = "13px"));
+  await click(page, dom, button("Vérifier de nouveau"), "Vérifier de nouveau");
+  assert.equal(await headResult(), "Changé", "in the window of the note");
+  await dom.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 800, deviceScaleFactor: 0, mobile: false });
+  await until(() => page!.evaluate(() => innerWidth === 1000));
+  await click(page, dom, button("Vérifier de nouveau"), "Vérifier de nouveau");
+  assert.equal(await headResult(), "", "in another window");
+  assert.equal(await pinResult(same!.seq), "");
+  assert.ok((await texts()).includes("Répondre") && !(await texts()).some((text) => text.includes("font-size")));
+  await close();
+  await dom.send("Emulation.clearDeviceMetricsOverride");
+  console.log("ok: no result for a style that follows the window");
+
+  // Undone while its card is open: the fix has no result left.
+  await openCard(card!.seq);
+  assert.equal(await headResult(), "Changé");
+  const waiting = session.callTool({ name: "markspot_wait_for_annotations", arguments: { after_seq: 9999, timeout_seconds: 30 } }, { timeout: 60_000 });
+  waiting.catch(() => undefined); // a failure below closes the session: its own message must show
+  await until(async () => (await store.listeners(url)).length === 1);
+  await click(page, dom, button("Annuler ce changement"), "Annuler ce changement");
+  await waiting;
+  const undo = (await store.list({ urlPrefix: url, state: "open" }))[0]!.annotation;
+  assert.equal(undo.undoes?.id, card!.id);
+  notes.push(undo);
+  await until(async () => (await texts()).some((text) => text.startsWith("Annulation demandée")));
+  assert.equal(await headResult(), "Changé", "only asked");
+  const undone = await session.callTool({ name: "markspot_resolve_annotation", arguments: { id: undo.id, reply: "Annulé.", changes } }, { timeout: 60_000 });
+  assert.ok(!undone.isError, JSON.stringify(undone.content));
+  await until(async () => (await texts()).includes("Annulé."));
+  assert.equal(await headResult(), "", "the card of a fix undone");
+  assert.equal(await pinResult(card!.seq), "", "the pin of a fix undone");
+  assert.ok((await texts()).includes("Répondre"));
+  await close();
+  console.log("ok: a fix undone is no longer checked");
+
+  // A page of a single-page app: its note gets its sign without a reload, once the app has drawn it.
+  await page.goto(`${url}suite`);
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  const next = await annotate("pareil", "Page suivante");
+  notes.push(next);
+  await session.callTool({ name: "markspot_resolve_annotation", arguments: { id: next.id, reply: "Fait." } }, { timeout: 60_000 });
+  await until(async () => (await resolved()).some((t) => t.annotation.id === next.id));
+  await page.goto(url);
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  await until(async () => (await pinResult(same!.seq)) === "check-same");
+  await page.evaluate(() => {
+    const box = document.querySelector("#pareil")!;
+    history.pushState(null, "", "/suite");
+    box.remove();
+    setTimeout(() => {
+      box.textContent = "Dessiné après";
+      document.body.append(box);
+    }, 700);
+  });
+  await until(async () => !!(await findPin(next.seq)));
+  await until(async () => (await pinResult(next.seq)) === "check-changed");
+  assert.equal(await pinResult(next.seq), "check-changed", "no sign after a navigation without a reload");
+  assert.equal(await shown("card"), false, "a card was opened");
+  console.log("ok: a page opened without a reload is checked once it is drawn");
+
+  // Nothing is read while the pins are hidden: counted in the extension's own world, which the page does not see.
+  const worlds: { id: number; name: string }[] = [];
+  dom.on("Runtime.executionContextCreated", ({ context: { id, name, origin } }) => {
+    if (origin === `chrome-extension://${EXTENSION_ID}`) worlds.push({ id, name });
+  });
+  await dom.send("Runtime.enable");
+  assert.equal(worlds.length, 1, JSON.stringify(worlds));
+  const inWorld = async (expression: string) => (await dom.send("Runtime.evaluate", { expression, contextId: worlds[0]!.id, returnByValue: true })).result.value as number;
+  await inWorld(`globalThis.reads = 0; {
+    const all = document.querySelectorAll;
+    document.querySelectorAll = (selector) => (selector === "#pareil" && reads++, all.call(document, selector));
+  }`);
+  /** Opens another page of the app, not drawn yet, that keeps changing. */
+  const leave = (path: string) => page!.evaluate((to) => {
+    const box = document.querySelector("#pareil")!;
+    Object.assign(globalThis, { box });
+    box.remove();
+    history.pushState(null, "", to);
+    let n = 0;
+    const timer = setInterval(() => (n++ < 60 ? (document.body.dataset.n = String(n)) : clearInterval(timer)), 50);
+  }, path);
+  const draw = (text: string) => page!.evaluate((shown) => {
+    const { box } = globalThis as unknown as { box: HTMLElement };
+    setTimeout(() => {
+      box.textContent = shown;
+      document.body.append(box);
+    }, 700);
+  }, text);
+  const noReads = async (when: string) => {
+    await inWorld("reads = 0");
+    await page!.waitForTimeout(1200);
+    assert.equal(await inWorld("reads"), 0, when);
+  };
+
+  if (!(await shown("menu-item"))) await click(page, dom, cls("menu-toggle"), "menu toggle");
+  await leave("/");
+  await until(async () => (await inWorld("reads")) > 0);
+  assert.ok((await inWorld("reads")) > 0, "the page is not read after a navigation");
+  await click(page, dom, button("Enregistrer les étapes"), "Enregistrer les étapes");
+  await until(async () => (await texts()).includes("Arrêter"));
+  await noReads("read during a recording");
+  await page.evaluate(() => {
+    history.pushState(null, "", "/suite");
+    history.pushState(null, "", "/");
+    let n = 0;
+    const timer = setInterval(() => (n++ < 20 ? (document.body.dataset.n = `again ${n}`) : clearInterval(timer)), 50);
+  });
+  await noReads("read after a navigation during a recording");
+  await click(page, dom, button("Arrêter"), "Arrêter");
+  await draw("Dessiné après l'arrêt");
+  await until(async () => (await pinResult(same!.seq)) === "check-changed");
+  assert.equal(await pinResult(same!.seq), "check-changed", "no sign after a recording");
+
+  // The page goes to the browser's memory, then comes back.
+  await leave("/suite");
+  await until(async () => (await pinResult(next.seq)) === "check-missing");
+  await page.evaluate(() => void dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await noReads("read after the page left");
+  await page.evaluate(() => void dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await draw("Bloc pareil");
+  await until(async () => (await pinResult(next.seq)) === "check-same");
+  assert.equal(await pinResult(next.seq), "check-same", "no sign once the page is back");
+  console.log("ok: nothing is read while recording or once the page left, and the checks start again");
 
   assert.deepEqual((await resolved()).map((t) => t.annotation.id).sort(), notes.map((n) => n!.id).sort(), "a note was reopened");
   console.log("check fix test passed");
