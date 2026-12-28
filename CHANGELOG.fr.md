@@ -28,6 +28,7 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 
 ### Corrections
 
+- Une note envoyée pouvait revenir une deuxième fois, ou faire échouer l'attente, si le délai au bout duquel une session en attente quitte la page expirait pendant sa prise ou sa lecture. ([#190](https://github.com/adryserage/Markspot/issues/190))
 - Un jeton partagé entre deux liens autour d'un `<textarea>` rempli est masqué des deux côtés. Dans un ticket, `/home/<nom>` ou `/Users/<nom>` dans le commentaire d'un agent devient `~/`. Un long texte écrit sans espaces, en chinois ou en japonais par exemple, garde son début au lieu d'un « … » seul. ([#175](https://github.com/adryserage/Markspot/issues/175))
 - Les pastilles des notes suivent maintenant leur élément quand la page bouge sans défilement ni changement de taille de la fenêtre : un panneau qui s'ouvre, une image qui charge, un élément qui part. ([#183](https://github.com/adryserage/Markspot/issues/183))
 - « Copier le résumé pour une PR » et les réponses en échec masquent plus de secrets : un cookie, le mot de passe de `curl -u`, un mot de passe cité dans une phrase, dans une balise XML ou dans un affichage PHP, un numéro de carte, un IBAN, une variable comme `STRIPE_KEY`. Le résumé cache aussi la machine de `ssh root@serveur`, un dossier personnel avec un espace et un chemin collé à une option, et ne cache plus `config.local` ni `self.internal`. Un secret de forme inconnue passe encore : relis le texte avant de le partager. ([#177](https://github.com/adryserage/Markspot/issues/177))
