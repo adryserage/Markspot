@@ -41,6 +41,12 @@ test("each page exists in both languages, with the same headings", () => {
   for (const file of english) assert.deepEqual(shape(pages.get(`fr/${file}`)), shape(pages.get(file)), file);
 });
 
+test("the pages describe the last published version, not the one being prepared", async () => {
+  const published = /^## (\S+) \(\d{4}-/m.exec(await readFile("CHANGELOG.md", "utf8"))![1];
+  const described = [...pages.values()].flatMap((html) => /These pages describe version (\S+)\. /.exec(html)?.[1] ?? []);
+  assert.deepEqual([...new Set(described)], [published]);
+});
+
 test("a heading gets the anchor GitHub gives it", () => {
   assert.equal(slug("After an update to 0.6.0 or later"), "after-an-update-to-060-or-later");
   assert.equal(slug("Two machines, one notes folder"), "two-machines-one-notes-folder");

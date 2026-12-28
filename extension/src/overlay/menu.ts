@@ -39,6 +39,8 @@ interface MenuActions {
   /** The sessions listening to this page, the project chosen for this site, and whether Codex is installed or listens. */
   loadTargets(): Promise<{ listeners: PublicListener[]; chosen: SendTarget | null; codex: boolean }>;
   setTarget(target: SendTarget | null): Promise<void>;
+  /** The button and the results of the design review (design-review.ts), shown in the panel. */
+  review: { readonly element: HTMLElement; readonly active: boolean };
 }
 
 const UNDO_MS = 8000;
@@ -283,7 +285,7 @@ export class NotesMenu {
       button.addEventListener("click", () => this.#show(view));
       this.#views.append(button);
     }
-    this.#panel.append(this.#install, this.#views, this.#groupRow, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#copyRow, this.#copySummary, this.#clear, this.#clearAll, this.#confirm);
+    this.#panel.append(this.#install, this.actions.review.element, this.#views, this.#groupRow, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#copyRow, this.#copySummary, this.#clear, this.#clearAll, this.#confirm);
 
     this.#groupRow.append(this.#groupLabel, this.#groupSelect);
     this.#groupSelect.append(...GROUPINGS.map((by) => new Option("", by)));
@@ -435,7 +437,7 @@ export class NotesMenu {
     this.#quickClear.disabled = !notes.some((n) => stateOf(n) === "resolved");
     this.#quickClearAll.disabled = notes.length === 0;
     this.#layoutView();
-    if (site.length === 0) this.#setOpen(false);
+    if (site.length === 0 && !this.actions.review.active) this.#setOpen(false);
     if (this.#open && !this.#editing) this.#render(true); // a note pushed right after a send does not hide its result
   }
 
@@ -619,8 +621,8 @@ export class NotesMenu {
   }
 
   #say(text: string, error: boolean): void {
-    // Open first: opening redraws the list and empties the message.
-    if (text) this.#setOpen(true);
+    // Open first: opening redraws the list and empties the message. Already open, an edit in the list stays.
+    if (text && !this.#open) this.#setOpen(true);
     this.#message.textContent = text;
     this.#message.classList.toggle("error", error);
   }

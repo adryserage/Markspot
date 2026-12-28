@@ -18,6 +18,7 @@ import { LANG_KEY, langOf } from "../lang.ts";
 import { readScreenWidths } from "../screens.ts";
 import { OVERLAY_PORT, ask, type MaskBox, type NoteView, type OverlayPush, type OverlayReply } from "../messages.ts";
 import { describeElement, readElement } from "./anchor.ts";
+import { DesignReview, isShown } from "./design-review.ts";
 import { CommentField } from "./comment-field.ts";
 import { DrawingPad } from "./drawing-pad.ts";
 import { EventsField } from "./events-field.ts";
@@ -135,6 +136,7 @@ class Overlay {
   /** Removes the listeners of the open panel when it closes. */
   #panelListeners: AbortController | null = null;
   readonly #menu: NotesMenu;
+  readonly #review = new DesignReview((elements, comment, signal) => void this.#noteGap(elements, comment, signal));
 
   #mode: Mode = "idle";
   /** Cancels an edit or a deletion in progress in the card (Escape). */
@@ -212,11 +214,12 @@ class Overlay {
         const reply = await ask({ type: "openExport" });
         return reply.ok ? null : reply.error;
       },
+      review: this.#review,
     });
     this.#menu.element.hidden = true;
     const top = el("div", "top");
     top.append(this.#bar, this.#menu.element);
-    this.#root.append(this.#layer, this.#pins, this.#highlight, this.#drag, top);
+    this.#root.append(this.#layer, this.#review.outlines, this.#pins, this.#highlight, this.#drag, top);
 
     for (const [name, value] of Object.entries({
       position: "fixed",
@@ -279,6 +282,7 @@ class Overlay {
     navigation?.addEventListener("currententrychange", () => {
       if (this.#mode === "idle" || pageKeyOf(location.href) === this.#page) return;
       if (this.#cardNote) this.#closePanel();
+      this.#review.stop(); // its results are those of the page before
       this.#setSite(this.#site);
     });
     // Fallback if the port is closed (service worker asleep): the saved choice changes here too.
@@ -334,6 +338,7 @@ class Overlay {
     setLang(lang);
     if (!this.#bar.hidden) this.#renderBar();
     this.#menu.relabel();
+    this.#review.render();
     if (this.#cardNote && !this.#cardCancel) {
       const id = this.#cardNote.annotation.id;
       const fresh = this.#notes.find((n) => n.annotation.id === id);
@@ -362,6 +367,7 @@ class Overlay {
     this.#drag.hidden = true;
     this.#bar.hidden = true;
     this.#pins.hidden = true;
+    this.#review.stop();
     this.#menu.close();
     this.#menu.element.hidden = true;
     this.#target = null;
@@ -479,9 +485,28 @@ class Overlay {
     };
   }
 
-  #markElement(element: Element): Promise<void> {
+  /** A result of the design review: goes to its first element still shown and opens a note to read again. Nothing is saved yet. */
+  async #noteGap(elements: Iterable<Element>, comment: string, over: AbortSignal): Promise<void> {
+    /** A new note, a reply or an edit is open: what is typed there is not lost. */
+    const busy = () => {
+      if (this.#mode === "picking" && !this.#cardCancel) return false;
+      if (this.#panel) this.#menu.notify(t("review.busy")); // no panel: a screenshot is being taken
+      return true;
+    };
+    if (busy()) return;
+    const element = [...elements].find((one) => one.isConnected && isShown(one));
+    if (!element) return this.#menu.notify(t("review.gone"));
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+    await sleep(120);
+    // The review was stopped, or the page changed, while it scrolled.
+    if (over.aborted || busy()) return;
+    if (!element.isConnected || !isShown(element)) return this.#menu.notify(t("review.gone"));
+    await this.#markElement(element, comment);
+  }
+
+  #markElement(element: Element, comment = ""): Promise<void> {
     const box = toRect(element.getBoundingClientRect());
-    return this.#compose(element, box, "element", { x: 0, y: 0, width: box.width, height: box.height });
+    return this.#compose(element, box, "element", { x: 0, y: 0, width: box.width, height: box.height }, comment);
   }
 
   /** An area keeps the smallest element that contains it: Claude always has a text and a selector. */
@@ -502,7 +527,7 @@ class Overlay {
 
   // -------------------------------------------------------- composing
 
-  async #compose(element: Element, zoneInViewport: Rect, kind: Mark["kind"], rectInAnchor: Rect): Promise<void> {
+  async #compose(element: Element, zoneInViewport: Rect, kind: Mark["kind"], rectInAnchor: Rect, comment = ""): Promise<void> {
     const zone = visiblePart(zoneInViewport, innerWidth, innerHeight);
     if (!zone) return;
     this.#mode = "composing";
@@ -526,7 +551,7 @@ class Overlay {
     }
     this.#draftId = reply.draftId;
     this.#bar.hidden = true;
-    await this.#openComposer(element, mark, viewport, reply.png, reply.masked);
+    await this.#openComposer(element, mark, viewport, reply.png, reply.masked, comment);
   }
 
   /** The screenshot of a zone, without Markspot on it. */
@@ -671,8 +696,8 @@ class Overlay {
     return [list];
   }
 
-  /** The box opens directly on the screenshot, ready for drawing. */
-  async #openComposer(element: Element, mark: Mark, viewport: Viewport, png: string, masked: number): Promise<void> {
+  /** The box opens directly on the screenshot, ready for drawing. value: the comment to start from. */
+  async #openComposer(element: Element, mark: Mark, viewport: Viewport, png: string, masked: number, value: string): Promise<void> {
     const panel = el("form", "panel composer wide");
     const bar = el("div", "panel-bar");
     bar.append(el("span", "panel-title", t("overlay.newNote")), el("span", "grip"));
@@ -698,7 +723,7 @@ class Overlay {
       return;
     }
     const field = new CommentField({
-      value: "",
+      value,
       label: t("overlay.comment"),
       placeholder: t("overlay.placeholder"),
       onEnter: () => void submit(),
@@ -1129,6 +1154,7 @@ class Overlay {
     this.#frame = requestAnimationFrame(() => {
       this.#frame = 0;
       this.#renderPins();
+      this.#review.place();
       this.#compared?.place();
     });
   }
