@@ -5,7 +5,7 @@ import type { Lang } from "../../src/core/i18n.ts";
 import type { Agent, PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import type { TicketView } from "../../src/core/ticket.ts";
-import type { PageEvent } from "../../src/core/page-events.ts";
+import type { PageEvent, ShownEvent } from "../../src/core/page-events.ts";
 import type { Annotation, AnnotationId, Mark, Priority, Rect, Resolution, Turn, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
 
@@ -53,7 +53,7 @@ export type OverlayRequest =
       events: PageEvent[];
     }
   /** The errors and failed requests kept in the page that asks. */
-  | { type: "events" }
+  | { type: "events"; excerpts?: boolean; /** With excerpts: the numbers of the events of the box whose response is asked. */ ids?: number[] }
   | { type: "edit"; id: AnnotationId; comment: string; priority: Priority }
   /** Removes these notes from this site: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; ids: AnnotationId[]; includeOpen: boolean }
@@ -123,7 +123,7 @@ export type OverlayReply =
   | { ok: true; type: "captured"; draftId: string; png: string; masked: number }
   | { ok: true; type: "saved"; note: NoteView }
   /** fromLoad: kept since the page started to load, not only since Alt+C. */
-  | { ok: true; type: "events"; events: PageEvent[]; fromLoad: boolean }
+  | { ok: true; type: "events"; events: ShownEvent[]; fromLoad: boolean }
   | { ok: true; type: "edited"; note: NoteView }
   /** error: only some were cleared (ids says which). */
   | { ok: true; type: "cleared"; ids: AnnotationId[]; error?: string }

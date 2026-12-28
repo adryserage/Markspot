@@ -50,10 +50,10 @@ function readSourceHint(selector: string): unknown {
   return null;
 }
 
-/** What func returns in the MAIN world of this tab, or null. Never throws, 1 s at most. */
-export async function readInPage(tabId: number, func: (arg: string) => unknown, arg: string): Promise<unknown> {
+/** What func returns in this tab, in the page's own world unless told otherwise, or null. Never throws, 1 s at most. */
+export async function readInPage<A extends unknown[]>(tabId: number, func: (...args: A) => unknown, args: A, world: "MAIN" | "ISOLATED" = "MAIN"): Promise<unknown> {
   try {
-    const run = chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func, args: [arg] });
+    const run = chrome.scripting.executeScript({ target: { tabId }, world, func, args });
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000));
     const results = await Promise.race([run.catch(() => null), timeout]);
     return results?.[0]?.result ?? null;
@@ -64,4 +64,4 @@ export async function readInPage(tabId: number, func: (arg: string) => unknown, 
 
 /** The hint for the element of this selector in this tab, or null. */
 export const sourceHintFor = async (tabId: number | undefined, selector: string): Promise<SourceHint | null> =>
-  tabId === undefined || !selector ? null : cleanSourceHint(await readInPage(tabId, readSourceHint, selector));
+  tabId === undefined || !selector ? null : cleanSourceHint(await readInPage(tabId, readSourceHint, [selector]));

@@ -1,22 +1,42 @@
 // Runs in the page's MAIN world, from the first Alt+C until the page is left: keeps the last console
 // errors, uncaught exceptions, rejected promises and failed requests, for the note to come.
 // The page must not see a difference: same arguments, same results, same exceptions, and none of its
-// own getters or conversions run once more. Never reads a header or a body: only the method, the
-// address, the mode, the status and the cancellation of a request. On a page that replaced fetch, it
-// also notes when abort() is called.
+// own getters or conversions run once more. Of a request, keeps only the method, the address, the
+// status and the duration; reads its mode and its cancellation too. Never reads what the page sends.
+// The last failed responses are held without being read (held-bodies.ts): only their type and their
+// announced size are. Their text is read by excerpts(), which only answers to the key of the extension:
+// on Alt+C the extension makes it and Chrome gives it to this script as an argument; before the page's
+// own scripts, this script makes it. The page, which can call excerpts() too, does not have it.
+// On a page that replaced fetch, it also notes when abort() is called.
 
-import { EVENTS_MAX, RAW_MAX, cutText } from "../../src/core/page-events.ts";
+import { BODY_MAX, EVENTS_MAX, RAW_MAX, cutText } from "../../src/core/page-events.ts";
+import { browserOwn, holdBodies } from "./held-bodies.ts";
 import { HOOK_KEY } from "./page-events.ts";
+import { EXISTS, READS, readToken } from "./read-grant.ts";
 import { alone, confuse, endedBy, UNREAD, type Abort, type Group } from "./running-calls.ts";
 
 const STACK_LINES = 5;
-const key = Symbol.for(HOOK_KEY);
+/** As many as the responses that are held. */
+const GRANTS_MAX = 5;
+/** Of the text around this script (build.mjs): the argument of its function on Alt+C, a variable that it fills before the page's scripts. */
+declare let markspotReadKey: number[] | undefined;
 
-function keep(event: object): void {
-  events.push(event);
+/** An event of the list, which the page can change, and the number that this script gave it: its response is held with that one. */
+interface Kept { event: object; id: number }
+
+/**
+ * The number tells the extension which event it saw: another one can look the same. proof: only this script,
+ * with the key, can write it for this number: the extension asks for no response of an event that the page made up.
+ */
+function keep(event: object): Kept {
+  // Taken before the page sees the event: its own push() on the list could make another event, which gets the next number.
+  const id = ++count;
+  const kept = { ...event, id, proof: markspotReadKey && readToken(markspotReadKey, EXISTS, id, 0) };
+  events.push(kept);
   if (events.length > EVENTS_MAX) events.shift();
+  return { event: kept, id };
 }
-const keepText = (text: string): void => keep({ kind: "console", text: cutText(text, RAW_MAX) });
+const keepText = (text: string): Kept => keep({ kind: "console", text: cutText(text, RAW_MAX) });
 
 /** Never throws into the page. */
 function quietly(run: () => void): void {
@@ -96,7 +116,7 @@ function describeAll(args: unknown[]): string {
 }
 
 /** url: null when only the browser knows it, the page gave an object that fetch or open() converts itself. */
-interface Sent { type: "fetch" | "xmlhttprequest"; method: string; url: string | null; start: number; end: number; signal: unknown; mode: unknown; seen?: PerformanceResourceTiming; failed?: boolean }
+interface Sent { type: "fetch" | "xmlhttprequest"; method: string; url: string | null; start: number; end: number; signal: unknown; mode: unknown; status?: number; seen?: PerformanceResourceTiming; failed?: boolean }
 
 /** An address as the note keeps it, or null: not the web (data:, blob:). */
 function web(address: string): string | null {
@@ -112,8 +132,10 @@ function sent(type: Sent["type"], method: unknown, input: unknown, signal?: unkn
   if (typeof address === "string" && url === null) return null;
   return { type, method: typeof method === "string" ? method.toUpperCase() : "UNKNOWN", url, start: performance.now(), end: Infinity, signal, mode };
 }
-function keepRequest({ method, url, start }: Sent, status: number | null, ms = performance.now() - start): void {
-  if (url !== null) keep({ kind: "request", method, url, status, ms: Math.round(ms) });
+/** Without its response: that one never goes into the events. */
+function keepRequest({ method, url, start }: Sent, status: number | null, ms = performance.now() - start): Kept | undefined {
+  if (url === null) return undefined;
+  return keep({ kind: "request", method, url, status, ms: Math.round(ms) });
 }
 
 /** Cancelled by the page through its signal, whatever the reason it gave. A timeout is a failure. undefined: the signal could not be read, nobody knows. */
@@ -147,6 +169,7 @@ function fetchCall([input, init]: unknown[]): Sent | null {
 
 /** The browser's own fetch: nobody else holds its promise, so the page can get the one that follows it. */
 function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
+  if (request) quietly(() => bodies?.called(request));
   const response = call() as Promise<Response>;
   if (!request) return response;
   // A rejection that the page does not catch is still reported, once.
@@ -154,7 +177,10 @@ function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
     (result) => {
       quietly(() => {
         const [status, url] = [responseStatus(result), request.url ?? responseUrl(result)];
-        if (typeof status === "number" && status >= 400 && typeof url === "string" && url) keepRequest({ ...request, url: web(url) }, status);
+        if (typeof status !== "number" || status < 400 || typeof url !== "string" || !url) return;
+        const kept = keepRequest({ ...request, url: web(url) }, status);
+        request.status = status;
+        if (kept) bodies?.hold(kept.event, request, result, kept.id);
       });
       return result;
     },
@@ -221,8 +247,9 @@ function watchTimings(native: boolean): (request: Sent) => void {
   };
   new PerformanceObserver((list) => quietly(() => {
     for (const entry of list.getEntries() as (PerformanceResourceTiming & { responseStatus: number })[]) {
-      // Started before Alt+C: not ours to keep.
       const isFetch = entry.initiatorType === "fetch";
+      if (isFetch) bodies?.finished(entry.name, entry.startTime, entry.decodedBodySize, entry.responseStatus);
+      // Started before Alt+C: not ours to keep.
       if ((!isFetch && entry.initiatorType !== "xmlhttprequest") || entry.startTime < installed) continue;
       const { call, group } = claim(entry) ?? {};
       const status = entry.responseStatus;
@@ -234,7 +261,8 @@ function watchTimings(native: boolean): (request: Sent) => void {
         continue;
       }
       const request: Sent = { type: "fetch", method: group?.method ?? "UNKNOWN", url: web(entry.name), start: 0, end: 0, signal: null, mode: group ? group.mode : UNREAD };
-      if (status >= 400) keepRequest(request, status, entry.duration);
+      const kept = status >= 400 && keepRequest(request, status, entry.duration);
+      if (kept) bodies?.holdXhr(kept.event, null, kept.id); // its response is the page's: it only takes a place
       if (status !== 0 || !group || request.url === null) continue;
       const stopped = group.calls.some((one) => {
         const state = cancelled(one);
@@ -264,10 +292,81 @@ function wrap<K extends string>(owner: Record<K, Function>, name: K, apply: (cal
 }
 
 const events: object[] = [];
+let count = 0;
+let bodies: ReturnType<typeof holdBodies> | undefined;
+
+/** The number of the last reading that was let in: each one comes once. */
+let lastReading = 0;
+
+/**
+ * The events, with the text of the failed responses that the person asked for; null, and nothing is read, otherwise.
+ * reading: the number of this reading, higher than the last one. grants: for each event, its number and the four
+ * numbers that only the extension, with the key, can compute for this event and this reading. Heard by the page,
+ * they open nothing more: not another event, and not this reading again. Checked without a method of the page.
+ */
+async function excerpts(reading: unknown, grants: unknown): Promise<object[] | null> {
+  const key = markspotReadKey;
+  if (key === undefined || typeof reading !== "number" || reading !== reading >>> 0 || reading <= lastReading || typeof grants !== "object" || grants === null) return null;
+  const list = grants as ArrayLike<ArrayLike<unknown> | null | undefined>;
+  const granted: Record<number, true | undefined> = { __proto__: null } as never;
+  let some = false;
+  for (let i = 0; i < GRANTS_MAX && i < list.length; i++) {
+    const grant = list[i];
+    if (!grant) continue;
+    // Each one is read once, before any comparison: a getter of the page would learn which number is right.
+    const [id, a, b, c, d] = [grant[0], grant[1], grant[2], grant[3], grant[4]];
+    if (typeof id !== "number" || id !== id >>> 0) continue;
+    const token = readToken(key, READS, id, reading);
+    if (a !== token[0] || b !== token[1] || c !== token[2] || d !== token[3]) continue;
+    granted[id] = some = true;
+  }
+  if (!some) return null;
+  lastReading = reading;
+  // By the number that this script gave, kept with the response: the one on the event is the page's to change.
+  const texts = await bodies?.read((number) => granted[number] === true);
+  return events.map((event) => (texts?.has(event) ? { ...event, excerpt: texts.get(event) } : event));
+}
 
 function install(): void {
+  // Only here, once: injected again in the same page, the script must not call a toString that the page replaced since.
+  const own = browserOwn();
+  /** A function of a type of the browser, or undefined: even the global is not read when the page put a getter there. */
+  const ofType = (type: string, name: string): Function | undefined => own(window, type) && own(own(window, type)!.prototype, name);
+  /** The same as native() for an excerpt, or undefined. */
+  function untouched(type: string, name: string): ((self: unknown) => unknown) | undefined {
+    const get = ofType(type, name);
+    return get && ((self) => Reflect.apply(get, self, []));
+  }
+  /** For a listener that the page did not have before: its own addEventListener would be called once more. */
+  const listen = ofType("EventTarget", "addEventListener");
+  const xhrState = untouched("XMLHttpRequest", "readyState");
+  const xhrType = untouched("XMLHttpRequest", "responseType");
+  const loadedSize = untouched("ProgressEvent", "loaded");
+  const objects = own(window, "Object") as typeof Object | undefined;
+  const freeze = objects && own(objects, "freeze");
+  /** Reflect.apply and Reflect.construct as browserOwn() checked them: the page's ones would see the key being made. */
+  const run = own(Reflect, "apply") as typeof Reflect.apply | undefined;
+  const make = own(Reflect, "construct") as typeof Reflect.construct | undefined;
   // head is null: the page's own scripts have not started.
-  Object.defineProperty(window, key, { value: { events, fromLoad: document.head === null } });
+  const hook = { events, fromLoad: document.head === null, excerpts };
+  // Found by a plain name, on a property and an object that cannot change: the page cannot put its own excerpts() there to get the key.
+  Object.defineProperty(window, HOOK_KEY, { value: freeze && run ? run(freeze, objects, [hook]) : hook, writable: false, configurable: false });
+  quietly(() => (bodies = holdBodies(own)));
+  // Nobody can read until all of this is sure.
+  const given = markspotReadKey;
+  markspotReadKey = undefined;
+  quietly(() => {
+    // With an object of the hook that the page could change, it would get the key when the extension reads: then nobody can read.
+    if (!freeze || !run || !own(objects!, "defineProperty")) return;
+    // On Alt+C the extension made the key and Chrome gave it to this script: no function of the page saw it.
+    if (given !== undefined) return void (markspotReadKey = given);
+    // Without one, the key is made here, and only before the page's own scripts: later, the functions that make it could be theirs.
+    const [numbers, crypto, fill] = [own(window, "Uint32Array"), own(window, "crypto"), ofType("Crypto", "getRandomValues")];
+    if (!hook.fromLoad || !make || !numbers || !crypto || !fill) return;
+    const random = make(numbers, [8]) as Uint32Array;
+    run(fill, run(crypto, window, []), [random]);
+    markspotReadKey = [random[0]!, random[1]!, random[2]!, random[3]!, random[4]!, random[5]!, random[6]!, random[7]!];
+  });
 
   wrap(console as unknown as Record<"error", Function>, "error", (call, _self, args) => {
     quietly(() => keepText(describeAll(args)));
@@ -280,8 +379,7 @@ function install(): void {
   }, true);
   addEventListener("unhandledrejection", (event) => quietly(() => keepText(`Unhandled rejection: ${describe(event.reason)}`)), true);
 
-  // A bound function or a Proxy has no name here.
-  const isNative = Function.prototype.toString.call(fetch) === "function fetch() { [native code] }";
+  const isNative = own(window, "fetch") !== undefined;
   let note: ((request: Sent) => void) | undefined;
   quietly(() => (note = watchTimings(isNative)));
   wrap(window as unknown as Record<"fetch", Function>, "fetch", (call, _self, args) => {
@@ -302,24 +400,50 @@ function install(): void {
     const result = call();
     quietly(() => {
       const xhr = self as XMLHttpRequest;
+      bodies?.reopened(xhr);
       const known = opened.has(xhr);
       opened.set(xhr, null);
       opened.set(xhr, sent("xmlhttprequest", args[0], args[1]));
       if (known) return;
+      // Opened again with the browser's open(), which the page kept from before Alt+C: another request, only its address will be known.
+      // Not seen, its text could be the one of that other request: no excerpt.
+      let watched = false;
+      quietly(() => {
+        if (!listen) return;
+        Reflect.apply(listen, xhr, ["readystatechange", () => quietly(() => {
+          if (xhrState?.(xhr) !== 1) return;
+          bodies?.reopened(xhr);
+          opened.set(xhr, sent("xmlhttprequest", undefined, {}));
+        })]);
+        watched = true;
+      });
       for (const type of ["load", "error", "timeout"] as const) {
-        xhr.addEventListener(type, () => quietly(() => {
+        xhr.addEventListener(type, (loaded) => quietly(() => {
+          // Whatever was held from it is not its response any more.
+          bodies?.reopened(xhr);
           const request = opened.get(xhr);
           const [status, url] = [peek(xhr, "status"), request?.url ?? xhrUrl(xhr)];
           if (!request) return;
           if (type !== "load") keepFailure(request);
-          else if (typeof status === "number" && status >= 400 && typeof url === "string" && url) keepRequest({ ...request, url: web(url) }, status);
+          else if (typeof status === "number" && status >= 400 && typeof url === "string" && url) {
+            const kept = keepRequest({ ...request, url: web(url) }, status);
+            const readable = watched && xhrState && xhrType && loadedSize && ["", "text"].includes(xhrType(xhr) as string) && (loadedSize(loaded) as number) <= BODY_MAX;
+            if (kept) bodies?.holdXhr(kept.event, readable ? xhr : null, kept.id);
+          }
         }));
       }
     });
     return result;
   });
   wrap(proto, "send", (call, self) => {
-    const request = opened.get(self as XMLHttpRequest);
+    const xhr = self as XMLHttpRequest;
+    const last = opened.get(xhr);
+    // Already sent, and open again: by the browser's open(), and a listener of the page kept it from ours.
+    if (last && last.end !== Infinity && xhrState?.(xhr) === 1) {
+      bodies?.reopened(xhr);
+      quietly(() => opened.set(xhr, sent("xmlhttprequest", undefined, {})));
+    }
+    const request = opened.get(xhr);
     if (request) {
       request.start = performance.now();
       quietly(() => note?.(request));
@@ -329,6 +453,8 @@ function install(): void {
     } catch (error) {
       // A synchronous request has no error event: it throws. A call in the wrong state is not a failed request.
       quietly(() => void (request && peek(error, "name") === "NetworkError" && keepFailure(request)));
+      // Sent twice: the first one goes on.
+      if (last && peek(error, "name") === "InvalidStateError") opened.set(xhr, last);
       throw error;
     } finally {
       if (request) request.end = performance.now();
@@ -336,4 +462,6 @@ function install(): void {
   });
 }
 
-if (!(key in window)) quietly(install);
+// The hook is there already: this script keeps no key, and gives none back.
+if (HOOK_KEY in window) markspotReadKey = undefined;
+else quietly(install);

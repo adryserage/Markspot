@@ -119,7 +119,7 @@ await withOptions(null, async ({ page }) => {
   await fromLoad.check();
   await page.getByText("Saved.").waitFor();
   const registered = () => page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).flatMap((script) => script.js));
-  for (const [on, files] of [[true, ["dist/page-hook.js"]], [false, []]] as const) {
+  for (const [on, files] of [[true, ["dist/page-key.js", "dist/page-hook-load.js"]], [false, []]] as const) {
     await fromLoad.setChecked(on);
     for (let i = 0; i < 40 && (await registered()).length !== files.length; i++) await page.waitForTimeout(100);
     assert.deepEqual(await registered(), files);

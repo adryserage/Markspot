@@ -57,7 +57,18 @@ Once annotation mode has been on in a page, Markspot keeps the last 50 console e
 
 The "New note" box shows the count, for example "2 errors, 1 failed request". Click it to unfold the list, and "Remove" to take a line out. "Attach to the note" is checked by default on `localhost` and unchecked elsewhere. What happened before you turned Markspot on is not in the list, and the box says so.
 
-A request keeps its method, address, status and duration, never its headers or body. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. When the site had replaced `fetch` before you turned Markspot on (a monitoring tool, a mock), a `no-cors` request to another site, or a request sent with `redirect: "manual"`, that gets no response is not listed either, because the browser does not tell it apart from a reply that the page may not read. On such a site, requests to the same address started in the same instant show the method `UNKNOWN`, and a request started before you turned Markspot on is not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
+"Also attach the start of the failed responses" is a separate choice, unchecked each time the box opens, on `localhost` too. It shows when the list has a request with a 4xx or 5xx status. Check it, and Markspot reads the responses of the last 5 such requests and shows the start of each one under its request, 1,000 characters at most: often the server's own error message. "Remove excerpt" takes one out and leaves its request in the note. Unchecked, no response text is read. Secrets are masked before the cut, but Markspot cannot recognize them all: read the excerpts before you save.
+
+Some responses have no excerpt:
+
+- any type other than plain text and JSON. HTML pages are left out: their first 1,000 characters are mostly markup, and their hidden fields can hold tokens;
+- a response over 64 KB, or one that has not ended;
+- a response to `fetch` more than 5 minutes old, or sooner when the browser does not tell Markspot that it ended;
+- those of `fetch` when the site had replaced it, or a browser function needed to read a response, before you turned Markspot on;
+- all of them when the site had replaced `Object.freeze` or `Object.defineProperty`, for example, before you turned Markspot on: Markspot uses these functions so that the page cannot start the reading itself;
+- an `XMLHttpRequest` whose `responseType` is neither empty nor `text`.
+
+A request keeps its method, address, status and duration, and the start of its response if you ask for it. What the page sends and the headers are never kept. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. When the site had replaced `fetch` before you turned Markspot on (a monitoring tool, a mock), a `no-cors` request to another site, or a request sent with `redirect: "manual"`, that gets no response is not listed either, because the browser does not tell it apart from a reply that the page may not read. On such a site, requests to the same address started in the same instant show the method `UNKNOWN`, and a request started before you turned Markspot on is not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
 
 ### Attaching other screen sizes
 
@@ -338,7 +349,7 @@ A session receives "Send to Claude" dispatches in two ways, described in [Sendin
 The `markspot` MCP server gives Claude five tools, and three more when "Claude Desktop and Claude Code can send notes" is checked (see [Review a site with Claude](#review-a-site-with-claude)):
 
 - `markspot_list_annotations`: the notes, with their number, state, priority, the site's origin, the component and the comment. It can keep one priority only. The comment of a note you did not write (Claude Desktop or Claude Code, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
-- `markspot_get_annotation`: one full note, with its author, its whole thread, the page, the element, the attached errors and failed requests, and its screenshots, those of your last reply if there is one (a note from Claude Desktop or Claude Code can have none);
+- `markspot_get_annotation`: one full note, with its author, its whole thread, the page, the element, the attached errors and failed requests, with the excerpts of responses you left, and its screenshots, those of your last reply if there is one (a note from Claude Desktop or Claude Code can have none);
 - `markspot_resolve_annotation`: resolves a note with a reply, which joins the thread, and, when files changed, their diffs (`changes`). In each round the first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
 - `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command. Codex listens with it.

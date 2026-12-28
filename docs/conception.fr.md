@@ -17,7 +17,7 @@ Ce document garde la conception de la phase 1 et ses raisons. Le code a avancé 
 | Tickets | aucun | une note peut être liée à un ticket GitHub ou Linear : `src/host/tickets.ts` est le seul code qui leur parle, éteint pour chaque site tant que la personne ne l'active pas. Il répond à des demandes et ne pousse rien : une ancienne extension prend une poussée inconnue pour une note supprimée |
 | Saisie du commentaire | champ dans la racine shadow fermée | iframe de l'extension, que la page ne peut pas lire (`compose-frame`) |
 | Captures | sans masquage | rectangles pleins sur ce qui semble sensible (`extension/src/overlay/masks.ts`, `capture.ts`) |
-| Erreurs de la page | rien | erreurs de console et requêtes échouées, gardées par un script du monde MAIN dès le premier Alt+C (`extension/src/page-hook.ts`), nettoyées et masquées par `src/core/page-events.ts`, sans permission nouvelle |
+| Erreurs de la page | rien | erreurs de console et requêtes échouées, gardées par un script du monde MAIN dès le premier Alt+C (`extension/src/page-hook.ts`), nettoyées et masquées par `src/core/page-events.ts`, sans permission nouvelle. Les 5 dernières réponses en échec sont gardées sans être lues (`extension/src/held-bodies.ts`), et lues seulement quand la personne demande leurs extraits |
 | Permissions | `tabs` | `activeTab` à la place, plus `unlimitedStorage` et `contextMenus` |
 | Sans programme local | rien | « Copier pour Claude » et l'export |
 | Lanceurs | dossier des notes | à côté de la clé, hors du dossier des notes |

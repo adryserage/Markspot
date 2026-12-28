@@ -77,7 +77,8 @@ WHAT CLAUDE RECEIVES
 - The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
 - With a note made in the extension, two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
 - With a note from a review, the screenshots Claude took, if any. Screenshots that Claude Desktop or Claude Code adds to its own notes are not covered.
-- If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
+- If you attach them, the page's console errors and failed requests since you turned Markspot on, without what the page sent or any header.
+- If you also check it, the start of the last failed responses (1,000 characters each, plain text or JSON), shown to you first. Known secrets are masked, but read them before you save.
 
 PRIVACY
 Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. GitHub or Linear receives the text of a note only when you open a ticket with it. If you link a note to a GitHub or Linear issue and turn the sync on for a site, off by default, the local program adds the reply to that issue under your own account. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it.
@@ -121,7 +122,8 @@ CE QUE CLAUDE REÇOIT
 - Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
 - Avec une note faite dans l'extension, deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
 - Avec une note d'audit, les captures que Claude a prises, s'il y en a. Les captures que Claude Desktop ou Claude Code joint à ses propres notes ne sont pas couvertes.
-- Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
+- Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, sans ce que la page a envoyé ni aucun en-tête.
+- Si tu le coches aussi, le début des dernières réponses en échec (1 000 caractères chacune, texte brut ou JSON), que tu vois d'abord. Les secrets connus sont masqués, mais lis-les avant d'enregistrer.
 
 CONFIDENTIALITÉ
 Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle. Si tu lies une note à un ticket GitHub ou Linear et que tu actives la synchronisation pour un site, éteinte par défaut, le programme local ajoute la réponse à ce ticket avec ton propre compte. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies.
@@ -172,7 +174,7 @@ When the user clicks the Markspot icon or presses Alt+C, Markspot turns on annot
 `scripting`:
 
 ```
-Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix. From that activation until the page is left, a script in the page also keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (method, address, status and duration, never headers or bodies). The comment box lists them; the user can remove any of them and decides whether they go into the note. An option, off by default, registers the same script to run from page load on localhost pages, only in tabs the user already activated.
+Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix. From that activation until the page is left, a script in the page also keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (method, address, status and duration, never what the page sends). It also holds the last 5 failed responses without reading their text: from their headers it reads only the type and the announced size, and keeps neither. The comment box lists the events; the user can remove any of them and decides whether they go into the note. If the user checks a second box, unchecked by default, the script reads those responses (plain text or JSON, 64 KB at most), and the box shows the first 1,000 characters of each, with known secrets masked, for the user to keep or remove. An option, off by default, registers the same script to run from page load on localhost pages, only in tabs the user already activated.
 ```
 
 `storage`:
@@ -207,7 +209,7 @@ Policy URL: `https://github.com/adryserage/Markspot/blob/main/PRIVACY.md`.
 
 Data form. The developer receives no data. The extension does process the content of annotated pages, though, and keeps it on the computer; checking the category avoids a gap between the form and the policy:
 
-- Website content: yes (text and screenshots of the annotated elements, kept locally or sent to the other computer that the person connects themselves; the reply of a note goes to its GitHub or Linear issue when the person turns the sync on).
+- Website content: yes (text and screenshots of the annotated elements, and the start of the failed responses that the person chooses to attach, kept locally or sent to the other computer that the person connects themselves; the reply of a note goes to its GitHub or Linear issue when the person turns the sync on).
 - User activity: yes, as a precaution, because the category names network monitoring (failed requests of the annotated page, kept locally with the note when the person attaches them). To check by hand in the dashboard at the next release: the publishing API does not send this form.
 - All other categories: no.
 
