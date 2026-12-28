@@ -194,9 +194,14 @@ function flushOutbox(): Promise<void> {
       const pngs = await outboxPngs(note.id);
       if (!pngs) continue;
       const { schemaVersion: _version, seq: _seq, ...annotation } = note;
-      const reply = await host.request({ type: "create", annotation, pngs }, CREATE_TIMEOUT_MS).catch(() => null);
+      // Before the note: an older host refuses a long resolution, whatever the note, and would keep the note open without it.
+      const long = (await queuedResolutions()).get(note.id)?.reply ?? "";
+      const first = long.length > 4000 ? await host.request({ type: "resolve", id: note.id, reply: long }).catch(() => null) : undefined;
+      if (first === null || turn !== hostTurn) return;
+      const refused = first?.type === "rejected" && first.reason === "invalid message";
+      const reply = refused ? first : await host.request({ type: "create", annotation, pngs }, CREATE_TIMEOUT_MS).catch(() => null);
       if (turn !== hostTurn) return;
-      // An older host refuses a long text: the note stays queued, says so, and does not hold back the others.
+      // The note stays queued with its long text, says so, and does not hold back the others.
       if (reply?.type === "rejected" && reply.reason === "invalid message") {
         await ready;
         broadcast({ type: "notice", text: t("worker.noteTooNew", { seq: note.seq }) }, note.page.url);
@@ -210,12 +215,6 @@ function flushOutbox(): Promise<void> {
       if (queuedResolution && !thread.resolution) {
         const resolved = await host.request({ type: "resolve", id: note.id, reply: queuedResolution.reply }).catch(() => null);
         if (resolved === null || turn !== hostTurn) return; // host gone: the note stays queued with its resolution
-        if (resolved.type === "rejected" && resolved.reason === "invalid message") {
-          // Too long for this older host: the resolution is only here, so the note stays queued with it.
-          await ready;
-          broadcast({ type: "notice", text: t("worker.noteTooNew", { seq: note.seq }) }, note.page.url);
-          continue;
-        }
         if (resolved.type === "resolved") thread = resolved.thread;
         else {
           // Older host that refuses: the note goes as open, and we say so instead of staying silent.

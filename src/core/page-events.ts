@@ -74,6 +74,18 @@ export function trustEvents(raw: unknown): void {
   if (Array.isArray(raw)) for (const event of raw) if (typeof event === "object" && event !== null) signed.add(event);
 }
 
+/**
+ * Before the events of a note that nobody signed are read: anyone who can write to the notes folder could hold the
+ * program up with the masking of its excerpts, read again every few seconds. A long one leaves its place to a word about it.
+ */
+const UNSIGNED_MAX = 65_536;
+export function shortenEvents(raw: unknown): void {
+  if (!Array.isArray(raw)) return;
+  for (const event of raw as ({ excerpt?: unknown } | null)[]) {
+    if (typeof event?.excerpt === "string" && event.excerpt.length > UNSIGNED_MAX) event.excerpt = "[left out: too long for a note that is not signed]";
+  }
+}
+
 function cleanExcerpt(item: { excerpt?: unknown }): string {
   const { excerpt: raw } = item;
   if (typeof raw !== "string") return "";

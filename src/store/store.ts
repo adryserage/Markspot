@@ -49,7 +49,7 @@ import type {
 import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, priorityField, priorityOf, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor, ticketsDirOf } from "../core/paths.ts";
 import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
-import { trustEvents } from "../core/page-events.ts";
+import { shortenEvents, trustEvents } from "../core/page-events.ts";
 import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TicketClaimSchema, TicketConsentSchema, TicketLinkSchema, TicketTrySchema, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
 import { isTicketMark, optionSigned, replyTicket, resolutionSigned, sha256, signNote, signOption, signReply, signResolution, signTicketAccount, signTicketLink, signTicketSent, ticketLinkSigned, ticketMark, ticketSent, verifyNote, type AnswerTicket, type PngHashes } from "./integrity.ts";
@@ -330,7 +330,9 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
   const rawAnnotation = await readJson(join(paths.note(id), "annotation.json"));
   if (rawAnnotation === undefined) return null;
   const verified = verifyNote(key, rawAnnotation, id) !== null;
-  if (verified) trustEvents((rawAnnotation as { events?: unknown }).events);
+  const events = (rawAnnotation as { events?: unknown } | null)?.events;
+  if (verified) trustEvents(events);
+  else if (key) shortenEvents(events); // without a key, no note is signed
   const annotation = AnnotationSchema.safeParse(rawAnnotation);
   if (!annotation.success) {
     process.stderr.write(`markspot: skipped unreadable note ${id}\n`);
