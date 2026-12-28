@@ -27,6 +27,7 @@ After the update, run `markspot install`.
 
 ### Fixed
 
+- "Copy the summary for a PR" and the failed responses mask more secrets: a cookie, the password of `curl -u`, a password told in a sentence, in an XML tag or in a PHP dump, a card number, an IBAN, a variable such as `STRIPE_KEY`. The summary also hides the machine of `ssh root@server`, a home folder with a space and a path stuck to an option, and no longer hides `config.local` or `self.internal`. A secret of an unknown shape still gets through: read the text before you share it. ([#177](https://github.com/adryserage/Markspot/issues/177))
 - Local files (`file://`) no longer share one "Send to" choice: each page keeps its own. Choose the session again once for these pages. ([#145](https://github.com/adryserage/Markspot/issues/145))
 - A note no longer keeps the text of an editable area, nor what is chosen in a list made by the page, in the element's visible text. A half of a token cut between two elements is masked too. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
