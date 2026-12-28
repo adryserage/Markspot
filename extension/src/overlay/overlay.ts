@@ -348,7 +348,11 @@ class Overlay {
     const reply = await ask({ type: "steps" });
     if (this.#mode === "recording") return true; // asked twice
     if (!reply.ok || reply.type !== "steps") return false;
-    if (!reply.recording) {
+    const start = reply.steps[0];
+    // Alt+C on another site, before the service worker has seen that the recording could not go on.
+    const elsewhere = reply.recording && start?.kind === "open" && new URL(start.url).origin !== location.origin;
+    if (elsewhere) void ask({ type: "keepSteps", steps: reply.steps, recording: false });
+    if (!reply.recording || elsewhere) {
       this.#steps = cleanSteps(reply.steps);
       return false;
     }

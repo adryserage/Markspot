@@ -5,7 +5,7 @@
 import { STEP_ROLES, cleanLocator, type Locator, type StepRole } from "../../../src/core/steps.ts";
 import { nameOf as accessibleName, roleOf as accessibleRole } from "./accessibility.ts";
 import { selectorOf } from "./anchor.ts";
-import { shownText } from "./page-text.ts";
+import { inField, outerOf, shownText } from "./page-text.ts";
 
 const BUTTON_TYPES = new Set(["button", "submit", "reset", "image"]);
 const ROLE_HOLDERS = "a[href], area[href], button, input, select, textarea, option, [role]";
@@ -25,7 +25,8 @@ export const isField = (element: Element): boolean =>
 /** The closest element one acts on: the button around an icon, the whole of an editable area. */
 export function actedOn(target: EventTarget | null): Element | null {
   if (!(target instanceof Element)) return null;
-  if (!isEditable(target)) return target.closest(INTERACTIVE) ?? target;
+  // In a list of several lines, the click falls on the option: which one was chosen is not kept.
+  if (!isEditable(target)) return target.closest("select") ?? target.closest(INTERACTIVE) ?? target;
   let editable = target;
   while (isEditable(editable.parentElement)) editable = editable.parentElement!;
   return editable;
@@ -66,21 +67,22 @@ function labelsOf(element: Element): string[] {
 }
 
 const packed = (text: string) => text.replace(/[\s\u200b\u00ad]+/g, "").toLowerCase();
-const NAMING = ["aria-label", "alt", "title", "placeholder", "value"];
-/**
- * Whether the name of this element can hold this one, from every text that could make it: reading each name for
- * good would be felt at each click. true when that is not sure: a text pointed to, or in a shadow root.
- */
-function mayBeNamed(element: Element, wanted: string): boolean {
-  const labels = [...((element as HTMLInputElement).labels ?? [])];
-  let text = "";
-  for (const one of [element, ...labels].flatMap((root) => [root, ...root.getElementsByTagName("*")])) {
-    if (one.localName.includes("-") || one.localName === "slot" || one.shadowRoot || one.hasAttribute("aria-labelledby")) return true;
-    for (const name of NAMING) text += one.getAttribute(name) ?? "";
-  }
-  return [element.textContent, ...labels.map((label) => label.textContent), text].some((part) => packed(part ?? "").includes(wanted)) || isNamedByBrowser(element);
+/** The letters of wanted are in text, in this order: a name leaves out the parts that are not shown. */
+function isWithin(text: string, wanted: string): boolean {
+  let at = -1;
+  for (const letter of wanted) if ((at = text.indexOf(letter, at + 1)) < 0) return false;
+  return true;
 }
-const isNamedByBrowser = (element: Element) => element instanceof HTMLInputElement && ["submit", "reset", "image"].includes(element.type);
+const OWN_NAMES = ["aria-label", "alt", "title", "placeholder", "value"];
+const NAMING = "[aria-label], [aria-labelledby], [alt], [title], [value], slot";
+/** false: the name of this element cannot hold this one. Reading each name for good would be felt at each click. */
+function mayBeNamed(element: Element, wanted: string): boolean {
+  const roots = [element, ...((element as HTMLInputElement).labels ?? [])];
+  if (element.hasAttribute("aria-labelledby") || (element instanceof HTMLInputElement && BUTTON_TYPES.has(element.type))) return true;
+  if (OWN_NAMES.some((name) => packed(element.getAttribute(name) ?? "").includes(wanted))) return true;
+  if (roots.some((root) => root.localName.includes("-") || root.querySelector(NAMING) || [...root.getElementsByTagName("*")].some((one) => one.localName.includes("-") || one.shadowRoot))) return true;
+  return isWithin(packed(roots.map((root) => root.textContent).join("")), wanted);
+}
 
 /** Whether the test needs the whole name to find this element alone, or null when even that is not enough. */
 function exactness(element: Element, name: string, others: Iterable<Element>, namesOf: (other: Element) => string[]): { exact?: true } | null {
@@ -97,6 +99,20 @@ function exactness(element: Element, name: string, others: Iterable<Element>, na
   return close === 1 ? {} : same === 1 ? { exact: true } : null;
 }
 
+/**
+ * Playwright also reads the options of a list and the text of an area in the label around them. null: no such label.
+ * Otherwise, whether the name of the field is in one piece, before or after it.
+ */
+function isWholeAround(element: Element, name: string): boolean | null {
+  const label = [...((element as HTMLInputElement).labels ?? [])].find((one) => one.querySelector("select, textarea, [contenteditable]"));
+  if (!label) return null;
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  range.setEndBefore(label.querySelector("select, textarea, [contenteditable]")!);
+  const before = flat(range.toString());
+  return before === "" || before === name;
+}
+
 function byLabel(element: Element, name: string): Locator | null {
   const labels = labelsOf(element);
   // Several labels, or a name that is not read as Playwright does.
@@ -104,19 +120,20 @@ function byLabel(element: Element, name: string): Locator | null {
   const locator = cleanLocator({ by: "label", name });
   if (!locator) return null;
   const found = exactness(element, name, document.querySelectorAll("[aria-label], [aria-labelledby], input, select, textarea, button"), labelsOf);
-  // Playwright also reads the options of a list and the text of an area in the label around them.
-  const wrapped = [...((element as HTMLInputElement).labels ?? [])].some((label) => label.querySelector("select, textarea, [contenteditable]"));
-  return found && !(found.exact && wrapped) ? { ...locator, ...found } : null;
+  return found && { ...locator, ...found };
 }
 
 const isExposed = (element: Element) => element.checkVisibility({ visibilityProperty: true }) && !element.closest('[aria-hidden="true"]');
+/** A text that a style sheet adds, an icon most often: Playwright reads it in the name. */
+const isDecorated = (element: Element) =>
+  [element, ...element.getElementsByTagName("*")].some((one) => ["::before", "::after"].some((part) => !["none", "normal", '""'].includes(getComputedStyle(one, part).content)));
 function byRole(element: Element, role: StepRole | null, name: string): Locator | null {
   const locator = role && isExposed(element) ? cleanLocator({ by: "role", role, name }) : null;
   if (!locator) return null;
   const wanted = packed(name);
   const same = [...document.querySelectorAll(ROLE_HOLDERS)].filter((other) => other === element || (mayBeNamed(other, wanted) && roleOf(other) === role && isExposed(other)));
   const found = exactness(element, name, same, (other) => [nameOf(other)]);
-  return found && { ...locator, ...found };
+  return found && !(found.exact && isDecorated(element)) ? { ...locator, ...found } : null;
 }
 
 function byTestId(element: Element): Locator | null {
@@ -126,9 +143,15 @@ function byTestId(element: Element): Locator | null {
 
 /** The name of the element, and the first of these that finds it alone: label for a field, role and name, data-testid, selector. */
 export function describeTarget(element: Element): { name: string; locator: Locator | null } {
+  // What is chosen in a list made by the page: neither its text, nor its place, nor its id.
+  const outer = outerOf(element);
+  if (!isField(element) && (accessibleRole(element).role === "option" || (outer && inField(outer)))) return { name: "", locator: null };
   const role = roleOf(element);
   const name = nameOf(element);
-  const locator = (isField(element) ? byLabel(element, name) : null) ?? byRole(element, role, name) ?? byTestId(element) ?? cleanLocator({ by: "css", selector: selectorOf(element) });
+  const whole = isField(element) ? isWholeAround(element, name) : null;
+  const byName = whole === false ? null : ((isField(element) ? byLabel(element, name) : null) ?? byRole(element, role, name));
+  const usable = byName && !(whole !== null && "exact" in byName) ? byName : null;
+  const locator = usable ?? byTestId(element) ?? cleanLocator({ by: "css", selector: selectorOf(element) });
   // The text of a large block names nothing.
   const named = role || element.matches(INTERACTIVE) || isField(element) || name.length <= 80;
   return { name: named ? name : "", locator };
