@@ -1,6 +1,6 @@
 // The notes, their resolutions and the options in the notes folder. dispatch.ts handles .dispatch and .listeners.
 //
-//   <dataDir>/<scope>/<id>/annotation.json   created once, replaced when the comment is edited
+//   <dataDir>/<scope>/<id>/annotation.json   created once, replaced when the comment or the priority is edited
 //                         /zone.png, context.png
 //                         /resolution.json   created once (exclusive link)
 //                         /turns/<n>.json    one message of the thread, created once (exclusive link)
@@ -37,13 +37,14 @@ import type {
   CaptureMeta,
   IsoTime,
   NewAnnotation,
+  Priority,
   Resolution,
   ScopeId,
   Thread,
   ThreadState,
   Turn,
 } from "../core/model.ts";
-import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, redactUrl, stateOf, underUrl } from "../core/model.ts";
+import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, priorityField, priorityOf, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor } from "../core/paths.ts";
 import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
 import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
@@ -79,6 +80,8 @@ interface ThreadFilter {
   state?: ThreadState;
   /** Address prefix (underUrl): "http://localhost:3000" takes the whole app. */
   urlPrefix?: string;
+  /** A note without a priority counts as normal. */
+  priority?: Priority;
 }
 
 export interface ThreadReader {
@@ -134,8 +137,8 @@ interface NoteWriter {
 }
 
 export interface HostStore extends ThreadReader, NoteWriter {
-  /** Replaces the comment of an open note. A resolved note no longer changes. */
-  editComment(id: AnnotationId, comment: string): Promise<EditOutcome>;
+  /** Replaces the comment of an open note, and its priority when given. A resolved note no longer changes. */
+  editComment(id: AnnotationId, comment: string, priority?: Priority): Promise<EditOutcome>;
   /**
    * Removes these notes (menu buttons in the page): only the resolved ones, or all of them with
    * includeOpen. Returns the removed ids.
@@ -364,6 +367,7 @@ function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
         for (const thread of await Promise.all(ids.slice(at, at + READS_AT_ONCE).map((id) => readThread(paths, id, key)))) {
           if (!thread) continue;
           if (filter.state && stateOf(thread) !== filter.state) continue;
+          if (filter.priority && priorityOf(thread.annotation) !== filter.priority) continue;
           if (filter.urlPrefix && !underUrl(filter.urlPrefix, thread.annotation.page.url)) continue;
           threads.push(thread);
         }
@@ -715,7 +719,8 @@ async function createNote(paths: Layout, read: ThreadReader, key: Buffer | null 
   await mkdir(paths.scope, { recursive: true, mode: DIR_MODE });
   await mkdir(paths.staging, { recursive: true, mode: DIR_MODE });
   const seq = await reserveSeq(paths, input.id);
-  const annotation: Annotation = { ...input, schemaVersion: 1, seq };
+  const { priority, ...rest } = input;
+  const annotation: Annotation = { ...rest, ...priorityField(priority), schemaVersion: 1, seq };
   // Random: two computers that create the same note on a share can have the same pid.
   const staging = join(paths.staging, `${process.pid}-${input.id}-${randomBytes(4).toString("hex")}`);
   await mkdir(staging, { mode: DIR_MODE });
@@ -888,19 +893,22 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
       return removed;
     },
 
-    async editComment(id, comment) {
+    async editComment(id, comment, priority) {
       const thread = await read.get(id);
       if (!thread) return { kind: "not_found" };
       if (thread.resolution) return { kind: "already_resolved", thread };
       if (thread.annotation.undoes) return { kind: "locked", thread };
-      if (thread.annotation.comment === comment) return { kind: "edited", thread };
+      const { priority: before, ...rest } = thread.annotation;
+      const wanted = priorityField(priority ?? before);
+      if (rest.comment === comment && wanted.priority === before) return { kind: "edited", thread };
       const file = join(paths.note(id), "annotation.json");
       // The hashes already signed are reused: a capture or a note changed in the meantime is not signed here.
       const hashes = verifyNote(config.dispatchKey, await readJson(file), id);
       const next: Annotation = {
-        ...thread.annotation,
+        ...rest,
         comment,
-        revision: (thread.annotation.revision ?? 0) + 1,
+        ...wanted,
+        revision: (rest.revision ?? 0) + 1,
         updatedAt: new Date().toISOString() as IsoTime,
       };
       const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;

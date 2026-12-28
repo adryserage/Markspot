@@ -94,7 +94,11 @@ try {
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
   await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle");
-  const options = async () => (await flat(dom)).filter((n) => n.nodeName === "OPTION").map(textOf);
+  const options = async () => {
+    const nodes = await flat(dom);
+    const list = nodes.find((n) => classes(n).includes("menu-target-select"));
+    return nodes.filter((n) => n.nodeName === "OPTION" && n.parentId === list?.nodeId).map(textOf);
+  };
   const isOurs = (option: string) => option.startsWith(`${project} (`) && option.includes("Codex)");
   await until(async () => (await options()).some(isOurs));
   const shown = await options();

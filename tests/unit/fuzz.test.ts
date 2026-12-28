@@ -306,7 +306,7 @@ test("the host answers every damaged message and keeps running", async () => {
   const valid = [
     { type: "ping", requestId: 1 },
     { type: "create", requestId: 1, annotation, pngs: { zone: "", context: "" } },
-    { type: "edit", requestId: 1, id, comment: "x" },
+    { type: "edit", requestId: 1, id, comment: "x", priority: "blocker" },
     { type: "clear", requestId: 1, ids: [id], includeOpen: true },
     { type: "send", requestId: 1, ids: [id], url: "https://a.test/" },
     { type: "send", requestId: 1, ids: [id], url: "https://a.test/", to: "app", host: "h", dir: "aaaaaaaaaaaa", agent: "codex" },

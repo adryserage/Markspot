@@ -70,7 +70,11 @@ try {
   await until(async () => (await agent.list({ urlPrefix: site.url })).length === 1);
   await click(page, dom, (n) => classes(n).includes("menu-toggle"), "menu toggle");
 
-  const options = async () => (await flat(dom)).filter((n) => n.nodeName === "OPTION").map(textOf);
+  const options = async () => {
+    const nodes = await flat(dom);
+    const list = nodes.find((n) => classes(n).includes("menu-target-select"));
+    return nodes.filter((n) => n.nodeName === "OPTION" && n.parentId === list?.nodeId).map(textOf);
+  };
   const [a, b] = [`${NAME} (client-a)`, `${NAME} (client-b), agit sans demander`];
   await until(async () => (await options()).includes(b));
   const shown = await options();
@@ -83,7 +87,7 @@ try {
   assert.ok((await flat(dom)).map(textOf).some((text) => text.startsWith("Plusieurs sessions écoutent")), "the page asks which one");
   assert.equal(clientA() + clientB(), "", "nothing is sent without a choice");
 
-  const select = (await flat(dom)).find((n) => n.nodeName === "SELECT")!;
+  const select = (await flat(dom)).find((n) => classes(n).includes("menu-target-select"))!;
   await dom.send("DOM.focus", { nodeId: select.nodeId });
   for (let i = 0; i < shown.indexOf(b); i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Tab");
@@ -117,7 +121,7 @@ try {
   assert.ok(both.includes(claudeA) && both.includes(codexA), `one choice per agent: ${both.join(" | ")}`);
   const claudeOnly = (await flat(dom)).filter((n) => n.nodeName === "BUTTON").map(textOf).filter((text) => text === "Envoyer à Claude");
   assert.deepEqual(claudeOnly, [], "the send buttons say agent");
-  const list = (await flat(dom)).find((n) => n.nodeName === "SELECT")!;
+  const list = (await flat(dom)).find((n) => classes(n).includes("menu-target-select"))!;
   await dom.send("DOM.focus", { nodeId: list.nodeId });
   await page.keyboard.press("Home");
   for (let i = 0; i < both.indexOf(codexA); i++) await page.keyboard.press("ArrowDown");

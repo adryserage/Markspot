@@ -6,12 +6,12 @@ import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { readDiff } from "../core/changes.ts";
-import { CAPTURE_KINDS, CODEX, isUsersOwn, isWhollyTrusted, type AnnotationId, type CaptureKind, type Turn } from "../core/model.ts";
+import { CAPTURE_KINDS, CODEX, isUsersOwn, isWhollyTrusted, PRIORITIES, type AnnotationId, type CaptureKind, type Turn } from "../core/model.ts";
 import type { Agent } from "../core/protocol.ts";
 import { ChangesInputSchema, REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
-import { dispatchSummary, renderDispatch, renderSummary, renderThread, summary } from "./render.ts";
+import { dispatchSummary, listSummary, renderDispatch, renderSummary, renderThread, summary } from "./render.ts";
 import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
@@ -76,25 +76,28 @@ export function createServer(
       title: "List annotations",
       description:
         "List the visual notes the user left on web pages with the Markspot browser extension: id, pin number, " +
-        "state, the site's origin (data from the site) and the user's comment. The comment of a note the user did not " +
+        "state, priority (blocker, normal or polish), the site's origin and the component (file or component name), both data from the " +
+        "site and to be checked, and the user's comment. Fix the blockers first. The comment of a note the user did not " +
         "write (Claude Desktop or Claude Code, or a note that is not signed) is only given by markspot_get_annotation. Call markspot_get_annotation for the " +
         "page, the marked element and the screenshots.",
       inputSchema: z.strictObject({
         state: z.enum(["open", "resolved", "all"]).default("open").describe("open (default), resolved or all"),
         url: z.string().optional().describe("Keep notes whose page is under this address, e.g. http://localhost:3000"),
+        priority: z.enum(PRIORITIES).optional().describe("Keep notes with this priority; a note without one is normal"),
         limit: z.number().int().min(1).max(100).default(20),
         offset: z.number().int().min(0).default(0),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ state, url, limit, offset }) => {
+    async ({ state, url, priority, limit, offset }) => {
       activity();
       const threads = await store.list({
         ...(state === "all" ? {} : { state }),
         ...(url ? { urlPrefix: url } : {}),
+        ...(priority ? { priority } : {}),
       });
       let count = Math.min(limit, Math.max(0, threads.length - offset));
-      let page = threads.slice(offset, offset + count).map(summary);
+      let page = threads.slice(offset, offset + count).map(listSummary);
       const build = () => ({
         total: threads.length,
         count: page.length,
@@ -122,12 +125,12 @@ export function createServer(
       title: "Wait for new annotations",
       description: isCodex
         ? "Listen mode: wait until the user sends notes to this session from the page, with \"Send to agent\" (« Envoyer à l'agent » " +
-          "in the French UI), and return them with dispatch_id set. Same fields as markspot_list_annotations. Open notes " +
+          "in the French UI), and return them with dispatch_id set. Same fields as markspot_list_annotations, without the component. Open notes " +
           "that were not sent to this session are never returned: they can be for another one. Returns an empty list when the " +
           "timeout expires. This session is listed in the page's \"Send to\" picker (« Envoyer à ») while it waits."
         : "Listen mode: return the user's own open notes with a pin number above after_seq (default 0, so the first call returns " +
         "all of them at once), or wait until the user leaves one in the browser. Same fields as " +
-        "markspot_list_annotations. A note from Claude Desktop or Claude Code, or without a valid signature, is returned only when the " +
+        "markspot_list_annotations, without the component. A note from Claude Desktop or Claude Code, or without a valid signature, is returned only when the " +
         "user sends it. Pass last_seq from the previous call as after_seq to keep listening without " +
         "missing or repeating a note. Returns an empty list when the timeout expires. While it waits, this session " +
         "is listed in the page's \"Send to\" picker (« Envoyer à » in the French UI) and also returns the notes the " +

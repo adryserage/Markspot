@@ -120,6 +120,23 @@ test("host answers each request with its requestId, in order, and survives bad f
   ]);
 });
 
+test("an edit carries the priority to the store, one without it leaves it alone, an unknown one is refused", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received = collect(output);
+  const edits: unknown[][] = [];
+  const store = { ...fakeStore(), editComment: async (...args: unknown[]) => (edits.push(args), { kind: "edited" as const, thread }) };
+  const done = runHost(options(input, output, store));
+  const edit = { type: "edit", id: thread.annotation.id, comment: "x" };
+  input.write(frame({ ...edit, requestId: 1, priority: "blocker" }));
+  input.write(frame({ ...edit, requestId: 2 }));
+  input.write(frame({ ...edit, requestId: 3, priority: "urgent" }));
+  input.end();
+  assert.equal(await done, 0);
+  assert.deepEqual(edits, [[edit.id, "x", "blocker"], [edit.id, "x", undefined]]);
+  assert.deepEqual(received().map((m) => (m as { type: string }).type), ["edited", "edited", "rejected"]);
+});
+
 test("host pushes changes seen in the folder", async () => {
   const input = new PassThrough();
   const output = new PassThrough();

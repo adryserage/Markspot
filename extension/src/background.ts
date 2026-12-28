@@ -12,6 +12,8 @@ import {
   UNSIGNED_ID,
   messageCount,
   pageKeyOf,
+  priorityField,
+  priorityOf,
   redactUrl,
   sameSite,
   type Annotation,
@@ -211,6 +213,11 @@ function flushOutbox(): Promise<void> {
       threads.set(thread.annotation.id, thread);
       await removeFromOutbox(note.id);
       broadcast({ type: "note", note: hostView(thread) }, thread.annotation.page.url);
+      // An older host keeps the note without its priority, and does not say so.
+      if (priorityOf(thread.annotation) !== priorityOf(note)) {
+        await ready;
+        broadcast({ type: "notice", text: t("worker.priorityLost", { seq: thread.annotation.seq }) }, thread.annotation.page.url);
+      }
     }
   });
 }
@@ -512,6 +519,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         mark: strokes.length > 0 ? { ...mark, drawing: strokes } : mark,
         viewport: request.viewport,
         comment: request.comment.slice(0, 4000),
+        ...priorityField(request.priority),
         captures: capture.meta,
         ...(events.length > 0 ? { events } : {}),
       }), strokes.length > 0 ? (png) => burnStrokes(png, strokes) : undefined);
@@ -521,7 +529,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "saved", note };
     }
     case "edit": {
-      const queued = await afterFlush(() => editQueued(request.id, request.comment.slice(0, 4000)));
+      const queued = await afterFlush(() => editQueued(request.id, request.comment.slice(0, 4000), request.priority));
       if (queued === "resolved") return { ok: false, error: t("worker.reopenFirst") };
       // The copied text is no longer the note's text: the note is to be handled again.
       if (queued) {
@@ -530,13 +538,15 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         broadcast({ type: "note", note }, queued.page.url);
         return { ok: true, type: "edited", note };
       }
-      const reply = await host.request({ type: "edit", id: request.id, comment: request.comment.slice(0, 4000) });
+      const reply = await host.request({ type: "edit", id: request.id, comment: request.comment.slice(0, 4000), priority: request.priority });
       if (reply.type !== "edited") {
         return { ok: false, error: t(reply.type === "rejected" && reply.reason === "note already resolved" ? "worker.alreadyResolved" : "worker.refused") };
       }
       await forgetCopied([request.id]);
       threads.set(reply.thread.annotation.id, reply.thread);
       broadcast({ type: "note", note: hostView(reply.thread) }, reply.thread.annotation.page.url);
+      // An older host saves the comment, ignores the priority and does not say so.
+      if (priorityOf(reply.thread.annotation) !== request.priority) return { ok: false, error: t("worker.refusedUpdate") };
       return { ok: true, type: "edited", note: hostView(reply.thread) };
     }
     case "clear": {

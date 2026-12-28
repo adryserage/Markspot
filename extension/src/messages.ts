@@ -5,7 +5,7 @@ import type { Lang } from "../../src/core/i18n.ts";
 import type { Agent, PublicListener, SendTarget, WakeUp } from "../../src/core/protocol.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import type { PageEvent, ShownEvent } from "../../src/core/page-events.ts";
-import type { Annotation, AnnotationId, Mark, Rect, Resolution, Turn, Viewport, ViewportRect } from "../../src/core/model.ts";
+import type { Annotation, AnnotationId, Mark, Priority, Rect, Resolution, Turn, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
 
 /** A part of the window to cover in the capture, in CSS px. */
@@ -45,6 +45,7 @@ export type OverlayRequest =
       mark: Mark;
       viewport: Viewport;
       comment: string;
+      priority: Priority;
       /** Strokes drawn on the close-up, burned in by the service worker. */
       strokes: Stroke[];
       /** The page's errors and failed requests that the person leaves attached. */
@@ -52,7 +53,7 @@ export type OverlayRequest =
     }
   /** The errors and failed requests kept in the page that asks. */
   | { type: "events"; excerpts?: boolean; /** With excerpts: the numbers of the events of the box whose response is asked. */ ids?: number[] }
-  | { type: "edit"; id: AnnotationId; comment: string }
+  | { type: "edit"; id: AnnotationId; comment: string; priority: Priority }
   /** Removes these notes from this site: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; ids: AnnotationId[]; includeOpen: boolean }
   /** The person resolves the note by hand, or reopens it. */

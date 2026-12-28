@@ -4,8 +4,14 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ## Unreleased
 
+After the update, run `markspot install`.
+
 ### Added
 
+- A note can have a priority: "Blocker", "Normal" (the default) or "Polish", in the "New note" box or later with "Edit". Claude fixes the blockers first. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- "Group by" in the notes menu sorts the notes by page, priority or component, and "Send this group" sends only the open notes of a group. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- "Copy the summary for a PR" copies the resolved notes in Markdown, by component, without local addresses, absolute paths or known secrets. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- `markspot_list_annotations` gives the priority and the component of each note, and can keep one priority. ([#143](https://github.com/adryserage/Markspot/issues/143))
 - "Create a GitHub issue", in an open note's card and in the menu, opens a new tab with the issue already filled in: your comment, the page address, the element, its component and its styles. You read it there and submit it yourself. The covered close-up goes to the clipboard, ready to paste. Linear works too: paste the address of a team. The choice is kept for each site. The text goes to GitHub or Linear as soon as the tab opens, and the form says so. No new permission, no token. ([#145](https://github.com/adryserage/Markspot/issues/145))
 - Once the page is reloaded, Markspot checks each note that Claude or Codex resolved: the pin and the card say "Changed", "Nothing changed" or "Not found". The card lists the differences, next to "Reply", and "Check again" reads the element once more. No note is reopened on its own. ([#144](https://github.com/adryserage/Markspot/issues/144))
 - "Compare on the page", in the card of a resolved note, puts the capture "Before" over the element at its real size, with a slider or an adjustable transparency. ([#142](https://github.com/adryserage/Markspot/issues/142))
