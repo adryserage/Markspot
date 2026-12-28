@@ -127,7 +127,8 @@ const SENSITIVE_KEY = new RegExp(`${SECRET_KEY}|authorization|cookie|session|cre
 /** Short names, as words of their own: db_pass, smtpAuth, connect.sid, PHPSESSID; neither passed, author nor inside. */
 const SHORT_KEY = /\b(?:pin|pass|auth|sid|iban|(?:php)?sess ?id)\b|\baccess ?key/;
 /** STRIPE_KEY, a variable of the environment; neither PRIMARY_KEY nor DUPLICATE_KEY. */
-const ENV_KEY = /^(?!(?:\w*_)?(?:PRIMARY|FOREIGN|UNIQUE|DUP|DUPLICATE|INVALID|MISSING|UNKNOWN|PUBLIC|CACHE|SORT|PARTITION|ROW|GROUP|INDEX)_KEY$)[A-Z][A-Z\d_]*_KEY$/;
+export const ENV_NAME = "(?!(?:\\w*_)?(?:PRIMARY|FOREIGN|UNIQUE|DUP|DUPLICATE|INVALID|MISSING|UNKNOWN|PUBLIC|CACHE|SORT|PARTITION|ROW|GROUP|INDEX)_KEY\\b)[A-Z][A-Z\\d_]*_KEY(?!\\w)";
+const ENV_KEY = new RegExp(`^${ENV_NAME}$`);
 /** Does the name of a value announce a secret? \u0070assword is password, and a character that nobody sees does not count. */
 function isSensitiveKey(raw: string): boolean {
   const decoded = raw.replace(/(?<!\\)\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16)));

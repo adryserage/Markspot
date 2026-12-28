@@ -154,6 +154,7 @@ test("a cookie, the password of curl and a value between backticks are hidden, t
   for (const [secret, shown] of [
     ["Cookie: session=horse", "Cookie: …"], ["Cookie: a=horse; b=horse;c=horse", "Cookie: …"], ["Set-Cookie: sid=horse; HttpOnly", "Set-Cookie: …; HttpOnly"], ["curl -H 'Cookie: a=horse; b=horse' x", "curl -H 'Cookie: …' x"],
     ['{"cookie":"a=horse; b=a horse","x":1}', '{"cookie":…,"x":1}'], ['document.cookie = "a=horse"', "document.cookie = …"], ['Cookie: p={"t":"horse"}; b=horse', "Cookie: …"], ["**Cookie:** a=horse", "**Cookie:** …"],
+    ["STRIPE_KEY=horse", "STRIPE_KEY=…"], ["STRIPE_KEY='a horse' npm start", "STRIPE_KEY=… npm start"], ["`STRIPE_KEY=horse`", "`STRIPE_KEY=…`"], ['{"STRIPE_KEY": "horse"}', '{"STRIPE_KEY": …}'],
     ["curl -u nom:horse", "curl -u …"], ["`curl -s -u nom:horse https://example.com`", "`curl -s -u … https://example.com`"], ["curl -su 'nom:a horse'", "curl -su …"], ["curl --user=nom:horse", "curl --user=…"], ["curl https://example.com \\\n  -u nom:horse", "curl https://example.com \\ -u …"], ["curl -unom:horse", "curl -u…"], ["curl -u horse:", "curl -u …"],
     ["the password is `horse`", "the password is …"], ["the API key is now `a horse`", "the API key is now …"], ["le mot de passe est : `horse`", "le mot de passe est : …"], ["the access token is ``horse``", "the access token is …"],
   ] as const) {
@@ -163,7 +164,7 @@ test("a cookie, the password of curl and a value between backticks are hidden, t
   }
   for (const kept of [
     "the password is too short", "password reset", "the password is `required`", "le mot de passe est `null`", "the token is `--space-4`", "the token is `var(--ink-900)`", "the secret is out", "the password field is `<input>`",
-    "Cookie: le bandeau déborde", "cookie: SameSite=Lax manque", "the cookie banner", "docker run -u 1000:1000 app", "docker run --user app:app x", "curl -u nom", "curl puis z-index:1000",
+    "Cookie: le bandeau déborde", "cookie: SameSite=Lax manque", "the cookie banner", "docker run -u 1000:1000 app", "docker run --user app:app x", "curl -u nom", "curl puis z-index:1000", "PRIMARY_KEY=id", "CACHE_KEY=menu", "STRIPE_KEY manque",
   ]) assert.equal(lineOf("Voir", kept), `- Voir: ${kept}`);
 });
 
@@ -234,7 +235,7 @@ test("whatever surrounds them, no local address, absolute path nor secret gets o
 });
 
 test("a long hostile text is read quickly", () => {
-  for (const piece of ["https://a.b/?x=", "https://a.b/#%25", "password=\"a", "Bearer ", "'token", "/a A/", "C:\\a b", "'file:/", "fe80:", "127.1.", "a@", "(a", "Authorization: a ", "Authorization: a=", "Authorization: a = ", "Authorization: a ' ", "authorization: a; b=\"", "1.1:1/1 ", "https://a.b/c:1/d:22/", "authorization: a, ", "file:", "'file:a ", "1.1:1/", "cookie: a=", "cookie: \"a=", "a=b;", "cookie:", "curl ", "curl -u ", "-u a", "password is `", "ssh ", "ssh -a ", "-a a ", "ssh a@", "/Users/Jane Doe ", "/Users/J", " Doe", "-I/home/", "self.", "self.local.", "a.internal/"]) {
+  for (const piece of ["https://a.b/?x=", "https://a.b/#%25", "password=\"a", "Bearer ", "'token", "/a A/", "C:\\a b", "'file:/", "fe80:", "127.1.", "a@", "(a", "Authorization: a ", "Authorization: a=", "Authorization: a = ", "Authorization: a ' ", "authorization: a; b=\"", "1.1:1/1 ", "https://a.b/c:1/d:22/", "authorization: a, ", "file:", "'file:a ", "1.1:1/", "cookie: a=", "cookie: \"a=", "a=b;", "cookie:", "curl ", "curl -u ", "-u a", "A_KEY", "A_KEY=", "A_KEY='a ", "password is `", "ssh ", "ssh -a ", "-a a ", "ssh a@", "/Users/Jane Doe ", "/Users/J", " Doe", "-I/home/", "self.", "self.local.", "a.internal/"]) {
     const start = performance.now();
     lineOf(piece.repeat(4000 / piece.length), piece.repeat(4000 / piece.length));
     const ms = performance.now() - start;

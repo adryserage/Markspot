@@ -8,7 +8,7 @@ import { byUrgency, groupNotes } from "./groups.ts";
 import { t } from "./i18n.ts";
 import { excerpt } from "./markdown.ts";
 import { isQuestion, priorityOf, redactText, type Annotation, type Resolution, type Turn } from "./model.ts";
-import { MASK } from "./secrets.ts";
+import { ENV_NAME, MASK } from "./secrets.ts";
 import { UNSAFE } from "./source-hint.ts";
 
 interface SummedNote { annotation: Annotation; resolution: Resolution | null; turns?: Turn[] }
@@ -73,7 +73,9 @@ const CURL_USER = new RegExp(
 /** "The password is `…`". Neither a word of the code, nor a design token ("the token is `--space-4`"). */
 const TOLD_SECRET =
   /(?<name>(?:passw(?:or)?d|pwd|mdp|mot de passe|passphrase|passcode|secret|(?:api|private|access|secret)[-_ ]?key|cl[eé] (?:d['’])?(?:api|priv[eé]e|secr[eè]te)|(?:api|access|auth|bearer|refresh|session)[-_ ]token)\s+(?:is|was|est)(?:\s+(?:now|maintenant))?\s*:?\s*)(?<quote>`{1,3})(?!(?:null|undefined|true|false|required|optional|invalid|empty|hidden|requis|vide|invalide)`|--|var\(|<)[^`\n]+\k<quote>/giu;
-const hideNamedSecrets = (text: string): string => [COOKIE, CURL_USER, TOLD_SECRET, AUTHORIZATION, NAMED_SECRET].reduce((hidden, secret) => hidden.replace(secret, `$<name>${MASK}`), text);
+/** STRIPE_KEY=…, in capitals only. */
+const ENV_SECRET = new RegExp(`(?<name>(?<!\\w)${ENV_NAME}["'\`]?${GAP}*[:=]${GAP}*)(?!${MASK.replace(/[[\]]/g, "\\$&")})(?:"[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|\\S+?${WORD_END})`, "gu");
+const hideNamedSecrets = (text: string): string => [COOKIE, CURL_USER, TOLD_SECRET, ENV_SECRET, AUTHORIZATION, NAMED_SECRET].reduce((hidden, secret) => hidden.replace(secret, `$<name>${MASK}`), text);
 
 const PRIVATE_IP = "(?:(?:127|10)(?:\\.\\d{1,3}){3}|0\\.0\\.0\\.0|192\\.168(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2})";
 const LOCAL_NAME = "(?:[\\p{L}\\p{N}_-]+\\.)*(?:localhost|[\\p{L}\\p{N}_-]+\\.(?:local|lan|internal|home\\.arpa))";
