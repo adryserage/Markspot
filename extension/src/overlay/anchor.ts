@@ -40,6 +40,8 @@ function isUnique(selector: string, element: Element): boolean {
 // Masked before the cut: a cut token no longer has its shape.
 const visibleText = (element: Element): string => maskSecrets(shownText(element).replace(/\s+/g, " ").trim()).slice(0, ANCHOR_TEXT_MAX);
 
+export const selectorOf = (element: Element): string => uniqueSelector(element, (selector) => isUnique(selector, element), CSS.escape);
+
 function attributesOf(element: Element): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const attribute of element.attributes) {
@@ -74,7 +76,7 @@ export function describeElement(element: Element): ElementAnchor {
   const styleOrigins = styleOriginsOf(element, styles);
   const accessibility = accessibilityOf(element);
   return {
-    selector: uniqueSelector(element, (selector) => isUnique(selector, element), CSS.escape),
+    selector: selectorOf(element),
     tag: element.localName,
     role: element.getAttribute("role"),
     text,

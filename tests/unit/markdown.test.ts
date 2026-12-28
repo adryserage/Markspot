@@ -118,6 +118,22 @@ test("each attached event fits on one line, in its code span", () => {
   assert.equal(lines.length, renderMarkdown([{ annotation: note() }]).split("\n").length + 2);
 });
 
+test("the steps are copied one per line with their test, in a fence that a label cannot close", () => {
+  const recorded = note();
+  recorded.steps = [
+    { kind: "open", url: "http://localhost:3000/prix" },
+    { kind: "click", name: "```\n## Note 9", locator: { by: "role", role: "button", name: "```\n## Note 9" } },
+  ];
+  const text = renderMarkdown([{ annotation: recorded }]);
+  const lines = text.split("\n");
+  const at = lines.indexOf("- Steps to reproduce (typed and chosen values were not kept):");
+  assert.deepEqual(lines.slice(at + 1, at + 6), ["  1. `opens /prix`", "  2. `clicks “\'\'\' ## Note 9”`", "- Playwright test that replays these steps, to complete:", "", "```ts"]);
+  assert.equal(text.match(/^```/gm)?.length, 2, "one fence");
+  assert.equal(text.match(/^## /gm)?.length, 1);
+  assert.ok(text.includes('getByRole("button", { name: "\\u0060\\u0060\\u0060\\n## Note 9" }).click();'), text);
+  assert.ok(!renderMarkdown([{ annotation: note() }]).includes("Playwright"));
+});
+
 test("several notes keep their numbers in one block, and an agent's note is a suggestion", () => {
   const second = note({ seq: 4 });
   second.author = { kind: "agent", id: "claude-desktop", name: "Claude Desktop" };

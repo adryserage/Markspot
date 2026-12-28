@@ -86,6 +86,18 @@ Une taille qui n'a pas pu être lue le dit, par exemple quand l'élément a quit
 
 Certains changements ne sont pas vus, et la note ne peut pas le dire : une mise en page faite en JavaScript, un parent masqué à cette taille, une valeur en `em` ou en `%` dont la base change, et une page qui envoie un autre HTML aux téléphones.
 
+### Enregistrer les étapes d'un bug
+
+Quand un bug demande plusieurs gestes, ouvre le menu des notes et clique sur « Enregistrer les étapes ». Les panneaux s'effacent et une barre compte les étapes. Reproduis le bug, clique sur « Arrêter », puis marque ce qui ne va pas comme d'habitude. Alt+C arrête aussi l'enregistrement, par exemple quand une fenêtre de la page couvre la barre.
+
+Markspot garde les clics, les champs remplis, les choix dans une liste, Entrée, Échap, les formulaires envoyés et les pages ouvertes, 30 étapes au plus. Il ne garde pas ce que tu tapes ou choisis : dans la note, on lit : remplit « Ville » (valeur non gardée). Quand une requête échoue après une étape, l'étape dit laquelle.
+
+L'enregistrement continue quand une page du même site remplace celle-ci. Si l'onglet va sur un autre site, il s'arrête et l'icône Markspot le dit. Appuie sur Alt+C là, ou une fois revenu sur ton site : tes étapes sont gardées pour la prochaine note.
+
+La boîte « Nouvelle note » liste les étapes. « Retirer » en enlève une, de la note et du test. Claude et « Copier pour Claude » reçoivent la liste et un test Playwright qui la rejoue, avec `TODO` là où tu as tapé quelque chose et une dernière ligne à compléter avec ce qui devrait arriver. Markspot n'installe pas Playwright : le test sert à un projet qui l'utilise.
+
+Les cadres, l'intérieur des composants web, le survol, le glisser et le défilement ne sont pas enregistrés. Une requête échouée d'une page que tu as quittée pendant l'enregistrement n'est pas reliée à son étape.
+
 ### Dessiner sur la capture
 
 Tu dessines à la souris sur la capture de la boîte. Les outils :
@@ -347,7 +359,7 @@ Une session reçoit les envois de « Envoyer à Claude » de deux façons, décr
 Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand « Claude Desktop et Claude Code peuvent envoyer des notes » est coché (voir [Faire auditer un site par Claude](#faire-auditer-un-site-par-claude)) :
 
 - `markspot_list_annotations` : les notes, avec leur numéro, leur état, leur priorité, l'origine du site, le composant et le commentaire. Il peut ne garder qu'une priorité. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
-- `markspot_get_annotation` : une note complète, avec son auteur, tout son fil, la page, l'élément, les erreurs et requêtes jointes, avec les extraits de réponse que tu as laissés, et ses images, celles de ta dernière réponse s'il y en a une (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
+- `markspot_get_annotation` : une note complète, avec son auteur, tout son fil, la page, l'élément, les erreurs et requêtes jointes, avec les extraits de réponse que tu as laissés, les étapes enregistrées avec leur test Playwright, et ses images, celles de ta dernière réponse s'il y en a une (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
 - `markspot_resolve_annotation` : règle une note avec une réponse, qui rejoint le fil, et, si des fichiers ont changé, leurs diffs (`changes`). À chaque tour, la première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
 - `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond. Codex écoute avec cet outil.

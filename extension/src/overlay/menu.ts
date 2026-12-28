@@ -26,6 +26,8 @@ interface MenuActions {
   /** Resolves these notes; returns the ones that were resolved, and a message if some are missing. */
   resolveAll(notes: NoteView[]): Promise<{ done: NoteView[]; error: string | null }>;
   openExport(): Promise<string | null>;
+  /** Starts the recording of the steps: the menu leaves until it stops. */
+  record(): void;
   /** The "Setup" page, which says what to do and checks each step. */
   openSetup(): void;
   /** "Send to Claude"; returns the message to show, with choose: true when the person must pick a session. */
@@ -223,6 +225,7 @@ export class NotesMenu {
   #undoNotes: NoteView[] = [];
   #undoTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #panel = el("div", "menu-panel");
+  readonly #record = el("button", "ghost menu-record");
   readonly #views = el("div", "menu-views");
   readonly #viewButtons: Record<View, HTMLButtonElement> = { page: el("button", "menu-view"), site: el("button", "menu-view") };
   /** Outside the list, which is drawn again at each note received. */
@@ -285,7 +288,11 @@ export class NotesMenu {
       button.addEventListener("click", () => this.#show(view));
       this.#views.append(button);
     }
-    this.#panel.append(this.#install, this.actions.review.element, this.#views, this.#groupRow, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#copyRow, this.#copySummary, this.#clear, this.#clearAll, this.#confirm);
+    this.#record.type = "button";
+    this.#record.addEventListener("click", (e) => {
+      if (e.isTrusted) this.actions.record();
+    });
+    this.#panel.append(this.#record, this.#install, this.actions.review.element, this.#views, this.#groupRow, this.#list, this.#message, this.#targetRow, this.#sendInPanel, this.#copyRow, this.#copySummary, this.#clear, this.#clearAll, this.#confirm);
 
     this.#groupRow.append(this.#groupLabel, this.#groupSelect);
     this.#groupSelect.append(...GROUPINGS.map((by) => new Option("", by)));
@@ -381,6 +388,7 @@ export class NotesMenu {
     const labels: Array<[HTMLElement, Key]> = [
       [this.#quickSend, this.#sendKey],
       [this.#quickCopy, "copy.button"],
+      [this.#record, "menu.record"],
       [this.#copyJson, "copy.json"],
       [this.#refresh, "menu.refresh"],
       [this.#quickResolve, "menu.resolveAll"],

@@ -19,7 +19,8 @@ Quand tu annotes une page, Markspot enregistre :
 - quand tu réponds à Claude : ta réponse et deux nouvelles captures du même genre, prises au clic sur « Répondre », si l'élément est à l'écran. Les réponses de Claude sont gardées avec la note ;
 - sur un site en développement, le nom du composant et le chemin du fichier source que l'outil de build expose ;
 - si tu laisses « Joindre à la note » coché, les erreurs de console et les requêtes échouées de la page, listées dans la boîte de commentaire ;
-- si tu coches aussi « Joindre aussi les réponses en échec », les réponses qu'elle montre.
+- si tu coches aussi « Joindre aussi les réponses en échec », les réponses qu'elle montre ;
+- si tu cliques sur « Enregistrer les étapes », ce que tu fais dans la page jusqu'à l'arrêt de l'enregistrement, comme décrit plus bas.
 
 Quand Claude règle une note, Markspot garde aussi :
 
@@ -39,6 +40,16 @@ Les réponses des 5 dernières requêtes au statut 4xx ou 5xx restent aussi dans
 Rien n'est gardé avant que tu actives le mode annotation, sauf si tu le choisis : l'option « Écouter dès le chargement sur localhost » est éteinte par défaut. Allumée, elle écoute dès le début les pages de `localhost` et de l'adresse propre à cet ordinateur, dans les onglets où tu as déjà activé le mode annotation.
 
 Ces événements ne sortent de la page que lorsque tu ouvres la boîte de commentaire, qui les liste. Tu peux retirer chacun d'eux. « Joindre à la note » est coché par défaut sur `localhost` et décoché partout ailleurs ; décoché, aucun ne va dans la note. Les valeurs des paramètres d'adresse nommés comme un secret (`token`, `key`, `password`, `code`…) et les jetons de forme connue sont masqués, tout comme, dans un extrait, les valeurs JSON nommées comme un secret. Markspot ne peut pas reconnaître tous les secrets, et une réponse peut contenir des données personnelles, comme un nom ou un courriel : lis la liste et les extraits avant d'enregistrer.
+
+### Étapes enregistrées
+
+Markspot n'enregistre tes étapes qu'après un clic sur « Enregistrer les étapes » dans son menu. Une barre avec un point rouge reste dans la page pendant l'enregistrement. Il s'arrête quand tu cliques sur « Arrêter » ou appuies sur Alt+C, après 30 étapes, quand l'onglet va sur un autre site, ou quand tu fermes l'onglet ou le navigateur.
+
+Une étape est un clic, un champ rempli, un choix dans une liste, la touche Entrée ou Échap, un formulaire envoyé, ou une page qui s'ouvre. Markspot garde le genre d'étape, le nom de l'élément (son étiquette ou son texte), un moyen de le retrouver dans la page, et l'adresse de chaque page. Seule la première adresse garde ses paramètres, masqués comme plus haut. Si une requête a échoué après une étape, l'étape porte aussi la méthode, l'adresse sans ses paramètres et le statut de la première.
+
+Markspot n'enregistre jamais ce que tu tapes, l'option que tu choisis dans une liste, ni aucune autre touche. Mais un nom vient de la page : si la page répète ce que tu as tapé, sur un bouton « Supprimer Paris » ou dans le chemin d'une adresse, ce texte est dans l'étape.
+
+Les étapes restent dans la mémoire du navigateur, pour cet onglet, afin de te suivre de page en page sur le même site. La boîte de commentaire les liste, et tu peux retirer chacune d'elles : une étape retirée n'est ni dans la note, ni dans le test qui en est tiré. Celles qui restent sont enregistrées dans la note. La copie du navigateur est supprimée quand tu enregistres la note, fermes le mode annotation, ou fermes l'onglet ou le navigateur.
 
 ## Où vont les données
 

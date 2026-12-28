@@ -4,10 +4,11 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## Non publié
 
-Après la mise à jour, lance `markspot install`.
+Après la mise à jour, lance `markspot install` : un ancien programme local accepte une note avec des étapes, mais les retire.
 
 ### Ajouts
 
+- « Enregistrer les étapes », dans le menu des notes, enregistre ce qui mène à un bug : clics, champs remplis, choix, Entrée, Échap, formulaires envoyés et pages ouvertes, 30 étapes au plus, d'une page à l'autre du même site. Ce que tu tapes ou choisis n'est jamais gardé. La boîte « Nouvelle note » liste les étapes, et tu peux retirer chacune d'elles. Claude et « Copier pour Claude » reçoivent la liste et un test Playwright à compléter. ([#148](https://github.com/adryserage/Markspot/issues/148))
 - Lie une note à un ticket GitHub ou Linear depuis sa fiche. Si tu actives la synchronisation pour le site, la réponse est ajoutée une fois au ticket quand la note est réglée, et la fiche montre si le ticket est fermé et ses derniers commentaires. Éteint par défaut. GitHub passe par `gh` ; pour Linear, lance `markspot linear login`. ([#149](https://github.com/adryserage/Markspot/issues/149))
 - « Revue de design », dans le menu des notes, encadre les éléments de la page dont une couleur, une taille de texte, un `padding`, une `margin`, un `gap` ou un arrondi est écrit en dur alors qu'une variable de `:root` a la même valeur, ou une valeur proche. Les écarts sont groupés par règle CSS, et un clic ouvre une note déjà remplie, à relire avant de l'enregistrer. Rien ne change dans la page. ([#147](https://github.com/adryserage/Markspot/issues/147))
 - Une note peut avoir une priorité : « Bloquante », « Normale » (par défaut) ou « Finition », dans la boîte « Nouvelle note » ou après coup avec « Modifier ». Claude règle les bloquantes d'abord. ([#143](https://github.com/adryserage/Markspot/issues/143))

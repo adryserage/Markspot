@@ -86,6 +86,18 @@ A size that could not be read says so, for example when the element left the pag
 
 Some changes are not seen, and the note cannot tell: a layout made by JavaScript, a parent hidden at that size, a value in `em` or `%` whose base changes, and a page that serves other HTML to phones.
 
+### Recording the steps of a bug
+
+When a bug takes several actions, open the notes menu and click "Record the steps". The panels go away and a bar counts the steps. Reproduce the bug, click "Stop", then mark what is wrong as usual. Alt+C stops the recording too, for example when a dialog of the page covers the bar.
+
+Markspot keeps clicks, fields filled in, choices in a list, Enter, Escape, forms sent and pages opened, 30 steps at most. It does not keep what you type or choose: the note says "fills “City” (value not kept)". When a request fails after a step, the step says which one.
+
+The recording goes on when a page of the same site replaces this one. If the tab goes to another site, it stops and the Markspot icon says so. Press Alt+C there or back on your site: your steps are kept for the next note.
+
+The "New note" box lists the steps. "Remove" takes one out, of the note and of the test. Claude and "Copy for Claude" get the list and a Playwright test that replays it, with `TODO` where you typed something and a last line to complete with what should happen. Markspot does not install Playwright: the test is for a project that uses it.
+
+Frames, the inside of web components, hovering, dragging and scrolling are not recorded. A failed request of a page you left during the recording is not linked to its step.
+
 ### Drawing on the screenshot
 
 You draw on the box's screenshot with the mouse. The tools:
@@ -349,7 +361,7 @@ A session receives "Send to Claude" dispatches in two ways, described in [Sendin
 The `markspot` MCP server gives Claude five tools, and three more when "Claude Desktop and Claude Code can send notes" is checked (see [Review a site with Claude](#review-a-site-with-claude)):
 
 - `markspot_list_annotations`: the notes, with their number, state, priority, the site's origin, the component and the comment. It can keep one priority only. The comment of a note you did not write (Claude Desktop or Claude Code, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
-- `markspot_get_annotation`: one full note, with its author, its whole thread, the page, the element, the attached errors and failed requests, with the excerpts of responses you left, and its screenshots, those of your last reply if there is one (a note from Claude Desktop or Claude Code can have none);
+- `markspot_get_annotation`: one full note, with its author, its whole thread, the page, the element, the attached errors and failed requests, with the excerpts of responses you left, the recorded steps with their Playwright test, and its screenshots, those of your last reply if there is one (a note from Claude Desktop or Claude Code can have none);
 - `markspot_resolve_annotation`: resolves a note with a reply, which joins the thread, and, when files changed, their diffs (`changes`). In each round the first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
 - `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command. Codex listens with it.

@@ -4,10 +4,11 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ## Unreleased
 
-After the update, run `markspot install`.
+After the update, run `markspot install`: an older local program takes a note with steps but drops them.
 
 ### Added
 
+- "Record the steps", in the notes menu, records what leads to a bug: clicks, fields filled in, choices, Enter, Escape, forms sent and pages opened, 30 steps at most, across the pages of the same site. What you type or choose is never kept. The "New note" box lists the steps, and you can remove each one. Claude and "Copy for Claude" get the list and a Playwright test to complete. ([#148](https://github.com/adryserage/Markspot/issues/148))
 - Link a note to a GitHub or Linear issue from its card. If you turn the sync on for the site, the reply is added to the issue once when the note is resolved, and the card shows whether the issue is closed and its last comments. Off by default. GitHub goes through `gh`; for Linear, run `markspot linear login`. ([#149](https://github.com/adryserage/Markspot/issues/149))
 - "Design review", in the notes menu, outlines the elements of the page whose color, text size, padding, margin, gap or corner radius is hard-coded although a variable of `:root` has the same value, or a close one. The results are grouped by CSS rule, and a click opens a filled note for you to read before you save it. Nothing changes in the page. ([#147](https://github.com/adryserage/Markspot/issues/147))
 - A note can have a priority: "Blocker", "Normal" (the default) or "Polish", in the "New note" box or later with "Edit". Claude fixes the blockers first. ([#143](https://github.com/adryserage/Markspot/issues/143))

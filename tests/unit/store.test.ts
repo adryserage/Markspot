@@ -134,6 +134,32 @@ test("a long excerpt is whole in a signed note, and left out of a note changed b
   assert.equal((await kept()).excerpt, "[left out: too long for a note that is not signed]");
 });
 
+test("a note without steps reads as before, a malformed list does not refuse the note, and no typed value reaches the file", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const withSteps = (steps: unknown) => NewAnnotationSchema.parse({ ...newAnnotation(), steps }) as unknown as NewAnnotation;
+  const fileOf = (id: string) => readFile(join(cfg.dataDir, "local", id, "annotation.json"), "utf8");
+  const kept = [
+    { kind: "open", url: "http://localhost:3000/prix" },
+    { kind: "fill", name: "Courriel", locator: { by: "label", name: "Courriel" } },
+  ];
+  const note = withSteps(kept.map((step) => ({ ...step, value: "typed-secret", at: 12 })));
+  await store.create(note, pngs);
+  const file = await fileOf(note.id);
+  assert.deepEqual(JSON.parse(file).steps, kept);
+  assert.ok(!file.includes("typed-secret"));
+  const read = await (await openAgentStore(cfg)).get(note.id);
+  assert.deepEqual(read?.annotation.steps, kept);
+  assert.equal(read?.verified, true);
+
+  for (const steps of [undefined, null, "x", {}, [], [null, { kind: "open" }, { kind: "other" }]]) {
+    const plain = withSteps(steps);
+    await store.create(plain, pngs);
+    assert.ok(!("steps" in JSON.parse(await fileOf(plain.id))), "no field without a step");
+    assert.equal((await store.get(plain.id))?.annotation.steps, undefined);
+  }
+});
+
 test("clear removes matching notes once", async () => {
   const cfg = await config();
   const host = await openHostStore(cfg);

@@ -8,6 +8,7 @@ import { cleanPageEvents } from "./page-events.ts";
 import { MAX_CHANGES, MAX_DIFF_CHARS, isProjectPath, readDiff } from "./changes.ts";
 import { cleanSourceHint } from "./source-hint.ts";
 import { cleanScreens } from "./screens.ts";
+import { cleanSteps } from "./steps.ts";
 import { cleanStyleOrigins } from "./style-origin.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
@@ -107,6 +108,11 @@ export const NewAnnotationSchema = z.object({
   events: z.unknown().optional().transform((raw) => {
     const events = cleanPageEvents(raw);
     return events.length > 0 ? events : undefined;
+  }),
+  // The same for the steps.
+  steps: z.unknown().optional().transform((raw) => {
+    const steps = cleanSteps(raw);
+    return steps.length > 0 ? steps : undefined;
   }),
   undoes: z.object({ id: AnnotationIdSchema, resolvedAt: z.iso.datetime() }).optional(),
 });

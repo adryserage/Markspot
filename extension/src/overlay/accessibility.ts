@@ -121,7 +121,7 @@ function readText(elements: Iterable<Element>, { inside = false, named }: { insi
       else if (!VALUELESS_INPUTS.has(type)) withheld = true;
       return;
     }
-    const gap = /^(?:inline|contents)/.test(style.display) ? "" : " ";
+    const gap = style.display === "inline" && element.localName !== "br" ? "" : " ";
     add(gap);
     // A hidden element gives no name, but something inside it can be shown again.
     if (!shown || !visitName(element, follow)) visitInside(element, hidden, follow, shown);

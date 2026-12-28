@@ -6,6 +6,7 @@ import type { Agent, PublicListener, SendTarget, WakeUp } from "../../src/core/p
 import type { SetupState } from "../../src/core/setup.ts";
 import type { TicketView } from "../../src/core/ticket.ts";
 import type { PageEvent, ShownEvent } from "../../src/core/page-events.ts";
+import type { RecordedStep, Step } from "../../src/core/steps.ts";
 import type { Annotation, AnnotationId, Mark, Priority, Rect, Resolution, Turn, Viewport, ViewportRect } from "../../src/core/model.ts";
 import type { MaskReason } from "../../src/core/secrets.ts";
 
@@ -51,7 +52,16 @@ export type OverlayRequest =
       strokes: Stroke[];
       /** The page's errors and failed requests that the person leaves attached. */
       events: PageEvent[];
+      /** The recorded steps that the person leaves in the list. */
+      steps: Step[];
     }
+  /** The steps recorded in this tab, so that they outlive the page. recording: false once stopped, until the next note. */
+  | { type: "keepSteps"; steps: RecordedStep[]; recording: boolean }
+  /** The recording ends: links the failed requests of the page to the steps, and gives them back. */
+  | { type: "stopSteps"; steps: RecordedStep[] }
+  /** The steps kept for this tab, and whether the recording goes on. */
+  | { type: "steps" }
+  | { type: "clearSteps" }
   /** The errors and failed requests kept in the page that asks. */
   | { type: "events"; excerpts?: boolean; /** With excerpts: the numbers of the events of the box whose response is asked. */ ids?: number[] }
   | { type: "edit"; id: AnnotationId; comment: string; priority: Priority }
@@ -124,6 +134,7 @@ export type OverlayReply =
   | { ok: true; type: "saved"; note: NoteView }
   /** fromLoad: kept since the page started to load, not only since Alt+C. */
   | { ok: true; type: "events"; events: ShownEvent[]; fromLoad: boolean }
+  | { ok: true; type: "steps"; steps: RecordedStep[]; recording: boolean }
   | { ok: true; type: "edited"; note: NoteView }
   /** error: only some were cleared (ids says which). */
   | { ok: true; type: "cleared"; ids: AnnotationId[]; error?: string }

@@ -11,6 +11,7 @@ import { isQuestion, type Annotation, type Author, type Resolution, type Turn } 
 import { describePageEvent } from "./page-events.ts";
 import { describeScreen } from "./screens.ts";
 import type { SourceHint } from "./source-hint.ts";
+import { describeSteps, playwrightTest } from "./steps.ts";
 import { describeStyleOrigin, type StyleOrigin } from "./style-origin.ts";
 
 /** The styles that say something: neither empty, nor left at their neutral value. */
@@ -56,7 +57,7 @@ function renderMessage({ author, text }: { author: Author; text: string }): stri
 }
 
 function renderNote({ annotation, resolution, turns = [], omittedTurns = 0, incompleteTurns }: CopiedNote): string {
-  const { seq, author, page, comment, mark, viewport, events = [] } = annotation;
+  const { seq, author, page, comment, mark, viewport, events = [], steps } = annotation;
   const { selector, text, tag, attributes, styles, sourceHint, styleOrigins, screens, accessibility } = mark.anchor;
   const attributeList = Object.entries(attributes).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(" ");
   const lines = [`${elementLine(selector)} (${code(`<${tag}>`)})${text ? `, ${t("copy.text")} ${code(text)}` : ""}`];
@@ -72,6 +73,8 @@ function renderNote({ annotation, resolution, turns = [], omittedTurns = 0, inco
   if (viewport) lines.push(`- ${t("copy.screen")} ${viewport.width}×${viewport.height}`);
   if (screens) lines.push(`- ${t("copy.screens")}`, ...screens.map((screen) => `  - ${code(describeScreen(screen))}`));
   for (const event of events) lines.push(`- ${t(event.kind === "console" ? "copy.console" : "copy.network")} ${code(describePageEvent(event, page.url))}`);
+  // In the code, a text of the page cannot hold a backtick (quote): it cannot close the fence.
+  if (steps) lines.push(`- ${t("copy.steps")}`, ...describeSteps(steps).map((line, i) => `  ${i + 1}. ${code(line)}`), `- ${t("copy.test")}`, "", "```ts", playwrightTest(seq, steps), "```");
   // An agent may have copied a text from the page: its note is a suggestion, not a request.
   // Its text fits on one line: it cannot imitate another note.
   const byAgent = author.kind === "agent";

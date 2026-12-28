@@ -6,6 +6,26 @@ import { t } from "../../../src/core/i18n.ts";
 import { describePageEvent, isLocalHost, withExcerpts, type PageEvent } from "../../../src/core/page-events.ts";
 import type { OverlayReply } from "../messages.ts";
 
+function removeButton(text: string, remove: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "ghost";
+  button.textContent = text;
+  button.addEventListener("click", (e) => {
+    if (e.isTrusted) remove();
+  });
+  return button;
+}
+
+/** One line of a list, with the button that takes it out. */
+export function removableRow(line: string, onRemove: () => void): HTMLLIElement {
+  const row = document.createElement("li");
+  const text = document.createElement("code");
+  text.textContent = line;
+  row.append(text, removeButton(t("overlay.removeEvent"), onRemove));
+  return row;
+}
+
 export class EventsField {
   readonly element = document.createElement("div");
   readonly #attach = document.createElement("input");
@@ -48,30 +68,15 @@ export class EventsField {
       label.hidden = list.hidden = this.#events.length === 0;
       excerptLabel.hidden = problem.hidden = !this.#events.some((event) => event.kind === "request" && event.status !== null && event.status >= 400);
     };
-    const removeButton = (text: string, remove: () => void) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ghost";
-      button.textContent = text;
-      button.addEventListener("click", (e) => {
-        if (!e.isTrusted) return;
-        remove();
-        onRemove();
-      });
-      return button;
-    };
     const rows = new Map<PageEvent, HTMLElement>();
     for (const event of this.#events) {
-      const row = document.createElement("li");
-      const text = document.createElement("code");
-      text.textContent = describePageEvent(event, location.href, t("overlay.requestFailed"));
-      const remove = removeButton(t("overlay.removeEvent"), () => {
+      const row = removableRow(describePageEvent(event, location.href, t("overlay.requestFailed")), () => {
         this.#events = this.#events.filter((other) => other !== event);
         this.#excerpts.delete(event);
         row.remove();
         update();
+        onRemove();
       });
-      row.append(text, remove);
       rows.set(event, row);
       list.append(row);
     }
@@ -96,6 +101,7 @@ export class EventsField {
         refused.add(event);
         this.#excerpts.delete(event);
         row.remove();
+        onRemove();
       }));
       rows.get(event)!.append(row);
       this.#excerpts.set(event, { text, row });

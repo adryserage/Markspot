@@ -7,6 +7,7 @@ import type { SourceHint } from "./source-hint.ts";
 import type { ScreenStyles } from "./screens.ts";
 import type { StyleOrigin } from "./style-origin.ts";
 import type { Stroke } from "./drawing.ts";
+import type { Step } from "./steps.ts";
 import { MASK, maskBearer, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
 // See docs/conception.md for the role of each field.
 
@@ -133,6 +134,8 @@ export interface NewAnnotation {
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
   /** Console errors and failed requests that the person attached. Page data. */
   events?: PageEvent[];
+  /** How to get to the problem, as the person recorded it. No typed value. Names and addresses are page data. */
+  steps?: Step[];
   /** The person asks to undo this fix: a note, and the resolution whose diff was on screen. Such a request cannot be edited. */
   undoes?: { id: AnnotationId; resolvedAt: IsoTime };
 }
