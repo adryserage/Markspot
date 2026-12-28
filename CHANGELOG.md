@@ -23,7 +23,7 @@ After the update, run `markspot install`.
 
 ### Changed
 
-- No more limit on the length of a comment, a reply or a message, for you and for Claude: they stopped at 4,000 characters, sometimes without a word. A very long note reaches Claude in several parts, and a long thread shows whole in its card. ([#181](https://github.com/adryserage/Markspot/issues/181))
+- No more limit on the length of a comment, a reply or a message, for you and for Claude: they stopped at 4,000 characters, sometimes without a word. A very long note reaches Claude in several parts, and a long thread shows whole in its card. Update Markspot on every computer that shares your notes folder: an older one does not show a note with a comment over 4,000 characters. ([#181](https://github.com/adryserage/Markspot/issues/181))
 
 ### Fixed
 

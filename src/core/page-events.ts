@@ -21,7 +21,7 @@ const TEXT_MAX = 1000;
 /** All the events together, as Claude reads them. */
 const TOTAL_MAX = 20_000;
 export const EXCERPTS_MAX = 5;
-/** The masking takes about 4 s for each MB. A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
+/** As the page received it: the masking takes about 4 s for each MB. A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
 export const BODY_MAX = 1024 * 1024;
 /** What is read of a text before the masking: a huge one is not worth the time. */
 export const RAW_MAX = 10_000;
@@ -51,19 +51,37 @@ function cleanText(raw: string): string {
   return redactText(lines.filter(Boolean).join("\n")).trim();
 }
 
-/** The last excerpts cleaned, by what they were cleaned from: a long one is not masked again each time its note is read. */
+/** The excerpts cleaned lately, by what they were cleaned from, the last used at the end: a long one is not masked again each time its note is read. */
 const cleaned = new Map<string, string>();
-const CLEANED_MAX = 10;
+/** In characters, all together. */
+const CLEANED_MAX = 32 * 1024 * 1024;
+let cleanedSize = 0;
 
-function cleanExcerpt(raw: unknown): string {
-  if (typeof raw !== "string" || raw.length > BODY_MAX) return "";
-  let text = cleaned.get(raw);
-  if (text === undefined) {
-    text = maskExcerpt(raw);
-    // Cleaned twice, it is the same.
-    cleaned.set(raw, text).set(text, text);
-    for (const old of [...cleaned.keys()].slice(0, -CLEANED_MAX)) cleaned.delete(old);
+function remember(raw: string, text: string): void {
+  if (cleaned.delete(raw)) cleanedSize -= raw.length;
+  cleaned.set(raw, text);
+  cleanedSize += raw.length;
+  for (const old of cleaned.keys()) {
+    if (cleanedSize <= CLEANED_MAX) break;
+    cleaned.delete(old);
+    cleanedSize -= old.length;
   }
+}
+
+/** Events read from a note that this person's computers signed: they were cleaned before the signature. */
+const signed = new WeakSet<object>();
+export function trustEvents(raw: unknown): void {
+  if (Array.isArray(raw)) for (const event of raw) if (typeof event === "object" && event !== null) signed.add(event);
+}
+
+function cleanExcerpt(item: { excerpt?: unknown }): string {
+  const { excerpt: raw } = item;
+  if (typeof raw !== "string") return "";
+  if (signed.has(item)) return raw;
+  const text = cleaned.get(raw) ?? maskExcerpt(raw);
+  remember(raw, text);
+  // Cleaned twice, it is the same.
+  if (text !== raw) remember(text, text);
   return text;
 }
 
@@ -125,8 +143,13 @@ function cleanEvent(raw: unknown): PageEvent | null {
  */
 export const cleanPageEvents = (raw: unknown): PageEvent[] => cleanAll(raw).map(({ event }) => event);
 
-/** The same, with the number that the page's script gave to each one: never for a note. */
-export const cleanShownEvents = (raw: unknown): ShownEvent[] => cleanAll(raw).map(({ event, id }) => (Number.isSafeInteger(id) ? { ...event, id: id as number } : event));
+/** The same for what comes from the page, with the number that its script gave to each one: never for a note. The masking can make an excerpt longer: its limit counts here only. */
+export const cleanShownEvents = (raw: unknown): ShownEvent[] => cleanAll(Array.isArray(raw) ? raw.map(withinLimit) : raw).map(({ event, id }) => (Number.isSafeInteger(id) ? { ...event, id: id as number } : event));
+
+function withinLimit(item: unknown): unknown {
+  const text: unknown = (item as { excerpt?: unknown } | null)?.excerpt;
+  return typeof text === "string" && text.length > BODY_MAX ? { ...(item as object), excerpt: "" } : item;
+}
 
 function cleanAll(raw: unknown): { event: PageEvent; id: unknown }[] {
   if (!Array.isArray(raw)) return [];
@@ -140,7 +163,7 @@ function cleanAll(raw: unknown): { event: PageEvent; id: unknown }[] {
     if (room < 0) break;
     // One without an excerpt counts too: it is among the last ones.
     if (event.kind === "request" && event.status !== null && event.status >= 400 && failed++ < EXCERPTS_MAX) {
-      const excerpt = cleanExcerpt((item as { excerpt?: unknown }).excerpt);
+      const excerpt = cleanExcerpt(item as { excerpt?: unknown });
       if (excerpt) event.excerpt = excerpt;
     }
     kept.unshift({ event, id: (item as { id?: unknown }).id });

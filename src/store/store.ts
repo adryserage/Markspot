@@ -49,6 +49,7 @@ import type {
 import { CAPTURE_KINDS, LOCAL_SCOPE, LOCAL_USER, isWhollyTrusted, priorityField, priorityOf, redactUrl, stateOf, underUrl } from "../core/model.ts";
 import { consumedDirOf, currentPlatform, pathsFor, ticketsDirOf } from "../core/paths.ts";
 import { agentOf, type Agent, type WakeUp } from "../core/protocol.ts";
+import { trustEvents } from "../core/page-events.ts";
 import { AnnotationSchema, FeaturesSchema, ListeningSchema, ResolutionSchema, SettingsSchema, TURNS_MAX, TicketClaimSchema, TicketConsentSchema, TicketLinkSchema, TicketTrySchema, TurnSchema, parseAnnotationId, scopeDir } from "../core/schema.ts";
 import type { PublicListener } from "./dispatch.ts";
 import { isTicketMark, optionSigned, replyTicket, resolutionSigned, sha256, signNote, signOption, signReply, signResolution, signTicketAccount, signTicketLink, signTicketSent, ticketLinkSigned, ticketMark, ticketSent, verifyNote, type AnswerTicket, type PngHashes } from "./integrity.ts";
@@ -328,6 +329,8 @@ async function readTurns(paths: Layout, id: AnnotationId, key: Buffer | null | u
 async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | undefined): Promise<Thread | null> {
   const rawAnnotation = await readJson(join(paths.note(id), "annotation.json"));
   if (rawAnnotation === undefined) return null;
+  const verified = verifyNote(key, rawAnnotation, id) !== null;
+  if (verified) trustEvents((rawAnnotation as { events?: unknown }).events);
   const annotation = AnnotationSchema.safeParse(rawAnnotation);
   if (!annotation.success) {
     process.stderr.write(`markspot: skipped unreadable note ${id}\n`);
@@ -343,7 +346,7 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
     resolution: resolution && resolutionOf(resolution, resolutionSigned(key, id, rawResolution)),
     turns: turns.filter((turn) => !isCopyOf(turn, resolution)),
     ...(incomplete ? { incompleteTurns: true as const } : {}),
-    verified: verifyNote(key, rawAnnotation, id) !== null,
+    verified,
   };
 }
 

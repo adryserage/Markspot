@@ -210,6 +210,12 @@ function flushOutbox(): Promise<void> {
       if (queuedResolution && !thread.resolution) {
         const resolved = await host.request({ type: "resolve", id: note.id, reply: queuedResolution.reply }).catch(() => null);
         if (resolved === null || turn !== hostTurn) return; // host gone: the note stays queued with its resolution
+        if (resolved.type === "rejected" && resolved.reason === "invalid message") {
+          // Too long for this older host: the resolution is only here, so the note stays queued with it.
+          await ready;
+          broadcast({ type: "notice", text: t("worker.noteTooNew", { seq: note.seq }) }, note.page.url);
+          continue;
+        }
         if (resolved.type === "resolved") thread = resolved.thread;
         else {
           // Older host that refuses: the note goes as open, and we say so instead of staying silent.

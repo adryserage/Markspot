@@ -39,7 +39,7 @@ export function ticketComment(author: { kind: "user" | "agent"; name: string }, 
   // The person's own name on this computer is only "local".
   const whole = redactText(author.kind === "agent" ? `${author.name.replace(/\s+/g, " ")}: ${reply}` : reply);
   // A ticket that refuses it would never get the answer. The whole text stays in the note.
-  const text = whole.length > REPLY_ON_TICKET ? `${whole.slice(0, REPLY_ON_TICKET)}\n[…] The answer is too long for a comment: the rest is in the note.` : whole;
+  const text = whole.length > REPLY_ON_TICKET ? `${whole.slice(0, REPLY_ON_TICKET).replace(/[\uD800-\uDBFF]$/, "")}\n[…] The answer is too long for a comment: the rest is in the note.` : whole;
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
   const fence = "`".repeat(longest + 1);
   return `${fence}text\n${text}\n${fence}`;

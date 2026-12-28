@@ -23,7 +23,7 @@ Après la mise à jour, lance `markspot install`.
 
 ### Changements
 
-- Plus aucune limite de longueur pour un commentaire, une réponse ou un message, pour toi comme pour Claude : ils s'arrêtaient à 4 000 caractères, parfois sans le dire. Une très longue note arrive à Claude en plusieurs parties, et un long fil s'affiche entier dans sa fiche. ([#181](https://github.com/adryserage/Markspot/issues/181))
+- Plus aucune limite de longueur pour un commentaire, une réponse ou un message, pour toi comme pour Claude : ils s'arrêtaient à 4 000 caractères, parfois sans le dire. Une très longue note arrive à Claude en plusieurs parties, et un long fil s'affiche entier dans sa fiche. Mets Markspot à jour sur chaque ordinateur qui partage ton dossier de notes : une ancienne version ne montre pas une note dont le commentaire dépasse 4 000 caractères. ([#181](https://github.com/adryserage/Markspot/issues/181))
 
 ### Corrections
 
