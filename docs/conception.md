@@ -49,7 +49,7 @@ Who writes what:
 | `local/<id>/resolution.json` | an MCP server | once, exclusive `link()`; the first one wins |
 | `local/<id>/ticket.json` | host | link to an issue, signed; replaced by `rename` when the person changes it. A computer follows it only if the same link is in its own `tickets/links/`, next to the key: a file of the share cannot say which link is the last one |
 | `local/<id>/ticket-<mark>.<n>.json` | host | exclusive `link()` before a reply is added to the issue, then replaced with the account that adds it (signed, not named), then once it is there. A try that has not moved for 10 minutes, timed by the computer that looks at it, is followed by the next number, after a search on the issue. Its owner checks that it is still the last one before it adds anything |
-| `tickets/` next to the key | host, `markspot linear` | never in the share: one file for each site turned on, link made here and try seen, so nobody writes again what another process just changed |
+| `tickets/` next to the key | host, `markspot linear` | never in the share: one file for each site turned on, link made here, try seen, and answer seen, gone or added, so nobody writes again what another process just changed |
 | deletion of `local/<id>/` | an MCP server (`clear`) | `rename` to `.trash/`, then erased |
 
 ## Types (src/core/model.ts)

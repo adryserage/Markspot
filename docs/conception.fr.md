@@ -49,7 +49,7 @@ Qui écrit quoi :
 | `local/<id>/resolution.json` | un MCP | une fois, `link()` exclusif ; le premier gagne |
 | `local/<id>/ticket.json` | hôte | lien vers un ticket, signé ; remplacé par `rename` quand la personne le change. Un ordinateur ne le suit que si le même lien est dans son propre `tickets/links/`, à côté de la clé : un fichier du partage ne peut pas dire quel lien est le dernier |
 | `local/<id>/ticket-<marque>.<n>.json` | hôte | `link()` exclusif avant d'ajouter une réponse au ticket, puis remplacé avec le compte qui l'ajoute (signé, pas nommé), puis une fois qu'elle y est. Un essai qui n'a pas bougé depuis 10 minutes, comptées par l'ordinateur qui le regarde, est suivi du numéro d'après, après une recherche sur le ticket. Son auteur vérifie qu'il est toujours le dernier avant d'ajouter quoi que ce soit |
-| `tickets/` à côté de la clé | hôte, `markspot linear` | jamais dans le partage : un fichier par site activé, par lien fait ici et par essai vu, donc personne ne réécrit ce qu'un autre processus vient de changer |
+| `tickets/` à côté de la clé | hôte, `markspot linear` | jamais dans le partage : un fichier par site activé, par lien fait ici, par essai vu et par réponse vue, disparue ou ajoutée, donc personne ne réécrit ce qu'un autre processus vient de changer |
 | suppression de `local/<id>/` | un MCP (`clear`) | `rename` vers `.trash/`, puis effacement |
 
 ## Types (src/core/model.ts)

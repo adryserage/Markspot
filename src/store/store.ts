@@ -1057,13 +1057,13 @@ export interface TicketFiles {
   /** null: no link, or one that this person's computers did not sign. */
   link(id: AnnotationId): Promise<TicketLink | null>;
   setLink(id: AnnotationId, link: Omit<TicketLink, "here"> | null): Promise<"written" | "gone" | "nokey">;
-  /** The answer in place. signed: written by one of the person's computers. ticket: the one that computer followed for the note then. mark: names it on this ticket. */
-  answer(id: AnnotationId, url: string): Promise<{ resolution: Resolution; signed: boolean; ticket: AnswerTicket | null; mark: string } | null>;
+  /** The answer in place. signed: written by one of the person's computers. ticket: the one that computer followed for the note then. mark: names it on this ticket. isBack: this computer saw it leave the note, reopened since. */
+  answer(id: AnnotationId, url: string): Promise<{ resolution: Resolution; signed: boolean; ticket: AnswerTicket | null; mark: string; isBack: boolean } | null>;
   isSent(id: AnnotationId, mark: string): Promise<boolean>;
   claim(id: AnnotationId, mark: string, now: number): Promise<TicketClaim | "sent" | "busy">;
   /** Does this mark name an answer of one of the notes, deleted ones included? */
   isMark(mark: string): boolean;
-  /** Forgets what this computer kept about the notes that are deleted and the links that are taken away. */
+  /** Looks at each followed note as a card does, and forgets what this computer kept about the deleted ones. */
   prune(now: number): Promise<void>;
 }
 
@@ -1108,28 +1108,25 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
   const isNote = (id: AnnotationId) => lstat(paths.note(id)).then((found) => found.isDirectory(), () => false);
   const replace = (id: AnnotationId, name: string, value: object) => replaceJson(join(paths.note(id), name), value);
 
-  const consentFile = (id: string) => join(ticketsDir, "links", `${id}.json`);
+  /**
+   * What this computer keeps of a note: <random>.json, a link the person made; <mark>.seen, .gone and .sent, an answer
+   * seen in place, seen gone, and added. No name is used again for something else, so what one program takes away,
+   * another one cannot put back.
+   */
+  const keptDir = (id: string) => join(ticketsDir, "links", id);
+  const namesIn = (dir: string) =>
+    readdir(dir).catch((error): string[] => {
+      if (code(error) === "ENOENT") return [];
+      throw error;
+    });
+  const keep = (id: string, name: string, value: object = {}) => writeLocal(join(keptDir(id), name), value);
+  const forget = (id: string, names: string[]) => Promise.all(names.map((name) => rm(join(keptDir(id), name), { force: true })));
+  const consentNames = async (id: string) => (await namesIn(keptDir(id))).filter((name) => /^[0-9a-f]{16}\.json$/.test(name));
   const tryFile = (mark: string) => join(ticketsDir, "tries", `${mark}.json`);
   const readLocal = (file: string): Promise<unknown> => readFile(file).then(parse, () => undefined);
-  const consentOf = async (id: string) => TicketConsentSchema.safeParse(await readLocal(consentFile(id))).data ?? null;
   async function writeLocal(file: string, value: object): Promise<void> {
     await mkdir(dirname(file), { recursive: true, mode: DIR_MODE });
     await replaceJson(file, { schemaVersion: 1, ...value });
-  }
-
-  /** Takes away the consent given at this time, never one that another program writes meanwhile: set aside first, it is read there and put back if it is another one. */
-  async function dropConsent(id: string, at: string): Promise<void> {
-    const file = consentFile(id);
-    const aside = `${file}.${randomBytes(8).toString("hex")}.old`;
-    try {
-      await rename(file, aside);
-    } catch {
-      return; // gone already
-    }
-    // A newer one in its place stays.
-    const held = TicketConsentSchema.safeParse(await readLocal(aside)).data;
-    if (held && held.at !== at) await writeOnce(`${aside}.tmp`, file, JSON.stringify(held), linkFile).catch(() => undefined);
-    await rm(aside, { force: true });
   }
 
   /** The number of each ticket-<mark>.<n>.json of the note. */
@@ -1143,34 +1140,61 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
   const nameOf = (mark: string, n: number) => `ticket-${mark}.${n}.json`;
   const readClaim = async (id: AnnotationId, mark: string, n: number) => TicketClaimSchema.safeParse(await read(id, nameOf(mark, n))).data;
 
+  /** Kept here too: the share can lose it. */
+  async function isSent(id: AnnotationId, mark: string): Promise<boolean> {
+    if ((await namesIn(keptDir(id))).includes(`${mark}.sent`)) return true;
+    const claims = await Promise.all((await tries(id, mark)).map((n) => readClaim(id, mark, n)));
+    if (!claims.some((claim) => ticketSent(key, mark, claim?.sent))) return false;
+    await keep(id, `${mark}.sent`).catch(() => undefined);
+    return true;
+  }
+
+  /** Is this answer (null: none) back after it left the note? Notes that the others left it. names: listed before the note was read, or a newer answer would pass for one that left. */
+  async function isBack(id: AnnotationId, mark: string | null, names: string[]): Promise<boolean> {
+    for (const name of names) {
+      const seen = /^([0-9a-f]{32})\.seen$/.exec(name)?.[1];
+      if (!seen || seen === mark) continue;
+      await keep(id, `${seen}.gone`);
+      await forget(id, [name]);
+    }
+    if (mark === null || names.includes(`${mark}.gone`)) return mark !== null;
+    if (!names.includes(`${mark}.seen`)) await keep(id, `${mark}.seen`);
+    return false;
+  }
+
   return {
     async link(id) {
-      const consent = await consentOf(id);
+      const names = await consentNames(id);
+      const consents = await Promise.all(names.map(async (name) => TicketConsentSchema.safeParse(await readLocal(join(keptDir(id), name))).data));
+      // Two of them: a link is being changed, or was when its program stopped. Only the last one counts.
+      const consent = consents.reduce((last, one) => (one && (!last || one.at > last.at) ? one : last), undefined);
       let raw: unknown;
       try {
         raw = parse(await readBytes(id, "ticket.json"));
       } catch (error) {
         // Taken away by the person's other computer. A share that does not answer takes nothing away.
-        if (consent && code(error) === "ENOENT" && (await isNote(id))) await dropConsent(id, consent.at);
+        if (code(error) === "ENOENT" && (await isNote(id))) await forget(id, names);
         return null;
       }
       const parsed = TicketLinkSchema.safeParse(raw);
       const found = parsed.success && ticketLinkSigned(key, id, parsed.data) ? parsed.data : null;
-      const here = consent !== null && found?.url === consent.url && found.origin === consent.origin;
+      const here = consent !== undefined && found?.url === consent.url && found.origin === consent.origin;
       // Another link took its place: put back later, the old one does not count as chosen.
-      if (consent && !here) await dropConsent(id, consent.at);
-      return found && { url: found.url, origin: found.origin, at: here ? consent!.at : found.at, here };
+      if (!here) await forget(id, names);
+      return found && { url: found.url, origin: found.origin, at: here ? consent.at : found.at, here };
     },
 
     async setLink(id, wanted) {
       if (!key) return "nokey";
       if (!(await isNote(id))) return "gone";
+      const before = await consentNames(id);
       if (wanted) {
         const { url, origin, at } = wanted;
         await replace(id, "ticket.json", { schemaVersion: 1, url, origin, at, sig: signTicketLink(key, id, wanted) });
-        await writeLocal(consentFile(id), { url, origin, at });
+        await keep(id, `${randomBytes(8).toString("hex")}.json`, { url, origin, at });
+        await forget(id, before);
       } else {
-        await rm(consentFile(id), { force: true });
+        await forget(id, before);
         await rm(join(paths.note(id), "ticket.json"), { force: true });
       }
       return "written";
@@ -1178,24 +1202,29 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
 
     async answer(id, url) {
       if (!key) return null;
-      const raw = await read(id, "resolution.json");
+      const names = await namesIn(keptDir(id));
+      let raw: unknown;
+      try {
+        raw = parse(await readBytes(id, "resolution.json"));
+      } catch (error) {
+        if (code(error) === "ENOENT" && (await isNote(id))) await isBack(id, null, names);
+        return null;
+      }
       const parsed = ResolutionSchema.safeParse(raw);
       if (!parsed.success) return null;
       const resolution = parsed.data as unknown as Resolution;
       const ticket = replyTicket(key, id, raw);
-      return { resolution, signed: ticket !== undefined, ticket: ticket ?? null, mark: ticketMark(key, id, resolution.resolvedAt, url) };
+      const mark = ticketMark(key, id, resolution.resolvedAt, url);
+      return { resolution, signed: ticket !== undefined, ticket: ticket ?? null, mark, isBack: await isBack(id, ticket?.url === url ? mark : null, names) };
     },
 
-    async isSent(id, mark) {
-      const claims = await Promise.all((await tries(id, mark)).map((n) => readClaim(id, mark, n)));
-      return claims.some((claim) => ticketSent(key, mark, claim?.sent));
-    },
+    isSent,
 
     async claim(id, mark, now) {
       if (!key || !(await isNote(id))) return "busy";
       const numbers = await tries(id, mark);
       const claims = await Promise.all(numbers.map((n) => readClaim(id, mark, n)));
-      if (claims.some((claim) => ticketSent(key, mark, claim?.sent))) return "sent";
+      if (await isSent(id, mark)) return "sent";
       const last = numbers.at(-1) ?? 0;
       const seen = TicketTrySchema.safeParse(await readLocal(tryFile(mark))).data;
       if (last > 0) {
@@ -1221,7 +1250,10 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
         triedAs: (account) => accounts.includes(signTicketAccount(key, mark, account)),
         triedAsOther: (account) => accounts.some((by) => by !== signTicketAccount(key, mark, account)),
         holds: async () => (await tries(id, mark)).at(-1) === n && (await readClaim(id, mark, n))?.id === claim.id,
-        sent: () => change({ sent: signTicketSent(key, mark) }),
+        async sent() {
+          await keep(id, `${mark}.sent`).catch(() => undefined);
+          await change({ sent: signTicketSent(key, mark) });
+        },
         async release() {
           await rm(join(paths.note(id), name), { force: true });
           // The stale try before this one stays stale.
@@ -1240,15 +1272,18 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
         const seen = TicketTrySchema.safeParse(await readLocal(file)).data;
         if (!seen || Math.abs(now - seen.at) > OLD_TRY_MS) await rm(file, { force: true });
       }
-      for (const name of await names("links")) {
-        const id = parseAnnotationId(/^(.*)\.json$/.exec(name)?.[1]);
+      for (const id of (await names("links")).map(parseAnnotationId)) {
         if (!id) continue;
         const isGone = await lstat(paths.note(id)).then(() => false, (error) => code(error) === "ENOENT");
         // Not when the whole folder is away, as with a share that is cut off.
-        if (isGone && (await lstat(paths.scope).then(() => true, () => false))) await rm(join(ticketsDir, "links", name), { force: true });
-        // Its link taken away, or another ticket in its place, by the person's other computer: read as for a card, so
-        // that it is not followed again if the old one is put back.
-        else if (!isGone) await this.link(id).catch(() => undefined);
+        if (isGone && (await lstat(paths.scope).then(() => true, () => false))) await rm(keptDir(id), { recursive: true, force: true });
+        // Changed meanwhile by the person's other computer: a link or an answer that left is noted, in case someone puts
+        // it back; an answer that was added too, in case someone wipes the tries.
+        else if (!isGone) {
+          const followed = await this.link(id).catch(() => null);
+          const answer = followed?.here ? await this.answer(id, followed.url).catch(() => null) : null;
+          if (answer) await isSent(id, answer.mark).catch(() => false);
+        }
       }
     },
   };
