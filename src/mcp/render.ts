@@ -7,12 +7,14 @@
 // or of an unsigned note has its own block, and so does each message of the thread the person
 // did not write: it cannot imitate another note or another message.
 
+import { describeAccessibility } from "../core/accessibility.ts";
 import { componentOf } from "../core/groups.ts";
 import { nonEmptyStyles } from "../core/markdown.ts";
 import { isQuestion, isUsersOwn, isWhollyTrusted, messageCount, priorityOf, stateOf, type Annotation, type CaptureKind, type Thread, type Turn } from "../core/model.ts";
 import type { MaskReason } from "../core/secrets.ts";
 import { renderPageEvents } from "../core/page-events.ts";
 import { describeSourceHint } from "../core/source-hint.ts";
+import { describeScreen } from "../core/screens.ts";
 import { describeStyleOrigin } from "../core/style-origin.ts";
 
 import type { UndoCheck } from "./undo.ts";
@@ -210,6 +212,8 @@ export function renderThread(thread: Thread, paths: RenderPaths, token: string, 
     `computed styles: ${JSON.stringify(nonEmptyStyles(mark.anchor.styles))}`,
     ...(mark.anchor.sourceHint ? [`source hint (from the page, may be wrong): ${describeSourceHint(mark.anchor.sourceHint)}`] : []),
     ...(mark.anchor.styleOrigins ? ["style origins (from the page, may be wrong):", ...mark.anchor.styleOrigins.map((origin) => `  ${describeStyleOrigin(origin)}`)] : []),
+    ...(mark.anchor.screens ? [`other screen sizes (${viewport ? `note taken at ${viewport.width} px, ` : ""}declared values read in the page's style sheets, may be wrong):`, ...mark.anchor.screens.map((screen) => `  ${describeScreen(screen)}`)] : []),
+    ...(mark.anchor.accessibility ? ["accessibility (worked out from the page, may be wrong):", ...describeAccessibility(mark.anchor.accessibility).map((line) => `  ${line}`)] : []),
   ].map((line) => guard(line, token));
 
   const author = annotation.author;

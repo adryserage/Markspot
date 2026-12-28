@@ -243,6 +243,43 @@ test("the card gets the close-up of the last reply, and the first one if it is g
   assert.deepEqual((messages() as { png: string }[]).map((m) => m.png), ["Ag==", "AQ=="]);
 });
 
+test("the original close-up is the one signed with the note, never the one of a reply", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "markspot-original-"));
+  try {
+    const cfg = { dataDir, scope: LOCAL_SCOPE, dispatchKey: Buffer.alloc(32, 7) };
+    const [store, agent] = [await openHostStore(cfg), await openAgentStore(cfg)];
+    const ask = async (original: boolean) => {
+      const [input, output] = [new PassThrough(), new PassThrough()];
+      const received = collect(output);
+      const done = runHost({ ...options(input, output), openStore: async () => store });
+      input.end(frame({ type: "capture", requestId: 1, id: note.id, ...(original ? { original } : {}) }));
+      await done;
+      return received().find((m) => (m as { requestId?: number }).requestId === 1);
+    };
+    const note = sampleNote("01JD8000000000000000000001");
+    await store.create(note, { zone: PNG, context: PNG });
+    await agent.resolve(note.id, "Corrigé", { kind: "agent", id: "claude-code", name: "Claude Code" });
+    const { resolvedAt } = (await store.get(note.id))!.resolution!;
+    const later = new Uint8Array([5]);
+    await store.reply(note.id, { turnId: "01JD8000000000000000000009", resolvedAt, text: "Encore", captures: note.captures, pngs: { zone: later, context: later } });
+    // The reply loses its signature, as if another program had written it in the folder.
+    const folder = dirname(store.capturePath(note.id, "zone"));
+    const unsign = async (file: string) => {
+      const { integrity: _integrity, ...rest } = JSON.parse(await readFile(file, "utf8"));
+      await writeFile(file, JSON.stringify(rest));
+    };
+    await unsign(join(folder, "turns", "2.json"));
+    assert.deepEqual((await store.get(note.id))!.turns!.map((turn) => turn.verified), [true, false]);
+
+    assert.deepEqual(await ask(false), { type: "capture", requestId: 1, png: Buffer.from(later).toString("base64") }, "the card shows the reply");
+    assert.deepEqual(await ask(true), { type: "capture", requestId: 1, png: PNG.toString("base64"), original: true });
+    await unsign(join(folder, "annotation.json"));
+    assert.deepEqual(await ask(true), { type: "capture", requestId: 1, png: null, original: true }, "nothing proves who took it");
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
 test("a thread too long for a frame loses its oldest messages, never the note", async () => {
   const turns = Array.from({ length: 400 }, (_, i) => ({ n: i + 1, text: "é".repeat(4000) }) as Turn);
   const long = { ...thread, turns };

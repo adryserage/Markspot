@@ -1,10 +1,12 @@
-// "Options" page: Chrome opens it from "Options" in the icon's menu. The language and the page errors
-// stay in the browser; the other options belong to the local program, which keeps them in the notes folder.
+// "Options" page: Chrome opens it from "Options" in the icon's menu. The language, the page errors
+// and the screen sizes stay in the browser; the other options belong to the local program, which keeps them in the notes folder.
 
 import { parseLangChoice, setLang, t, type Key } from "../../src/core/i18n.ts";
 import type { WakeUp } from "../../src/core/protocol.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { FROM_LOAD_KEY, readFromLoad } from "./page-events.ts";
+import { parseScreenWidths } from "../../src/core/screens.ts";
+import { WIDTHS_KEY, readScreenWidths } from "./screens.ts";
 import { ask, type HostOption, type HostOptions } from "./messages.ts";
 
 declare const __MARKSPOT_NATIVE__: boolean;
@@ -61,12 +63,34 @@ async function showFromLoad(): Promise<void> {
   for (const input of inputs("eventsFromLoad")) input.checked = on;
 }
 
+async function showWidths(): Promise<void> {
+  const text = (await readScreenWidths()).join(", ");
+  for (const input of inputs("screenWidths")) {
+    input.value = text;
+    input.removeAttribute("aria-invalid");
+  }
+}
+
+/** Widths that are not valid stay in the field, to be corrected, and are not kept. */
+async function changeWidths(input: HTMLInputElement): Promise<void> {
+  const widths = parseScreenWidths(input.value);
+  if (!widths) {
+    input.setAttribute("aria-invalid", "true");
+    saved.textContent = t("options.screensInvalid");
+    return;
+  }
+  await chrome.storage.local.set({ [WIDTHS_KEY]: widths.join(", ") });
+  await showWidths(); // the same widths as before do not wake up onChanged
+  saved.textContent = t("options.saved");
+}
+
 document.addEventListener("change", (event) => {
   const input = event.target as HTMLInputElement;
   if (input.name === "lang") {
     // The worker and the open pages follow the storage.
     void chrome.storage.local.set({ [LANG_KEY]: parseLangChoice(input.value) });
   } else if (input.name === "eventsFromLoad") void chrome.storage.local.set({ [FROM_LOAD_KEY]: input.checked });
+  else if (input.name === "screenWidths") void changeWidths(input);
   else if (input.name === "wakeUp") void change({ name: "wakeUp", value: input.value as WakeUp });
   else void change({ name: input.name as "alwaysListen" | "desktopSend", value: input.checked });
 });
@@ -78,7 +102,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refresh();
 });
 
-await Promise.all([translate(), showFromLoad()]);
+await Promise.all([translate(), showFromLoad(), showWidths()]);
 await refresh();
 setInterval(() => {
   if (!document.hidden) void refresh();

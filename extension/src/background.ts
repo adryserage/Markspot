@@ -30,6 +30,7 @@ import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { currentLang, parseLangChoice, setLang, t, type LangChoice } from "../../src/core/i18n.ts";
 import { agentOf, type SendTarget } from "../../src/core/protocol.ts";
 import { canUndo } from "../../src/core/changes.ts";
+import { issueUrl, parseTracker, siteKey, trackerText } from "../../src/core/issue.ts";
 import type { SetupState } from "../../src/core/setup.ts";
 import { burnStrokes, captureTab, captureZones } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
@@ -315,12 +316,12 @@ async function notesForSite(url: string): Promise<NoteView[]> {
 
 // ----------------------------------------------------- Send to Claude
 
-/** The project that receives a site's sends, kept per origin (never a value from the page). */
-const targetKey = (url: string) => `target:${new URL(url).origin}`;
+/** The project that receives a site's sends (never a value from the page). */
+const targetKey = (url: string) => siteKey("target", url);
 
 /** The saved choice: { name, host, dir, agent }, or a plain string (name only) from before the choice per computer. */
 async function chosenTarget(url: string): Promise<SendTarget | null> {
-  const key = targetKey(url);
+  const key = await targetKey(url);
   const saved: unknown = (await chrome.storage.local.get(key))[key];
   if (typeof saved === "string" && saved) return { name: saved.slice(0, 80) };
   if (!saved || typeof saved !== "object") return null;
@@ -342,9 +343,12 @@ async function saveTarget(url: string, target: SendTarget | null): Promise<void>
       ...(target.dir ? { dir: target.dir } : {}),
       ...(target.agent ? { agent: target.agent } : {}),
     };
-    await chrome.storage.local.set({ [targetKey(url)]: value });
-  } else await chrome.storage.local.remove(targetKey(url));
+    await chrome.storage.local.set({ [await targetKey(url)]: value });
+  } else await chrome.storage.local.remove(await targetKey(url));
 }
+
+/** The repository or the team that receives a site's tickets. */
+const trackerKey = (url: string) => siteKey("tracker", url);
 
 /** Sends these notes, already with the local program. The reply is "sent", "choose" or an error. */
 async function sendNotes(ids: AnnotationId[], url: string, to: SendTarget | null) {
@@ -652,6 +656,22 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
       await saveTarget(sender.url, request.target);
       return { ok: true, type: "done" };
+    case "tracker": {
+      if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
+      const key = await trackerKey(sender.url);
+      const tracker = parseTracker((await chrome.storage.local.get(key))[key]);
+      return { ok: true, type: "tracker", tracker: tracker && trackerText(tracker) };
+    }
+    case "openIssue": {
+      const tracker = parseTracker(request.tracker);
+      if (!tracker) return { ok: false, error: t("issue.badTracker") };
+      const note = (await notesForSite(sender.url!)).find((n) => n.annotation.id === request.id);
+      if (!note || note.resolution || note.annotation.undoes) return { ok: false, error: t("worker.noteNotFound") };
+      if (note.annotation.comment !== request.comment) return { ok: true, type: "changed", note };
+      await chrome.storage.local.set({ [await trackerKey(sender.url!)]: trackerText(tracker) });
+      await openPage(issueUrl(tracker, note.annotation, { image: request.image }), sender.tab);
+      return { ok: true, type: "done" };
+    }
     case "openExport":
       await openExportPage(sender.tab);
       return { ok: true, type: "done" };
@@ -688,7 +708,8 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     case "thumbnail": {
       const queued = await capturePng(request.id, "zone");
       if (queued) return { ok: true, type: "thumbnail", png: queued, after: null };
-      const reply = await host.request({ type: "capture", id: request.id }).catch(() => null);
+      const reply = await host.request({ type: "capture", id: request.id, ...(request.original ? { original: true } : {}) }).catch(() => null);
+      if (request.original) return { ok: true, type: "thumbnail", png: reply?.type === "capture" && reply.original ? reply.png : null, after: null };
       const resolvedAt = threads.get(request.id)?.resolution?.resolvedAt;
       return {
         ok: true,

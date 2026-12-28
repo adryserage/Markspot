@@ -301,10 +301,10 @@ async function handle(
     }
     case "capture": {
       // The close-up of the last reply, if there is one: what the element looks like now.
-      const latest = (await store.get(message.id))?.turns?.findLast((turn) => turn.captures?.zone);
-      const png = (latest && (await store.capture(message.id, "zone", latest.verified, latest))) ?? (await store.capture(message.id, "zone"));
+      const latest = message.original ? undefined : (await store.get(message.id))?.turns?.findLast((turn) => turn.captures?.zone);
+      const png = (latest && (await store.capture(message.id, "zone", latest.verified, latest))) ?? (await store.capture(message.id, "zone", message.original));
       const fits = png !== null && png.length * 1.34 < MAX_CAPTURE_TO_EXTENSION;
-      send({ type: "capture", requestId: message.requestId, png: fits ? Buffer.from(png).toString("base64") : null });
+      send({ type: "capture", requestId: message.requestId, png: fits ? Buffer.from(png).toString("base64") : null, ...(message.original ? { original: true } : {}) });
       return;
     }
   }

@@ -309,6 +309,72 @@ button:focus-visible,
   color: var(--paper);
 }
 
+/* Is the fix on the page? A sign on the pin, words in the card: never the color alone. */
+.pin.check-changed::after,
+.pin.check-same::after,
+.pin.check-missing::after {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 12px/16px var(--font);
+}
+
+.pin.check-changed::after {
+  content: "≠";
+}
+
+.pin.check-same::after {
+  content: "=";
+}
+
+.pin.check-missing::after {
+  content: "?";
+  background: var(--marker);
+}
+
+.check-tag {
+  margin-left: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card-check {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.card-check p {
+  margin: 0 0 8px;
+}
+
+.check-list {
+  max-height: 140px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--mono);
+}
+
+.check-list strong {
+  margin-right: 8px;
+}
+
+.check-list:focus-visible {
+  outline: 3px solid var(--marker);
+  outline-offset: -1px;
+}
+
 .state.pending {
   border: 1px dashed var(--ink);
   color: var(--ink);
@@ -416,6 +482,62 @@ button:focus-visible,
   width: 100%;
   margin: 6px 0 0;
   accent-color: var(--ink);
+}
+
+.compare-page {
+  margin: 0 0 10px;
+}
+
+.compare-page .hint {
+  margin: 4px 0 0;
+}
+
+/* The same comparison over the page: the capture at its real size, and its bar in place of the help bar. */
+.page-before {
+  position: fixed;
+  pointer-events: none;
+}
+
+.layer:has(~ .page-before) {
+  cursor: default;
+}
+
+.page-compare {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.35 var(--font);
+  box-shadow: 0 6px 20px rgb(21 24 33 / 0.3);
+  pointer-events: auto;
+}
+
+.page-compare-modes {
+  display: flex;
+  gap: 4px;
+}
+
+.page-compare-modes [aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.page-compare .compare-slider {
+  width: 200px;
+  margin: 0;
+}
+
+.page-compare .hint {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 /* The files Claude changed: only this list scrolls. */
@@ -539,6 +661,11 @@ button:focus-visible,
   flex: 0 1 auto;
   min-height: 90px;
   overflow: auto;
+}
+
+/* The ticket form keeps its warning and its button in sight: the panel scrolls instead of the list. */
+.menu-panel > .menu-list:has(.issue-form) {
+  min-height: 330px;
 }
 
 /* "This page" and "Whole site". */
@@ -739,12 +866,14 @@ button.small {
 }
 
 /* Drawing on the screenshot. */
-.events {
+.events,
+.screens {
   margin-top: 8px;
   font-size: 13px;
 }
 
-.events label {
+.events label,
+.screens {
   display: flex;
   align-items: center;
   gap: 6px;

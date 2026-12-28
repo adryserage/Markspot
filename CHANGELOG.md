@@ -12,6 +12,16 @@ After the update, run `markspot install`.
 - "Group by" in the notes menu sorts the notes by page, priority or component, and "Send this group" sends only the open notes of a group. ([#143](https://github.com/adryserage/Markspot/issues/143))
 - "Copy the summary for a PR" copies the resolved notes in Markdown, by component, without local addresses, absolute paths or known secrets. ([#143](https://github.com/adryserage/Markspot/issues/143))
 - `markspot_list_annotations` gives the priority and the component of each note, and can keep one priority. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- "Create a GitHub issue", in an open note's card and in the menu, opens a new tab with the issue already filled in: your comment, the page address, the element, its component and its styles. You read it there and submit it yourself. The covered close-up goes to the clipboard, ready to paste. Linear works too: paste the address of a team. The choice is kept for each site. The text goes to GitHub or Linear as soon as the tab opens, and the form says so. No new permission, no token. ([#145](https://github.com/adryserage/Markspot/issues/145))
+- Once the page is reloaded, Markspot checks each note that Claude or Codex resolved: the pin and the card say "Changed", "Nothing changed" or "Not found". The card lists the differences, next to "Reply", and "Check again" reads the element once more. No note is reopened on its own. ([#144](https://github.com/adryserage/Markspot/issues/144))
+- "Compare on the page", in the card of a resolved note, puts the capture "Before" over the element at its real size, with a slider or an adjustable transparency. ([#142](https://github.com/adryserage/Markspot/issues/142))
+- "Attach other screen sizes", in the "New note" box, off by default: the note says which declared styles of the element change at 375, 768 and 1440 px, or at the widths you choose in the options. Claude is asked to check each size before it resolves the note. The page is neither resized nor reloaded, and no screenshot is added: the style sheets are read. A size that could not be read, or not entirely, is reported. ([#140](https://github.com/adryserage/Markspot/issues/140))
+- A note gives the element's accessibility: its role, its accessible name and where the name comes from, its states, the contrast of its text with the ratio WCAG AA asks for, and the closest elements around it that have a role. When the ratio is not certain (image, gradient, translucent background), the note says so instead of giving a number. ([#139](https://github.com/adryserage/Markspot/issues/139))
+
+### Fixed
+
+- Local files (`file://`) no longer share one "Send to" choice: each page keeps its own. Choose the session again once for these pages. ([#145](https://github.com/adryserage/Markspot/issues/145))
+- A note no longer keeps the text of an editable area, nor what is chosen in a list made by the page, in the element's visible text. A half of a token cut between two elements is masked too. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
 ## 0.6.1 (2026-12-27)
 

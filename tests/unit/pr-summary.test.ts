@@ -99,13 +99,13 @@ test("local addresses are hidden, public ones are not", () => {
     "https://example.com/?next=/home/demo/project/a.ts", "https://example.com/?a=1&next=/home/demo/project/a.ts", "https://example.com/#/home/demo/project/a.ts", "https://example.com/#x=~/site/a", "https://example.com/?next=C:/Users/jane",
     "127.2:9/x", "127.1:1/abc", "10.1:8/a", "file:report.html", "file:../private/report.html", "file:./a/b.html", "FILE:a.html", "file:~/a.html", "file:C:/a.html", "127.2:9/123", "127.2:9/", "127.2:9/.well-known", "127.2:9/?a=1", "127.2:9?a=1", "127.2:9#a", "10.1:8/", "https://example.com/a/127.2:9/123", "https://example.com/a/127.2:9/", "https://example.com/a/127.2:9/.well-known", "https://example.com/a/127.2:9/?a=1",
     "https://example.com/guide/part:2/devbox:3000/a", "https://example.com/guide/part:2/127.2:9/x", "https://example.com/guide/part:2/intro/localhost", "https://example.com/part:2/a?next=devbox:22/x", "https://example.com/a/devbox:22/part:2",
-"https://example.com/a/127.2:9/x", "https://example.com/a/file:report.html",
+    "https://example.com/a/127.2:9/x", "https://example.com/a/file:report.html", "https://example.org/a/devbox:3/a", "https://example.com/go/devbox:3000", "https://example.com/go/devbox:3000/",
     "https://example.com/a/devbox%3A3000/a", "https://example.com/guide/part:2/localhost:3000",
     "https://example.com/?next=localhost:3000/x", "https://example.com/?next=devbox:22/x", "https://example.com/a/127.1:3000/a", "https://example.com/a/devbox:3000/a", "https://example.com/?u=file%3A%2F%2Fhost.example%2Fshare",
   ]) assert.equal(lineOf(`Voir ${local}, puis`), "- Voir …, puis: Fait.", local);
   for (const open of ["https://example.com/a/b?c=d#e", "https://example.com/a%20b/c?q=%C3%A9t%C3%A9", "http://example.com:8080/a/b", "https://localhost.example.com/x", "8.8.8.8", "172.32.0.1", ".env.local", "z-index:1000", "width:300px", "9,1:1", "16:9", "Card.tsx:1200", "//cdn.example.com/a/b.js", "https://example.com/?a=1/2", "https://example.com/#/tarifs",
     "opacity:1", "aspect-ratio:16/9", "grid-area:1/2/3", "10.5:1", "10.1:1", "127.1 px", "127.1px", "10.1/2", "0:30", "12:30", "ligne:12", "Card.test.tsx:12", "nav.home", "@scope/pkg:12",
-    "https://example.org/guide/part:2", "https://example.org/guide/part:2/", "https://example.org/guide/part:2/intro", "https://example.org/guide/part:2/intro/step:3/a?x=1", "https://example.org/a/devbox:3/a", "10.5:1 ?", "4.5:1/", "(10.5:1)", "https://example.org/wiki/item:1234?x=1", "https://example.org/a/urn:isbn:0451450523", "4.5:1/x", "9,1:1/x", "file: report.html", "profile:report.html", "le file:"])
+    "https://example.org/guide/part:2", "https://example.org/guide/part:2/", "https://example.org/guide/part:2/intro", "https://example.org/guide/part:2/intro/step:3/a?x=1", "https://example.org/guide/part:12/intro", "https://example.org/guide/page:1234/", "10.5:1 ?", "4.5:1/", "(10.5:1)", "https://example.org/wiki/item:1234?x=1", "https://example.org/a/urn:isbn:0451450523", "4.5:1/x", "9,1:1/x", "file: report.html", "profile:report.html", "le file:"])
     assert.equal(lineOf(`Voir ${open} puis`), `- Voir ${open} puis: Fait.`, open);
 });
 
@@ -138,7 +138,7 @@ test("a value announced as a secret is hidden whole, before the cut, in the comm
     'Authorization: Digest username="abcd", realm="a horse", nonce="abcd", response="horse"', "Authorization: Digest username=abcd, response=horse", "Proxy-Authorization: Custom abcd horse=abcd", 'Authorization: Bot "abcd horse"',
     'Authorization: Digest username="x", response = "abcd horse"', 'Authorization: Digest username = "abcd", realm="horse", response="abcd"', "Authorization: Digest username = abcd, response = horse", "Authorization: My.Scheme abcdhorse", "Authorization: v1.Scheme-2 abcd.horse",
     'Authorization: Digest username="x" ; response="horse"', "Authorization: Digest username=x,\tresponse =\thorse", "Authorization: Custom abcd key: 'horse'", 'Authorization: Digest qop=auth, response="abcd horse', 'Authorization: Custom abcd "horse', "Authorization: Custom abcd “horse",
-    "Authorization: Negotiate abcdhorse", "Authorization: abcdhorse", "-H 'Authorization: Bot abcd.horse'", '"Authorization": "Bot abcd horse"',
+    "Authorization: Negotiate abcdhorse", "Authorization: abcdhorse", "Authorization: Custom+Scheme abcdhorse", "Authorization: 1Scheme abcdhorse", "Authorization: Sch:eme/2 abcdhorse", "Authorization: !#$%&^|~ abcdhorse", "Authorization: a'b abcdhorse", "Authorization: Schéma abcdhorse", "-H 'Authorization: Bot abcd.horse'", '"Authorization": "Bot abcd horse"',
   ]) {
     for (const text of [lineOf(`Voir ${header}\nensuite`), lineOf("Voir", `Mis ${header}\nensuite`), lineOf(`${"mot ".repeat(15)}${header}`)]) assert.doesNotMatch(text, /horse|abcd/, header);
     assert.match(lineOf("Voir", `Mis ${header}\nensuite`), /\[masqué\].*ensuite$/, header);
@@ -168,7 +168,7 @@ test("whatever surrounds them, no local address, absolute path nor secret gets o
     () => [`${pick(["127.1", "127.0.1", "0x7f.1", "2130706433", "10.1"])}${pick([":3000", ":80/zurg", ":8080/a", ":9/zurg", ":9/", ":9/123", ":9/.zurg", ":9/?zurg=1"])}`, "zurg|127\\.|0x7f|2130706433|10\\.1"],
     () => [`https://example.com/${pick(["?next=", "?a=1&next=", "#", "#x="])}${pick(["/home/zurg/a.ts", "~/zurg/a", "C:/zurg/a", "127.1:3000/zurg", "zurg:22/x", "file://zurg.example/a", "%2Fhome%2Fzurg%2Fa", "%252Fhome%252Fzurg"])}`, "zurg"],
     () => [`file:${pick(["zurg.html", "../zurg/a.html", "./zurg", "zurg/zurg.html"])}`, "zurg"],
-    () => [`Authorization: ${pick(["Bot", "Digest", "Token", "Custom-Scheme", "My.Scheme"])} ${pick(["zurgzurg", "username=\"zurg\", response=\"a zurg\"", "a=zurg, b=zurg", "username = \"zurg\", response = \"a zurg\"", "a = zurg, b = zurg", "x=1 ; b=\"a zurg\""])}`, "zurg"],
+    () => [`Authorization: ${pick(["Bot", "Digest", "Token", "Custom-Scheme", "My.Scheme", "Custom+Scheme", "1Scheme", "a|b~c", "x/y:z"])} ${pick(["zurgzurg", "username=\"zurg\", response=\"a zurg\"", "a=zurg, b=zurg", "username = \"zurg\", response = \"a zurg\"", "a = zurg, b = zurg", "x=1 ; b=\"a zurg\""])}`, "zurg"],
     // In double quotes the secret can hold spaces, letters only.
     () => [`${pick(["password=", "password: ", "api_key = ", "Bearer ", "\"token\": ", "--secret ", "Authorization: Bearer "])}${pick(["\"abc zurg zurg\"", "“abc zurg”", "zurgzurgzurg", "zurg,zurg", "zurg{zurg"])}`, "zurg"],
     () => [`${pick(["/home/zurg", "/Users/zurg", "/var/zurg/zurg", "~/zurg", "C:\\Users\\zurg", "d:/zurg", "\\\\zurg\\part"])}${pick(["", "/src/a.tsx", "/src/", "/b.css:12"])}`, "zurg"],

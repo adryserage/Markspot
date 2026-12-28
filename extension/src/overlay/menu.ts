@@ -4,6 +4,7 @@
 // and "Clear resolved notes" removes those Claude has already resolved.
 
 import { t, type Key } from "../../../src/core/i18n.ts";
+import { parseTracker } from "../../../src/core/issue.ts";
 import { AGENT_NAMES, agentOf, type PublicListener, type SendTarget } from "../../../src/core/protocol.ts";
 import { GROUPINGS, groupNotes, type Grouping, type NoteGroup } from "../../../src/core/groups.ts";
 import { excerpt } from "../../../src/core/markdown.ts";
@@ -33,6 +34,8 @@ interface MenuActions {
   copy(notes: NoteView[], format: "markdown" | "json"): Promise<{ text: string; error: boolean }>;
   /** Copies the summary of the resolved notes among these, for a pull request; returns the message to show. */
   copySummary(notes: NoteView[]): Promise<{ text: string; error: boolean }>;
+  /** What the ticket form of this note needs. */
+  issue(note: NoteView): IssueDraft;
   /** The sessions listening to this page, the project chosen for this site, and whether Codex is installed or listens. */
   loadTargets(): Promise<{ listeners: PublicListener[]; chosen: SendTarget | null; codex: boolean }>;
   setTarget(target: SendTarget | null): Promise<void>;
@@ -108,6 +111,56 @@ export function commentForm(
   return form;
 }
 
+/** A ticket about to be opened on GitHub or Linear. */
+export interface IssueDraft {
+  /** The repository or the team kept for this site, "" when there is none. */
+  tracker: string;
+  /** Copies the close-up, then opens the ticket, unless the form is gone meanwhile (wanted). Returns the message to show; changed: the note is to be read again first. */
+  open(tracker: string, wanted: () => boolean): Promise<{ text: string; error: boolean; changed?: NoteView }>;
+}
+
+/** The button follows the choice kept for the site; the field takes both. */
+export const issueLabel = (tracker: string): string => t(parseTracker(tracker)?.kind === "linear" ? "issue.linear" : "issue.github");
+
+/** The form that opens a ticket, both in the menu and in a note's card. It says what leaves, each time. */
+export function issueForm(draft: IssueDraft, handlers: { done(text: string, changed?: NoteView): void; cancel(): void }): HTMLFormElement {
+  const form = el("form", "menu-edit issue-form");
+  const open = el("button", "primary", t("issue.open"));
+  const field = new CommentField({
+    value: draft.tracker,
+    label: t("issue.field"),
+    placeholder: "acme/site",
+    // Enter only moves to the button: the browser refuses the clipboard while the focus is in the field's frame.
+    onEnter: () => open.focus(),
+    onEscape: handlers.cancel,
+  });
+  const message = el("p", "hint error");
+  message.setAttribute("role", "status");
+  const actions = el("div", "actions");
+  const cancel = el("button", "ghost", t("common.cancel"));
+  open.type = cancel.type = "button";
+  actions.append(cancel, open);
+  form.append(el("strong", "", t("issue.field")), field.element, el("p", "hint warning", t("issue.warning")), message, actions);
+  void field.ready.then(() => field.focus());
+  cancel.addEventListener("click", (e) => {
+    if (e.isTrusted) handlers.cancel();
+  });
+  open.addEventListener("click", async (e) => {
+    if (!e.isTrusted) return;
+    if (!parseTracker(field.value)) {
+      message.textContent = t("issue.badTracker");
+      return field.focus();
+    }
+    open.disabled = true;
+    const { text, error, changed } = await draft.open(field.value, () => form.isConnected);
+    open.disabled = false;
+    if (!form.isConnected) return;
+    if (error && !changed) message.textContent = text;
+    else handlers.done(text, changed);
+  });
+  return form;
+}
+
 type NoteState = "pending" | "copied" | "open" | "resolved";
 const STATE_KEY: Record<NoteState, Key> = { pending: "state.pending", copied: "state.copied", open: "state.open", resolved: "state.resolved" };
 /** Read on every render: the language can change while the page is open. */
@@ -166,7 +219,7 @@ export class NotesMenu {
   readonly #undoText = el("span", "", "");
   readonly #undoButton = el("button", "ghost small");
   #undoNotes: NoteView[] = [];
-  #undoTimer = 0;
+  #undoTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #panel = el("div", "menu-panel");
   readonly #views = el("div", "menu-views");
   readonly #viewButtons: Record<View, HTMLButtonElement> = { page: el("button", "menu-view"), site: el("button", "menu-view") };
@@ -195,6 +248,7 @@ export class NotesMenu {
   #view: View = "page";
   #open = false;
   #editing = false;
+  #tracker = "";
   readonly actions: MenuActions;
 
   constructor(actions: MenuActions) {
@@ -584,7 +638,7 @@ export class NotesMenu {
     this.#undoText.textContent = t("menu.resolvedUndo", { count: done.length });
     this.#undo.hidden = false;
     clearTimeout(this.#undoTimer);
-    this.#undoTimer = setTimeout(() => this.#hideUndo(), UNDO_MS) as unknown as number;
+    this.#undoTimer = setTimeout(() => this.#hideUndo(), UNDO_MS);
   }
 
   async #undoResolveAll(): Promise<void> {
@@ -599,6 +653,12 @@ export class NotesMenu {
     clearTimeout(this.#undoTimer);
     this.#undoNotes = [];
     this.#undo.hidden = true;
+  }
+
+  /** The repository or the team kept for this site has changed: the buttons name it. */
+  setTracker(tracker: string): void {
+    this.#tracker = tracker;
+    this.update(this.#notes, this.#site);
   }
 
   /** A message from the service worker (for example a resolution refused by the local program). */
@@ -733,6 +793,16 @@ export class NotesMenu {
       });
       side.append(copy);
     }
+    if (state !== "resolved" && !note.annotation.undoes) {
+      const action = issueLabel(this.#tracker);
+      const issue = el("button", "ghost small", action);
+      issue.type = "button";
+      issue.setAttribute("aria-label", t("issue.oneLabel", { action, seq: note.annotation.seq }));
+      issue.addEventListener("click", (e) => {
+        if (e.isTrusted) this.#startIssue(item, note);
+      });
+      side.append(issue);
+    }
     const toggle = el("button", "ghost small", t(state === "resolved" ? "common.reopen" : "common.markResolved"));
     toggle.type = "button";
     toggle.addEventListener("click", async (e) => {
@@ -766,6 +836,20 @@ export class NotesMenu {
       commentForm(note, {
         save: (comment, priority) => this.actions.edit(note, comment, priority),
         done: () => this.cancelEdit(),
+        cancel: () => this.cancelEdit(),
+      }),
+    );
+  }
+
+  #startIssue(item: HTMLLIElement, note: NoteView): void {
+    this.#editing = true;
+    this.#message.textContent = ""; // the one of the ticket before
+    item.replaceChildren(
+      issueForm(this.actions.issue(note), {
+        done: (text, changed) => {
+          this.cancelEdit();
+          this.#say(text, changed !== undefined);
+        },
         cancel: () => this.cancelEdit(),
       }),
     );

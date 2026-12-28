@@ -47,12 +47,14 @@ const NAMED_SECRET = new RegExp(
 const GAP = "[^\\S\\n]";
 /** A parameter of a header: username="jane doe", Signature=abc, response = "a b". A quote that never closes: up to the end of the line. */
 const PARAMETER = `[\\w.-]+${GAP}*=${GAP}*(?:"[^"\\n]*"|'[^'\\n]*'|["'][^\\n]*|[^\\s,;]*)`;
+/** The scheme of an Authorization header: any first word, unless a "=", a comma or something that closes ends the value there. */
+const SCHEME = "[^\\s=,;]*[^\\s=,;\"'`»”’)\\]}*]";
 /**
  * The Authorization header is hidden whole, whatever its scheme (Bot, Digest, AWS4-HMAC-SHA256, My.Scheme) and its parameters.
  * When what follows on the line still looks like a value (a "=", a quote, two apostrophes), the rest of the line goes too. Between quotes, NAMED_SECRET reads it.
  */
 const AUTHORIZATION = new RegExp(
-  `(?<name>authorization[\\\\"'\`*]{0,10}\\s*[:=]\\*{0,2}\\s*)(?![\\\\"'\`«“‘])(?:[a-z][\\w.-]*${GAP}+)?(?:${PARAMETER}|"[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|«[^»\\n]*»|“[^”\\n]*”|‘[^’\\n]*’|["'\`«“‘][^\\n]*|\\S+?(?=[\`*)\\]}»”"'.,;:>]{0,8}(?:\\s|$)))(?:(?:${GAP}*[,;]${GAP}*|${GAP}+)${PARAMETER})*(?:[^\\n=]*=[^\\n]*|(?=[^\\n]*["\`«“‘]|[^\\n']*'[^\\n']*')[^\\n]*)?`,
+  `(?<name>authorization[\\\\"'\`*]{0,10}\\s*[:=]\\*{0,2}\\s*)(?![\\\\"'\`«“‘])(?:${SCHEME}${GAP}+)?(?:${PARAMETER}|"[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|«[^»\\n]*»|“[^”\\n]*”|‘[^’\\n]*’|["'\`«“‘][^\\n]*|\\S+?(?=[\`*)\\]}»”"'.,;:>]{0,8}(?:\\s|$)))(?:(?:${GAP}*[,;]${GAP}*|${GAP}+)${PARAMETER})*(?:[^\\n=]*=[^\\n]*|(?=[^\\n]*["\`«“‘]|[^\\n']*'[^\\n']*')[^\\n]*)?`,
   "giu",
 );
 const hideNamedSecrets = (text: string): string => text.replace(AUTHORIZATION, `$<name>${MASK}`).replace(NAMED_SECRET, `$<name>${MASK}`);
@@ -119,17 +121,11 @@ function isPublic(raw: string, depth: number): boolean {
 }
 
 /**
- * In a public address, a name and a number is one of its pages (/guide/part:2, /guide/part:2/intro), not a machine and its port:
- * that needs a port of two digits or more and a path after it (/go/devbox:3000/a).
+ * In a public address, a name and a number can be a machine and its port (/go/devbox:3000) as well as a page (/guide/part:12/intro):
+ * only the usual words of a page are kept.
  */
-const PAGE = /^[a-z][a-z\d_-]*:(\d+)$/i;
-function nested(path: string, address: (text: string) => boolean): boolean {
-  const segments = path.replace(/\/+$/, "").split("/");
-  return segments.some((segment, at) => {
-    const port = PAGE.exec(segment)?.[1];
-    return address(segment) && !(port && (at === segments.length - 1 || port.length === 1));
-  });
-}
+const PAGE = /^(?:articles?|chapters?|chapitres?|comments?|episodes?|fig(?:ure)?s?|ids?|issues?|items?|lessons?|levels?|lines?|modules?|notes?|pages?|part(?:ie)?s?|posts?|products?|questions?|rows?|sections?|slides?|steps?|tabs?|tickets?|units?|versions?|volumes?|étapes?|leçons?):\d+$/i;
+const nested = (path: string, address: (text: string) => boolean): boolean => path.split("/").some((segment) => address(segment) && !PAGE.test(segment));
 
 /** Folders of a computer: after "@", "#" or a word between brackets, the path is absolute too (@/home/jane/a.tsx). */
 const ROOT = "(?:[Hh]ome|[Uu]sers|var|etc|srv|opt|tmp|root|mnt|usr|private|[Vv]olumes)/";
