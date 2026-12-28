@@ -1386,7 +1386,7 @@ class Overlay {
     const problem = el("p", "hint error");
     problem.textContent = problemText;
     problem.hidden = !problemText;
-    let disarmTimer = 0;
+    let disarmTimer: ReturnType<typeof setTimeout> | undefined;
     const disarm = () => {
       clearTimeout(disarmTimer);
       remove.classList.remove("confirming");
@@ -1402,7 +1402,7 @@ class Overlay {
         disarmTimer = setTimeout(() => {
           disarm();
           if (this.#cardCancel === disarm) this.#cardCancel = null;
-        }, 5000) as unknown as number;
+        }, 5000);
         return;
       }
       this.#cardCancel = null;
