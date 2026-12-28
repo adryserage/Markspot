@@ -2,7 +2,7 @@
 // nodes or sticks them to the word before, and the fields, whose content is never read. Runs in the page.
 
 import { writtenRole } from "../../../src/core/accessibility.ts";
-import { MASK, findJoinedSecrets } from "../../../src/core/secrets.ts";
+import { MASK, findJoinedSecrets, withoutCutValue } from "../../../src/core/secrets.ts";
 
 /** Beyond this, the end of a text is not read. */
 export const MAX_NODES = 1000;
@@ -80,10 +80,12 @@ function around(nodes: Text[], left: { nodes: number }): { texts: Text[]; before
     let passed = !until || from === until;
     for (let chars = 0; chars < MAX_CHARS && left.nodes-- > 0; ) {
       const node = step() as Text | null;
-      if (!node || (passed && blockOf(node) !== block)) break;
+      if (!node) break;
+      // What is typed in a field is not read, and does not cut a secret in two either, even in a block of its own (<textarea>).
+      if (node.parentElement && inField(node.parentElement)) continue;
+      if (passed && blockOf(node) !== block) break;
       passed ||= node === until;
-      // What is typed in a field is not read, and does not cut a secret in two either.
-      if (textShown(node) !== shown || (node.parentElement && inField(node.parentElement))) continue;
+      if (textShown(node) !== shown) continue;
       found.push(node);
       if (passed) chars += node.length;
     }
@@ -170,9 +172,10 @@ export function shownText(element: Element): string {
   return full ? withoutEnd(text) : text;
 }
 
-/** Where a reading stopped, the last word may be the start of a secret that no longer has its shape. */
-export function withoutEnd(text: string): string {
-  let end = text.trimEnd().length;
-  while (end > 0 && /\S/.test(text[end - 1]!)) end--;
-  return `${text.slice(0, end)}…`;
-}
+/** Up to the last space, or the last letter of a script written without spaces. */
+const WHOLE_WORDS = /^[^]*[\s\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/u;
+/**
+ * Where a reading stopped, the last word may be the start of a secret that no longer has its shape. The known shapes are
+ * in ASCII: a letter of a script without spaces ends the word before. The value of a name such as "token" goes whole.
+ */
+export const withoutEnd = (text: string): string => `${withoutCutValue(WHOLE_WORDS.exec(text.trimEnd())?.[0] ?? "")}…`;
