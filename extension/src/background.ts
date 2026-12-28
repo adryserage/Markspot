@@ -227,10 +227,14 @@ function flushOutbox(): Promise<void> {
       threads.set(thread.annotation.id, thread);
       await removeFromOutbox(note.id);
       broadcast({ type: "note", note: hostView(thread) }, thread.annotation.page.url);
-      // An older host keeps the note without its priority, and does not say so.
-      if (priorityOf(thread.annotation) !== priorityOf(note)) {
+      // An older host keeps the note without its priority or its steps, and does not say so.
+      const lost: Array<"worker.priorityLost" | "worker.stepsLost"> = [];
+      if (priorityOf(thread.annotation) !== priorityOf(note)) lost.push("worker.priorityLost");
+      if ((thread.annotation.steps?.length ?? 0) < (note.steps?.length ?? 0)) lost.push("worker.stepsLost");
+      if (lost.length > 0) {
         await ready;
-        broadcast({ type: "notice", text: t("worker.priorityLost", { seq: thread.annotation.seq }) }, thread.annotation.page.url);
+        // In one notice: a second one would replace the first.
+        broadcast({ type: "notice", text: lost.map((key) => t(key, { seq: thread.annotation.seq })).join(" ") }, thread.annotation.page.url);
       }
     }
   });
@@ -505,7 +509,7 @@ async function answerSteps(request: Extract<OverlayRequest, { type: "keepSteps" 
       const steps = cleanRecording(request.steps);
       // Kept at once: a click on the last step may already have left the page.
       await keepRecording(tabId, { steps, recording: false });
-      const linked = attachFailures(steps, await readFailures(tabId));
+      const linked = attachFailures(steps, await readFailures(tabId), request.until);
       await keepRecording(tabId, { steps: linked, recording: false });
       return { ok: true, type: "steps", steps: linked, recording: false };
     }

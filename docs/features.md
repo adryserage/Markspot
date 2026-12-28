@@ -96,7 +96,9 @@ The recording goes on when a page of the same site replaces this one. If the tab
 
 The "New note" box lists the steps. "Remove" takes one out, of the note and of the test. Claude and "Copy for Claude" get the list and a Playwright test that replays it, with `TODO` where you typed something and a last line to complete with what should happen. Markspot does not install Playwright: the test is for a project that uses it.
 
-Frames, the inside of web components, hovering, dragging and scrolling are not recorded. A failed request of a page you left during the recording is not linked to its step.
+Frames, the inside of web components, hovering, dragging and scrolling are not recorded. A failed request of a page you left during the recording is not linked to its step. After the 30th step, a request that fails more than a second later is not linked.
+
+An older local program takes the note but drops its steps: Markspot says so. Update markspot, then record the steps again.
 
 ### Drawing on the screenshot
 

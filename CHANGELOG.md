@@ -4,7 +4,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ## Unreleased
 
-After the update, run `markspot install`: an older local program takes a note with steps but drops them.
+After the update, run `markspot install`: an older local program takes a note with steps but drops them. Markspot now warns you when that happens.
 
 ### Added
 

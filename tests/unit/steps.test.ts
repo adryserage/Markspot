@@ -139,5 +139,7 @@ test("the first request that failed after a step, and before the next one, is li
   assert.deepEqual(linked.map(({ failed }) => failed), [undefined, { method: "GET", path: "/first", status: 500 }, undefined, { method: "GET", path: "https://api.test/x", status: null }]);
   assert.deepEqual(linked.map(({ at }) => at), [100, 200, 300, 400]);
   assert.equal(describeSteps(linked).at(-1), "clicks “C” → GET https://api.test/x → failed");
+  const last = (at: number) => attachFailures(steps, [failed(at, `${SITE}/last`)], 450).at(-1)!.failed;
+  assert.deepEqual([last(449)?.path, last(450)], ["/last", undefined], "the person went on at 450: the last step ends there");
   assert.ok(!JSON.stringify(cleanSteps(linked satisfies RecordedStep[])).includes('"at"'), "the note keeps no time");
 });
