@@ -111,7 +111,7 @@ test("local addresses are hidden, public ones are not", () => {
 
 test("absolute paths are hidden down to the file name, relative ones are not", () => {
   for (const [path, shown] of [
-    ["/home/jane/site/src/a.tsx", "a.tsx"], ["/home/jane/site/src/a.tsx:12:3", "a.tsx:12:3"], ["/home/jane", "…"], ["/home/jane.doe", "…"], ["/Users/jane/", "…"], ["~/site/a.tsx", "a.tsx"], ["~jane/site", "…"],
+    ["/home/jane/site/src/a.tsx", "a.tsx"], ["/home/jane/site/src/a.tsx:12:3", "a.tsx:12:3"], ["/home/jane", "…"], ["/home/jane.doe", "…"], ["/Users/jane/", "…"], ["~/site/a.tsx", "a.tsx"], ["~/a.tsx", "a.tsx"], ["C:\\a.tsx", "a.tsx"], ["\\\\nas.corp", "…"], ["~jane/site", "…"],
     ["C:\\Users\\jane\\a.tsx", "a.tsx"], ["c:/Users/jane", "…"], ["\\\\serveur\\partage\\a.tsx", "a.tsx"], ["\\\\serveur", "…"], ["`/Users/Jane Doe/mon site/a.tsx`", "`a.tsx`"], ["(/srv/app/a.tsx)", "(a.tsx)"],
     ["**/home/jane/a.tsx**", "**a.tsx**"], ["src=/home/jane/x", "src=…"], ["src/a.tsx,/home/jane/b.tsx", "src/a.tsx,b.tsx"],
     ["@/home/jane/a.tsx", "@a.tsx"], ["(ici)/home/jane/a.tsx", "(ici)a.tsx"], ["/home/jane/Mon Site/src/a.tsx", "a.tsx"], ["C:\\Users\\jane\\mes documents\\a.tsx", "a.tsx"], ["https://example.com/a C:\\Users\\jane\\a.tsx", "https://example.com/a a.tsx"], ["/prix Mon /home/jane/a.tsx", "/prix Mon a.tsx"], ["/home/jane/site. Page src/b.tsx", "…. Page src/b.tsx"],

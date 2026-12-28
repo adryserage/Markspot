@@ -150,7 +150,8 @@ function hidePath(path: string, depth: number): string {
   const last = parts.at(-1)!;
   // The name of a home folder can have a dot too: /home/jane.doe
   const isHome = parts.length <= 3 && /^(?:home|users)$/i.test(parts.at(-2) ?? "");
-  return hide(path, !isHome && /^[^:]+\.[a-z][a-z\d]{0,9}(?::\d+){0,2}$/i.test(last) ? last : "");
+  const isMachine = /^[\\/]{2}[^\\/]+$/.test(bare); // //nas.corp
+  return hide(path, !isHome && !isMachine && /^[^:]+\.[a-z][a-z\d]{0,9}(?::\d+){0,2}$/i.test(last) ? last : "");
 }
 
 const hideAddresses = (text: string, depth = 0): string =>
