@@ -104,3 +104,9 @@ export function lastUndo<T extends { annotation: Annotation; resolution: Resolut
 /** Open, undone (Claude gives the files it put back), or refused. */
 export const undoState = (undo: { resolution: Resolution | null }): "open" | "done" | "refused" =>
   !undo.resolution ? "open" : undo.resolution.changes ? "done" : "refused";
+
+/** Is the fix of this note undone, its files put back? */
+export function isUndone<T extends { annotation: Annotation; resolution: Resolution | null }>(notes: T[], note: T): boolean {
+  const undo = lastUndo(notes, note);
+  return undo !== undefined && undoState(undo) === "done";
+}
