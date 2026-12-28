@@ -155,6 +155,11 @@ const hooked = (page: Page) => page.evaluate((key) => key in window, HOOK);
 /** The key that the extension keeps in its own world of this page: the page itself does not have it. */
 /** The hook as the extension runs it on Alt+C: a function, with the key that the extension made as its argument. It gives the key back when it kept it. */
 const HOOK_CODE = `(${(await readFile(new URL("../../extension/dist/page-hook-func.js", import.meta.url), "utf8")).replace(/^export /, "")})([11, 22, 33, 44, 55, 66, 77, 88])`;
+// Strict mode only counts as the first line of a function. Without it, the page could read the key in the arguments of a running function.
+for (const name of ["page-hook-func", "page-hook-load"]) {
+  const code = await readFile(new URL(`../../extension/dist/${name}.js`, import.meta.url), "utf8");
+  assert.match(code, /^(?:export function pageHook\(markspotReadKey\)|\(\(\) =>) \{\s*"use strict";/, `${name} is not strict`);
+}
 /**
  * What the extension does when the person checks the choice, for a test that plays its part in the page: a new
  * reading number, and for each failed request (of these numbers, when given) what lets the hook read its response

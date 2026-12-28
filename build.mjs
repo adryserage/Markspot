@@ -106,10 +106,11 @@ await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], out
 // The hook reads its key in the variable markspotReadKey of the text around it. On Alt+C it is a function that the
 // background imports and that Chrome runs in the page with the key as its argument: the extension makes the key,
 // and no function of the page carries it. It returns the key when it kept it.
+// Both files start in strict mode, before anything else: otherwise the page could read the key in the arguments of a running function.
 const hook = await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook.js"), format: "iife", write: false });
-await writeFile(join(dist, "page-hook-func.js"), `export function pageHook(markspotReadKey) {\n${hook.outputFiles[0].text}return markspotReadKey;\n}\n`);
+await writeFile(join(dist, "page-hook-func.js"), `export function pageHook(markspotReadKey) {\n"use strict";\n${hook.outputFiles[0].text}return markspotReadKey;\n}\n`);
 // Before the scripts of the page, the hook makes its key itself and nobody else hears it: page-key.ts, in the extension's world, listens.
-await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook-load.js"), format: "iife", banner: { js: "(() => { let markspotReadKey;" }, footer: { js: 'if (markspotReadKey) dispatchEvent(new CustomEvent("markspotReadKey", { detail: markspotReadKey.join(".") })); })();' } });
+await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook-load.js"), format: "iife", banner: { js: '(() => { "use strict"; let markspotReadKey;' }, footer: { js: 'if (markspotReadKey) dispatchEvent(new CustomEvent("markspotReadKey", { detail: markspotReadKey.join(".") })); })();' } });
 await build({ ...browser, entryPoints: ["extension/src/page-key.ts"], outfile: join(dist, "page-key.js"), format: "iife" });
 await build({ ...browser, entryPoints: ["extension/src/compose-frame.ts"], outfile: join(dist, "compose-frame.js"), format: "iife" });
 for (const page of ["export.html", "export.css", "setup.html", "setup.css", "options.html", "options.css", "compose-frame.html", "compose-frame.css"]) await copyFile(join("extension/src", page), join(dist, page));

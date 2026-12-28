@@ -128,10 +128,10 @@ const SENSITIVE_KEY = new RegExp(`${SECRET_KEY}|authorization|cookie|session|cre
 const SHORT_KEY = /\b(?:pin|pass|auth|sid|(?:php)?sess ?id)\b|\baccess ?key/;
 /** Does the name of a value announce a secret? \u0070assword is password, and a character that nobody sees does not count. */
 function isSensitiveKey(raw: string): boolean {
-  const decoded = raw.replace(/\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16)));
+  const decoded = raw.replace(/(?<!\\)\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16)));
   // The letter after a backslash is a line break (\notp) or the start of the name (\\otp): both are read.
   // As a character that nobody sees, the line break can also hide a name (pass\nword).
-  const reads = [decoded.replace(/\\+[nrtbf]/g, "\n").replace(/\\+./g, " "), decoded.replace(/\\+/g, " ")];
+  const reads = [decoded.replace(/(?<!\\)\\+[nrtbf]/g, "\n").replace(/\\+./g, " "), decoded.replace(/\\+/g, " ")];
   // With them, they separate two words (otp, tab, field); without them, they hide one (pass, nothing, word).
   const keys = new Set(reads.flatMap((read) => [read, read.replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, "")]));
   return [...keys].some((key) => SENSITIVE_KEY.test(key) || fieldReason("", "", [key]) !== null || SHORT_KEY.test(words(key)));
@@ -200,7 +200,7 @@ const POINTER_KEY = /(?:path|param|parametername|name|field|key|property)$|^loc$
 const POINTED_KEY = /(?:value|input)$|^(?:received|data)$/;
 /** A name as it reads: \u0076alue, v_alue and VALUE are value, and a character that nobody sees does not count. */
 const plain = (name: string): string =>
-  name.replace(/\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16))).replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+  name.replace(/(?<!\\)\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16))).replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
 /**
  * Where the names "value" and "input" start in the objects that name a sensitive field beside them,

@@ -391,6 +391,9 @@ test("crafted text and large frames stay fast", () => {
     const long = `"value"${piece.repeat(Math.floor(65_000 / piece.length))}`;
     quick(`"value"${piece}`, () => void (maskJsonBody(long), cleanPageEvents(Array(5).fill({ ...note.events![1], excerpt: long }))));
   }
+  // Then a value that never ends, in backslashes: 3 s for each response before.
+  const barred = '{"path":"password","value":'.repeat(3000).slice(0, 32_768) + "\\".repeat(32_768);
+  quick("path, value, then backslashes", () => void cleanPageEvents(Array(5).fill({ ...note.events![1], excerpt: barred })));
   for (const start of ['"otp":"', '"otp":[']) quick(`${start}\\…`, () => void maskJsonBody(`${start}${"\\".repeat(65_000)}a`));
   for (const piece of ["a-", "x ", "var(", "var(--a,", "--a:var(--a)", "url(\"", ":is(", "[", "\\", "(", "/*", ".a,"]) {
     const long = piece.repeat(100_000 / piece.length);
