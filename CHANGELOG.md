@@ -8,6 +8,7 @@ After the update, run `markspot install`.
 
 ### Added
 
+- "Design review", in the notes menu, outlines the elements of the page whose color, text size, padding, margin, gap or corner radius is hard-coded although a variable of `:root` has the same value, or a close one. The results are grouped by CSS rule, and a click opens a filled note for you to read before you save it. Nothing changes in the page. ([#147](https://github.com/adryserage/Markspot/issues/147))
 - A note can have a priority: "Blocker", "Normal" (the default) or "Polish", in the "New note" box or later with "Edit". Claude fixes the blockers first. ([#143](https://github.com/adryserage/Markspot/issues/143))
 - "Group by" in the notes menu sorts the notes by page, priority or component, and "Send this group" sends only the open notes of a group. ([#143](https://github.com/adryserage/Markspot/issues/143))
 - "Copy the summary for a PR" copies the resolved notes in Markdown, by component, without local addresses, absolute paths or known secrets. ([#143](https://github.com/adryserage/Markspot/issues/143))

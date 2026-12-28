@@ -241,7 +241,7 @@ markspot/                       one npm package, one binary: markspot <mcp|host|
 │       ├── link.ts             native port, sync, cache per page, reconnection
 │       ├── capture.ts          captureVisibleTab, close-up crop, context reduced and framed: only producer of Png
 │       ├── source-hint.ts      function injected into the MAIN world: reads React, Vue, Svelte, Angular in development mode
-│       └── overlay/            closed shadow root: highlight, selection, box, pins; anchor.ts (anchor and styles); overlay.css
+│       └── overlay/            closed shadow root: highlight, selection, box, pins; anchor.ts (anchor and styles); design-review.ts (hard-coded values of the page, compared by core/design-review.ts); overlay.css
 ├── skill/SKILL.md              "fix my annotations"
 └── tests/
     ├── unit/                   model, store (double creation, cut before rename, concurrent resolution), host (real frames)

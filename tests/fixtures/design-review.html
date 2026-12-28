@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design review</title>
+<link rel="stylesheet" href="{{CDN}}">
+<style>
+* { --ring: #00ff00 }
+.early { --gap-l: 8px }
+:root { --brand-600: #1d4ed8; --space-4: 1rem; --text-sm: 14px; --radius-md: 6px; --deep: oklch(0.5 0.1 260); --line-height: 15px; --gap-l: 16px }
+body { font: 16px/1.4 sans-serif }
+p { display: inline-block; margin: 2px }
+.cta { color: #1d4ed8 }
+.card { padding: 15px }
+.badge { font-size: 13px }
+
+/* A value that goes through var(): never reported. */
+.alone { padding: var(--space-4) }
+.mixed { padding: 15px var(--space-4) }
+.fallback { padding: var(--none, 15px) }
+.border { border: 1px solid var(--brand-600) }
+.computed { padding: calc(var(--space-4) - 1px) }
+.beaten { padding: 15px; color: #1d4ed8 }
+p.beaten { padding: var(--space-4); color: var(--brand-600) }
+
+/* Reported. */
+.sides { padding-inline: 15px }
+.deep { background-color: oklch(0.5 0.1 260) }
+.framed { border: 1px solid #1d4ed9 }
+.both { color: #1d4ed8; font-size: 13px }
+.ring { color: #00ff00 }
+
+/* The token has another value there: the next one is given, or none. */
+.local { --space-4: 32px }
+.inner { padding: 15px }
+.own { --space-4: initial; padding: 1rem }
+.none { --text-sm: initial; font-size: 13px }
+
+/* The same selector in two layers: two rules. */
+@layer low, high;
+@layer low { .layered { padding-top: 15px } }
+@layer high { .layered { padding-top: 15px } .layered.special { padding-top: revert-layer } }
+
+/* What a running animation replaces is not what the page shows. */
+@keyframes tint { from, to { color: var(--deep); padding: var(--space-4) } }
+.animated { color: #1d4ed8; padding: 15px; animation: tint 1s paused }
+.waiting { color: #1d4ed8; animation: tint 1s 3600s }
+.strong { color: #1d4ed8 !important; padding: 15px; animation: tint 1s paused }
+/* An added effect, or one with no frame at an end, keeps the value of the rule in what shows. */
+@keyframes nudge { from { margin-left: 0px } to { margin-left: 2px } }
+@keyframes grow { to { padding-top: var(--space-4) } }
+.added { margin-left: 16px; animation: nudge 1s paused; animation-composition: add }
+.partial { padding-top: 15px; animation: grow 1s paused }
+
+/* The same final value written another way is the same token. */
+.same { --space-4: 16px; --ring: lime; padding: 16px; color: #00ff00 }
+
+/* Does not apply, does not show, or has nothing to be compared with. */
+.lost { padding: 15px }
+.flat { border: 0 solid #1d4ed8 }
+.gone { display: none; padding: 15px }
+.ignored { margin: 0 auto; padding: 1em 5%; color: currentColor; background: transparent; gap: normal; border-radius: 50% }
+.far { padding: 12px; color: #2563eb }
+@media print { .far { padding: 15px } }
+</style>
+</head>
+<body>
+<h1>Design review</h1>
+<p><b class="cta">1 <i>inherits</i></b> <b class="cta">2</b> <b class="cta">3</b> <b class="cta">4</b> <b class="cta">5</b> <b class="cta">6</b>
+<b class="cta">7</b> <b class="cta">8</b> <b class="cta">9</b> <b class="cta">10</b> <b class="cta">11</b> <b class="cta">12</b></p>
+<div class="card">1</div><div class="card">2</div><div class="card">3</div><div class="card" id="last">4</div>
+<span class="badge" id="badge">badge</span>
+<p class="alone">alone</p><p class="mixed">mixed</p><p class="fallback">fallback</p><p class="border">border</p><p class="computed">computed</p>
+<p class="beaten">beaten</p>
+<p style="border-radius: 6px">style</p><p style="border-radius: 6px">style</p><p style="border-radius: var(--radius-md)">style</p>
+<p class="sides">sides</p><p class="deep">deep</p><p class="framed">framed</p><p class="both" id="both">both</p>
+<p class="lost">lost</p><p class="flat">flat</p><p class="gone">gone</p><p class="ignored">ignored</p><p class="ring">ring</p><p class="far">far</p>
+<p><b class="local"><i class="inner">inner</i></b> <i class="own">own</i> <i class="none">none</i> <i class="layered">layered</i> <i class="layered special">special</i>
+<i class="animated">animated</i> <i class="waiting">waiting</i> <i class="strong">strong</i> <i class="added">added</i> <i class="partial">partial</i> <i class="same">same</i></p>
+<div style="height: 1500px"></div>
+<p id="end">end</p>
+</body>
+</html>
