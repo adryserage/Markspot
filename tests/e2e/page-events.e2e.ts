@@ -639,17 +639,40 @@ try {
     const sameNumber = await list([stays.id as number]);
     removed.forEach((event, i) => Object.assign(event, theirs[i]));
     const askedAfter = await list();
+    // The page's own push() on the list makes another event while one is being kept: a console error, then a failed
+    // request that ends at once. Each response keeps the number of its own event: asked for one, the other is not read.
+    const nested: unknown[] = [];
+    for (const inside of [() => console.error("nested"), () => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", "/invalid?inner", false);
+      xhr.send();
+    }]) {
+      for (const outer of [() => fetch("/refused?outer"), () => send("/refused?outer")]) {
+        hook.events.length = 0;
+        hook.events.push = function (...added) {
+          Reflect.deleteProperty(this, "push");
+          const length = this.push(...added);
+          inside();
+          return length;
+        };
+        await outer();
+        const [own, other] = hook.events.map(({ id }) => id as number) as [number, number];
+        const read = async (id: number) => (await ask(hook, readKey, [id]))!.flatMap(({ kind, excerpt }) => (kind === "request" ? [excerpt ?? null] : []));
+        nested.push([await read(other), await read(own)]);
+      }
+    }
     hook.events.splice(0, Infinity, ...shown);
     // What the extension finds cannot be replaced, so the page is never handed the key.
     const w = window as unknown as Record<string, unknown>;
     const fixed = [Reflect.set(hook, "excerpts", () => null), Reflect.set(w, key, {}), Reflect.deleteProperty(w, key), Reflect.defineProperty(w, key, { value: {} }), w[key] === hook, readKey in window];
-    return { refused, text, json, soon, first, second, third, stopped, sentTwice, fixed, events, boxOne, replayed, boxTwo, sameNumber, askedAfter };
+    return { refused, text, json, soon, first, second, third, stopped, sentTwice, fixed, events, boxOne, replayed, boxTwo, sameNumber, askedAfter, nested };
   }, { key: HOOK, readKey, askCode: ASK_CODE });
   assert.deepEqual(read, {
     refused: Array(30).fill(null),
     boxOne: [["/invalid?box-one", INVALID]],
     replayed: Array(6).fill(null),
     sameNumber: [["/invalid?stays", INVALID], ["/invalid?removed", null], ["/invalid?removed-xhr", null]],
+    nested: [...Array(2).fill([[null], [REFUSED]]), ...Array(2).fill([[null, INVALID], [REFUSED, null]])],
     askedAfter: [["/invalid?stays", INVALID], ["/invalid?removed", INVALID], ["/invalid?removed-xhr", INVALID]],
     boxTwo: [[["/invalid?box-one", INVALID], ["/invalid?box-two", null]], [["/invalid?box-one", INVALID], ["/invalid?box-two", INVALID]]],
     text: INVALID, json: JSON.parse(INVALID),

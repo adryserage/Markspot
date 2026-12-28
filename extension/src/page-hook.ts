@@ -21,18 +21,22 @@ const GRANTS_MAX = 5;
 /** Of the text around this script (build.mjs): the argument of its function on Alt+C, a variable that it fills before the page's scripts. */
 declare let markspotReadKey: number[] | undefined;
 
+/** An event of the list, which the page can change, and the number that this script gave it: its response is held with that one. */
+interface Kept { event: object; id: number }
+
 /**
  * The number tells the extension which event it saw: another one can look the same. proof: only this script,
  * with the key, can write it for this number: the extension asks for no response of an event that the page made up.
  */
-function keep(event: object): object {
-  // count is the number of this event until the next one: a response is held with it at once (bodies.hold).
-  const kept = { ...event, id: ++count, proof: markspotReadKey && readToken(markspotReadKey, EXISTS, count, 0) };
+function keep(event: object): Kept {
+  // Taken before the page sees the event: its own push() on the list could make another event, which gets the next number.
+  const id = ++count;
+  const kept = { ...event, id, proof: markspotReadKey && readToken(markspotReadKey, EXISTS, id, 0) };
   events.push(kept);
   if (events.length > EVENTS_MAX) events.shift();
-  return kept;
+  return { event: kept, id };
 }
-const keepText = (text: string): object => keep({ kind: "console", text: cutText(text, RAW_MAX) });
+const keepText = (text: string): Kept => keep({ kind: "console", text: cutText(text, RAW_MAX) });
 
 /** Never throws into the page. */
 function quietly(run: () => void): void {
@@ -128,8 +132,8 @@ function sent(type: Sent["type"], method: unknown, input: unknown, signal?: unkn
   if (typeof address === "string" && url === null) return null;
   return { type, method: typeof method === "string" ? method.toUpperCase() : "UNKNOWN", url, start: performance.now(), end: Infinity, signal, mode };
 }
-/** The event kept, without its response: that one never goes into the events. */
-function keepRequest({ method, url, start }: Sent, status: number | null, ms = performance.now() - start): object | undefined {
+/** Without its response: that one never goes into the events. */
+function keepRequest({ method, url, start }: Sent, status: number | null, ms = performance.now() - start): Kept | undefined {
   if (url === null) return undefined;
   return keep({ kind: "request", method, url, status, ms: Math.round(ms) });
 }
@@ -174,9 +178,9 @@ function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
       quietly(() => {
         const [status, url] = [responseStatus(result), request.url ?? responseUrl(result)];
         if (typeof status !== "number" || status < 400 || typeof url !== "string" || !url) return;
-        const event = keepRequest({ ...request, url: web(url) }, status);
+        const kept = keepRequest({ ...request, url: web(url) }, status);
         request.status = status;
-        if (event) bodies?.hold(event, request, result, count);
+        if (kept) bodies?.hold(kept.event, request, result, kept.id);
       });
       return result;
     },
@@ -257,8 +261,8 @@ function watchTimings(native: boolean): (request: Sent) => void {
         continue;
       }
       const request: Sent = { type: "fetch", method: group?.method ?? "UNKNOWN", url: web(entry.name), start: 0, end: 0, signal: null, mode: group ? group.mode : UNREAD };
-      const event = status >= 400 && keepRequest(request, status, entry.duration);
-      if (event) bodies?.holdXhr(event, null, count); // its response is the page's: it only takes a place
+      const kept = status >= 400 && keepRequest(request, status, entry.duration);
+      if (kept) bodies?.holdXhr(kept.event, null, kept.id); // its response is the page's: it only takes a place
       if (status !== 0 || !group || request.url === null) continue;
       const stopped = group.calls.some((one) => {
         const state = cancelled(one);
@@ -420,9 +424,9 @@ function install(): void {
           if (!request) return;
           if (type !== "load") keepFailure(request);
           else if (typeof status === "number" && status >= 400 && typeof url === "string" && url) {
-            const event = keepRequest({ ...request, url: web(url) }, status);
+            const kept = keepRequest({ ...request, url: web(url) }, status);
             const readable = watched && xhrState && xhrType && loadedSize && ["", "text"].includes(xhrType(xhr) as string) && (loadedSize(loaded) as number) <= BODY_MAX;
-            if (event) bodies?.holdXhr(event, readable ? xhr : null, count);
+            if (kept) bodies?.holdXhr(kept.event, readable ? xhr : null, kept.id);
           }
         }));
       }
