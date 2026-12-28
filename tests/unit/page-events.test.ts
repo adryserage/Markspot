@@ -257,15 +257,15 @@ test("isLocalHost: this computer only, not a site that borrows the name", () => 
 
 const excerptOf = (excerpt: unknown, over: object = {}) => (clean(request("http://a.test/api", { status: 422, excerpt, ...over })) as { excerpt?: string }).excerpt;
 
-test("an excerpt stays on the last five failed requests, 1,000 characters at most", () => {
+test("an excerpt stays on the last five failed requests, whole", () => {
   const body = '{"error":"validation","field":"email","message":"already used"}';
   assert.equal(excerptOf(body), body);
   for (const status of [200, 302, 399, null]) assert.equal(excerptOf(body, { status }), undefined, String(status));
   assert.equal(excerptOf(body, { status: 400 }), body);
   for (const bad of ["", " \n\t", 4, null, { a: 1 }, "x ".repeat(BODY_MAX / 2 + 1)]) assert.equal(excerptOf(bad), undefined);
   assert.ok(!("excerpt" in clean(request("http://a.test/"))!), "no empty field");
-  const long = excerptOf("word ".repeat(BODY_MAX / 5))!;
-  assert.ok(long.length > 900 && long.length <= 1000 && long.endsWith(" …"));
+  const long = `${"word ".repeat(60_000)}\npassword=hunter22 end`;
+  assert.equal(excerptOf(long), long.replace(" \n", "\n").replace("hunter22 end", "[masqué]"), "nothing is cut, and a secret far in the text is masked");
   const events = cleanPageEvents(Array.from({ length: 8 }, (_, i) => request(`http://a.test/${i}`, { excerpt: i === 6 ? "" : `no ${i}` })));
   assert.deepEqual(events.map((event) => (event as { excerpt?: string }).excerpt), [undefined, undefined, undefined, "no 3", "no 4", "no 5", undefined, "no 7"]);
   // The five last ones without any: an older one does not take their place. The other events do not count.
@@ -502,17 +502,16 @@ test("a validation error that names a sensitive field beside its value loses the
   ]) assert.equal(excerptOf(same), same);
 });
 
-test("a secret of a response across a cut is masked or dropped, never cut in two", () => {
+test("a secret far in a response is masked, whatever comes before", () => {
   for (const limit of [1000, 10_000]) {
     for (let before = limit - 90; before <= limit + 5; before++) {
       for (const pair of ['"tokens":["s3cr3t s3cr3t","s3cr3t"]', '"cookie":"s3cr3t \\"s3cr3t"', '"otp":773377', `"m":"${JWT}"`]) {
         const once = excerptOf(`{"a":"${"ab ".repeat(before).slice(0, before)}",${pair},"end":1}`)!;
-        assert.ok(once.length <= 1000 && !/s3c|7733|eyJ/.test(once), once.slice(-80));
+        assert.ok(once.endsWith('"end":1}') && !/s3c|7733|eyJ/.test(once), once.slice(-80));
         assert.equal(excerptOf(once), once);
       }
     }
   }
-  // The masking makes the start shorter: what follows a long value comes back whole or not at all.
   assert.equal(excerptOf(`{"token":"${"x y ".repeat(5000)}","otp":773377,"n":1}`), '{"token":"[masqué]","otp":"[masqué]","n":1}');
 });
 

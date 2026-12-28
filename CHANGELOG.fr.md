@@ -19,7 +19,11 @@ Après la mise à jour, lance `markspot install`.
 - « Comparer sur la page », dans la fiche d'une note réglée, pose la capture « Avant » sur l'élément à sa taille réelle, avec un curseur ou une transparence réglable. ([#142](https://github.com/adryserage/Markspot/issues/142))
 - « Joindre d'autres tailles d'écran », dans la boîte « Nouvelle note », décochée par défaut : la note dit quels styles déclarés de l'élément changent à 375, 768 et 1440 px, ou aux largeurs choisies dans les options. Claude a pour consigne de vérifier chaque taille avant de régler la note. La page n'est ni redimensionnée ni rechargée, et aucune capture n'est ajoutée : les feuilles de style sont lues. Une taille qui n'a pas pu être lue, ou pas en entier, est signalée. ([#140](https://github.com/adryserage/Markspot/issues/140))
 - Une note donne l'accessibilité de l'élément : son rôle, son nom accessible et d'où il vient, ses états, le contraste de son texte avec le ratio que demande WCAG AA, et les éléments les plus proches qui ont un rôle. Quand le ratio n'est pas sûr (image, dégradé, fond semi-transparent), la note le dit au lieu de donner un chiffre. ([#139](https://github.com/adryserage/Markspot/issues/139))
-- Une note peut porter le début des 5 dernières réponses en échec, souvent le message d'erreur du serveur lui-même : coche « Joindre aussi le début des réponses en échec » dans la boîte de commentaire. La case est décochée par défaut partout, et sans elle aucun texte de réponse n'est lu. Chaque extrait s'affiche avant l'enregistrement, masqué et coupé à 1 000 caractères, et peut être retiré. Texte brut et JSON seulement. ([#141](https://github.com/adryserage/Markspot/issues/141))
+- Une note peut porter les 5 dernières réponses en échec, souvent le message d'erreur du serveur lui-même : coche « Joindre aussi les réponses en échec » dans la boîte de commentaire. La case est décochée par défaut partout, et sans elle aucun texte de réponse n'est lu. Chaque extrait s'affiche avant l'enregistrement, entier, avec ses secrets connus masqués, et peut être retiré. Texte brut et JSON seulement, 1 Mo chacun au plus. ([#141](https://github.com/adryserage/Markspot/issues/141))
+
+### Changements
+
+- Plus aucune limite de longueur pour un commentaire, une réponse ou un message, pour toi comme pour Claude : ils s'arrêtaient à 4 000 caractères, parfois sans le dire. Une très longue note arrive à Claude en plusieurs parties, et un long fil s'affiche entier dans sa fiche. ([#181](https://github.com/adryserage/Markspot/issues/181))
 
 ### Corrections
 

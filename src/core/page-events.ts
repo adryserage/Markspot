@@ -10,7 +10,7 @@ import { UNSAFE } from "./source-hint.ts";
 export type PageEvent =
   /** console.error, an uncaught exception or a rejected promise. */
   | { kind: "console"; text: string }
-  /** status: null when no response came. excerpt: the start of the response of a failed request, masked, when the person asked for it. */
+  /** status: null when no response came. excerpt: the response of a failed request, masked, when the person asked for it. */
   | RequestEvent;
 type RequestEvent = { kind: "request"; method: string; url: string; status: number | null; ms: number; excerpt?: string };
 /** An event shown in the box. id: which one it is in the page, until the note is saved; the page can forge it. */
@@ -21,8 +21,8 @@ const TEXT_MAX = 1000;
 /** All the events together, as Claude reads them. */
 const TOTAL_MAX = 20_000;
 export const EXCERPTS_MAX = 5;
-/** A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
-export const BODY_MAX = 65_536;
+/** The masking takes about 4 s for each MB. A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
+export const BODY_MAX = 1024 * 1024;
 /** What is read of a text before the masking: a huge one is not worth the time. */
 export const RAW_MAX = 10_000;
 
@@ -47,13 +47,28 @@ const visible = (line: string): string => line.replace(UNSAFE, "").replace(INVIS
 
 function cleanText(raw: string): string {
   // Before the masking: a character that nobody sees inside a name, or a sign escaped as in JSON, would hide a secret.
-  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => unescapeSigns(visible(line)).trimEnd());
-  return cutText(redactText(lines.filter(Boolean).join("\n")), TEXT_MAX).trim();
+  const lines = raw.replaceAll("\t", " ").split("\n").map((line) => unescapeSigns(visible(line)).trimEnd());
+  return redactText(lines.filter(Boolean).join("\n")).trim();
 }
 
-/** The start of a response, masked before any cut; "" when it has none to show. */
+/** The last excerpts cleaned, by what they were cleaned from: a long one is not masked again each time its note is read. */
+const cleaned = new Map<string, string>();
+const CLEANED_MAX = 10;
+
 function cleanExcerpt(raw: unknown): string {
   if (typeof raw !== "string" || raw.length > BODY_MAX) return "";
+  let text = cleaned.get(raw);
+  if (text === undefined) {
+    text = maskExcerpt(raw);
+    // Cleaned twice, it is the same.
+    cleaned.set(raw, text).set(text, text);
+    for (const old of [...cleaned.keys()].slice(0, -CLEANED_MAX)) cleaned.delete(old);
+  }
+  return text;
+}
+
+/** A whole response, masked; "" when it has none to show. */
+function maskExcerpt(raw: string): string {
   // Masked as received: a character that nobody sees separates two words of a name, and is gone after.
   // Masked before the quotes are decoded, which loses their depth, then after: they can show another pair.
   // A string of a JSON text is masked as a free text once read: its slashes can be escaped (https:\/\/user:password@site).
@@ -87,7 +102,7 @@ function cleanEvent(raw: unknown): PageEvent | null {
   if (!raw || typeof raw !== "object") return null;
   const { kind, text, method, url, status, ms } = raw as Record<string, unknown>;
   if (kind === "console" && typeof text === "string") {
-    const clean = cleanText(text);
+    const clean = cutText(cleanText(cutText(text, RAW_MAX)), TEXT_MAX).trim();
     return clean ? { kind, text: clean } : null;
   }
   if (kind !== "request" || typeof method !== "string" || !/^[\w-]{1,20}$/.test(method) || typeof url !== "string") return null;

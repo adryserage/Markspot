@@ -137,7 +137,7 @@ export interface NewAnnotation {       // what the extension sends
   author: Author; source: Source;
   page: { url: PageUrl; title: string };
   mark: Mark; viewport: Viewport;
-  comment: string;                     // 1 to 4000 characters
+  comment: string;                     // at least 1 character, no limit
   priority?: "blocker" | "polish";     // absent: normal, which is never written
   captures: {
     zone: CaptureMeta;                 // close-up: exactly the marked area
@@ -220,7 +220,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open by default, resolved, all), `url` (prefix), `priority`, `limit`, `offset` | paginated list: id, seq, state, priority, site origin, component (one word from the page, or null), comment (nothing else from the page) | read-only, idempotent |
 | `markspot_get_annotation` | `id` | text (address, anchor, computed styles and where they are written, changes at other screen widths if attached, accessibility, source file if known, window, comment framed as data) + two PNG images (close-up, then context) | read-only, idempotent |
-| `markspot_resolve_annotation` | `id`, `reply` (1 to 4000), `changes` (optional: `path`, `diff`) | "Resolved #4", or the reply already in place | write, idempotent |
+| `markspot_resolve_annotation` | `id`, `reply`, `changes` (optional: `path`, `diff`) | "Resolved #4", or the reply already in place | write, idempotent |
 | `markspot_clear_annotations` | `state` (required), `url` | number deleted | destructive, idempotent |
 
 ## File tree

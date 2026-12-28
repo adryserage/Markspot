@@ -78,7 +78,7 @@ WHAT CLAUDE RECEIVES
 - With a note made in the extension, two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
 - With a note from a review, the screenshots Claude took, if any. Screenshots that Claude Desktop or Claude Code adds to its own notes are not covered.
 - If you attach them, the page's console errors and failed requests since you turned Markspot on, without what the page sent or any header.
-- If you also check it, the start of the last failed responses (1,000 characters each, plain text or JSON), shown to you first. Known secrets are masked, but read them before you save.
+- If you also check it, the last failed responses (1 MB each at most, plain text or JSON), shown to you first. Known secrets are masked, but read them before you save.
 
 PRIVACY
 Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. GitHub or Linear receives the text of a note only when you open a ticket with it. If you link a note to a GitHub or Linear issue and turn the sync on for a site, off by default, the local program adds the reply to that issue under your own account. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it.
@@ -123,7 +123,7 @@ CE QUE CLAUDE REÇOIT
 - Avec une note faite dans l'extension, deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
 - Avec une note d'audit, les captures que Claude a prises, s'il y en a. Les captures que Claude Desktop ou Claude Code joint à ses propres notes ne sont pas couvertes.
 - Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, sans ce que la page a envoyé ni aucun en-tête.
-- Si tu le coches aussi, le début des dernières réponses en échec (1 000 caractères chacune, texte brut ou JSON), que tu vois d'abord. Les secrets connus sont masqués, mais lis-les avant d'enregistrer.
+- Si tu le coches aussi, les dernières réponses en échec (1 Mo chacune au plus, texte brut ou JSON), que tu vois d'abord. Les secrets connus sont masqués, mais lis-les avant d'enregistrer.
 
 CONFIDENTIALITÉ
 Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle. Si tu lies une note à un ticket GitHub ou Linear et que tu actives la synchronisation pour un site, éteinte par défaut, le programme local ajoute la réponse à ce ticket avec ton propre compte. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies.
@@ -174,7 +174,7 @@ When the user clicks the Markspot icon or presses Alt+C, Markspot turns on annot
 `scripting` :
 
 ```
-Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix. From that activation until the page is left, a script in the page also keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (method, address, status and duration, never what the page sends). It also holds the last 5 failed responses without reading their text: from their headers it reads only the type and the announced size, and keeps neither. The comment box lists the events; the user can remove any of them and decides whether they go into the note. If the user checks a second box, unchecked by default, the script reads those responses (plain text or JSON, 64 KB at most), and the box shows the first 1,000 characters of each, with known secrets masked, for the user to keep or remove. An option, off by default, registers the same script to run from page load on localhost pages, only in tabs the user already activated.
+Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix. From that activation until the page is left, a script in the page also keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (method, address, status and duration, never what the page sends). It also holds the last 5 failed responses without reading their text: from their headers it reads only the type and the announced size, and keeps neither. The comment box lists the events; the user can remove any of them and decides whether they go into the note. If the user checks a second box, unchecked by default, the script reads those responses (plain text or JSON, 1 MB at most), and the box shows the first 1,000 characters of each, with known secrets masked, for the user to keep or remove. An option, off by default, registers the same script to run from page load on localhost pages, only in tabs the user already activated.
 ```
 
 `storage` :
@@ -209,7 +209,7 @@ URL de la politique : `https://github.com/adryserage/Markspot/blob/main/PRIVACY.
 
 Formulaire de données. Le développeur ne reçoit aucune donnée. L'extension traite toutefois le contenu des pages annotées et le garde sur l'ordinateur ; cocher la catégorie évite un écart entre le formulaire et la politique :
 
-- Website content : oui (texte et captures des éléments annotés, et début des réponses en échec que la personne choisit de joindre, gardés en local ou envoyés à l'autre ordinateur que la personne relie elle-même ; la réponse d'une note va à son ticket GitHub ou Linear quand la personne active la synchronisation).
+- Website content : oui (texte et captures des éléments annotés, et réponses en échec que la personne choisit de joindre, gardés en local ou envoyés à l'autre ordinateur que la personne relie elle-même ; la réponse d'une note va à son ticket GitHub ou Linear quand la personne active la synchronisation).
 - User activity : oui, par prudence, car la catégorie nomme la surveillance du réseau (requêtes échouées de la page annotée, gardées en local avec la note quand la personne les joint). À cocher à la main dans le tableau de bord à la prochaine publication : l'API de publication n'envoie pas ce formulaire.
 - Toutes les autres catégories : non.
 
