@@ -72,8 +72,16 @@ const SEGMENT = String.raw`[^\\/\r\n]+`;
  * or right after a folder already replaced.
  */
 const TEXT_START = String.raw`(?:(?<![\p{L}\p{N}_~%/:]|(?<![\p{L}\p{N}])\.{1,2})/+|(?<=(?<![\p{L}\p{N}])-[A-Za-z]{1,10}|://file|~/)/+|(?<=:)(?:/|/{3,}))(?:(?:var|usr|export|[a-z])/+)?(?:home|Users)/+`;
+/** A word of a name, without the comma or the full stop that ends it. An initial keeps its full stop (J. Doe). */
+const WORD = String.raw`(?:\p{L}\.(?= )|[^\s\\/:"\x60<>|.,;!?)]+(?:\.+[^\s\\/:"\x60<>|.,;!?)]+)*)`;
+/**
+ * The rest of a name with spaces and nothing after it (/home/jane doe): up to the quote that ends the path, else the
+ * words up to a comma, a full stop, the end of the line or the next path. Nothing tells them from the sentence.
+ */
+const NAME_REST = String.raw`(?:(?<=(?<quote>["'\x60])[^\s"'\x60]{1,400}) [^\\/:"\x60<>|\r\n]*?(?=\k<quote>)|(?: +(?!\S*[\\/])${WORD})+)?`;
 /** The user name in a free text. A name can hold spaces, but does not go on up to the next path of the sentence. */
-const USER = String.raw`(?:${NAME}(?<!\s)(?!${TEXT_START})[\\/]+|${NAME.replace("\\r\\n", "\\s")}(?<![.,;!?)]))`;
+const user = (rest: string): string => String.raw`(?:${NAME}(?<!\s)(?!${TEXT_START})[\\/]+|${NAME.replace("\\r\\n", "\\s")}(?<![.,;!?)])${rest})`;
+const USER = user("");
 /**
  * A personal folder, which holds the user name, in a full path: behind file:, a Windows drive or share, Vite's /@fs
  * or WSL. Whatever the case: Windows ignores it.
@@ -91,20 +99,18 @@ const home = (name: string): RegExp =>
     "giu",
   );
 const HOME = home(USER);
-const HOME_TEXT = new RegExp(TEXT_START + USER, "gu");
+/** The same for what an agent wrote: there the rest of the name leaves with it. */
+const HOME_NAMED = home(user(NAME_REST));
+const HOME_TEXT = new RegExp(TEXT_START + user(NAME_REST), "gu");
 const HOME_PATH = home(`${SEGMENT}[\\\\/]*`);
 /** The same at the start of a path, without what tells it from a folder of the site: only for a file. */
 const HOME_START = new RegExp(`^/+(?:(?:var|usr|export|[a-z])/)?(?:home|Users)/+${SEGMENT}/*`);
 
 /** A value written by the page or by an agent, on one line, without its secrets nor the user name. */
 const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " ").replace(HOME, "~/"));
-/**
- * The rest of a name with spaces and nothing after it (/Users/Jane Doe): up to the quote that ends the path, or the next
- * words with a capital. Without either, nothing tells it from the sentence.
- */
-const NAME_REST = /(?<=(["'`])[^\s"'`]{0,100}~\/) [^\\/:"`<>|]*?(?=\1)|(?<=~\/)(?:(?: (?:d[aeiu]|de[lnrs]|l[ae]|v[ao]n)){0,2} (?:[dl]['’])?\p{Lu}(?:\.(?= \p{Lu})|[\p{L}\p{M}\p{N}_'’-]*)){1,4}/gu;
-/** The same for what an agent wrote. */
-const cleanText = (text: string): string => clean(text).replace(HOME_TEXT, "~/").replace(NAME_REST, "");
+const LINE = /[\r\n\u2028\u2029]/;
+/** The same for what an agent wrote, line by line: a name does not go on to the next line. */
+const cleanText = (text: string): string => flat(maskSecrets(text).split(LINE).map((line) => line.replace(UNSAFE, " ").replace(HOME_NAMED, "~/").replace(HOME_TEXT, "~/")).join("\n"));
 const cleanPath = (path: string): string => clean(path.replace(HOME_START, "~/").replace(HOME_PATH, "~/"));
 
 /** image: the close-up is in the clipboard, and the ticket says to paste it. */
@@ -120,7 +126,7 @@ export function issueUrl(tracker: Tracker, { author, page, comment, mark }: Anno
 
   const masked = maskSecrets(comment).trim();
   const raw = own ? masked : cleanText(masked);
-  const firstLine = (own ? flat : cleanText)(masked.split(/[\r\n\u2028\u2029]/)[0]!);
+  const firstLine = (own ? flat : cleanText)(masked.split(LINE)[0]!);
   // The whole comment is in the body: a shorter title loses nothing.
   const title = clip(own ? firstLine : firstLine.replaceAll("@", "@\u200b"), MAX.title);
   // An open <pre> or <!-- would let what the page wrote, further down, out of its backticks.

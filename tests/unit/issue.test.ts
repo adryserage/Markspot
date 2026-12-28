@@ -252,13 +252,13 @@ test("the personal folder of a path alone does not leave in an agent's comment n
     ["/home/bob/proj/App.tsx", "~/proj/App.tsx"],
     ["see /Users/alice/x", "see ~/x"],
     ["from /home/bob/a to /Users/alice/b", "from ~/a to ~/b"],
-    ["from /home/bob to /Users/alice/b", "from ~/ to ~/b"],
+    ["from /home/bob to /Users/alice/b", "from ~/ ~/b"],
     ["/home/bob,/home/alice/b", "~/,~/b"],
     ["/home/bob (/home/alice/b)", "~/ (~/b)"],
     ["/home/bob -I/home/alice/b", "~/ -I~/b"],
     ["C:\\Users\\bob, /home/alice/b", "~/, ~/b"],
     ["C:\\Users\\bob,/home/alice/b", "~/,~/b"],
-    ["C:\\Users\\bob and /mnt/c/Users/alice/b", "~/ and ~/b"],
+    ["C:\\Users\\bob and /mnt/c/Users/alice/b", "~/ ~/b"],
     ["/home/bob/home/a", "~/home/a"],
     ["(/home/bob)", "(~/)"],
     ["src=/home/bob/a", "src=~/a"],
@@ -272,7 +272,7 @@ test("the personal folder of a path alone does not leave in an agent's comment n
     ["/Users/Bob Doe/a", "~/a"],
     ["file:///home/bob/a", "~/a"],
     ["/Users/Bob Doe", "~/"],
-    ["/home/Bob Doe is broken", "~/ is broken"],
+    ["/home/Bob Doe is broken", "~/"],
     ["see /Users/Bob J. Doe, then the header", "see ~/, then the header"],
     ["/Users/Bob van der Doe", "~/"],
     ["/Users/Bob d'Oe.", "~/."],
@@ -280,7 +280,16 @@ test("the personal folder of a path alone does not leave in an agent's comment n
     ["file:///Users/Bob Doe", "~/"],
     ["open '/home/bob doe' first", "open '~/' first"],
     ['src="/Users/bob doe" is wrong', 'src="~/" is wrong'],
-    ["/home/bob is broken", "~/ is broken"],
+    ["/home/bob is broken", "~/"],
+    ["/home/bob doe", "~/"],
+    ["/Users/bob doe smith", "~/"],
+    ["C:\\Users\\bob doe", "~/"],
+    ["file:///home/bob doe", "~/"],
+    ["see /home/bob doe, then the header", "see ~/, then the header"],
+    ["/home/bob j. doe. Then the header", "~/. Then the header"],
+    ["ls ~/ Documents", "ls ~/ Documents"],
+    ["~/ README.md", "~/ README.md"],
+    ["open '~/ My Files' first", "open '~/ My Files' first"],
     ["/home/bob. Then the header", "~/. Then the header"],
   ] as const;
   for (const [text, expected] of texts) {
@@ -291,6 +300,9 @@ test("the personal folder of a path alone does not leave in an agent's comment n
   }
   const { title, body } = read(note((n) => { n.author = UNSIGNED; n.comment = "Look at `/home/bob/a`\nand /home/bob/b, `/home/bob doe`"; }));
   assert.ok(title.includes("~/a") && body.includes("~/b") && !/bob|doe/.test(title + body), body);
+  const lines = read(note((n) => { n.author = CLAUDE_CODE; n.comment = "see /home/bob doe\nthen the header"; }));
+  assert.equal(lines.title, "see ~/");
+  assert.ok(lines.body.includes("`see ~/ then the header`"), lines.body);
 });
 
 test("a folder of the site stays in an agent's comment, and the person's comment stays as written", () => {
