@@ -72,14 +72,15 @@ To turn it on, open Markspot's options and check "Claude Desktop and Claude Code
 
 WHAT CLAUDE RECEIVES
 - Your comment and your drawing.
-- The page address and the element: selector, visible text, useful attributes, computed styles, and the CSS declaration, variables and file behind them when the page lets the extension read them.
+- The page address and the element: selector, visible text, useful attributes, computed styles, and the CSS declaration, variables and file behind them when the page lets the extension read them, and accessibility (role, accessible name, states, text contrast, and the role and name of a few elements around it).
+- If you ask for it, the CSS values of the element that change at other screen widths (375, 768 and 1440 px, or yours).
 - The component, and its source file when the page gives it, on a site in development with Vue, Svelte or React.
 - With a note made in the extension, two screenshots: a close-up and the whole screen with the area framed. Password, code and card fields are covered first, and so are known tokens and frames from another site.
 - With a note from a review, the screenshots Claude took, if any. Screenshots that Claude Desktop or Claude Code adds to its own notes are not covered.
 - If you attach them, the page's console errors and failed requests since you turned Markspot on, never their headers or bodies.
 
 PRIVACY
-Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it.
+Your notes stay on your computer. Markspot has no account, no server and no telemetry, and the extension makes no network requests unless you connect it to another computer of yours. Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connect it. GitHub or Linear receives the text of a note only when you open a ticket with it.
 
 SETUP
 Nothing to install to try it: "Copy for Claude" copies your note as text. Paste it in Claude Code or any other agent.
@@ -115,14 +116,15 @@ Pour l'activer, ouvre les options de Markspot et coche « Claude Desktop et Clau
 
 CE QUE CLAUDE REÇOIT
 - Ton commentaire et ton dessin.
-- L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles, styles calculés, et la déclaration CSS, les variables et le fichier d'où ils viennent quand la page laisse l'extension les lire.
+- L'adresse de la page et l'élément : sélecteur, texte visible, attributs utiles, styles calculés, et la déclaration CSS, les variables et le fichier d'où ils viennent quand la page laisse l'extension les lire, et accessibilité (rôle, nom accessible, états, contraste du texte, et le rôle et le nom de quelques éléments autour).
+- Si tu le demandes, les valeurs CSS de l'élément qui changent à d'autres largeurs d'écran (375, 768 et 1440 px, ou les tiennes).
 - Le composant, et son fichier source quand la page le donne, sur un site en développement avec Vue, Svelte ou React.
 - Avec une note faite dans l'extension, deux captures : un gros plan et l'écran entier avec la zone encadrée. Les champs de mot de passe, de code et de carte sont couverts avant, comme les jetons connus et les cadres d'un autre site.
 - Avec une note d'audit, les captures que Claude a prises, s'il y en a. Les captures que Claude Desktop ou Claude Code joint à ses propres notes ne sont pas couvertes.
 - Si tu les joins, les erreurs de console et les requêtes échouées de la page depuis l'activation de Markspot, jamais leurs en-têtes ni leur corps.
 
 CONFIDENTIALITÉ
-Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies.
+Tes notes restent sur ton ordinateur. Markspot n'a ni compte, ni serveur, ni télémétrie, et l'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs. Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu le relies. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle.
 
 INSTALLATION
 Rien à installer pour l'essayer : « Copier pour Claude » copie ta note en texte. Colle-la dans Claude Code ou un autre agent.
@@ -176,7 +178,7 @@ Injects the annotation interface (highlight, comment box, pins) into the tab the
 `storage` :
 
 ```
-Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, which notes were copied, whether the review link was already shown, whether page errors are kept from page load on localhost, and the address of the user's other computer when they connect one.
+Keeps the user's notes and their screenshots until the local Markspot program has received them, and keeps the user's choices: the interface language, the project that receives the notes of each site, which notes were copied, whether the review link was already shown, whether page errors are kept from page load on localhost, the screen widths a note can describe, and the address of the user's other computer when they connect one.
 ```
 
 `unlimitedStorage` :

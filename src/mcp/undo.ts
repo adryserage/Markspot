@@ -69,11 +69,11 @@ export function projectHere(cwd: string): ProjectRef | undefined {
 export async function checkUndo(store: ThreadReader, cwd: string, undo: Thread): Promise<UndoCheck> {
   const { undoes } = undo.annotation;
   const origin = undoes ? await store.get(undoes.id) : null;
-  if (!origin) return { seq: null, changes: [], blocked: ["the note to undo was deleted"] };
+  if (!undoes || !origin) return { seq: null, changes: [], blocked: ["the note to undo was deleted"] };
   const { seq } = origin.annotation;
   const { resolution } = origin;
   if (!origin.verified || !resolution?.changes || !resolution.project) return { seq, changes: [], blocked: ["the changes of that note are no longer known"] };
-  if (undoes!.resolvedAt !== resolution.resolvedAt) return { seq, changes: [], blocked: ["that note was reopened and fixed again since"] };
+  if (undoes.resolvedAt !== resolution.resolvedAt) return { seq, changes: [], blocked: ["that note was reopened and fixed again since"] };
   const here = projectHere(cwd);
   if (here?.dir !== resolution.project.dir || here.host !== resolution.project.host) return { seq, changes: [], blocked: ["the change was made in another folder or on another computer"] };
   const blocked: string[] = [];

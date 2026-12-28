@@ -151,7 +151,7 @@ Les options sont dans le [guide des fonctions](docs/features.fr.md#les-commandes
 
 ## Confidentialité et sécurité
 
-Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu l'as relié, ou quand tu les colles toi-même quelque part. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs.
+Les notes n'arrivent au modèle que lorsque ta propre session Claude Code ou Codex les lit, ou Claude Desktop si tu l'as relié, ou quand tu les colles toi-même quelque part. GitHub ou Linear ne reçoit le texte d'une note que lorsque tu ouvres un ticket avec elle. Markspot n'envoie rien à son développeur. L'extension ne fait aucune requête réseau, sauf si tu la relies à un autre de tes ordinateurs.
 
 Le masquage des captures ne reconnaît pas tout : un secret sans forme connue reste visible. Regarde l'aperçu avant d'enregistrer.
 
@@ -169,6 +169,10 @@ Lis [ce qui est gardé et ce qui n'est pas protégé](docs/privacy-and-security.
 ## Contribuer
 
 Signale les bogues dans les [issues](https://github.com/adryserage/Markspot/issues). Pose tes questions et propose tes idées dans les [discussions](https://github.com/adryserage/Markspot/discussions). Seuls les collaborateurs peuvent ouvrir une pull request : commence par là. [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) explique pourquoi, et comment construire depuis un clone.
+
+## Auteur
+
+Markspot est créé et maintenu par [Adryan Serage](https://adryanserage.ca/).
 
 ## Licence
 

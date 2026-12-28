@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import type { Accessibility } from "../src/core/accessibility.ts";
 import { LOCAL_SCOPE, isWhollyTrusted, type Thread } from "../src/core/model.ts";
 import { currentPlatform, pathsFor } from "../src/core/paths.ts";
 import { FrameDecoder } from "../src/host/host.ts";
@@ -115,6 +116,19 @@ try {
   assert.ok((await oldHost({ type: "reopen", id: note.id, resolvedAt: last })).some((a) => a.type === "reopened"));
   const again = (await host.get(note.id))!;
   assert.deepEqual([again.annotation.comment, ...again.turns!.map((t) => t.text)], ["Le bouton déborde encore", "Contraste corrigé.", "Garde le bleu.", "Fond remis au bleu."]);
+
+  // It takes a note with a field it does not know, and both versions read it.
+  const { mark, ...rest } = sampleNote("01JD8000000000000000000005");
+  const accessibility: Accessibility = { role: "button", implicit: true, name: null, nameFrom: null, states: [], contrast: { reason: "image" }, ancestors: [], children: [] };
+  const png = PNG.toString("base64");
+  const created = await oldHost({ type: "create", annotation: { ...rest, mark: { ...mark, anchor: { ...mark.anchor, accessibility } } }, pngs: { zone: png, context: png } });
+  assert.ok(created.some((a) => a.type === "created"), JSON.stringify(created));
+  assert.equal((await host.get(rest.id))?.annotation.comment, rest.comment);
+  // A note of this version on disk keeps its field, and the old version reads it.
+  const own = sampleNote("01JD8000000000000000000006");
+  await host.create({ ...own, mark: { ...own.mark, anchor: { ...own.mark.anchor, accessibility } } }, { zone: PNG, context: PNG });
+  assert.ok((await oldHost({ type: "sync" })).some((a) => a.thread?.annotation.id === own.id), "listed by the old version");
+  assert.deepEqual((await host.get(own.id))?.annotation.mark.anchor.accessibility, accessibility);
 
   // It refuses a reply it does not know, and the note is unchanged: the page then says to update it.
   const refused = await oldHost({ type: "reply", id: note.id, turnId: "01JD8000000000000000000004", resolvedAt: last, text: "Encore" });
