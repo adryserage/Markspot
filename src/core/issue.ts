@@ -72,13 +72,13 @@ const SEGMENT = String.raw`[^\\/\r\n]+`;
  * or right after a folder already replaced.
  */
 const TEXT_START = String.raw`(?:(?<![\p{L}\p{N}_~%/:]|(?<![\p{L}\p{N}])\.{1,2})/+|(?<=(?<![\p{L}\p{N}])-[A-Za-z]{1,10}|://file|~/)/+|(?<=:)(?:/|/{3,}))(?:(?:var|usr|export|[a-z])/+)?(?:home|Users)/+`;
-/** A word of a name, without the comma or the full stop that ends it. An initial keeps its full stop (J. Doe). */
-const WORD = String.raw`(?:\p{L}\.(?= )|[^\s\\/:"\x60<>|.,;!?)]+(?:\.+[^\s\\/:"\x60<>|.,;!?)]+)*)`;
+/** A word of a name, without the comma or the full stop that ends it. Initials keep their full stop (J. Doe, J.R. Doe). */
+const WORD = String.raw`(?:(?:\p{L}\.)+(?= )|[^\s\\/:"\x60<>|.,;!?)]+(?:\.+[^\s\\/:"\x60<>|.,;!?)]+)*)`;
 /**
  * The rest of a name with spaces and nothing after it (/home/jane doe): up to the quote that ends the path, else the
  * words up to a comma, a full stop, the end of the line or the next path. Nothing tells them from the sentence.
  */
-const NAME_REST = String.raw`(?:(?<=(?<quote>["'\x60])[^\s"'\x60]{1,400}) [^\\/:"\x60<>|\r\n]*?(?=\k<quote>)|(?: +(?!\S*[\\/])${WORD})+)?`;
+const NAME_REST = String.raw`(?:(?<=(?<quote>["'\x60])[^\s"'\x60]{1,400}) [^\\/:"\x60<>|\r\n]*?(?=\k<quote>)|(?: +(?![A-Za-z]:[\\/]|\w+://|[^\s:;,|<]*[\\/])${WORD})+)?`;
 /** The user name in a free text. A name can hold spaces, but does not go on up to the next path of the sentence. */
 const user = (rest: string): string => String.raw`(?:${NAME}(?<!\s)(?!${TEXT_START})[\\/]+|${NAME.replace("\\r\\n", "\\s")}(?<![.,;!?)])${rest})`;
 const USER = user("");
