@@ -10,7 +10,7 @@ import { UNSAFE } from "./source-hint.ts";
 export type PageEvent =
   /** console.error, an uncaught exception or a rejected promise. */
   | { kind: "console"; text: string }
-  /** status: null when no response came. excerpt: the start of the response of a failed request, masked, when the person asked for it. */
+  /** status: null when no response came. excerpt: the response of a failed request, masked, when the person asked for it. */
   | RequestEvent;
 type RequestEvent = { kind: "request"; method: string; url: string; status: number | null; ms: number; excerpt?: string };
 /** An event shown in the box. id: which one it is in the page, until the note is saved; the page can forge it. */
@@ -21,8 +21,8 @@ const TEXT_MAX = 1000;
 /** All the events together, as Claude reads them. */
 const TOTAL_MAX = 20_000;
 export const EXCERPTS_MAX = 5;
-/** A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
-export const BODY_MAX = 65_536;
+/** As the page received it: the masking takes about 4 s for each MB. A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
+export const BODY_MAX = 1024 * 1024;
 /** What is read of a text before the masking: a huge one is not worth the time. */
 export const RAW_MAX = 10_000;
 
@@ -47,13 +47,58 @@ const visible = (line: string): string => line.replace(UNSAFE, "").replace(INVIS
 
 function cleanText(raw: string): string {
   // Before the masking: a character that nobody sees inside a name, or a sign escaped as in JSON, would hide a secret.
-  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => unescapeSigns(visible(line)).trimEnd());
-  return cutText(redactText(lines.filter(Boolean).join("\n")), TEXT_MAX).trim();
+  const lines = raw.replaceAll("\t", " ").split("\n").map((line) => unescapeSigns(visible(line)).trimEnd());
+  return redactText(lines.filter(Boolean).join("\n")).trim();
 }
 
-/** The start of a response, masked before any cut; "" when it has none to show. */
-function cleanExcerpt(raw: unknown): string {
-  if (typeof raw !== "string" || raw.length > BODY_MAX) return "";
+/** The excerpts cleaned lately, by what they were cleaned from, the last used at the end: a long one is not masked again each time its note is read. */
+const cleaned = new Map<string, string>();
+/** In characters, all together. */
+const CLEANED_MAX = 32 * 1024 * 1024;
+let cleanedSize = 0;
+
+function remember(raw: string, text: string): void {
+  if (cleaned.delete(raw)) cleanedSize -= raw.length;
+  cleaned.set(raw, text);
+  cleanedSize += raw.length;
+  for (const old of cleaned.keys()) {
+    if (cleanedSize <= CLEANED_MAX) break;
+    cleaned.delete(old);
+    cleanedSize -= old.length;
+  }
+}
+
+/** Events read from a note that this person's computers signed: they were cleaned before the signature. */
+const signed = new WeakSet<object>();
+export function trustEvents(raw: unknown): void {
+  if (Array.isArray(raw)) for (const event of raw) if (typeof event === "object" && event !== null) signed.add(event);
+}
+
+/**
+ * Before the events of a note that nobody signed are read: anyone who can write to the notes folder could hold the
+ * program up with the masking of its excerpts, read again every few seconds. A long one leaves its place to a word about it.
+ */
+const UNSIGNED_MAX = 65_536;
+export function shortenEvents(raw: unknown): void {
+  if (!Array.isArray(raw)) return;
+  for (const event of raw as ({ excerpt?: unknown } | null)[]) {
+    if (typeof event?.excerpt === "string" && event.excerpt.length > UNSIGNED_MAX) event.excerpt = "[left out: too long for a note that is not signed]";
+  }
+}
+
+function cleanExcerpt(item: { excerpt?: unknown }): string {
+  const { excerpt: raw } = item;
+  if (typeof raw !== "string") return "";
+  if (signed.has(item)) return raw;
+  const text = cleaned.get(raw) ?? maskExcerpt(raw);
+  remember(raw, text);
+  // Cleaned twice, it is the same.
+  if (text !== raw) remember(text, text);
+  return text;
+}
+
+/** A whole response, masked; "" when it has none to show. */
+function maskExcerpt(raw: string): string {
   // Masked as received: a character that nobody sees separates two words of a name, and is gone after.
   // Masked before the quotes are decoded, which loses their depth, then after: they can show another pair.
   // A string of a JSON text is masked as a free text once read: its slashes can be escaped (https:\/\/user:password@site).
@@ -87,7 +132,7 @@ function cleanEvent(raw: unknown): PageEvent | null {
   if (!raw || typeof raw !== "object") return null;
   const { kind, text, method, url, status, ms } = raw as Record<string, unknown>;
   if (kind === "console" && typeof text === "string") {
-    const clean = cleanText(text);
+    const clean = cutText(cleanText(cutText(text, RAW_MAX)), TEXT_MAX).trim();
     return clean ? { kind, text: clean } : null;
   }
   if (kind !== "request" || typeof method !== "string" || !/^[\w-]{1,20}$/.test(method) || typeof url !== "string") return null;
@@ -110,8 +155,13 @@ function cleanEvent(raw: unknown): PageEvent | null {
  */
 export const cleanPageEvents = (raw: unknown): PageEvent[] => cleanAll(raw).map(({ event }) => event);
 
-/** The same, with the number that the page's script gave to each one: never for a note. */
-export const cleanShownEvents = (raw: unknown): ShownEvent[] => cleanAll(raw).map(({ event, id }) => (Number.isSafeInteger(id) ? { ...event, id: id as number } : event));
+/** The same for what comes from the page, with the number that its script gave to each one: never for a note. The masking can make an excerpt longer: its limit counts here only. */
+export const cleanShownEvents = (raw: unknown): ShownEvent[] => cleanAll(Array.isArray(raw) ? raw.map(withinLimit) : raw).map(({ event, id }) => (Number.isSafeInteger(id) ? { ...event, id: id as number } : event));
+
+function withinLimit(item: unknown): unknown {
+  const text: unknown = (item as { excerpt?: unknown } | null)?.excerpt;
+  return typeof text === "string" && text.length > BODY_MAX ? { ...(item as object), excerpt: "" } : item;
+}
 
 function cleanAll(raw: unknown): { event: PageEvent; id: unknown }[] {
   if (!Array.isArray(raw)) return [];
@@ -125,7 +175,7 @@ function cleanAll(raw: unknown): { event: PageEvent; id: unknown }[] {
     if (room < 0) break;
     // One without an excerpt counts too: it is among the last ones.
     if (event.kind === "request" && event.status !== null && event.status >= 400 && failed++ < EXCERPTS_MAX) {
-      const excerpt = cleanExcerpt((item as { excerpt?: unknown }).excerpt);
+      const excerpt = cleanExcerpt(item as { excerpt?: unknown });
       if (excerpt) event.excerpt = excerpt;
     }
     kept.unshift({ event, id: (item as { id?: unknown }).id });

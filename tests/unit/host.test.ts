@@ -100,6 +100,27 @@ test("encodeFrame refuses a frame over 1 MB", () => {
   assert.throws(() => encodeFrame({ type: "rejected", requestId: null, reason: "x".repeat(1024 * 1024) }), /1 MB/);
 });
 
+test("a thread over 1 MB is whole for an extension that knows the parts, and shortened for an older one", async () => {
+  for (const parts of [true, false]) {
+    const [input, output] = [new PassThrough(), new PassThrough()];
+    const received = collect(output);
+    const turns = [1, 2, 3].map((n) => ({ n, text: "x".repeat(700_000) }));
+    const done = runHost(options(input, output, { ...fakeStore(), list: async () => [{ ...thread, turns } as unknown as Thread] }));
+    input.write(frame({ type: "ping", requestId: 1, ...(parts ? { parts } : {}) }));
+    input.write(frame({ type: "ping", requestId: 2 }));
+    input.end(frame({ type: "sync", requestId: 3 }));
+    await done;
+    const messages = received() as { type: string; data: string; last: boolean; thread: Thread }[];
+    assert.deepEqual([messages[0]!.type, messages[1]!.type, messages.at(-1)!.type], ["pong", "pong", "synced"]);
+    const between = messages.slice(2, -1);
+    if (parts) {
+      assert.deepEqual(between.map(({ last }) => last), [false, false, true]);
+      const whole = JSON.parse(Buffer.concat(between.map(({ data }) => Buffer.from(data, "base64"))).toString("utf8")) as { thread: Thread };
+      assert.deepEqual(whole.thread.turns, turns);
+    } else assert.deepEqual([between.length, between[0]!.thread.turns?.length, between[0]!.thread.omittedTurns], [1, 1, 2]);
+  }
+});
+
 test("host answers each request with its requestId, in order, and survives bad frames", async () => {
   const input = new PassThrough();
   const output = new PassThrough();

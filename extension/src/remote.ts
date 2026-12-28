@@ -2,7 +2,7 @@
 // The address stays in storage.local; the secret in storage.session, in memory, which web pages
 // and content scripts cannot read, with the address it was given to. Browser closed: a new link is needed.
 
-import type { ExtensionToHost, HostToExtension } from "../../src/core/protocol.ts";
+import type { ExtensionToHost, HostToExtension, MessagePart } from "../../src/core/protocol.ts";
 import { remoteOrigin, type RemoteLink } from "../../src/core/remote-link.ts";
 import type { OpenPort } from "./link.ts";
 
@@ -81,7 +81,7 @@ export function remotePort(url: string): OpenPort {
         alive();
         const lines = (rest + value).split("\n");
         rest = lines.pop() ?? "";
-        for (const line of lines) if (line && !over) onMessage(JSON.parse(line) as HostToExtension);
+        for (const line of lines) if (line && !over) onMessage(JSON.parse(line) as HostToExtension | MessagePart);
       }
       close("closed by the other computer");
     }

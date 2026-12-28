@@ -3,7 +3,7 @@ import { HOOK_KEY, READ_KEY, grantsFor, installHook, readPageEvents } from "../.
 import { EXISTS, READS, readToken } from "../../extension/src/read-grant.ts";
 import { test } from "node:test";
 import { redactUrl } from "../../src/core/model.ts";
-import { BODY_MAX, cleanPageEvents, cleanShownEvents, describePageEvent, isLocalHost, renderPageEvents, withExcerpts, type PageEvent } from "../../src/core/page-events.ts";
+import { BODY_MAX, trustEvents, cleanPageEvents, cleanShownEvents, describePageEvent, isLocalHost, renderPageEvents, withExcerpts, type PageEvent } from "../../src/core/page-events.ts";
 
 const request = (url: string, over: object = {}) => ({ kind: "request", method: "POST", url, status: 500, ms: 312, ...over });
 const log = (text: string) => ({ kind: "console", text });
@@ -257,15 +257,15 @@ test("isLocalHost: this computer only, not a site that borrows the name", () => 
 
 const excerptOf = (excerpt: unknown, over: object = {}) => (clean(request("http://a.test/api", { status: 422, excerpt, ...over })) as { excerpt?: string }).excerpt;
 
-test("an excerpt stays on the last five failed requests, 1,000 characters at most", () => {
+test("an excerpt stays on the last five failed requests, whole", () => {
   const body = '{"error":"validation","field":"email","message":"already used"}';
   assert.equal(excerptOf(body), body);
   for (const status of [200, 302, 399, null]) assert.equal(excerptOf(body, { status }), undefined, String(status));
   assert.equal(excerptOf(body, { status: 400 }), body);
-  for (const bad of ["", " \n\t", 4, null, { a: 1 }, "x ".repeat(BODY_MAX / 2 + 1)]) assert.equal(excerptOf(bad), undefined);
+  for (const bad of ["", " \n\t", 4, null, { a: 1 }]) assert.equal(excerptOf(bad), undefined);
   assert.ok(!("excerpt" in clean(request("http://a.test/"))!), "no empty field");
-  const long = excerptOf("word ".repeat(BODY_MAX / 5))!;
-  assert.ok(long.length > 900 && long.length <= 1000 && long.endsWith(" …"));
+  const long = `${"word ".repeat(60_000)}\npassword=hunter22 end`;
+  assert.equal(excerptOf(long), long.replace(" \n", "\n").replace("hunter22 end", "[masqué]"), "nothing is cut, and a secret far in the text is masked");
   const events = cleanPageEvents(Array.from({ length: 8 }, (_, i) => request(`http://a.test/${i}`, { excerpt: i === 6 ? "" : `no ${i}` })));
   assert.deepEqual(events.map((event) => (event as { excerpt?: string }).excerpt), [undefined, undefined, undefined, "no 3", "no 4", "no 5", undefined, "no 7"]);
   // The five last ones without any: an older one does not take their place. The other events do not count.
@@ -502,17 +502,16 @@ test("a validation error that names a sensitive field beside its value loses the
   ]) assert.equal(excerptOf(same), same);
 });
 
-test("a secret of a response across a cut is masked or dropped, never cut in two", () => {
+test("a secret far in a response is masked, whatever comes before", () => {
   for (const limit of [1000, 10_000]) {
     for (let before = limit - 90; before <= limit + 5; before++) {
       for (const pair of ['"tokens":["s3cr3t s3cr3t","s3cr3t"]', '"cookie":"s3cr3t \\"s3cr3t"', '"otp":773377', `"m":"${JWT}"`]) {
         const once = excerptOf(`{"a":"${"ab ".repeat(before).slice(0, before)}",${pair},"end":1}`)!;
-        assert.ok(once.length <= 1000 && !/s3c|7733|eyJ/.test(once), once.slice(-80));
+        assert.ok(once.endsWith('"end":1}') && !/s3c|7733|eyJ/.test(once), once.slice(-80));
         assert.equal(excerptOf(once), once);
       }
     }
   }
-  // The masking makes the start shorter: what follows a long value comes back whole or not at all.
   assert.equal(excerptOf(`{"token":"${"x y ".repeat(5000)}","otp":773377,"n":1}`), '{"token":"[masqué]","otp":"[masqué]","n":1}');
 });
 
@@ -623,4 +622,22 @@ test("readPageEvents reads the responses only when it is asked, with the key tha
   page[READ_KEY] = made;
   delete page[HOOK_KEY];
   assert.equal(await readPageEvents(1, [7]), null);
+});
+
+test("the masking can make an excerpt longer than the limit: what the box shows is what the note keeps", () => {
+  const line = '{"pin":"1234"},';
+  const body = `[${line.repeat(Math.floor(BODY_MAX / line.length) - 1)}{"pin":"1234"}]`;
+  assert.ok(body.length <= BODY_MAX);
+  const [shown] = cleanShownEvents([request("http://a.test/", { status: 422, excerpt: body })]) as { excerpt?: string }[];
+  assert.ok(shown!.excerpt!.length > BODY_MAX && !shown!.excerpt!.includes("1234"));
+  assert.deepEqual(cleanPageEvents([shown]), [shown], "saved, then read");
+  assert.equal("excerpt" in cleanShownEvents([request("http://a.test/", { status: 422, excerpt: "a ".repeat(BODY_MAX) })])[0]!, false, "too long in the page");
+});
+
+test("the events of a signed note are not masked again, the others are", () => {
+  const event = () => request("http://a.test/", { status: 422, excerpt: "password=hunter22" });
+  const known = [event()];
+  trustEvents(known);
+  assert.deepEqual([known, [event()]].map((raw) => (cleanPageEvents(raw)[0] as { excerpt?: string }).excerpt), ["password=hunter22", "password=[masqué]"]);
+  for (const bad of [undefined, null, "x", [null, 1]]) trustEvents(bad);
 });

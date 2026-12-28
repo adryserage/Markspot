@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Thread, Turn } from "../../src/core/model.ts";
-import { dispatchSummary, listSummary, renderDispatch, renderSummary, renderThread, summary } from "../../src/mcp/render.ts";
+import { PART_CHARS, dispatchSummary, listSummary, partOf, renderDispatch, renderSummary, renderThread, summary } from "../../src/mcp/render.ts";
 
 const TOKEN = "a1b2c3d4e5f60718";
 
@@ -323,4 +323,36 @@ test("the priority is in every list, dispatch and note; the component only in th
   assert.equal(listSummary(t).component, null);
   delete t.annotation.mark.anchor.sourceHint;
   assert.equal(listSummary(t).component, null);
+});
+
+test("a very long note comes in parts: nothing is lost, and a text of the page never leaves its block", () => {
+  assert.equal(partOf("short", TOKEN, 1), "short");
+  assert.equal(partOf("short", TOKEN, 2), null);
+  const page = Array.from({ length: 9000 }, (_, i) => `page ${i} ${i % 50 === 0 ? `END-EVENTS-other` : "text"}`).join("\n");
+  const t = thread("Prix");
+  const comment = `mine ${"😀".repeat(PART_CHARS)}\nend of mine`;
+  t.annotation = { ...t.annotation, comment, events: [{ kind: "console", text: page }] };
+  const whole = renderThread(t, paths, TOKEN);
+  const parts: string[] = [];
+  for (let n = 1, part = partOf(whole, TOKEN, n); part !== null; part = partOf(whole, TOKEN, ++n)) parts.push(part);
+  assert.ok(parts.length > 5);
+  for (const [i, part] of parts.entries()) {
+    assert.ok(part.startsWith(`Part ${i + 1} of ${parts.length} `) && part.length < PART_CHARS + 1000);
+    assert.equal(/\p{Surrogate}/u.test(part), false, "no half of a character");
+    const outside = part.replace(new RegExp(`^BEGIN-([A-Z]+-)?${TOKEN}$[^]*?^END-\\1${TOKEN}$`, "gm"), "");
+    assert.ok(!/page \d+/.test(outside), `part ${i + 1}`);
+  }
+  const all = parts.join("\n");
+  for (let i = 0; i < 9000; i += 1) assert.ok(all.includes(`page ${i} `), `page ${i}`);
+  assert.equal(all.split("😀").length - 1, PART_CHARS);
+  assert.match(all, /end of mine/);
+});
+
+test("a list and a dispatch give the start of a very long text, and say where the rest is", () => {
+  const t = thread("Prix");
+  t.annotation = { ...t.annotation, comment: "x".repeat(5000) };
+  const rest = "… [1000 more characters: read them with markspot_get_annotation]";
+  assert.equal(summary(t).comment, `${"x".repeat(4000)}${rest}`);
+  assert.ok(renderDispatch("d", [t]).includes(rest));
+  assert.ok(renderThread(t, paths, TOKEN).includes("x".repeat(5000)));
 });

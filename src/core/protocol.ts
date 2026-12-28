@@ -1,7 +1,7 @@
 // Messages between the extension and the native host.
 // JSON frames preceded by their length on 4 little-endian bytes (Chrome's format).
 // Chrome refuses a message over 1 MB from the host to the extension: threads go
-// one by one, and a screenshot is sent back only if it fits within the limit.
+// one by one, a longer one in parts, and a screenshot is sent back only if it fits within the limit.
 // Each request carries a requestId that its reply repeats; pushes have none.
 
 import type { AnnotationId, CaptureKind, CaptureMeta, NewAnnotation, Priority, Thread, Turn } from "./model.ts";
@@ -63,7 +63,8 @@ export interface InstallStatus {
 }
 
 export type ExtensionToHost =
-  | { type: "ping"; requestId: number }
+  /** parts: this extension puts together a message that comes in several "part". */
+  | { type: "ping"; requestId: number; parts?: boolean }
   /** The state of the installation. full runs the doctor steps again, which are slower. */
   | { type: "status"; requestId: number; full: boolean }
   /** Returns one "thread" per note, then "synced". */
@@ -150,6 +151,9 @@ export type HostReply =
 export type HostPush =
   | { type: "thread"; thread: Thread }
   | { type: "removed"; id: AnnotationId };
+
+/** A piece of a message too long for one frame: its JSON, in base64. The pieces follow each other, with nothing in between. */
+export interface MessagePart { type: "part"; data: string; last: boolean }
 
 export type HostToExtension = HostReply | HostPush;
 

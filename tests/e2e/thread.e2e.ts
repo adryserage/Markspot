@@ -201,7 +201,7 @@ try {
   assert.deepEqual(await afterKeys(), [], "the capture after the fix goes with the answer it showed");
   console.log("ok: a question without a screenshot is kept");
 
-  // Past 1 MB, the local program cannot give the thread in one piece: the copies and the export still hold all of it.
+  // Past 1 MB, the local program gives the thread in parts: the extension, the copies and the export hold all of it.
   const turnsDir = join(dirname(agent.capturePath(id, "zone")), "turns");
   const long = Array.from({ length: 200 }, (_, i) => ({ n: i + 5, text: `message ${i + 5} ${"é".repeat(3980)}` }));
   await Promise.all(long.map(({ n, text }) => writeFile(join(turnsDir, `${n}.json`), JSON.stringify({ ...asked.turns![0], id: `01JD9${String(n).padStart(21, "0")}`, n, text, verified: undefined }))));
@@ -209,7 +209,7 @@ try {
   assert.deepEqual((await current()).turns!.map((t) => t.text), texts);
   const known = () => inExtension<{ kept: number; omitted: number }>(CDP_URL, `((t) => ({ kept: t.turns.length, omitted: t.omittedTurns ?? 0 }))(markspot.threads().find((t) => t.annotation.id === "${id}"))`);
   await until(async () => (await known()).kept + (await known()).omitted === texts.length);
-  assert.ok((await known()).omitted > 0, "the extension does not have it all");
+  assert.deepEqual(await known(), { kept: texts.length, omitted: 0 });
   await page.reload();
   await page.bringToFront();
   await startAnnotating(cdp, page);

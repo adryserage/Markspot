@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createHostLink, type OpenPort } from "../../extension/src/link.ts";
+import { encodeFrame, FrameDecoder } from "../../src/host/host.ts";
+import type { Thread } from "../../src/core/model.ts";
+import type { HostPush } from "../../src/core/protocol.ts";
 import { createSyncGate } from "../../extension/src/sync-gate.ts";
 
 const ABSENT = "Specified native messaging host not found.";
@@ -58,4 +61,30 @@ test("a local program that answered then stopped is a disconnection, not an abse
   assert.equal(link.connected, false);
   assert.equal(link.lastError, "Native host has exited.");
   assert.equal(unreachable, false);
+});
+
+test("a message over 1 MB comes in parts, and the extension puts it together", async (t) => {
+  let receive: Parameters<OpenPort>[0] = () => undefined;
+  const pings: unknown[] = [];
+  const link = createHostLink(Promise.resolve<OpenPort>((onMessage) => {
+    receive = onMessage;
+    return { postMessage: (message) => void pings.push(message), disconnect: () => undefined };
+  }));
+  t.after(() => link.use(null));
+  const pushes: HostPush[] = [];
+  link.onPush((push) => pushes.push(push));
+  link.connect();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(pings, [{ type: "ping", requestId: 1, parts: true }], "an older local program ignores the field");
+  // "é" and an emoji: the cuts fall inside characters of several bytes.
+  const thread = { annotation: { id: "x", comment: `a${"é😀\"".repeat(400_000)}` }, resolution: null } as unknown as Thread;
+  const frames = new FrameDecoder().push(encodeFrame({ type: "thread", thread }, true));
+  assert.ok(frames.length > 3);
+  for (const frame of frames) {
+    assert.ok(frame.ok && JSON.stringify(frame.value).length <= 1024 * 1024, "Chrome closes the port for a longer one");
+    receive(frame.value as Parameters<typeof receive>[0]);
+  }
+  receive({ type: "thread", thread: { ...thread, resolution: null } });
+  assert.equal(pushes.length, 2);
+  assert.deepEqual(pushes[0], { type: "thread", thread });
 });
