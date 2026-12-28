@@ -300,6 +300,14 @@ test("the personal folder of a path alone does not leave in an agent's comment n
   }
   const { title, body } = read(note((n) => { n.author = UNSIGNED; n.comment = "Look at `/home/bob/a`\nand /home/bob/b, `/home/bob doe`"; }));
   assert.ok(title.includes("~/a") && body.includes("~/b") && !/bob|doe/.test(title + body), body);
+  for (const space of ["\u00a0", "\u2003", "\u3000", "\u202f", " \u00a0", "\t"]) {
+    for (const [text, expected] of [[`/Users/Bob${space}Doe`, "~/"], [`see /home/bob${space}doe, then`, "see ~/, then"], [`open '/home/bob${space}doe' first`, "open '~/' first"], [`src="/Users/Bob${space}Doe" is wrong`, 'src="~/" is wrong'], [`C:\\Users\\Bob${space}Doe`, "~/"]] as const) {
+      const { title, body } = read(note((n) => { n.author = CLAUDE_CODE; n.comment = `${text}\n${text}`; }));
+      assert.equal(title, expected, JSON.stringify(text));
+      assert.ok(body.includes(`\`${expected} ${expected}\``) && !/bob|doe/i.test(body), body);
+      assert.ok(!/bob|doe/i.test(read(note((n) => (n.author = { ...CLAUDE_CODE, name: text }))).body), text);
+    }
+  }
   const lines = read(note((n) => { n.author = CLAUDE_CODE; n.comment = "see /home/bob doe\nthen the header"; }));
   assert.equal(lines.title, "see ~/");
   assert.ok(lines.body.includes("`see ~/ then the header`"), lines.body);

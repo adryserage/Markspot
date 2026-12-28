@@ -109,8 +109,8 @@ const HOME_START = new RegExp(`^/+(?:(?:var|usr|export|[a-z])/)?(?:home|Users)/+
 /** A value written by the page or by an agent, on one line, without its secrets nor the user name. */
 const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " ").replace(HOME, "~/"));
 const LINE = /[\r\n\u2028\u2029]/;
-/** The same for what an agent wrote, line by line: a name does not go on to the next line. */
-const cleanText = (text: string): string => flat(maskSecrets(text).split(LINE).map((line) => line.replace(UNSAFE, " ").replace(HOME_NAMED, "~/").replace(HOME_TEXT, "~/")).join("\n"));
+/** The same for what an agent wrote, line by line: a name does not go on to the next line. Any space counts as one. */
+const cleanText = (text: string): string => flat(maskSecrets(text).split(LINE).map((line) => line.replace(UNSAFE, " ").replace(/\s+/g, " ").replace(HOME_NAMED, "~/").replace(HOME_TEXT, "~/")).join("\n"));
 const cleanPath = (path: string): string => clean(path.replace(HOME_START, "~/").replace(HOME_PATH, "~/"));
 
 /** image: the close-up is in the clipboard, and the ticket says to paste it. */
