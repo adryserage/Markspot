@@ -23,6 +23,7 @@ function firstOption({ options }: HTMLSelectElement): number {
 export class Recorder {
   #steps: RecordedStep[];
   readonly #host: Element;
+  /** full: no step is added any more, only until may change. */
   readonly #onChange: (steps: RecordedStep[], full: boolean) => void;
   readonly #listeners = new AbortController();
   /** The element of the last step, in this page. */
@@ -31,6 +32,9 @@ export class Recorder {
   #actedAt = -Infinity;
   /** The hidden field of the label just clicked: the browser clicks it too. */
   #unseen: Element | null = null;
+  #full = false;
+  /** When the person went on after the last step that is kept: what the page sends from then on is not its doing. */
+  until: number | undefined;
 
   /** steps: those of the pages before this one. host: Markspot's own element. */
   constructor(host: Element, steps: RecordedStep[], onChange: (steps: RecordedStep[], full: boolean) => void) {
@@ -63,6 +67,11 @@ export class Recorder {
 
   #add(step: RecordedStep, element: Element | null): void {
     if (this.#listeners.signal.aborted) return;
+    if (this.#full) {
+      // Enter in an area may be older than the last step.
+      if (step.at > this.#steps.at(-1)!.at) this.until = Math.min(step.at, this.until ?? Infinity);
+      return;
+    }
     // Enter in an area is known a moment later: it goes before what it caused.
     let place = this.#steps.length;
     while (place > 1 && this.#steps[place - 1]!.at > step.at) place--;
@@ -72,12 +81,12 @@ export class Recorder {
 
   #change(steps: RecordedStep[]): void {
     this.#steps = cleanRecording(steps);
-    const full = this.#steps.length >= STEPS_MAX;
-    if (full) this.stop();
-    this.#onChange(this.#steps, full);
+    this.#full = this.#steps.length >= STEPS_MAX;
+    this.#onChange(this.#steps, this.#full);
   }
 
   #open(at: number): void {
+    if (this.#full) return; // most often what the last step does
     const last = this.#steps.at(-1);
     const step: RecordedStep = { kind: "open", url: location.href, at };
     // The address of the start stays: the test begins there.
@@ -122,7 +131,7 @@ export class Recorder {
     const kind = element instanceof HTMLSelectElement ? "select" : "fill";
     if (last?.kind === kind) return;
     // The click only put the cursor there.
-    if (last?.kind === "click") this.#steps = this.#steps.slice(0, -1);
+    if (last?.kind === "click" && !this.#full) this.#steps = this.#steps.slice(0, -1);
     if (element instanceof HTMLSelectElement) this.#act({ kind: "select", option: firstOption(element) }, element, event);
     // Only the types that need another value than "TODO" are kept (cleanSteps).
     else this.#act({ kind: "fill", ...(element instanceof HTMLInputElement ? { field: element.type as StepField } : {}) }, element, event);
@@ -147,6 +156,7 @@ export class Recorder {
   }
 
   #onSubmit(event: SubmitEvent): void {
+    if (this.#full) return; // the last step sends it, or a click or Enter that already set until
     if (event.timeStamp - this.#actedAt < SUBMIT_MS) return;
     this.#add({ kind: "submit", at: performance.timeOrigin + event.timeStamp }, null);
   }

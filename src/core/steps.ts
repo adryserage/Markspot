@@ -157,11 +157,11 @@ export const cleanSteps = (raw: unknown): Step[] => cleanAll(raw, (step) => step
 export const cleanRecording = (raw: unknown): RecordedStep[] =>
   cleanAll(raw, (step, { at }) => ({ ...step, at: typeof at === "number" && Number.isFinite(at) ? at : 0 }));
 
-/** Links the first request that failed after each step, and before the next one, to that step. */
-export function attachFailures(steps: RecordedStep[], requests: { at: number; event: PageEvent }[]): RecordedStep[] {
+/** Links the first request that failed after each step, and before the next one, to that step. end: the same limit for the last one. */
+export function attachFailures(steps: RecordedStep[], requests: { at: number; event: PageEvent }[], end = Infinity): RecordedStep[] {
   const site = originOf(steps);
   return cleanRecording(steps.map((step, i) => {
-    const until = steps[i + 1]?.at ?? Infinity;
+    const until = steps[i + 1]?.at ?? end;
     const failure = requests.filter(({ at }) => at >= step.at && at < until).sort((a, b) => a.at - b.at)[0]?.event;
     if (failure?.kind !== "request") return step;
     const { origin, pathname } = new URL(failure.url);

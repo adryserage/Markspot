@@ -4,7 +4,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## Non publié
 
-Après la mise à jour, lance `markspot install` : un ancien programme local accepte une note avec des étapes, mais les retire.
+Après la mise à jour, lance `markspot install` : un ancien programme local accepte une note avec des étapes, mais les retire. Markspot t'avertit maintenant quand cela arrive.
 
 ### Ajouts
 

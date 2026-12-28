@@ -58,7 +58,8 @@ export type OverlayRequest =
   /** The steps recorded in this tab, so that they outlive the page. recording: false once stopped, until the next note. */
   | { type: "keepSteps"; steps: RecordedStep[]; recording: boolean }
   /** The recording ends: links the failed requests of the page to the steps, and gives them back. */
-  | { type: "stopSteps"; steps: RecordedStep[] }
+  /** until: when the person went on after the last step. */
+  | { type: "stopSteps"; steps: RecordedStep[]; until?: number | undefined }
   /** The steps kept for this tab, and whether the recording goes on. */
   | { type: "steps" }
   | { type: "clearSteps" }

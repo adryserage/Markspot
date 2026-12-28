@@ -96,7 +96,9 @@ L'enregistrement continue quand une page du même site remplace celle-ci. Si l'o
 
 La boîte « Nouvelle note » liste les étapes. « Retirer » en enlève une, de la note et du test. Claude et « Copier pour Claude » reçoivent la liste et un test Playwright qui la rejoue, avec `TODO` là où tu as tapé quelque chose et une dernière ligne à compléter avec ce qui devrait arriver. Markspot n'installe pas Playwright : le test sert à un projet qui l'utilise.
 
-Les cadres, l'intérieur des composants web, le survol, le glisser et le défilement ne sont pas enregistrés. Une requête échouée d'une page que tu as quittée pendant l'enregistrement n'est pas reliée à son étape.
+Les cadres, l'intérieur des composants web, le survol, le glisser et le défilement ne sont pas enregistrés. Une requête échouée d'une page que tu as quittée pendant l'enregistrement n'est pas reliée à son étape. Après la 30e étape, une requête qui échoue plus d'une seconde plus tard n'est pas reliée.
+
+Un ancien programme local accepte la note mais retire ses étapes : Markspot le signale. Mets markspot à jour, puis enregistre les étapes à nouveau.
 
 ### Dessiner sur la capture
 

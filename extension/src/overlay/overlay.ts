@@ -71,6 +71,8 @@ function currentViewport(): Viewport {
 const stateClass = stateOf;
 /** Chrome stops a service worker that hears nothing for 30 s: it would no longer see the page change. */
 const STAY_AWAKE_MS = 20_000;
+/** After the 30th step, before its failed requests are read again: its request has seldom answered yet. */
+const LAST_REQUEST_MS = 1000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** What the capture "before" shows: the part of the page, its window then, and the size of the whole area if it is known. */
@@ -453,7 +455,7 @@ class Overlay {
     this.#hide("recording");
     this.#steps = [];
     this.#recorder = new Recorder(this.#host, steps, (now, full) => {
-      if (full) return void this.#stopRecording(true);
+      if (full) return void this.#stopWhenFull(now);
       void ask({ type: "keepSteps", steps: now, recording: true });
       this.#showBar(() => t("overlay.recording", { count: now.length }), false);
     });
@@ -469,12 +471,23 @@ class Overlay {
     return steps;
   }
 
+  /** The 30th step: kept at once, as it may leave the page, then its request has a moment to fail. */
+  async #stopWhenFull(steps: RecordedStep[]): Promise<void> {
+    const recorder = this.#recorder;
+    this.#bar.hidden = true;
+    await ask({ type: "stopSteps", steps });
+    await sleep(LAST_REQUEST_MS);
+    // Otherwise the page has left, or Alt+C has stopped it meanwhile.
+    if (this.#recorder === recorder) await this.#stopRecording(true);
+  }
+
   /** "Stop", Alt+C or the 30th step (full): the person then marks what is wrong. */
   async #stopRecording(full = false): Promise<void> {
+    const until = this.#recorder?.until;
     const steps = this.#endRecording();
     if (!steps) return;
     this.#bar.hidden = true;
-    const reply = await ask({ type: "stopSteps", steps });
+    const reply = await ask({ type: "stopSteps", steps, until });
     this.#steps = cleanSteps(reply.ok && reply.type === "steps" ? reply.steps : steps);
     await this.#start();
     this.#checkSettling(); // the app may still draw a page opened during the recording

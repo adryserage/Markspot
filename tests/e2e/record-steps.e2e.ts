@@ -15,7 +15,7 @@ import { describeSteps, playwrightTest, type Step } from "../../src/core/steps.t
 import { renderThread } from "../../src/mcp/render.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
-import { assertTyping, button, classes, click, flat, isVisible, textOf, until } from "./ui.ts";
+import { assertModal, assertTyping, button, classes, click, flat, isVisible, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const TYPED = ["Zebulon-typed", "2031-03-07", "chosen-lyon"];
@@ -41,6 +41,12 @@ const SCRIPT = `
   on("save", "click", () => { did("save"); fetch("/api/profile?q=" + document.getElementById("email").value, { method: "POST" }); });
   on("sort", "change", (e) => e.target.form.requestSubmit());
   addEventListener("keydown", (e) => { if (e.key === "Escape") did("escape"); });
+  const late = () => fetch("/api/late", { method: "POST" });
+  on("late", "click", late);
+  on("area", "input", late);
+  on("pick", "change", (e) => e.target.form.requestSubmit());
+  on("form", "submit", (e) => { e.preventDefault(); history.pushState(null, "", "/sent"); late(); });
+  on("area", "keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") late(); });
 `;
 const PROFILE = `
   <button id="edit" type="button"><svg width="10" height="10" aria-hidden="true"><text>x</text></svg> <span>Edit</span></button>
@@ -59,12 +65,13 @@ const PROFILE = `
 const PAGES: Record<string, string> = {
   "/profile": PROFILE,
   "/search": `<a id="details" href="/details">Details</a>`,
-  "/details": `<button id="wrong" type="button">Wrong</button> <a id="old" href="/old">Old page</a>`,
+  "/details": `<button id="wrong" type="button">Wrong</button> <a id="old" href="/old">Old page</a> <button id="late" type="button">Late</button> <input id="area" aria-label="Area"> <form id="form"><button id="send">Send</button> <label>Pick <select id="pick"><option>a</option><option>chosen-lyon</option></select></label></form>`,
   "/away": `<p id="wrong">Elsewhere</p>`,
 };
 const server = createServer((request, response) => {
   const path = new URL(request.url!, "http://x").pathname;
   if (path === "/old") return void response.writeHead(302, { location: "/details" }).end();
+  if (path === "/api/late") return void setTimeout(() => response.writeHead(500).end(), 300);
   const html = PAGES[path];
   response.writeHead(html ? 200 : 500, { "content-type": "text/html; charset=utf-8" });
   response.end(html ? `<!doctype html><title>Steps</title><body style="padding:70px 30px;font:16px sans-serif">${html}<script>${SCRIPT}</script>` : "no");
@@ -386,10 +393,68 @@ try {
   await startRecording(page, dom);
   for (let i = 0; i < 28; i++) await page.click("#wrong");
   await recorded(dom, 29, "one step left");
-  await page.click("#wrong");
+  await page.click("#late"); // its request fails after the recording stopped
   await until(async () => (await bar(dom))?.startsWith("The recording stopped at 30 steps.") === true);
   assert.equal(await bar(dom), "The recording stopped at 30 steps. Now mark what is wrong.");
-  await page.keyboard.press("Escape");
+  await openBox(page, dom, "#wrong");
+  assert.equal((await listed(dom)).at(-1), "clicks “Late” → POST /api/late → 500");
+  await page.keyboard.press("Escape"); // the box
+  await assertModal(page, false, "the box is closed");
+  await page.keyboard.press("Escape"); // the mode
+  // The person goes on while the last request is waited for: what this sends is not the doing of the 30th step.
+  const goesOn: [string, () => Promise<void>][] = [
+    ["a click", () => page.click("#late")],
+    ["Enter", () => page.keyboard.press("Enter")],
+    ["Escape", () => page.keyboard.press("Escape")],
+    ["typing", () => page.keyboard.type("x")],
+  ];
+  for (const [what, act] of goesOn) {
+    await startAnnotating(cdp, page);
+    await startRecording(page, dom);
+    for (let i = 0; i < 28; i++) await page.click("#wrong");
+    await recorded(dom, 29, "one step left");
+    await page.click("#area"); // the page answers each key pressed there with a request
+    await page.waitForTimeout(300);
+    const answered = page.waitForResponse("**/api/late");
+    await act();
+    await answered;
+    await until(async () => (await bar(dom))?.startsWith("The recording stopped at 30 steps.") === true);
+    await openBox(page, dom, "#wrong");
+    const rows = await listed(dom);
+    assert.deepEqual([rows.length, rows.at(-1)], [30, "clicks “Area”"], what);
+    await page.keyboard.press("Escape");
+    await assertModal(page, false, "the box is closed");
+    await page.keyboard.press("Escape");
+  }
+  // The form that the 30th step sends, and the address that changes with it, are still its doing.
+  const sends: [string, () => Promise<void>][] = [
+    ["clicks “Send”", () => page.click("#send")],
+    ["chooses in “Pick” (choice not kept)", () => page.keyboard.type("chosen")],
+  ];
+  for (const [what, act] of sends) {
+    await startAnnotating(cdp, page);
+    await startRecording(page, dom);
+    for (let i = 0; i < 28; i++) await page.click("#wrong");
+    await recorded(dom, 29, "one step left");
+    await page.focus("#pick");
+    await act();
+    await until(async () => (await bar(dom))?.startsWith("The recording stopped at 30 steps.") === true);
+    await openBox(page, dom, "#wrong");
+    assert.equal((await listed(dom)).at(-1), `${what} → POST /api/late → 500`);
+    await page.goto(`${SITE}/details`);
+  }
+  // Away and back while the last request is still waited for: the page left, and does not take up its recording.
+  await startAnnotating(cdp, page);
+  await startRecording(page, dom);
+  for (let i = 0; i < 28; i++) await page.click("#wrong");
+  await recorded(dom, 29, "one step left");
+  await page.evaluate(() => Object.assign(window, { left: true }));
+  await page.click("#wrong");
+  await page.goto(`${SITE}/search`);
+  await page.goBack({ waitUntil: "commit" });
+  await page.waitForTimeout(1500);
+  assert.ok(await page.evaluate(() => "left" in window), "the page came back from the browser's memory");
+  assert.equal(await bar(dom), null);
   await startAnnotating(cdp, page);
   await startRecording(page, dom);
   for (let i = 0; i < 28; i++) await page.click("#wrong");
@@ -400,6 +465,7 @@ try {
   assert.equal((Object.values(JSON.parse(await held()) as Record<string, { steps: Step[] }>)[0]!).steps.length, 30, "the last click is kept though its page is gone");
   await page.close();
   await until(async () => (await held()) === "{}");
+  await new Promise((resolve) => setTimeout(resolve, 1200)); // past the wait for the last request
   assert.equal(await held(), "{}", "a closed tab leaves nothing");
   console.log("ok: 30 steps at most, and nothing is left of a closed tab");
 } finally {
