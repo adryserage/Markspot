@@ -125,7 +125,9 @@ export function fieldReason(type: string, autocomplete: string, names: string[])
 
 const SENSITIVE_KEY = new RegExp(`${SECRET_KEY}|authorization|cookie|session|credential`, "i");
 /** Short names, as words of their own: db_pass, smtpAuth, connect.sid, PHPSESSID; neither passed, author nor inside. */
-const SHORT_KEY = /\b(?:pin|pass|auth|sid|(?:php)?sess ?id)\b|\baccess ?key/;
+const SHORT_KEY = /\b(?:pin|pass|auth|sid|iban|(?:php)?sess ?id)\b|\baccess ?key/;
+/** STRIPE_KEY, a variable of the environment; neither PRIMARY_KEY nor DUPLICATE_KEY. */
+const ENV_KEY = /^(?!(?:\w*_)?(?:PRIMARY|FOREIGN|UNIQUE|DUP|DUPLICATE|INVALID|MISSING|UNKNOWN|PUBLIC|CACHE|SORT|PARTITION|ROW|GROUP|INDEX)_KEY$)[A-Z][A-Z\d_]*_KEY$/;
 /** Does the name of a value announce a secret? \u0070assword is password, and a character that nobody sees does not count. */
 function isSensitiveKey(raw: string): boolean {
   const decoded = raw.replace(/(?<!\\)\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16)));
@@ -134,7 +136,7 @@ function isSensitiveKey(raw: string): boolean {
   const reads = [decoded.replace(/(?<!\\)\\+[nrtbf]/g, "\n").replace(/\\+./g, " "), decoded.replace(/\\+/g, " ")];
   // With them, they separate two words (otp, tab, field); without them, they hide one (pass, nothing, word).
   const keys = new Set(reads.flatMap((read) => [read, read.replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, "")]));
-  return [...keys].some((key) => SENSITIVE_KEY.test(key) || fieldReason("", "", [key]) !== null || SHORT_KEY.test(words(key)));
+  return [...keys].some((key) => SENSITIVE_KEY.test(key) || fieldReason("", "", [key]) !== null || SHORT_KEY.test(words(key)) || ENV_KEY.test(key));
 }
 
 /** A quote, where a name between quotes can start, or a name without quotes: password=, API key: */
@@ -143,7 +145,8 @@ const NAME_START = /(?<!\\)(\\*)(["'])|(?<![\p{L}\p{N}_.[\]-])(?:(?:api|private|
 const SPACE = "(?:\\s|\\\\+(?:[nrtbf]|u00(?:0[9ad]|20)))";
 const SPACES = new RegExp(`${SPACE}+`, "gi");
 const GAP = `${SPACE}*`;
-const SEPARATOR = new RegExp(`${GAP}(?:[:=]|\\\\+u003[ad])${GAP}`, "iy");
+/** Also the one of var_dump, with the type of the value: ["password":protected]=> string(8) "…" */
+const SEPARATOR = new RegExp(`(?::"?[\\w\\\\]{1,200}"?){0,2}\\]=>${GAP}(?:string\\(\\d+\\)\\s*|array\\(\\d+\\)\\s*(?=\\{))?|${GAP}(?:[:=]|\\\\+u003[ad])${GAP}`, "iy");
 const VALUE_END = new RegExp(`${GAP}(?:[,}\\]]|$)`, "iy");
 /** A whole value already masked, or what is left of one when the text is cut after it or right before it. */
 const MASKED_VALUE = /^(?:\[masqué\]|%5Bmasqu%C3%A9%5D|(\\*["'])\[masqué\]\1|(?:\\*["'](?:\[masqué\]\\*)?)?\\* ?…)$/;
@@ -198,6 +201,8 @@ function valueEnd(text: string, at: number, named: boolean): number {
  */
 const POINTER_KEY = /(?:path|param|parametername|name|field|key|property)$|^loc$/;
 const POINTED_KEY = /(?:value|input)$|^(?:received|data)$/;
+/** {"card":{"number":"4242 …"}}: a number of 12 digits or more, not the one of a card of the page. */
+const CARD_NUMBER = /["']?(?:\d[ -]?){12}/y;
 /** A name as it reads: \u0076alue, v_alue and VALUE are value, and a character that nobody sees does not count. */
 const plain = (name: string): string =>
   name.replace(/(?<!\\)\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16))).replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
@@ -208,8 +213,8 @@ const plain = (name: string): string =>
  */
 function pointedValues(text: string): Set<number> {
   const pointed = new Set<number>();
-  /** values: the names found in an object. list: a list right under a name such as "loc". */
-  const open: { values: number[]; sensitive: boolean; list: boolean }[] = [];
+  /** values: the names found in an object. list: a list right under a name such as "loc". card: an object right under a name such as "card". */
+  const open: { values: number[]; sensitive: boolean; list: boolean; card: boolean }[] = [];
   const close = () => {
     const done = open.pop();
     if (!done?.sensitive) return;
@@ -221,12 +226,13 @@ function pointedValues(text: string): Set<number> {
   const token = /(?<!\\)["']|[[\]{}]/g;
   /** The value that comes next is the one of a name such as "path". */
   let pointer = false;
+  let card = false;
   for (let m = token.exec(text); m; m = token.exec(text)) {
     const top = open.at(-1);
-    if (m[0] === "{" || m[0] === "[") open.push({ values: [], sensitive: false, list: m[0] === "[" && pointer });
+    if (m[0] === "{" || m[0] === "[") open.push({ values: [], sensitive: false, list: m[0] === "[" && pointer, card });
     else if (m[0] === "}" || m[0] === "]") close();
     if (!/["']/.test(m[0])) {
-      pointer = false;
+      pointer = card = false;
       continue;
     }
     // An apostrophe of the text around the JSON, after a letter or without its other half, starts no string: don't, it's.
@@ -241,6 +247,8 @@ function pointedValues(text: string): Set<number> {
     } else if (top && matchAt(SEPARATOR, text, after)) {
       if (POINTED_KEY.test(plain(content))) top.values.push(m.index);
       token.lastIndex = SEPARATOR.lastIndex;
+      if (top.card && plain(content) === "number" && matchAt(CARD_NUMBER, text, token.lastIndex)) pointed.add(m.index);
+      card = text[token.lastIndex] === "{" && plain(content).endsWith("card");
       // Only a text or a list names a field: after a number, null or false, the next name is not the value of this one.
       pointer = /["'[]/.test(text[token.lastIndex] ?? "") && POINTER_KEY.test(plain(content));
     }
@@ -249,13 +257,36 @@ function pointedValues(text: string): Set<number> {
   return pointed;
 }
 
+/** Two texts of a list, the name of a header and its value: ["authorization","Basic …"]. Without a scheme, a digit or a "=", the second is another name. */
+const HEADER_PAIR = /((["'])(?:(?:proxy-)?authorization|(?:set-)?cookie)\2\s*,\s*)\2(?=(?:basic|bearer|digest|negotiate)\s+[^\s"']+["']|[^\s"']+\s[^\s"']*\d|[^"'=]*=)(?:(?!\2)[^\\]|\\[^])*\2/gi;
+/** What an error message quotes: a digit or a sign early in the word, or a long one, tells it from the words of the sentence. */
+const TOLD = "(?!\\[masqué\\])(?=[^\\s\"'`<>]{0,15}[\\d!@#$%^&*~+=]|[^\\s\"'`<>]{16})[^\\s\"'`]{6,}?";
+const TOLD_NAME = "(?:(?:api|access|private|secret)[-_ ]?key|passw(?:or)?d|passphrase|secret|token|mot de passe|jeton|cl[eé] api)";
+/** "Invalid API key provided: …" and "password … is too short". */
+const TOLD_VALUE = new RegExp(
+  `(${TOLD_NAME}\\s(?:provided|supplied|given|received|fournie?)\\s?:\\s{0,3}["'\`]?)${TOLD}(?=[.,;:!?)\\]}]{0,8}(?:[\\s"'\`]|$))|(${TOLD_NAME}\\s["'\`]?)${TOLD}(?=["'\`]?\\s(?:is|was|has|est|provided|supplied|given|fournie?)(?![\\p{L}\\p{N}]))`,
+  "giu",
+);
+/** <password>…</password> */
+const TAG = /(<([\w:.-]{1,100})(?:\s[^<>]{0,300})?>)(?:<!\[CDATA\[(?:(?!\]\]>)[^]){0,1000}\]\]>|[^<])+(?=<\\?\/\2\s*>)/g;
+function maskTold(text: string): string {
+  const paired = text.replace(HEADER_PAIR, (_all, start: string, quote: string) => start + quote + MASK + quote);
+  try {
+    // The strings of a JSON text are read one by one, once decoded.
+    JSON.parse(paired);
+    return paired;
+  } catch {
+    return paired.replace(TOLD_VALUE, (_all, before?: string, name?: string) => (before ?? name) + MASK).replace(TAG, (all, start: string, name: string) => (isSensitiveKey(name) ? start + MASK : all));
+  }
+}
+
 /** What a text inside a JSON string loses, once decoded, when the caller gives nothing more. */
 const maskShapes = (text: string): string => maskBearer(maskSecrets(text));
 
 /** A JSON text inside a string of another one: decoded, masked, then encoded again only when that changed it. null when it is not a JSON string. */
 function maskInside(literal: string, maskText: (text: string) => string): string | null {
   // \u002e, \/ and \n are a dot, a slash and a line break once read: a token can hide behind them.
-  if (!/[:=\\]/.test(literal)) return literal;
+  if (!/[:=\\\s<]/.test(literal)) return literal;
   const cut = !/^"(?:[^"\\]|\\[^])*"$/.test(literal);
   try {
     const inner = JSON.parse(cut ? `${literal.replace(/\\(?:u[\da-f]{0,3})?$/i, "")}"` : literal) as string;
@@ -273,7 +304,8 @@ function maskInside(literal: string, maskText: (text: string) => string): string
  * keeps its spelling (large numbers too), and a cut or invalid text is masked too, further if need be.
  * maskText: what a string loses once its JSON escapes are read (\/, \u002f), at each level.
  */
-export function maskJsonBody(text: string, maskText: (text: string) => string = maskShapes): string {
+export function maskJsonBody(raw: string, maskText: (text: string) => string = maskShapes): string {
+  const text = maskTold(raw);
   const pointed = pointedValues(text);
   // done: what is copied. read: a name inside a pair already read is not one.
   let [masked, done, read] = ["", 0, 0];

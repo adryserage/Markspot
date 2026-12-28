@@ -377,10 +377,12 @@ test("crafted text and large frames stay fast", () => {
     const long = piece.repeat(100_000 / piece.length);
     quick(piece, () => void (findSecrets(long), maskNamedValues(long), redactText(long)));
   }
-  for (const piece of ['"', "'", "\\", '\\"', '"a', '"a"', '"a" ', '"otp":', '"otp":[', '"otp":["', '"otp":"', '"otp":\\"', "\\u0070", '"a":', "[", "{\"a\":[", "a ", "otp=", "otp ", "otp:\n", "\\n", '"\\n', '"a:', "password", "[]"]) {
+  for (const piece of ['"', "'", "\\", '\\"', '"a', '"a"', '"a" ', '"otp":', '"otp":[', '"otp":["', '"otp":"', '"otp":\\"', "\\u0070", '"a":', "[", "{\"a\":[", "a ", "otp=", "otp ", "otp:\n", "\\n", '"\\n', '"a:', "password", "[]",
+    "password ", "password a1b2c3 ", "password provided:", "password provided: a1", "token a1", "<password>", "<password>a", "<a ", "<a><![CDATA[", "<![CDATA[]]>", '["cookie","', '"cookie","a', '"authorization","basic a', '"a":a', '"a"]=>', '["otp"]=>array(1) {', '{"card":{"number":"1', "A_KEY", "A_"]) {
     const long = piece.repeat(65_536 / piece.length);
     quick(piece, () => void (maskJsonBody(long), cleanPageEvents(Array(5).fill({ ...note.events![1], excerpt: long }))));
   }
+  for (const long of [`<password>${"<![CDATA[]]>".repeat(5000)}`, `password ${"a1".repeat(30_000)}`, `<password>${"a".repeat(60_000)}`]) quick(long.slice(0, 30), () => void maskJsonBody(long));
   // "Bearer" before an escaped line break, in a JSON string: the search for the digit of the token stays within the token.
   for (const piece of ["Bearer\\n,", "Bearer\\\\n,", "Bearer\\n, ", "Bearer\\u0020,", "Bearer\\n\\/", "Bearer\\nab "]) {
     const long = `{"m":"${piece.repeat(Math.floor(65_000 / piece.length))}"}`;

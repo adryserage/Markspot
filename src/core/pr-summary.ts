@@ -57,20 +57,41 @@ const AUTHORIZATION = new RegExp(
   `(?<name>authorization[\\\\"'\`*]{0,10}\\s*[:=]\\*{0,2}\\s*)(?![\\\\"'\`«“‘])(?:${SCHEME}${GAP}+)?(?:${PARAMETER}|"[^"\\n]*"|'[^'\\n]*'|\`[^\`\\n]*\`|«[^»\\n]*»|“[^”\\n]*”|‘[^’\\n]*’|["'\`«“‘][^\\n]*|\\S+?(?=[\`*)\\]}»”"'.,;:>]{0,8}(?:\\s|$)))(?:(?:${GAP}*[,;]${GAP}*|${GAP}+)${PARAMETER})*(?:[^\\n=]*=[^\\n]*|(?=[^\\n]*["\`«“‘]|[^\\n']*'[^\\n']*')[^\\n]*)?`,
   "giu",
 );
-const hideNamedSecrets = (text: string): string => text.replace(AUTHORIZATION, `$<name>${MASK}`).replace(NAMED_SECRET, `$<name>${MASK}`);
+/** The end of a word: before the punctuation that follows it, or a quote that closes. */
+const WORD_END = "(?=[`*)\\]}»”\"'.,;:>]{0,8}(?:[\\s;]|$))";
+/** Cookie: a=b; c=d, whole. Without a pair, or with an attribute such as SameSite=Lax, it is a sentence about cookies. */
+const COOKIE_PAIR = `[^\\s=;,"'\`]{1,100}=(?:[^\\s;]+(?=;)|[^\\s;]+?${WORD_END})`;
+const COOKIE = new RegExp(
+  `(?<name>cookie[\\\\"'\`*]{0,10}\\s*[:=]\\*{0,2}\\s*)(?!["'\`]?(?:samesite|secure|httponly|path|domain|expires|max-age)=)(?:(?<quote>\\\\{0,8}["'\`])[^\\s=;,"'\`]{1,100}=[^\\n]{0,4000}?\\k<quote>|["'\`]?${COOKIE_PAIR}(?:;\\s*${COOKIE_PAIR})*)`,
+  "giu",
+);
+/** curl -u name:password. For another command, -u can be a user and a group (docker run -u 1000:1000). */
+const CURL_USER = new RegExp(
+  `(?<=\\bcurl\\s(?:[^\\n]|\\\\\\n){0,300})(?<name>(?<!\\S)(?:-[a-z]{0,9}u\\s*|--(?:proxy-)?user(?:\\s+|=)))(?:"[^"\\n:]*:[^"\\n]*"|'[^'\\n:]*:[^'\\n]*'|[^\\s:"'\`]{1,200}:\\S*?${WORD_END})`,
+  "giu",
+);
+/** "The password is `…`". Neither a word of the code, nor a design token ("the token is `--space-4`"). */
+const TOLD_SECRET =
+  /(?<name>(?:passw(?:or)?d|pwd|mdp|mot de passe|passphrase|passcode|secret|(?:api|private|access|secret)[-_ ]?key|cl[eé] (?:d['’])?(?:api|priv[eé]e|secr[eè]te)|(?:api|access|auth|bearer|refresh|session)[-_ ]token)\s+(?:is|was|est)(?:\s+(?:now|maintenant))?\s*:?\s*)(?<quote>`{1,3})(?!(?:null|undefined|true|false|required|optional|invalid|empty|hidden|requis|vide|invalide)`|--|var\(|<)[^`\n]+\k<quote>/giu;
+const hideNamedSecrets = (text: string): string => [COOKIE, CURL_USER, TOLD_SECRET, AUTHORIZATION, NAMED_SECRET].reduce((hidden, secret) => hidden.replace(secret, `$<name>${MASK}`), text);
 
 const PRIVATE_IP = "(?:(?:127|10)(?:\\.\\d{1,3}){3}|0\\.0\\.0\\.0|192\\.168(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2})";
 const LOCAL_NAME = "(?:[\\p{L}\\p{N}_-]+\\.)*(?:localhost|[\\p{L}\\p{N}_-]+\\.(?:local|lan|internal|home\\.arpa))";
 /** Endings that are also words of the code (nav.home): an address only after http://, or with a port or a path. */
 const LOCAL_ENDING = "(?:[\\p{L}\\p{N}_-]+\\.)+(?:corp|home|intranet|localdomain|private|test)";
+/** Objects of the code, not machines, unless a port or a path follows: config.local, this.state.internal. */
+const CODE_NAME =
+  "(?<!@)(?:[\\p{L}\\p{N}_-]+\\.){0,3}(?:self|this|config|settings|options|props|state|context|ctx|env|module|process|window)\\.(?:[\\p{L}\\p{N}_-]+\\.){0,3}(?:local|internal)(?![\\p{L}\\p{N}_/\\\\-]|:\\d)";
 const REST = "[^\\s\"'`<>]*";
 /** Followed by a number, these are not machines: opacity:1, aspect-ratio:16/9, ligne:12. */
 const NOT_A_HOST = "(?:z-index|opacity|order|flex(?:-grow|-shrink)?|font-weight|line-height|aspect-ratio|grid-(?:row|column|area)(?:-start|-end)?|column-count|columns|scale|zoom|tab-size|orphans|widows|animation-iteration-count|lines?|lignes?|col|notes?|pages?|https?)";
 /** An address without http://. A name without a dot is one only with a port. */
 const BARE_ADDRESS = new RegExp(
-  `(?<![\\p{L}\\p{N}_.-])(?:[\\w.+-]{1,64}@)?(?:(?:${LOCAL_NAME}|${PRIVATE_IP})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])(?::\\d+)?|${LOCAL_ENDING}(?::\\d+|(?=/))|\\[[\\da-f.]*:[\\da-f.]*:[\\da-f:.]*(?:%\\w+)?\\](?::\\d+)?|(?:f[cd][\\da-f]{2}|fe[89ab][\\da-f]):[\\da-f:]*:[\\da-f:.]*(?:%\\w+)?|::(?:1|ffff:[\\da-f.:]+)(?![\\p{L}\\p{N}:])|(?<![/:])(?!${NOT_A_HOST}:)[a-z][a-z\\d_-]{0,62}:\\d{1,5}(?![\\p{L}\\p{N}_-]|[.,]\\d)|(?<=@)[a-z][a-z\\d_-]{0,62}:(?=[~/\\\\]))(?:[/?#\\\\]${REST})?`,
+  `(?<![\\p{L}\\p{N}_.-])(?:[\\w.+-]{1,64}@)?(?:(?:(?!${CODE_NAME})${LOCAL_NAME}|${PRIVATE_IP})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])(?::\\d+)?|${LOCAL_ENDING}(?::\\d+|(?=/))|\\[[\\da-f.]*:[\\da-f.]*:[\\da-f:.]*(?:%\\w+)?\\](?::\\d+)?|(?:f[cd][\\da-f]{2}|fe[89ab][\\da-f]):[\\da-f:]*:[\\da-f:.]*(?:%\\w+)?|::(?:1|ffff:[\\da-f.:]+)(?![\\p{L}\\p{N}:])|(?<![/:])(?!${NOT_A_HOST}:)[a-z][a-z\\d_-]{0,62}:\\d{1,5}(?![\\p{L}\\p{N}_-]|[.,]\\d)|(?<=@)[a-z][a-z\\d_-]{0,62}:(?=[~/\\\\]))(?:[/?#\\\\]${REST})?`,
   "giu",
 );
+/** ssh root@vps4: elsewhere, a name without a dot after "@" is a version (react@next). */
+const SSH_HOST = /(?<=(?<![\w-])(?:ssh|sftp|mosh|ssh-copy-id)(?: +-[\w-]{1,30}(?:[ =][^\s@-][^\s@]{0,200})?){0,8} +)[\w.+-]{1,64}@[a-z\d][\w-]{0,62}(?![\p{L}\p{N}_-]|[.:@]\w)/giu;
 /** 127.1:3000, 0x7f000001:80, 10.1/admin: the browser reads a shortened address too. 10.5:1 is a contrast, 127.1 px a length; after a port, "/", "?x" or "#x" makes an address of it (127.2:9/). */
 const NUMBER = "(?:0x[\\da-f]+|\\d+)";
 const SHORT_IP = new RegExp(
@@ -127,20 +148,21 @@ function isPublic(raw: string, depth: number): boolean {
 const PAGE = /^(?:articles?|chapters?|chapitres?|comments?|episodes?|fig(?:ure)?s?|ids?|issues?|items?|lessons?|levels?|lines?|modules?|notes?|pages?|part(?:ie)?s?|posts?|products?|questions?|rows?|sections?|slides?|steps?|tabs?|tickets?|units?|versions?|volumes?|étapes?|leçons?):\d+$/i;
 const nested = (path: string, address: (text: string) => boolean): boolean => path.split("/").some((segment) => address(segment) && !PAGE.test(segment));
 
-/** Folders of a computer: after "@", "#" or a word between brackets, the path is absolute too (@/home/jane/a.tsx). */
+/** Folders of a computer: after "@", "#", an option or a word between brackets, the path is absolute too (@/home/jane/a.tsx, -I/home/jane/include). */
 const ROOT = "(?:[Hh]ome|[Uu]sers|var|etc|srv|opt|tmp|root|mnt|usr|private|[Vv]olumes)/";
 /** Where an absolute path starts: /a, ~/, C:\, \\server. After a letter, "./", "@/" or "(group)/", it is the rest of a relative one. */
 const START = [
-  `(?:(?<=(?<![\\p{L}\\p{N}])[@#]|(?<!\\S)[[({][^\\s/]{0,100}[\\])}])/+(?=${ROOT})`,
+  `(?:(?<=(?<![\\p{L}\\p{N}])(?:[@#]|-[A-Za-z]{1,10})|(?<!\\S)[[({][^\\s/]{0,100}[\\])}])/+(?=${ROOT})`,
   "(?<![\\p{L}\\p{N}/@#)}\\]]|[\\p{L}\\p{N}]_|(?:^|[^\\p{L}\\p{N}])\\.{1,2}|\\/\\*{1,2})(?:\\/+(?=[^\\s/])|~(?:[A-Za-z_][\\w.-]*)?[\\\\/])",
   "(?<![\\p{L}\\p{N}])[A-Za-z]:[\\\\/](?!\\/)",
   "(?<!\\\\)\\\\\\\\(?=[^\\s\\\\]))",
 ].join("|");
 /** Between quotes, a path can hold spaces. */
 const QUOTED_PATH = new RegExp(`(["'\`])(${START}(?:(?!\\1).)*)\\1`, "gu");
-/** Without quotes, a folder with a space goes on when the next words start with a capital (Mon Site/a.tsx) or end with "\". */
+/** Without quotes, a folder with a space goes on when the next words start with a capital (Mon Site/a.tsx) or end with "\", and so does a name right after the home folders (/Users/Jane Doe). */
 const WORD = "[^\\s\"'`<>/\\\\]";
-const PATH = new RegExp(`(${START}${REST})((?:(?<!\\.[a-z]{1,5}|[.,;:!?)\\]}*])(?:(?: [\\p{Lu}(]${WORD}{0,60}){1,4}[\\\\/]|(?: ${WORD}{1,60}){1,4}\\\\)${REST}){0,4})`, "gu");
+const HOME_NAME = "(?:(?<=[/\\\\](?:[Uu]sers|[Hh]ome)[/\\\\]\\p{Lu}[\\p{L}\\p{N}_-]{0,60})(?: \\p{Lu}[\\p{L}\\p{N}_'’-]{0,60}(?![\\p{L}\\p{N}_/\\\\-]|\\.\\p{L})){1,2})?";
+const PATH = new RegExp(`(${START}${REST})((?:(?<!\\.[a-z]{1,5}|[.,;:!?)\\]}*])(?:(?: [\\p{Lu}(]${WORD}{0,60}){1,4}[\\\\/]|(?: ${WORD}{1,60}){1,4}\\\\)${REST}){0,4}${HOME_NAME})`, "gu");
 
 function hidePath(path: string, depth: number): string {
   const bare = path.replace(AFTER, "");
@@ -159,7 +181,8 @@ const hideAddresses = (text: string, depth = 0): string =>
     .replace(FILE_ADDRESS, (address) => hide(address))
     .replace(FULL_ADDRESS, (address) => (isPublic(address.replace(AFTER, ""), depth) ? address : hide(address)))
     .replace(SHORT_IP, (address, ...hosts: Array<string | undefined>) => (isShortLocal((hosts[0] ?? hosts[1] ?? hosts[2])!) ? hide(address) : address))
-    .replace(BARE_ADDRESS, (address) => hide(address));
+    .replace(BARE_ADDRESS, (address) => hide(address))
+    .replace(SSH_HOST, HIDDEN);
 
 const hidePaths = (text: string, depth = 0): string =>
   text
