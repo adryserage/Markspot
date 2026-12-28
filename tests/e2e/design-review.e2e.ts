@@ -36,10 +36,18 @@ const PAGES: Record<string, string> = {
     @layer high, low; @keyframes first { from, to { color: var(--brand) } } @layer low { @keyframes first { to { color: var(--brand) } } }
     @layer low { @keyframes last { to { color: var(--brand) } } } @keyframes last { from, to { color: var(--brand) } }
     @layer low { @keyframes named { from, to { color: var(--brand) } } } @layer high { @keyframes named { to { color: var(--brand) } } }
-    .first { color: red; animation: first 1s infinite } .last { color: red; animation: last 1s infinite } .named { color: red; animation: named 1s infinite }</style>
+    .first { color: red; animation: first 1s infinite } .last { color: red; animation: last 1s infinite } .named { color: red; animation: named 1s infinite }
+    @keyframes logical { to { margin-inline-start: var(--large) } } .logical { margin-left: 16px; animation: logical 1s -2s forwards }
+    @keyframes fall { from { margin-top: var(--large) } } .soon { margin-top: 16px; animation: fall 1s 3600s backwards } .later { margin-top: 16px; animation: lift 1s 3600s backwards }
+    .blink { margin-top: 16px; animation: fall 1s infinite step-end } .jump { margin-top: 16px; animation: fall 1s infinite step-start }
+    .step { margin-top: 16px; animation: fall 1s -0.1s paused steps(4) } .stepped { margin-top: 16px; animation: fall 1s -0.3s paused steps(4) }</style>
     <p class="on">Animated</p><p class="off">Still</p><p class="card">Written first frame</p><p class="done">Over</p><p class="held">Held</p><p class="added">Added</p>
     <p class="back">Back to its rule</p><p class="middle">Held on the written frame</p><p class="stay">Between two written frames</p><p class="leave">Leaving its rule</p>
-    <p class="first">First</p><p class="last">Last</p><p class="named">Named</p>`,
+    <p class="first">First</p><p class="last">Last</p><p class="named">Named</p>
+    <p class="logical">Logical end</p><p class="soon">Waits on its written frame</p><p class="later">Waits on its rule</p>
+    <p class="blink">Never on its rule</p><p class="jump">Always on its rule</p><p class="step">Before the first step</p><p class="stepped">After it</p>`,
+  "/shell": `<!doctype html><title>Shell</title><style>:root { --space: 16px } body { margin: 0; height: 100vh; overflow: hidden } p { margin: 0; padding: 15px }
+    #panel { height: 0; transition: height 0.3s } #panel.open { height: 100px }</style><div id="panel"></div><p>One</p><p>Two</p>`,
   "/bare": '<!doctype html><title>Bare</title><style>.a { --local: 15px; padding: 15px; color: #1d4ed8 }</style><p class="a" style="margin: 15px">No token</p>',
 };
 const server = createServer((request, response) => {
@@ -283,9 +291,38 @@ try {
     ".added | 1 élément | margin-left: 16px = var(--space)",
     ".back | 1 élément | margin-top: 16px = var(--space)",
     ".leave | 1 élément | margin-top: 16px = var(--space)",
+    ".later | 1 élément | margin-top: 16px = var(--space)",
+    ".jump | 1 élément | margin-top: 16px = var(--space)",
+    ".stepped | 1 élément | margin-top: 16px = var(--space)",
   ], "a written first frame with the value of the rule does not show it once the animation is at its end");
   await moving.page.close();
   console.log("ok: a value that an animation replaces is not reported");
+
+  // The page moves without a scroll or a resize of the window. Its body keeps its height at first, as in many applications.
+  const shell = await open(`${url}shell`);
+  await click(shell.page, shell.dom, button("Revue de design"), "Revue de design");
+  await finished(shell.dom, "Lecture des styles de la page…");
+  const tops = async () => (await flat(shell.dom)).filter((n) => classes(n).includes("gap")).map((n) => parseFloat(/top: ([^;]+)px/.exec(attribute(n, "style")!)![1]!));
+  const follow = async (what: string, code: string, count: number) => {
+    const before = await tops();
+    await shell.page.evaluate(code);
+    await shell.page.waitForTimeout(600); // the transition is over
+    const places = await shell.page.evaluate(() => [...document.querySelectorAll("p")].map((p) => p.getBoundingClientRect().top));
+    assert.equal(places.length, count);
+    assert.notDeepEqual(places, before, `${what}: the page moved`);
+    assert.deepEqual(await tops(), places, what);
+  };
+  assert.equal((await tops()).length, 2);
+  await follow("a panel opened slowly", 'document.querySelector("#panel").className = "open"', 2);
+  await follow("an element left", 'document.querySelector("p").remove()', 1);
+  await shell.page.evaluate(() => (document.body.style.height = "auto"));
+  await follow("the body grew, its nodes did not change", 'document.styleSheets[0].insertRule("#panel.open { height: 200px; transition: none }", document.styleSheets[0].cssRules.length)', 1);
+  await click(shell.page, shell.dom, button("Revue de design"), "Revue de design");
+  await shell.page.evaluate(() => (document.querySelector("#panel")!.className = ""));
+  await shell.page.waitForTimeout(600);
+  assert.deepEqual(await signs(shell.dom), [], "nothing comes back once the review is closed");
+  await shell.page.close();
+  console.log("ok: the outlines follow a page that moves on its own");
 
   const bare = await open(`${url}bare`);
   await click(bare.page, bare.dom, button("Revue de design"), "Revue de design");
