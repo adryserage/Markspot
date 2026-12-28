@@ -147,7 +147,7 @@ Reload the page after a fix, then open Markspot on it: each note that Claude or 
 What the check does not tell:
 
 - it compares with the note as you wrote it, even after several replies, and says that something changed, not that it is the right change;
-- when the window or the zoom is not what it was, only the text, the attributes and the look of the element count: font family and weight, colors, border style, shadow and opacity. Width and height are ignored. If any other style differs, such as the font size or the padding, there is no sign and no word: the window alone may explain it. Put the window back to its size, then "Check again". A color changed by an `@media` rule on the width still shows as "Changed";
+- when the window or the zoom is not what it was, only the text, the attributes and the look of the element count: font family and weight, colors, border, shadow and opacity. Width and height are ignored. If any other style differs, such as the font size or the padding, there is no sign and no word: the window alone may explain it. At another zoom, neither does the width of a border count. Put the window back to its size, then "Check again". A color changed by an `@media` rule on the width still shows as "Changed";
 - it does not check a question (`?`), a note you resolved by hand, a request to undo, a fix that was undone, a note prepared by Claude Desktop or Claude Code (it holds no style to compare with), nor a note with an unreadable message in its thread.
 
 ### Replying to Claude

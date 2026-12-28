@@ -88,11 +88,22 @@ const otherWindows = [{ width: 600 }, { height: 600 }, { devicePixelRatio: 2 }].
 const styled = (over: Record<string, string>) => element({ styles: styles({ ...element().styles, "font-size": "20px", padding: "10px", border: "1px solid rgb(1, 2, 3)", ...over }) });
 
 test("in another window, a font size or a padding that differs gives no result", () => {
-  for (const over of [{ "font-size": "16px" }, { padding: "5px" }, { "font-size": "16px", padding: "5px", width: "50px" }, { border: "0.9px solid rgb(1, 2, 3)" }]) {
+  for (const over of [{ "font-size": "16px" }, { padding: "5px" }, { "font-size": "16px", padding: "5px", width: "50px" }]) {
     assert.equal(compare(styled({}), styled(over))?.result, "changed", "in the window of the note");
     for (const now of otherWindows) assert.equal(compare(styled({}), styled(over), now), null, JSON.stringify([over, now]));
     assert.equal(compareElement(annotation(styled({}), { viewport: undefined }), styled(over), viewport), null, "a window not known");
   }
+});
+
+test("a border of another width is a change, unless the zoom may explain it", () => {
+  const [before, after] = [styled({ "font-size": "16px" }), styled({ border: "4px solid rgb(1, 2, 3)" })];
+  for (const over of [{ height: 600 }, { width: 600 }, { width: 600, height: 600 }]) {
+    const check = compare(before, after, { ...viewport, ...over });
+    assert.deepEqual(check, { result: "changed", differences: [{ name: "border", before: "1px solid rgb(1, 2, 3)", after: "4px solid rgb(1, 2, 3)" }] }, JSON.stringify(over));
+  }
+  const thinner = styled({ "font-size": "16px", border: "0.909091px solid rgb(1, 2, 3)" });
+  assert.equal(compare(before, thinner, { ...viewport, width: 1091, devicePixelRatio: 1.1 }), null);
+  assert.equal(compareElement(annotation(before, { viewport: undefined }), thinner, viewport), null, "a window not known");
 });
 
 test("in another window, the look, the text and the attributes still tell a change, alone in the list", () => {

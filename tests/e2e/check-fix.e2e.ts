@@ -256,6 +256,70 @@ try {
   assert.equal(await shown("card"), false, "a card was opened");
   console.log("ok: a page opened without a reload is checked once it is drawn");
 
+  // Nothing is read while the pins are hidden: counted in the extension's own world, which the page does not see.
+  const worlds: { id: number; name: string }[] = [];
+  dom.on("Runtime.executionContextCreated", ({ context: { id, name, origin } }) => {
+    if (origin === `chrome-extension://${EXTENSION_ID}`) worlds.push({ id, name });
+  });
+  await dom.send("Runtime.enable");
+  assert.equal(worlds.length, 1, JSON.stringify(worlds));
+  const inWorld = async (expression: string) => (await dom.send("Runtime.evaluate", { expression, contextId: worlds[0]!.id, returnByValue: true })).result.value as number;
+  await inWorld(`globalThis.reads = 0; {
+    const all = document.querySelectorAll;
+    document.querySelectorAll = (selector) => (selector === "#pareil" && reads++, all.call(document, selector));
+  }`);
+  /** Opens another page of the app, not drawn yet, that keeps changing. */
+  const leave = (path: string) => page!.evaluate((to) => {
+    const box = document.querySelector("#pareil")!;
+    Object.assign(globalThis, { box });
+    box.remove();
+    history.pushState(null, "", to);
+    let n = 0;
+    const timer = setInterval(() => (n++ < 60 ? (document.body.dataset.n = String(n)) : clearInterval(timer)), 50);
+  }, path);
+  const draw = (text: string) => page!.evaluate((shown) => {
+    const { box } = globalThis as unknown as { box: HTMLElement };
+    setTimeout(() => {
+      box.textContent = shown;
+      document.body.append(box);
+    }, 700);
+  }, text);
+  const noReads = async (when: string) => {
+    await inWorld("reads = 0");
+    await page!.waitForTimeout(1200);
+    assert.equal(await inWorld("reads"), 0, when);
+  };
+
+  if (!(await shown("menu-item"))) await click(page, dom, cls("menu-toggle"), "menu toggle");
+  await leave("/");
+  await until(async () => (await inWorld("reads")) > 0);
+  assert.ok((await inWorld("reads")) > 0, "the page is not read after a navigation");
+  await click(page, dom, button("Enregistrer les étapes"), "Enregistrer les étapes");
+  await until(async () => (await texts()).includes("Arrêter"));
+  await noReads("read during a recording");
+  await page.evaluate(() => {
+    history.pushState(null, "", "/suite");
+    history.pushState(null, "", "/");
+    let n = 0;
+    const timer = setInterval(() => (n++ < 20 ? (document.body.dataset.n = `again ${n}`) : clearInterval(timer)), 50);
+  });
+  await noReads("read after a navigation during a recording");
+  await click(page, dom, button("Arrêter"), "Arrêter");
+  await draw("Dessiné après l'arrêt");
+  await until(async () => (await pinResult(same!.seq)) === "check-changed");
+  assert.equal(await pinResult(same!.seq), "check-changed", "no sign after a recording");
+
+  // The page goes to the browser's memory, then comes back.
+  await leave("/suite");
+  await until(async () => (await pinResult(next.seq)) === "check-missing");
+  await page.evaluate(() => void dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await noReads("read after the page left");
+  await page.evaluate(() => void dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await draw("Bloc pareil");
+  await until(async () => (await pinResult(next.seq)) === "check-same");
+  assert.equal(await pinResult(next.seq), "check-same", "no sign once the page is back");
+  console.log("ok: nothing is read while recording or once the page left, and the checks start again");
+
   assert.deepEqual((await resolved()).map((t) => t.annotation.id).sort(), notes.map((n) => n!.id).sort(), "a note was reopened");
   console.log("check fix test passed");
 } finally {

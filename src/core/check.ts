@@ -40,10 +40,10 @@ const sameStyle = (name: string, before: string, after: string) =>
 
 /** In another window, only the look of an element does not change on its own: a size, a margin or a layout can. */
 const LOOK = new Set<string>(["font-family", "font-weight", "color", "background-color", "border", "box-shadow", "opacity"]);
-/** Zoomed, a border of 1px is not 1px wide: its style and color tell. */
+/** At another zoom, a border of 1px is not 1px wide: only its style and color tell. */
 const unsized = (value: string) => value.replace(/^\S+ /, "");
-const followsWindow = (name: string, before: string, after: string) =>
-  !LOOK.has(name) || (name === "border" && unsized(before) === unsized(after));
+const followsWindow = (name: string, before: string, after: string, sameZoom: boolean) =>
+  !LOOK.has(name) || (name === "border" && !sameZoom && unsized(before) === unsized(after));
 
 /** Cut as the note was stored. Half an emoji left by the cut became U+FFFD on the way to the storage. */
 const cut = (value: string, max: number) => value.slice(0, max).toWellFormed();
@@ -58,7 +58,8 @@ export function compareElement(annotation: Pick<Annotation, "mark" | "viewport">
   if (!seen) return { result: "missing", differences: [] };
   const { anchor } = annotation.mark;
   const then = annotation.viewport;
-  const sameWindow = then && then.width === viewport.width && then.height === viewport.height && then.devicePixelRatio === viewport.devicePixelRatio;
+  const sameZoom = then?.devicePixelRatio === viewport.devicePixelRatio;
+  const sameWindow = sameZoom && then?.width === viewport.width && then.height === viewport.height;
   const differences: Difference[] = [];
   let unsure = false;
 
@@ -67,7 +68,7 @@ export function compareElement(annotation: Pick<Annotation, "mark" | "viewport">
     if (!before || (!sameWindow && (name === "width" || name === "height"))) continue;
     const after = cut(seen.styles[name] ?? "", VALUE_MAX);
     if (sameStyle(name, before, after)) continue;
-    if (!sameWindow && followsWindow(name, before, after)) unsure = true;
+    if (!sameWindow && followsWindow(name, before, after, sameZoom)) unsure = true;
     else differences.push({ name, before, after });
   }
 

@@ -304,6 +304,7 @@ class Overlay {
     });
     // The page leaves, or goes to the browser's memory: the recording goes on in the next one.
     addEventListener("pagehide", () => {
+      this.#settling?.abort();
       if (!this.#endRecording()) return;
       this.#bar.hidden = true;
       this.#mode = "idle";
@@ -312,6 +313,7 @@ class Overlay {
       if (!e.persisted) return;
       this.#port?.disconnect(); // Chrome closed it when the page left
       this.#port = null;
+      this.#checkSettling(); // stopped when the page left
       void this.resume();
     });
     // Fallback if the port is closed (service worker asleep): the saved choice changes here too.
@@ -414,12 +416,12 @@ class Overlay {
 
   #stop(): void {
     this.#clearSteps();
-    this.#settling?.abort();
     this.#hide("idle");
   }
 
   /** Leaves the page to the person: only the bar of a recording stays. */
   #hide(mode: "idle" | "recording"): void {
+    this.#settling?.abort();
     this.#discardDraft();
     this.#closePanel();
     this.#mode = mode;
@@ -467,6 +469,7 @@ class Overlay {
     const reply = await ask({ type: "stopSteps", steps });
     this.#steps = cleanSteps(reply.ok && reply.type === "steps" ? reply.steps : steps);
     await this.#start();
+    this.#checkSettling(); // the app may still draw a page opened during the recording
     const count = this.#steps.length;
     this.#showBar(() => t(full ? "overlay.stepsFull" : "overlay.stepsRecorded", { count }), true);
   }
@@ -781,9 +784,10 @@ class Overlay {
     this.#showCheck?.();
   }
 
-  /** Checks the notes of a page opened without a reload, while the app draws it: nothing says when it is done. */
+  /** Checks the notes of a page opened without a reload, while the app draws it: nothing says when it is done. Not while the pins are hidden. */
   #checkSettling(): void {
     this.#settling?.abort();
+    if (this.#mode === "idle" || this.#mode === "recording") return;
     const { signal } = (this.#settling = new AbortController());
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = () => {

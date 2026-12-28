@@ -147,7 +147,7 @@ Recharge la page après une correction, puis ouvre Markspot dessus : chaque note
 Ce que la vérification ne dit pas :
 
 - elle compare à la note telle que tu l'as écrite, même après plusieurs réponses, et dit que quelque chose a changé, pas que c'est le bon changement ;
-- quand la fenêtre ou le zoom n'est plus le même, seuls comptent le texte, les attributs et l'apparence de l'élément : police et graisse, couleurs, style de bordure, ombre et opacité. La largeur et la hauteur de l'élément sont ignorées. Si un autre style diffère, comme la taille du texte ou la marge intérieure, il n'y a ni signe ni mot : la fenêtre seule peut l'expliquer. Remets la fenêtre à sa taille, puis « Vérifier de nouveau ». Une couleur changée par une règle `@media` sur la largeur donne encore « Changé » ;
+- quand la fenêtre ou le zoom n'est plus le même, seuls comptent le texte, les attributs et l'apparence de l'élément : police et graisse, couleurs, bordure, ombre et opacité. La largeur et la hauteur de l'élément sont ignorées. Si un autre style diffère, comme la taille du texte ou la marge intérieure, il n'y a ni signe ni mot : la fenêtre seule peut l'expliquer. À un autre zoom, l'épaisseur d'une bordure ne compte pas non plus. Remets la fenêtre à sa taille, puis « Vérifier de nouveau ». Une couleur changée par une règle `@media` sur la largeur donne encore « Changé » ;
 - elle ne vérifie pas une question (`?`), une note que tu as réglée à la main, une demande d'annulation, une correction annulée, une note préparée par Claude Desktop ou Claude Code (elle n'a aucun style à comparer), ni une note dont un message du fil est illisible.
 
 ### Répondre à Claude
