@@ -34,6 +34,7 @@ import { burnStrokes, captureTab, captureZones } from "./capture.ts";
 import { LANG_KEY, langOf, readLangChoice } from "./lang.ts";
 import { sourceHintFor } from "./source-hint.ts";
 import { FROM_LOAD_KEY, followFromLoad, installHook, readPageEvents } from "./page-events.ts";
+import { pageHook } from "./page-hook-func.js";
 import { createHostLink, nativePort } from "./link.ts";
 import { forgetRemote, redeemLink, remotePort, savedRemote } from "./remote.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
@@ -396,7 +397,7 @@ const OPTIONS_URL = chrome.runtime.getURL("dist/options.html");
 async function injectOverlay(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (tab?.id === undefined) return;
   // First: the overlay may ask for the events at once. Without the hook, notes work without them.
-  await installHook(tab.id).catch(() => undefined);
+  await installHook(tab.id, pageHook).catch(() => undefined);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["dist/overlay.js"] });
     await chrome.action.setBadgeText({ tabId: tab.id, text: "" });

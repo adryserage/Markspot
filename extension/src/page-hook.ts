@@ -4,8 +4,9 @@
 // own getters or conversions run once more. Of a request, keeps only the method, the address, the
 // status and the duration; reads its mode and its cancellation too. Never reads what the page sends.
 // The last failed responses are held without being read (held-bodies.ts): only their type and their
-// announced size are. Their text is read by excerpts(), which only answers to the key that this
-// script gave to the extension: the page, which can call it too, does not have it.
+// announced size are. Their text is read by excerpts(), which only answers to the key of the extension:
+// on Alt+C the extension makes it and Chrome gives it to this script as an argument; before the page's
+// own scripts, this script makes it. The page, which can call excerpts() too, does not have it.
 // On a page that replaced fetch, it also notes when abort() is called.
 
 import { BODY_MAX, EVENTS_MAX, RAW_MAX, cutText } from "../../src/core/page-events.ts";
@@ -14,7 +15,7 @@ import { HOOK_KEY } from "./page-events.ts";
 import { alone, confuse, endedBy, UNREAD, type Abort, type Group } from "./running-calls.ts";
 
 const STACK_LINES = 5;
-/** Of the text around this script in its file (build.mjs), which gives it to the extension and not to the page. */
+/** Of the text around this script (build.mjs): the argument of its function on Alt+C, a variable that it fills before the page's scripts. */
 declare let markspotReadKey: string | undefined;
 
 /** The number tells the extension which event it saw: another one can look the same. */
@@ -315,10 +316,17 @@ function install(): void {
   // Found by a plain name, on a property and an object that cannot change: the page cannot put its own excerpts() there to get the key.
   Object.defineProperty(window, HOOK_KEY, { value: freeze && run ? run(freeze, objects, [hook]) : hook, writable: false, configurable: false });
   quietly(() => (bodies = holdBodies(own)));
+  // Nobody can read until all of this is sure.
+  const given = markspotReadKey;
+  markspotReadKey = undefined;
   quietly(() => {
+    // With an object of the hook that the page could change, it would get the key when the extension reads: then nobody can read.
+    if (!freeze || !run || !own(objects!, "defineProperty")) return;
+    // On Alt+C the extension made the key and Chrome gave it to this script: no function of the page saw it.
+    if (given !== undefined) return void (markspotReadKey = given);
+    // Without one, the key is made here, and only before the page's own scripts: later, the functions that make it could be theirs.
     const [numbers, crypto, fill] = [own(window, "Uint32Array"), own(window, "crypto"), ofType("Crypto", "getRandomValues")];
-    // One that the page replaced would show it the key: then nobody can read.
-    if (!freeze || !run || !make || !own(objects!, "defineProperty") || !numbers || !crypto || !fill) return;
+    if (!hook.fromLoad || !make || !numbers || !crypto || !fill) return;
     const random = make(numbers, [4]) as Uint32Array;
     run(fill, run(crypto, window, []), [random]);
     markspotReadKey = `${random[0]}.${random[1]}.${random[2]}.${random[3]}`;
@@ -418,4 +426,6 @@ function install(): void {
   });
 }
 
-if (!(HOOK_KEY in window)) quietly(install);
+// The hook is there already: this script keeps no key, and gives none back.
+if (HOOK_KEY in window) markspotReadKey = undefined;
+else quietly(install);

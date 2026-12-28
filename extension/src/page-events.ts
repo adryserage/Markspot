@@ -4,8 +4,7 @@
 import { cleanShownEvents, type ShownEvent } from "../../src/core/page-events.ts";
 import { readInPage } from "./source-hint.ts";
 
-const HOOK_FILE = "dist/page-hook.js";
-/** The same script, before those of the page: it gives its key to LOAD_KEY_FILE instead of returning it. */
+/** The script of the hook, before those of the page: it makes its key itself and gives it to LOAD_KEY_FILE. */
 const LOAD_HOOK_FILE = "dist/page-hook-load.js";
 const LOAD_KEY_FILE = "dist/page-key.js";
 /** Property of window where page-hook.ts keeps the events, and the function that reads the responses. The page can read it, and forge it before Alt+C. A plain name: finding it runs no function of the page. */
@@ -37,10 +36,15 @@ async function readHookExcerpts(key: string, readKey: string): Promise<unknown> 
 const keepKey = (name: string, key: string): void => void ((globalThis as unknown as Record<string, unknown>)[name] = key);
 const keptKey = (name: string): unknown => (globalThis as unknown as Record<string, unknown>)[name];
 
-/** Puts the hook in the page, once: only the first time does it return its key, to the extension alone. */
-export async function installHook(tabId: number): Promise<void> {
-  const [frame] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", files: [HOOK_FILE] });
-  if (typeof frame?.result === "string") await chrome.scripting.executeScript({ target: { tabId }, func: keepKey, args: [READ_KEY, frame.result] });
+/**
+ * Puts the hook in the page, once. The key is made here, in the extension, and Chrome gives it to the hook as the
+ * argument of its function: no function of the page makes it or carries it, whatever the page replaced before.
+ * hook: page-hook.ts as one function (build.mjs). Only a hook that is new in the page keeps the key and gives it back.
+ */
+export async function installHook(tabId: number, hook: (readKey: string) => string | undefined): Promise<void> {
+  const readKey = crypto.getRandomValues(new Uint32Array(4)).join(".");
+  const [frame] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: hook, args: [readKey] });
+  if (frame?.result === readKey) await chrome.scripting.executeScript({ target: { tabId }, func: keepKey, args: [READ_KEY, readKey] });
 }
 
 /** null: the hook is not in the page, or the page does not answer. excerpts: the person asked for the responses; without it, none is read or given. */

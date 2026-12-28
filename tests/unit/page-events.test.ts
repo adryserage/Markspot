@@ -551,31 +551,42 @@ test("readPageEvents reads the responses only when it is asked, with the key tha
   type Call = { func?: Function; args?: unknown[]; world?: string; files?: string[] };
   const page = globalThis as unknown as Record<string, unknown>;
   t.after(() => {
-    for (const name of ["window", "chrome", HOOK_KEY, READ_KEY]) delete page[name];
+    for (const name of ["window", "chrome", "givenKeys", HOOK_KEY, READ_KEY]) delete page[name];
   });
   page.window = globalThis;
   const worlds: (string | undefined)[] = [];
-  let given: unknown = "the key";
+  const given: unknown[] = [];
+  page.givenKeys = given;
   // As Chrome does: the function travels as text, without what is around it.
   const executeScript = async ({ func, args = [], world, files }: Call) => {
     worlds.push(world);
-    return [{ result: files ? given : await (0, eval)(`(${func})`)(...args) }];
+    assert.equal(files, undefined, "the hook is a function with the key as its argument, not a file");
+    return [{ result: await (0, eval)(`(${func})`)(...args) }];
   };
   page.chrome = { scripting: { executeScript } };
   const keys: unknown[] = [];
   const hook = (excerpts: (key: unknown) => unknown) => (page[HOOK_KEY] = { events: [{ ...request("http://a.test/a"), id: 7, excerpt: "forged" }], fromLoad: true, excerpts });
   hook(async (key) => (keys.push(key), [{ ...request("http://a.test/a"), id: 7, excerpt: '{"token":"s3cret","message":"why"}' }]));
   assert.equal(await readPageEvents(1, true), null, "without a key, the page is not asked");
-  await installHook(1);
-  assert.equal(page[READ_KEY], "the key");
+  // The hook, new in the page: it keeps the key that it is given, and gives it back.
+  const kept = (readKey: string): string => ((globalThis as unknown as { givenKeys: unknown[] }).givenKeys.push(readKey), readKey);
+  await installHook(1, kept);
+  const made = page[READ_KEY] as string;
+  assert.match(made, /^\d+(\.\d+){3}$/, "made by the extension");
+  assert.deepEqual(given, [made], "the hook got it as its argument");
   assert.deepEqual(worlds.splice(0), ["ISOLATED", "MAIN", undefined], "the key stays in the extension's world");
-  given = undefined; // the hook was there already
-  await installHook(1);
-  assert.equal(page[READ_KEY], "the key");
+  // The hook was there already, or could not keep the key; or the page forged an answer.
+  for (const other of [(): undefined => undefined, (): string => "0.0.0.0", (): string => "", (readKey: string): string => `${readKey}.1`]) {
+    await installHook(1, other);
+    assert.equal(page[READ_KEY], made);
+  }
+  await installHook(1, kept);
+  assert.notEqual(given[1], made, "a new key each time");
+  page[READ_KEY] = made;
   assert.deepEqual(await readPageEvents(1), { events: [{ ...request("http://a.test/a"), id: 7 }], fromLoad: true });
   assert.deepEqual(keys, []);
   const read = await readPageEvents(1, true);
-  assert.deepEqual(keys, ["the key"]);
+  assert.deepEqual(keys, [made]);
   assert.match(JSON.stringify(read), /why/);
   assert.doesNotMatch(JSON.stringify(read), /s3cret|forged/);
   for (const broken of [() => "x", () => null, () => Promise.reject(new Error("no")), () => { throw new Error("no"); }]) {

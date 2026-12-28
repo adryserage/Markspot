@@ -152,6 +152,8 @@ async function focusField(page: Page, dom: CDPSession): Promise<void> {
 }
 const hooked = (page: Page) => page.evaluate((key) => key in window, HOOK);
 /** The key that the extension keeps in its own world of this page: the page itself does not have it. */
+/** The hook as the extension runs it on Alt+C: a function, with the key that the extension made as its argument. It gives the key back when it kept it. */
+const HOOK_CODE = `(${(await readFile(new URL("../../extension/dist/page-hook-func.js", import.meta.url), "utf8")).replace(/^export /, "")})("11.22.33.44")`;
 const readKeyOf = (page: Page) =>
   inExtension<string>(CDP_URL, `(async () => {
     const read = (name) => ({ url: location.href, key: globalThis[name] });
@@ -848,7 +850,7 @@ try {
     const without: string[] = [];
     for (const value of [undefined, null]) without.push(await inFrame((w) => Reflect.set(w, "fetch", value)));
     return { count, wrong, removed, accessors, without };
-  }, { code: await readFile(new URL("../../extension/dist/page-hook.js", import.meta.url), "utf8"), key: HOOK });
+  }, { code: HOOK_CODE, key: HOOK });
   assert.deepEqual(replaced, { count: 19, wrong: [], removed: [`?removed ${INVALID}`, "?removed undefined"],
     accessors: [
       ...["Headers", "ReadableStream", "ReadableStreamDefaultReader", "TextDecoder"].map((name) => `${name} 0 xhr true,fetch false`), "TextEncoder 0 xhr false,fetch true", "Uint8Array 0 xhr false,fetch false",
@@ -862,11 +864,11 @@ try {
   const counted = await replies.page.evaluate(async ({ code, key }) => {
     type Event = { kind: string; url: string; excerpt?: string };
     type Frame = typeof globalThis & Record<string, { events: Event[]; excerpts(readKey?: string): Promise<Event[]> }>;
-    const run = async (change: (w: Frame, calls: string[]) => void, late = false) => {
+    const run = async (change: (w: Frame, calls: string[]) => void | ((readKey?: string) => Promise<void>), late = false) => {
       const frame = document.body.appendChild(document.createElement("iframe"));
       const w = frame.contentWindow as unknown as Frame;
       const calls: string[] = [];
-      if (!late) change(w, calls);
+      const after = late ? undefined : change(w, calls);
       const readKey = (w as unknown as { eval(code: string): string | undefined }).eval(code);
       if (late) change(w, calls);
       // Each Alt+C injects the script again: it stops at once, before any check.
@@ -877,6 +879,7 @@ try {
       await w.fetch("/invalid?fetch");
       // A fetch that is not known to be the browser's own is followed by its timing.
       await new Promise((resolve) => setTimeout(resolve, 300));
+      await after?.(readKey);
       const got = ((readKey && (await w[key]!.excerpts(readKey))) || w[key]!.events).map((event) => (event.kind === "console" ? "console" : `${event.url.split("?")[1]} ${event.excerpt !== undefined}`)).sort().join();
       frame.remove();
       return `${calls.join()} | ${got}`;
@@ -915,15 +918,39 @@ try {
       };
       (w.Reflect as unknown as Record<string, unknown>).apply = fake;
     };
+    // Both at once: a toString that answers for the page's functions, so that nothing tells its Reflect.apply from the browser's.
+    // It keeps all that goes through, then tries each value, and the key that numbers it saw would make.
+    const joint = (w: Frame, calls: string[]) => {
+      // Written in the frame itself, as its own scripts are: their functions are of its world.
+      const seen = (w as unknown as { eval(code: string): unknown[] }).eval(`(() => {
+        const [apply, text] = [Reflect.apply, Function.prototype.toString];
+        const seen = [];
+        const fakes = new Map();
+        const fakeApply = (target, self, args) => (seen.push(target, self, ...args), apply(target, self, args));
+        const fakeText = function () { return fakes.get(this) ?? apply(text, this, []); };
+        fakes.set(fakeApply, "function apply() { [native code] }").set(fakeText, "function toString() { [native code] }");
+        Reflect.apply = fakeApply;
+        Function.prototype.toString = fakeText;
+        return seen;
+      })()`);
+      return async (readKey?: string) => {
+        const numbers = seen.filter((value): value is Uint32Array => value instanceof w.Uint32Array);
+        if (numbers.length > 0 || seen.includes(readKey)) calls.push("saw the key");
+        for (const tried of [...seen, ...numbers.map((list) => list.join("."))]) if ((await w[key]!.excerpts(tried as string)) !== null) calls.push("read without a click");
+      };
+    };
     return [
+      await run(joint),
       await run(lying), await run(lying, true),
       await run(reflect("apply")), await run(reflect("construct")), await run(reflect("apply"), true), await run(reflect("construct"), true),
       await run(toString(false)), await run(toString(true)), await run(toString(true), true),
       await run(listener((w) => w.XMLHttpRequest.prototype)), await run(listener((w) => w.EventTarget.prototype)), await run(listener((w) => w.EventTarget.prototype), true),
     ];
-  }, { code: await readFile(new URL("../../extension/dist/page-hook.js", import.meta.url), "utf8"), key: HOOK });
+  }, { code: HOOK_CODE, key: HOOK });
   assert.deepEqual(counted, [
     // Replaced before Alt+C: no key is made, so nothing can be read, and the page saw no number of one. Everything is still followed.
+    // Nothing in the page finds out two functions that lie together: the key comes from the extension, and the page never has it.
+    " | console,fetch true,xhr true",
     " | console,fetch false,xhr false", " | console,fetch true,xhr true",
     " | console,fetch false,xhr false", " | console,fetch false,xhr false", " | console,fetch true,xhr true", " | console,fetch true,xhr true",
     // One call, as the check of fetch made before, and no excerpt. Everything is still followed.
