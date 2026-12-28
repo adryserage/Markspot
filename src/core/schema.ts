@@ -12,7 +12,7 @@ import { cleanStyleOrigins } from "./style-origin.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
 import { MAX_STROKES, sanitizeStrokes } from "./drawing.ts";
-import { ATTRIBUTES_MAX, ATTRIBUTE_NAME_MAX, COMMENT_MAX, STYLE_PROPS, VALUE_MAX } from "./model.ts";
+import { ATTRIBUTES_MAX, ATTRIBUTE_NAME_MAX, COMMENT_MAX, PRIORITIES, STYLE_PROPS, VALUE_MAX } from "./model.ts";
 import { AGENTS, WAKE_UPS } from "./protocol.ts";
 import { MASK_REASONS } from "./secrets.ts";
 
@@ -101,6 +101,8 @@ export const NewAnnotationSchema = z.object({
   }),
   viewport: z.object({ width: finite, height: finite, devicePixelRatio: finite, scrollX: finite, scrollY: finite }).optional(),
   comment: z.string().min(1).max(COMMENT_MAX),
+  // An unknown priority never refuses the note: it reads as normal.
+  priority: z.enum(PRIORITIES).optional().catch(undefined),
   captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }),
   // Malformed events never refuse the note: they are dropped.
   events: z.unknown().optional().transform((raw) => {
@@ -180,6 +182,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     requestId: z.number().int(),
     id: AnnotationIdSchema,
     comment: z.string().min(1).max(COMMENT_MAX),
+    priority: z.enum(PRIORITIES).optional(),
   }),
   z.object({
     type: z.literal("clear"),
