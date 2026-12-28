@@ -20,7 +20,7 @@ export const EVENTS_MAX = 50;
 const TEXT_MAX = 1000;
 /** All the events together, as Claude reads them. */
 const TOTAL_MAX = 20_000;
-const EXCERPTS_MAX = 5;
+export const EXCERPTS_MAX = 5;
 /** A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
 export const BODY_MAX = 65_536;
 /** What is read of a text before the masking: a huge one is not worth the time. */

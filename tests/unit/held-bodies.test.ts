@@ -713,6 +713,33 @@ test("a Reflect.apply or a call that answers for itself is found out by the othe
   assert.deepEqual([own(Map.prototype, "get"), own(Reflect, "apply"), own(Reflect, "construct")], [Map.prototype.get, Reflect.apply, Reflect.construct], "put back: the browser's own again");
 });
 
+test("read() reads only the responses of the events that it is given, whatever the page made of the lists", async (t) => {
+  const { clones, bodies } = spy(t);
+  const [first, second, third] = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const responses = [failed('{"error":"one"}'), failed('{"error":"two"}')];
+  const fake = new FakeXhr("three");
+  bodies.hold(first, call(), responses[0]!);
+  bodies.hold(second, call(1, "https://site.test/b"), responses[1]!);
+  bodies.holdXhr(third, xhrOf(fake));
+  assert.equal((await bodies.read(() => false)).size, 0);
+  await settle();
+  assert.deepEqual([fake.reads, ...clones.map((clone) => clone.bodyUsed)], [0, false, false], "none was asked: none is read");
+  // A map or a filter of the page that would hand every response to the reading.
+  const real = { map: Array.prototype.map, filter: Array.prototype.filter };
+  let texts: Map<object, string>;
+  try {
+    Array.prototype.filter = function (this: unknown[]) { return this; } as never;
+    Array.prototype.map = function (this: unknown[], run: (one: unknown) => unknown) { return real.map.call(this, run); } as never;
+    texts = await bodies.read((event) => event === second);
+  } finally {
+    Object.assign(Array.prototype, real);
+  }
+  assert.deepEqual([...texts], [[second, '{"error":"two"}']]);
+  assert.deepEqual([fake.reads, ...clones.map((clone) => clone.bodyUsed)], [0, false, true], "the others stay unread");
+  assert.deepEqual([...(await bodies.read((event) => event === third || event === second))], [[second, '{"error":"two"}'], [third, "three"]]);
+  assert.equal(clones[0]!.bodyUsed, false);
+});
+
 test("a toString that throws or that is a getter of the page stops nothing", async () => {
   let calls = 0;
   const throwing = () => {

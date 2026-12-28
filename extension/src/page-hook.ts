@@ -12,15 +12,21 @@
 import { BODY_MAX, EVENTS_MAX, RAW_MAX, cutText } from "../../src/core/page-events.ts";
 import { browserOwn, holdBodies } from "./held-bodies.ts";
 import { HOOK_KEY } from "./page-events.ts";
+import { EXISTS, READS, readToken } from "./read-grant.ts";
 import { alone, confuse, endedBy, UNREAD, type Abort, type Group } from "./running-calls.ts";
 
 const STACK_LINES = 5;
+/** As many as the responses that are held. */
+const GRANTS_MAX = 5;
 /** Of the text around this script (build.mjs): the argument of its function on Alt+C, a variable that it fills before the page's scripts. */
-declare let markspotReadKey: string | undefined;
+declare let markspotReadKey: number[] | undefined;
 
-/** The number tells the extension which event it saw: another one can look the same. */
+/**
+ * The number tells the extension which event it saw: another one can look the same. proof: only this script,
+ * with the key, can write it for this number: the extension asks for no response of an event that the page made up.
+ */
 function keep(event: object): object {
-  const kept = { ...event, id: ++count };
+  const kept = { ...event, id: ++count, proof: markspotReadKey && readToken(markspotReadKey, EXISTS, count, 0) };
   events.push(kept);
   if (events.length > EVENTS_MAX) events.shift();
   return kept;
@@ -284,10 +290,32 @@ const events: object[] = [];
 let count = 0;
 let bodies: ReturnType<typeof holdBodies> | undefined;
 
-/** The events, with the text of the last failed responses; null, and nothing is read, without the key. */
-async function excerpts(given: unknown): Promise<object[] | null> {
-  if (markspotReadKey === undefined || given !== markspotReadKey) return null;
-  const texts = await bodies?.read();
+/** The number of the last reading that was let in: each one comes once. */
+let lastReading = 0;
+
+/**
+ * The events, with the text of the failed responses that the person asked for; null, and nothing is read, otherwise.
+ * reading: the number of this reading, higher than the last one. grants: for each event, its number and the four
+ * numbers that only the extension, with the key, can compute for this event and this reading. Heard by the page,
+ * they open nothing more: not another event, and not this reading again. Checked without a method of the page.
+ */
+async function excerpts(reading: unknown, grants: unknown): Promise<object[] | null> {
+  const key = markspotReadKey;
+  if (key === undefined || typeof reading !== "number" || reading !== reading >>> 0 || reading <= lastReading || typeof grants !== "object" || grants === null) return null;
+  const list = grants as ArrayLike<ArrayLike<unknown> | null | undefined>;
+  const granted: Record<number, true | undefined> = { __proto__: null } as never;
+  let some = false;
+  for (let i = 0; i < GRANTS_MAX && i < list.length; i++) {
+    const grant = list[i];
+    const id = grant?.[0];
+    if (!grant || typeof id !== "number" || id !== id >>> 0) continue;
+    const token = readToken(key, READS, id, reading);
+    if (grant[1] !== token[0] || grant[2] !== token[1] || grant[3] !== token[2] || grant[4] !== token[3]) continue;
+    granted[id] = some = true;
+  }
+  if (!some) return null;
+  lastReading = reading;
+  const texts = await bodies?.read((event) => granted[(event as { id: number }).id] === true);
   return events.map((event) => (texts?.has(event) ? { ...event, excerpt: texts.get(event) } : event));
 }
 
@@ -327,9 +355,9 @@ function install(): void {
     // Without one, the key is made here, and only before the page's own scripts: later, the functions that make it could be theirs.
     const [numbers, crypto, fill] = [own(window, "Uint32Array"), own(window, "crypto"), ofType("Crypto", "getRandomValues")];
     if (!hook.fromLoad || !make || !numbers || !crypto || !fill) return;
-    const random = make(numbers, [4]) as Uint32Array;
+    const random = make(numbers, [8]) as Uint32Array;
     run(fill, run(crypto, window, []), [random]);
-    markspotReadKey = `${random[0]}.${random[1]}.${random[2]}.${random[3]}`;
+    markspotReadKey = [random[0]!, random[1]!, random[2]!, random[3]!, random[4]!, random[5]!, random[6]!, random[7]!];
   });
 
   wrap(console as unknown as Record<"error", Function>, "error", (call, _self, args) => {

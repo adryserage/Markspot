@@ -10,6 +10,7 @@ import { chromium, type CDPSession, type Page } from "playwright-core";
 import type { PageEvent } from "../../src/core/page-events.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { READ_KEY } from "../../extension/src/page-events.ts";
+import { readToken } from "../../extension/src/read-grant.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { assertTyping, button, classes, click, flat, isVisible, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -153,7 +154,31 @@ async function focusField(page: Page, dom: CDPSession): Promise<void> {
 const hooked = (page: Page) => page.evaluate((key) => key in window, HOOK);
 /** The key that the extension keeps in its own world of this page: the page itself does not have it. */
 /** The hook as the extension runs it on Alt+C: a function, with the key that the extension made as its argument. It gives the key back when it kept it. */
-const HOOK_CODE = `(${(await readFile(new URL("../../extension/dist/page-hook-func.js", import.meta.url), "utf8")).replace(/^export /, "")})("11.22.33.44")`;
+const HOOK_CODE = `(${(await readFile(new URL("../../extension/dist/page-hook-func.js", import.meta.url), "utf8")).replace(/^export /, "")})([11, 22, 33, 44, 55, 66, 77, 88])`;
+/**
+ * What the extension does when the person checks the choice, for a test that plays its part in the page: a new
+ * reading number, and for each failed request (of these numbers, when given) what lets the hook read its response
+ * once. Without a method of a list of the page. last: what a page in the way of that asking would have heard.
+ */
+const ASK_CODE = `(() => {
+  const token = ${readToken.toString()};
+  let reading = 1000;
+  const ask = (hook, readKey, ids) => {
+    const key = typeof readKey === "string" ? readKey.split(".").map(Number) : readKey;
+    const grants = [];
+    reading++;
+    for (let i = hook.events.length - 1; i >= 0 && grants.length < 5; i--) {
+      const event = hook.events[i];
+      if (event.kind !== "request" || !(event.status >= 400) || (ids && !ids.includes(event.id))) continue;
+      const made = token(key || [], 2, event.id, reading);
+      grants[grants.length] = [event.id, made[0], made[1], made[2], made[3]];
+    }
+    ask.last = [reading, grants];
+    return grants.length === 0 ? Promise.resolve(Array.from(hook.events)) : hook.excerpts(reading, grants);
+  };
+  return ask;
+})()`;
+type Ask = ((hook: unknown, readKey: unknown, ids?: number[]) => Promise<Record<string, unknown>[] | null>) & { last: [number, number[][]] };
 const readKeyOf = (page: Page) =>
   inExtension<string>(CDP_URL, `(async () => {
     const read = (name) => ({ url: location.href, key: globalThis[name] });
@@ -506,8 +531,9 @@ try {
 
   // The excerpts are there well after the failure, for fetch and XMLHttpRequest, and only when asked.
   const readKey = await readKeyOf(replies.page);
-  assert.match(readKey, /^\d+(\.\d+){3}$/);
-  const read = await replies.page.evaluate(async ({ key, readKey }) => {
+  assert.match(readKey, /^\d+(\.\d+){7}$/);
+  const read = await replies.page.evaluate(async ({ key, readKey, askCode }) => {
+    const ask = (0, eval)(askCode) as Ask;
     const send = (path: string, type: XMLHttpRequestResponseType = "") => new Promise<XMLHttpRequest>((resolve) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", path);
@@ -515,15 +541,20 @@ try {
       xhr.onloadend = () => resolve(xhr);
       xhr.send("sent-body-secret");
     });
-    const hook = (window as unknown as Record<string, { events: Record<string, unknown>[]; excerpts(readKey?: unknown): Promise<Record<string, unknown>[] | null> }>)[key]!;
-    const list = async () => (await hook.excerpts(readKey))!.map(({ url, excerpt }) => [new URL(String(url)).pathname + new URL(String(url)).search, excerpt ?? null]);
+    const hook = (window as unknown as Record<string, { events: Record<string, unknown>[]; excerpts(reading?: unknown, grants?: unknown): Promise<Record<string, unknown>[] | null> }>)[key]!;
+    const list = async (ids?: number[]) => (await ask(hook, readKey, ids))!.map(({ url, excerpt }) => [new URL(String(url)).pathname + new URL(String(url)).search, excerpt ?? null]);
     hook.events.length = 0;
     await fetch("/invalid?fetch", { method: "POST", body: "sent-body-secret" });
     await fetch({ toString: () => "/invalid?object" } as unknown as string);
     // The page can call it, not with the key: nothing is read, and nothing is kept as read.
     const refused: unknown[] = [];
-    for (const forged of [undefined, "", null, true, {}, "0.0.0.0", { toString: () => readKey }, [readKey]]) refused.push(await hook.excerpts(forged));
+    for (const forged of [undefined, "", null, true, {}, "0.0.0.0", { toString: () => readKey }, [readKey]]) refused.push(await hook.excerpts(forged), await hook.excerpts(forged, forged), await hook.excerpts(5000, forged));
+    // With the numbers of its events and tokens that it made up, or the key itself in their place.
+    const ids = hook.events.map(({ id }) => id as number);
+    for (const made of [[1, 2, 3, 4], [0, 0, 0, 0], readKey.split(".").map(Number).slice(0, 4), []]) refused.push(await hook.excerpts(5000, ids.map((id) => [id, ...made])));
     const soon = (await list()).at(-1); // its end is never sure: it is released after the delay, unless it was read
+    // The same asking again, as a page that heard it would send it: each one comes once.
+    refused.push(await hook.excerpts(...ask.last), await hook.excerpts(ask.last[0] - 1, ask.last[1]));
     const text = (await send("/invalid?xhr", "text")).responseText;
     const json = (await send("/invalid?json", "json")).response;
     await send("/long?xhr");
@@ -583,14 +614,30 @@ try {
     }
     await over;
     const sentTwice = [error, hook.events.map(({ method }) => method).join(), ...(await list())];
+    // Two boxes in a row, and a new request between them. The first one is checked: what a page in the way heard then
+    // reads nothing of the new response, whatever it changes in it; only a new asking does, for the events that it names.
+    hook.events.length = 0;
+    await fetch("/invalid?box-one");
+    const boxOne = await list();
+    const [heardReading, heardGrants] = ask.last;
+    await fetch("/invalid?box-two");
+    const [oldId, newId] = hook.events.map(({ id }) => id as number) as [number, number];
+    const stolen = [newId, ...heardGrants[0]!.slice(1)];
+    const replayed: unknown[] = [];
+    for (const [reading, grants] of [[heardReading, heardGrants], [heardReading + 1, heardGrants], [heardReading, [stolen]], [heardReading + 1, [stolen]], [heardReading + 1, [...heardGrants, [newId, 0, 0, 0, 0]]], [heardReading + 1, [[newId]]]] as const) replayed.push(await hook.excerpts(reading, grants));
+    // The second box, with only the first request left in it, then with both.
+    const boxTwo = [await list([oldId]), await list()];
     hook.events.splice(0, Infinity, ...shown);
     // What the extension finds cannot be replaced, so the page is never handed the key.
     const w = window as unknown as Record<string, unknown>;
     const fixed = [Reflect.set(hook, "excerpts", () => null), Reflect.set(w, key, {}), Reflect.deleteProperty(w, key), Reflect.defineProperty(w, key, { value: {} }), w[key] === hook, readKey in window];
-    return { refused, text, json, soon, first, second, third, stopped, sentTwice, fixed, events };
-  }, { key: HOOK, readKey });
+    return { refused, text, json, soon, first, second, third, stopped, sentTwice, fixed, events, boxOne, replayed, boxTwo };
+  }, { key: HOOK, readKey, askCode: ASK_CODE });
   assert.deepEqual(read, {
-    refused: Array(8).fill(null),
+    refused: Array(30).fill(null),
+    boxOne: [["/invalid?box-one", INVALID]],
+    replayed: Array(6).fill(null),
+    boxTwo: [[["/invalid?box-one", INVALID], ["/invalid?box-two", null]], [["/invalid?box-one", INVALID], ["/invalid?box-two", INVALID]]],
     text: INVALID, json: JSON.parse(INVALID),
     soon: ["/invalid?object", INVALID],
     first: [["/invalid?fetch", INVALID], ["/invalid?object", INVALID], ["/invalid?xhr", INVALID], ["/invalid?json", null], ["/long?xhr", null]],
@@ -620,12 +667,12 @@ try {
     await fetch("/cut").catch(() => undefined);
     for (const path of ["/refused", "/invalid", "/long"]) await fetch(path, { method: "POST", body: "sent-body-secret", headers: { "x-sent": "sent-header-secret" } });
   });
-  // The test slows the reading down, or breaks it, on the side of the extension: the page cannot. Only this call has two arguments in the page's world.
+  // The test slows the reading down, or breaks it, on the side of the extension: the page cannot. Only this call has three arguments in the page's world.
   await inExtension(CDP_URL, `void (() => {
     const real = chrome.scripting.executeScript;
     globalThis.slowed = { delay: 0, broken: false, asked: 0, answered: 0 };
     chrome.scripting.executeScript = async (injection) => {
-      if (injection.world !== "MAIN" || injection.args?.length !== 2) return real.call(chrome.scripting, injection);
+      if (injection.world !== "MAIN" || injection.args?.length !== 3) return real.call(chrome.scripting, injection);
       slowed.asked++;
       await new Promise((r) => setTimeout(r, slowed.delay));
       if (slowed.broken) throw new Error("broken");
@@ -772,7 +819,8 @@ try {
   console.log("ok: the excerpts are asked for, shown, removed one by one, and the note has what the box shows");
 
   // Each function that reads a response, replaced by the page: before Alt+C, no excerpt; after, it is not called.
-  const replaced = await replies.page.evaluate(async ({ code, key }) => {
+  const replaced = await replies.page.evaluate(async ({ code, key, askCode }) => {
+    const ask = (0, eval)(askCode) as Ask;
     type Frame = typeof globalThis & Record<string, { excerpts(readKey?: string): Promise<{ url: string; excerpt?: string }[]> }>;
     const both = (w: Frame): [object, string, string][] => [[Object.getPrototypeOf(w.Uint8Array.prototype), "byteLength", "fetch,xhr"]];
     const ofFetch = (w: Frame): [object, string, string][] => [
@@ -806,7 +854,7 @@ try {
         xhr.onloadend = resolve;
         xhr.send();
       });
-      const got = (await w[key]!.excerpts(readKey)).filter((event) => event.excerpt).map((event) => event.url.split("?")[1]).join();
+      const got = (await ask(w[key], readKey))!.filter((event) => event.excerpt).map((event) => String(event.url).split("?")[1]).join();
       const expected = ["fetch", "xhr"].filter((kind) => !before || !kinds.split(",").includes(kind)).join();
       if (calls !== 0 || got !== expected) wrong.push(`${name} ${before ? "before" : "after"}: ${calls} calls, excerpts of ${got}`);
       frame.remove();
@@ -821,7 +869,7 @@ try {
       Reflect.deleteProperty(...pick(w));
       const readKey = (w as unknown as { eval(code: string): string }).eval(code);
       await w.fetch("/invalid?removed");
-      removed.push(...(await w[key]!.excerpts(readKey)).map((event) => `${new URL(event.url).search} ${event.excerpt}`));
+      removed.push(...(await ask(w[key], readKey))!.map((event) => `${new URL(String(event.url)).search} ${event.excerpt}`));
       frame.remove();
     }
     const inFrame = async (change: (w: Frame) => void) => {
@@ -832,7 +880,7 @@ try {
       const xhr = new w.XMLHttpRequest();
       await new Promise((resolve) => (xhr.open("GET", "/invalid?xhr"), (xhr.onloadend = resolve), xhr.send()));
       if (typeof w.fetch === "function") await w.fetch("/invalid?fetch");
-      const got = (await w[key]!.excerpts(readKey)).map((event) => `${event.url.split("?")[1]} ${event.excerpt !== undefined}`).join();
+      const got = (await ask(w[key], readKey))!.map((event) => `${String(event.url).split("?")[1]} ${event.excerpt !== undefined}`).join();
       frame.remove();
       return got;
     };
@@ -850,7 +898,7 @@ try {
     const without: string[] = [];
     for (const value of [undefined, null]) without.push(await inFrame((w) => Reflect.set(w, "fetch", value)));
     return { count, wrong, removed, accessors, without };
-  }, { code: HOOK_CODE, key: HOOK });
+  }, { code: HOOK_CODE, key: HOOK, askCode: ASK_CODE });
   assert.deepEqual(replaced, { count: 19, wrong: [], removed: [`?removed ${INVALID}`, "?removed undefined"],
     accessors: [
       ...["Headers", "ReadableStream", "ReadableStreamDefaultReader", "TextDecoder"].map((name) => `${name} 0 xhr true,fetch false`), "TextEncoder 0 xhr false,fetch true", "Uint8Array 0 xhr false,fetch false",
@@ -861,15 +909,16 @@ try {
   console.log("ok: no function that the page replaced runs once more to read a response");
 
   // Function.prototype.toString, which tells the browser's own functions, and addEventListener: replaced by the page, they are called as often as before this change.
-  const counted = await replies.page.evaluate(async ({ code, key }) => {
+  const counted = await replies.page.evaluate(async ({ code, key, askCode }) => {
+    const ask = (0, eval)(askCode) as Ask;
     type Event = { kind: string; url: string; excerpt?: string };
     type Frame = typeof globalThis & Record<string, { events: Event[]; excerpts(readKey?: string): Promise<Event[]> }>;
-    const run = async (change: (w: Frame, calls: string[]) => void | ((readKey?: string) => Promise<void>), late = false) => {
+    const run = async (change: (w: Frame, calls: string[]) => void | ((readKey?: number[]) => Promise<void>), late = false) => {
       const frame = document.body.appendChild(document.createElement("iframe"));
       const w = frame.contentWindow as unknown as Frame;
       const calls: string[] = [];
       const after = late ? undefined : change(w, calls);
-      const readKey = (w as unknown as { eval(code: string): string | undefined }).eval(code);
+      const readKey = (w as unknown as { eval(code: string): number[] | undefined }).eval(code);
       if (late) change(w, calls);
       // Each Alt+C injects the script again: it stops at once, before any check.
       if ((w as unknown as { eval(code: string): unknown }).eval(code) !== undefined) calls.push("a second key");
@@ -880,7 +929,7 @@ try {
       // A fetch that is not known to be the browser's own is followed by its timing.
       await new Promise((resolve) => setTimeout(resolve, 300));
       await after?.(readKey);
-      const got = ((readKey && (await w[key]!.excerpts(readKey))) || w[key]!.events).map((event) => (event.kind === "console" ? "console" : `${event.url.split("?")[1]} ${event.excerpt !== undefined}`)).sort().join();
+      const got = ((readKey && ((await ask(w[key], readKey)) as Event[] | null)) || w[key]!.events).map((event) => (event.kind === "console" ? "console" : `${event.url.split("?")[1]} ${event.excerpt !== undefined}`)).sort().join();
       frame.remove();
       return `${calls.join()} | ${got}`;
     };
@@ -933,10 +982,10 @@ try {
         Function.prototype.toString = fakeText;
         return seen;
       })()`);
-      return async (readKey?: string) => {
-        const numbers = seen.filter((value): value is Uint32Array => value instanceof w.Uint32Array);
-        if (numbers.length > 0 || seen.includes(readKey)) calls.push("saw the key");
-        for (const tried of [...seen, ...numbers.map((list) => list.join("."))]) if ((await w[key]!.excerpts(tried as string)) !== null) calls.push("read without a click");
+      return async (readKey?: number[]) => {
+        const lists = seen.filter((value): value is number[] => typeof value === "object" && value !== null && typeof (value as number[])[0] === "number");
+        if (lists.some((list) => list === readKey || list instanceof w.Uint32Array || (list[0] === readKey?.[0] && list[7] === readKey?.[7]))) calls.push("saw the key");
+        for (const tried of [...seen, ...lists]) if ((await ask(w[key], tried)) !== null || (await w[key]!.excerpts(tried as never)) !== null) calls.push("read without a click");
       };
     };
     return [
@@ -946,7 +995,7 @@ try {
       await run(toString(false)), await run(toString(true)), await run(toString(true), true),
       await run(listener((w) => w.XMLHttpRequest.prototype)), await run(listener((w) => w.EventTarget.prototype)), await run(listener((w) => w.EventTarget.prototype), true),
     ];
-  }, { code: HOOK_CODE, key: HOOK });
+  }, { code: HOOK_CODE, key: HOOK, askCode: ASK_CODE });
   assert.deepEqual(counted, [
     // Replaced before Alt+C: no key is made, so nothing can be read, and the page saw no number of one. Everything is still followed.
     // Nothing in the page finds out two functions that lie together: the key comes from the extension, and the page never has it.
@@ -995,7 +1044,7 @@ try {
   assert.deepEqual([early[0], early[1]?.replace(/\d+ ms/, "N ms"), early.length], ["early error", "PUT /early → 500 (N ms)", 2]);
   assert.ok((await texts(dom)).includes("Listed since the page loaded."));
   // The key reached the extension, though nobody returned it: the response from before Alt+C is read.
-  assert.match(await readKeyOf(page), /^\d+(\.\d+){3}$/);
+  assert.match(await readKeyOf(page), /^\d+(\.\d+){7}$/);
   await clickExcerpts(page, dom);
   await until(async () => (await rows(dom)).length === 3);
   assert.equal((await rows(dom))[2], "reply-body-secret");

@@ -51,7 +51,7 @@ function readSourceHint(selector: string): unknown {
 }
 
 /** What func returns in this tab, in the page's own world unless told otherwise, or null. Never throws, 1 s at most. */
-export async function readInPage(tabId: number, func: (...args: string[]) => unknown, args: string[], world: "MAIN" | "ISOLATED" = "MAIN"): Promise<unknown> {
+export async function readInPage<A extends unknown[]>(tabId: number, func: (...args: A) => unknown, args: A, world: "MAIN" | "ISOLATED" = "MAIN"): Promise<unknown> {
   try {
     const run = chrome.scripting.executeScript({ target: { tabId }, world, func, args });
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000));

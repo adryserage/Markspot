@@ -326,10 +326,14 @@ export function holdBodies(find: Find = anyFunction) {
       }
     },
 
-    /** The text of each event that has one, as received: it is not masked yet. */
-    async read(): Promise<Map<object, string>> {
-      // All of them start now, and none rejects.
-      const reading = held.map((one) => ({ one, text: (one.text ??= readOne(one)) }));
+    /** The text of each event that has one, as received: it is not masked yet. only: the events whose response may be read; no other one is. */
+    async read(only?: (event: object) => boolean): Promise<Map<object, string>> {
+      // All of them start now, and none rejects. Chosen without a method of a list, which the page may have replaced.
+      const reading: { one: Held; text: Promise<string> }[] = [];
+      for (let i = 0; i < held.length; i++) {
+        const one = held[i]!;
+        if (!only || only(one.event) === true) reading[reading.length] = { one, text: (one.text ??= readOne(one)) };
+      }
       const read: { one: Held; text: string }[] = [];
       for (const { one, text } of reading) read.push({ one, text: await text });
       const texts = new Map<object, string>();

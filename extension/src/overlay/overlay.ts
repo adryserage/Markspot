@@ -682,7 +682,7 @@ class Overlay {
       capture = preview;
       panel.classList.remove("wide");
     }
-    const events = new EventsField(await reading, () => ask({ type: "events", excerpts: true }), () => field.focus());
+    const events = new EventsField(await reading, (ids) => ask({ type: "events", excerpts: true, ids }), () => field.focus());
     // Escape during decoding: the person has left.
     if (this.#mode !== "composing") {
       this.#discardDraft();

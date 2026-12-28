@@ -13,8 +13,8 @@ export class EventsField {
   /** The excerpts on screen, by event: what leaves with the note. */
   readonly #excerpts = new Map<PageEvent, { text: string; row: HTMLElement }>();
 
-  /** readExcerpts: the same events, with their excerpts. onRemove: the button that had the focus has just left. */
-  constructor(reply: OverlayReply, readExcerpts: () => Promise<OverlayReply>, onRemove: () => void) {
+  /** readExcerpts: the same events, with the excerpts of those whose numbers it is given. onRemove: the button that had the focus has just left. */
+  constructor(reply: OverlayReply, readExcerpts: (ids: number[]) => Promise<OverlayReply>, onRemove: () => void) {
     const read = reply.ok && reply.type === "events" ? reply : null;
     this.#events = read?.events ?? [];
     this.element.className = "events";
@@ -111,7 +111,8 @@ export class EventsField {
         return;
       }
       const mine = ++change;
-      const reply = await readExcerpts();
+      // Only the requests still in the box: the response of one that was removed is not read.
+      const reply = await readExcerpts(read.events.flatMap((event) => (event.kind === "request" && event.id !== undefined && this.#events.includes(event) && !refused.has(event) ? [event.id] : [])));
       if (mine !== change) return;
       const answer = reply.ok && reply.type === "events" ? reply.events : null;
       // All the events of the box, the removed ones too: two that look the same must stay two.

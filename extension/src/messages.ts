@@ -51,7 +51,7 @@ export type OverlayRequest =
       events: PageEvent[];
     }
   /** The errors and failed requests kept in the page that asks. */
-  | { type: "events"; excerpts?: boolean }
+  | { type: "events"; excerpts?: boolean; /** With excerpts: the numbers of the events of the box whose response is asked. */ ids?: number[] }
   | { type: "edit"; id: AnnotationId; comment: string }
   /** Removes these notes from this site: only the resolved ones, or all with includeOpen. */
   | { type: "clear"; ids: AnnotationId[]; includeOpen: boolean }

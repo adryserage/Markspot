@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { HOOK_KEY, READ_KEY, installHook, readPageEvents } from "../../extension/src/page-events.ts";
+import { HOOK_KEY, READ_KEY, grantsFor, installHook, readPageEvents } from "../../extension/src/page-events.ts";
+import { EXISTS, READS, readToken } from "../../extension/src/read-grant.ts";
 import { test } from "node:test";
 import { redactUrl } from "../../src/core/model.ts";
 import { BODY_MAX, cleanPageEvents, cleanShownEvents, describePageEvent, isLocalHost, renderPageEvents, withExcerpts, type PageEvent } from "../../src/core/page-events.ts";
@@ -551,7 +552,7 @@ test("readPageEvents reads the responses only when it is asked, with the key tha
   type Call = { func?: Function; args?: unknown[]; world?: string; files?: string[] };
   const page = globalThis as unknown as Record<string, unknown>;
   t.after(() => {
-    for (const name of ["window", "chrome", "givenKeys", HOOK_KEY, READ_KEY]) delete page[name];
+    for (const name of ["window", "chrome", "givenKeys", HOOK_KEY, READ_KEY, `${READ_KEY}Reading`]) delete page[name];
   });
   page.window = globalThis;
   const worlds: (string | undefined)[] = [];
@@ -564,35 +565,62 @@ test("readPageEvents reads the responses only when it is asked, with the key tha
     return [{ result: await (0, eval)(`(${func})`)(...args) }];
   };
   page.chrome = { scripting: { executeScript } };
-  const keys: unknown[] = [];
-  const hook = (excerpts: (key: unknown) => unknown) => (page[HOOK_KEY] = { events: [{ ...request("http://a.test/a"), id: 7, excerpt: "forged" }], fromLoad: true, excerpts });
-  hook(async (key) => (keys.push(key), [{ ...request("http://a.test/a"), id: 7, excerpt: '{"token":"s3cret","message":"why"}' }]));
-  assert.equal(await readPageEvents(1, true), null, "without a key, the page is not asked");
+  const asked: { reading: unknown; grants: number[][] }[] = [];
+  const events: object[] = [];
+  const hook = (excerpts: (reading: unknown, grants: number[][]) => unknown) => (page[HOOK_KEY] = { events, fromLoad: true, excerpts });
+  const a = request("http://a.test/a");
+  hook(async (reading, grants) => (asked.push({ reading, grants }), [{ ...a, id: 7, excerpt: '{"token":"s3cret","message":"why"}' }]));
+  assert.equal(await readPageEvents(1, [7]), null, "without a key, the page is not asked");
   // The hook, new in the page: it keeps the key that it is given, and gives it back.
-  const kept = (readKey: string): string => ((globalThis as unknown as { givenKeys: unknown[] }).givenKeys.push(readKey), readKey);
+  const kept = (readKey: number[]): number[] => ((globalThis as unknown as { givenKeys: unknown[] }).givenKeys.push(readKey.join(".")), readKey);
   await installHook(1, kept);
   const made = page[READ_KEY] as string;
-  assert.match(made, /^\d+(\.\d+){3}$/, "made by the extension");
+  assert.match(made, /^\d+(\.\d+){7}$/, "made by the extension");
   assert.deepEqual(given, [made], "the hook got it as its argument");
-  assert.deepEqual(worlds.splice(0), ["ISOLATED", "MAIN", undefined], "the key stays in the extension's world");
+  assert.deepEqual(worlds.splice(0), ["MAIN", "ISOLATED", "MAIN", undefined], "the key stays in the extension's world");
   // The hook was there already, or could not keep the key; or the page forged an answer.
-  for (const other of [(): undefined => undefined, (): string => "0.0.0.0", (): string => "", (readKey: string): string => `${readKey}.1`]) {
+  for (const other of [(): undefined => undefined, (): number[] => [0, 0, 0, 0, 0, 0, 0, 0], (): number[] => [], (readKey: number[]): number[] => [...readKey, 1], (): number[] => "x" as unknown as number[]]) {
     await installHook(1, other);
     assert.equal(page[READ_KEY], made);
   }
   await installHook(1, kept);
   assert.notEqual(given[1], made, "a new key each time");
   page[READ_KEY] = made;
-  assert.deepEqual(await readPageEvents(1), { events: [{ ...request("http://a.test/a"), id: 7 }], fromLoad: true });
-  assert.deepEqual(keys, []);
-  const read = await readPageEvents(1, true);
-  assert.deepEqual(keys, [made]);
+  const readKey = made.split(".").map(Number);
+  const proof = (id: number) => readToken(readKey, EXISTS, id, 0);
+  // Kept by the hook: two failed requests, one that did not fail, a message. Made up by the page: a failed request with the proof of another, one without any.
+  events.push({ ...a, id: 7, proof: proof(7), excerpt: "forged" }, { ...request("http://a.test/b"), id: 8, proof: proof(8) }, { ...request("http://a.test/c"), id: 9, proof: proof(8) }, { ...request("http://a.test/d"), id: 10 }, { ...request("http://a.test/e", { status: 200 }), id: 11, proof: proof(11) }, { ...log("boom"), id: 12, proof: proof(12) });
+  assert.deepEqual((await readPageEvents(1))?.events[0], { ...a, id: 7 });
+  assert.equal(asked.length, 0, "not asked: nothing is read");
+  for (const none of [[], [9], [10, 11, 12], [99]]) assert.equal((await readPageEvents(1, none))?.events.length, 6);
+  assert.equal(asked.length, 0, "no event of the box that the hook kept and that failed: nothing is asked");
+  const first = (page[`${READ_KEY}Reading`] as number) + 1;
+  const read = await readPageEvents(1, [7, 9, 10, 11, 12, 99]);
+  assert.deepEqual(asked.splice(0), [{ reading: first, grants: [[7, ...readToken(readKey, READS, 7, first)]] }], "only the failed request of the box that the hook kept");
   assert.match(JSON.stringify(read), /why/);
   assert.doesNotMatch(JSON.stringify(read), /s3cret|forged/);
+  // The next asking has another number and other grants; none holds a part of the key.
+  await readPageEvents(1, [8, 7]);
+  assert.deepEqual([...asked], [{ reading: first + 1, grants: [[8, ...readToken(readKey, READS, 8, first + 1)], [7, ...readToken(readKey, READS, 7, first + 1)]] }]);
+  assert.notDeepEqual(asked[0]!.grants[1], [7, ...readToken(readKey, READS, 7, first)]);
+  assert.ok(!asked[0]!.grants.flat().some((part) => readKey.includes(part)));
+  // As many as the responses held, the last ones, each one once.
+  const many = Array.from({ length: 8 }, (_, i) => ({ ...a, id: 20 + i, proof: proof(20 + i) }));
+  assert.deepEqual(grantsFor(readKey, [...many, many[7]], many.map(({ id }) => id), 3).map(([id]) => id), [27, 26, 25, 24, 23]);
+  for (const bad of [null, "x", {}, [null, 4, "x", {}, { kind: "request", status: 500, id: 1.5, proof: proof(1) }, { kind: "request", status: "500", id: 7, proof: proof(7) }, { kind: "request", status: 500, id: 7, proof: [...proof(7), 0] }, { kind: "request", status: 500, id: 7, proof: "x" }]]) assert.deepEqual(grantsFor(readKey, bad, [7, 1, 1.5], 3), []);
   for (const broken of [() => "x", () => null, () => Promise.reject(new Error("no")), () => { throw new Error("no"); }]) {
     hook(broken);
-    assert.deepEqual((await readPageEvents(1, true))?.events ?? [], []);
+    assert.deepEqual((await readPageEvents(1, [7]))?.events ?? [], []);
   }
+  // A key that is not eight numbers, as a page that forged the event of the page load would give: nothing is asked.
+  hook(async (reading, grants) => (asked.push({ reading, grants }), []));
+  asked.length = 0;
+  for (const wrong of ["1.2.3", "a.b.c.d.e.f.g.h", "1.2.3.4.5.6.7.-8", 4, undefined]) {
+    page[READ_KEY] = wrong;
+    assert.equal(await readPageEvents(1, [7]), null);
+  }
+  assert.equal(asked.length, 0);
+  page[READ_KEY] = made;
   delete page[HOOK_KEY];
-  assert.equal(await readPageEvents(1, true), null);
+  assert.equal(await readPageEvents(1, [7]), null);
 });

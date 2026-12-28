@@ -109,7 +109,7 @@ await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], out
 const hook = await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook.js"), format: "iife", write: false });
 await writeFile(join(dist, "page-hook-func.js"), `export function pageHook(markspotReadKey) {\n${hook.outputFiles[0].text}return markspotReadKey;\n}\n`);
 // Before the scripts of the page, the hook makes its key itself and nobody else hears it: page-key.ts, in the extension's world, listens.
-await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook-load.js"), format: "iife", banner: { js: "(() => { let markspotReadKey;" }, footer: { js: 'if (markspotReadKey) dispatchEvent(new CustomEvent("markspotReadKey", { detail: markspotReadKey })); })();' } });
+await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook-load.js"), format: "iife", banner: { js: "(() => { let markspotReadKey;" }, footer: { js: 'if (markspotReadKey) dispatchEvent(new CustomEvent("markspotReadKey", { detail: markspotReadKey.join(".") })); })();' } });
 await build({ ...browser, entryPoints: ["extension/src/page-key.ts"], outfile: join(dist, "page-key.js"), format: "iife" });
 await build({ ...browser, entryPoints: ["extension/src/compose-frame.ts"], outfile: join(dist, "compose-frame.js"), format: "iife" });
 for (const page of ["export.html", "export.css", "setup.html", "setup.css", "options.html", "options.css", "compose-frame.html", "compose-frame.css"]) await copyFile(join("extension/src", page), join(dist, page));

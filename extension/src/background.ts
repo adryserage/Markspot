@@ -493,7 +493,8 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "captured", draftId, png: capture.png.zone, masked: capture.meta.zone.redactions?.length ?? 0 };
     }
     case "events": {
-      const read = await readPageEvents(sender.tab?.id, request.excerpts === true);
+      const ids = Array.isArray(request.ids) ? request.ids.filter((id) => Number.isSafeInteger(id)).slice(-50) : [];
+      const read = await readPageEvents(sender.tab?.id, request.excerpts === true ? ids : undefined);
       return read ? { ok: true, type: "events", ...read } : { ok: false, error: t("overlay.eventsUnread") };
     }
     case "save": {

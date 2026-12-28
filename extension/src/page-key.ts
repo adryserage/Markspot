@@ -1,7 +1,7 @@
 // Runs in the extension's own world before the scripts of a page on localhost, just before page-hook.ts
 // when it listens from page load: receives the key that lets the extension ask for the responses.
 // No script of the page has run yet: none can hear it. A later event, that the page would forge, only
-// gives a wrong key.
+// gives a wrong key. The key: eight numbers, joined by dots.
 
 import type { READ_KEY } from "./page-events.ts";
 
