@@ -845,6 +845,22 @@ button.menu-go:hover {
   min-width: 0;
 }
 
+.menu-priority {
+  justify-self: start;
+  padding: 0 7px;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.menu-priority.blocker {
+  border-color: var(--error);
+  background: var(--error);
+  color: var(--paper);
+}
+
 .menu-author,
 .card-author {
   color: var(--muted);
@@ -1161,7 +1177,8 @@ button.danger:hover {
   margin: 8px 0 4px;
 }
 
-.menu-target {
+.menu-target,
+.menu-choice {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -1170,7 +1187,8 @@ button.danger:hover {
   font-size: 14px;
 }
 
-.menu-target-select {
+.menu-target-select,
+.menu-choice-select {
   flex: 1;
   min-width: 0;
   padding: 6px 8px;
@@ -1181,9 +1199,15 @@ button.danger:hover {
   font: 14px/1.3 var(--font);
 }
 
-.menu-target-select:focus-visible {
+.menu-target-select:focus-visible,
+.menu-choice-select:focus-visible {
   outline: 3px solid var(--marker);
   outline-offset: 1px;
+}
+
+/* Under the comment of a new note, or of one being edited. */
+.priority-choice {
+  margin-top: 8px;
 }
 
 /* Local program missing: how to install it. */

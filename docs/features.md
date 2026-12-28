@@ -45,6 +45,12 @@ The "New note" box opens on the screenshot of the area. Write what is wrong. Ent
 
 The page cannot see what you type: the field belongs to the extension. If the page blocks that field, Markspot shows a plain one with a warning.
 
+### Choosing a priority
+
+Under the comment, "Priority" says what to fix first: "Blocker", "Normal" (the default) or "Polish". Claude starts with the blockers and ends with the polish. Change it later with "Edit", in the menu or in the note's card, as long as the note is not resolved.
+
+A local program that is older than the extension does not know priorities: the note is saved without one, and the menu tells you to update Markspot. On two computers that share a notes folder, an older program reads a note with a priority, but drops the priority if it changes the comment.
+
 ### Attaching console errors and failed requests
 
 Once annotation mode has been on in a page, Markspot keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (no response, or a 4xx or 5xx status) of that page. It goes on after Esc, until you leave or reload the page: press Alt+C, press Esc, try the button that does nothing, then press Alt+C again and write the note.
@@ -94,7 +100,7 @@ A note has one of these states:
 - "Open": to be fixed;
 - "Resolved": the card shows "Claude's reply" with the reply, or "Resolved by you".
 
-"Mark resolved" and "Reopen", in the card as in the menu, change the state by hand. In the card, "Edit" changes the comment of a note that is not resolved yet (Esc cancels), and "Delete" removes the note after a second click on "Confirm delete". Esc, "Edit" or 5 seconds without a click cancel the confirmation.
+"Mark resolved" and "Reopen", in the card as in the menu, change the state by hand. In the card, "Edit" changes the comment and the priority of a note that is not resolved yet (Esc cancels), and "Delete" removes the note after a second click on "Confirm delete". Esc, "Edit" or 5 seconds without a click cancel the confirmation.
 
 When Claude resolved the note, its card can also show:
 
@@ -153,7 +159,7 @@ The button at the top right of the page ("1 note", "3 notes") counts the notes o
 In "This page":
 
 - a click on a note goes to its pin;
-- "Edit" changes the comment, "Save" keeps it;
+- "Edit" changes the comment and the priority, "Save" keeps them;
 - "Mark resolved" or "Reopen" changes its state;
 - "Delete" removes this note alone, after "Yes, delete" ("No" or Esc cancels);
 - "Send to" picks the Claude Code session that receives the notes, and "Refresh" reloads the list (see below);
@@ -169,6 +175,8 @@ In "This page":
 - "Send 3 notes from the whole site" sends every open note of the site;
 - "Mark resolved", "Edit" and "Delete" work as in "This page";
 - the title of another page opens it in a new tab.
+
+"Group by", in both views, sorts the notes by page, by priority or by component. The component is the source file that the page gives in development, or else the name of the component: with React 19, it is often only the name. Notes without one are under "Others". "Send this group" sends the open notes of the group, and no other. The choice lasts until you leave or reload the page.
 
 Only the notes of the open page have pins. Notes of another site never show. A local file (`file://`) only shows its own notes.
 
@@ -203,6 +211,25 @@ When the same project listens on two computers (the same folder on Linux and on 
 - "Copy screenshot", in the box and in the card, copies the close-up with your drawing. The browser only allows it on an `https` page or on `localhost`.
 
 A copied note shows "Copied". The mark stays in this browser.
+
+### Copying a summary for a pull request
+
+When the view has resolved notes, "Copy the summary for a PR" puts them in the clipboard in Markdown: a title per component, a line per note with its priority, your comment and Claude's answer, then the files changed.
+
+```markdown
+## Visual fixes (3 notes)
+
+### PricingCard.tsx
+- [blocker] Text hard to read: color set to var(--ink-900). Contrast 9.1:1.
+- [polish] Margin too large: 37 px → var(--space-4).
+
+### Header.tsx
+- Menu cut off on mobile: overflow fixed.
+
+Files: src/components/PricingCard.tsx, src/components/Header.tsx
+```
+
+Open notes, questions, requests to undo and undone fixes are left out. A note resolved by hand has only its comment, and a comment is cut after 90 characters. Local addresses, absolute paths and known secrets are replaced: read the text before you publish it, because a path with spaces that is not between quotes can be hidden only in part, and a secret of an unknown shape gets through.
 
 ### Create a GitHub issue or a Linear ticket
 
@@ -263,7 +290,7 @@ Check "Claude Desktop and Claude Code can send notes" under "Review" in the opti
 
 ### Fixing notes
 
-Say "fix my annotations". The `markspot` skill does this for each open note:
+Say "fix my annotations". The `markspot` skill takes the blockers first, then the normal notes, then the polish, and reads the notes of a same component together. For each open note:
 
 1. it reads the note, its element and its two screenshots;
 2. it finds the source file in the repository;
@@ -284,13 +311,13 @@ A session receives "Send to Claude" dispatches in two ways, described in [Sendin
 
 The `markspot` MCP server gives Claude five tools, and three more when "Claude Desktop and Claude Code can send notes" is checked (see [Review a site with Claude](#review-a-site-with-claude)):
 
-- `markspot_list_annotations`: the notes, with their number, state, the site's origin and the comment. The comment of a note you did not write (Claude Desktop or Claude Code, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
+- `markspot_list_annotations`: the notes, with their number, state, priority, the site's origin, the component and the comment. It can keep one priority only. The comment of a note you did not write (Claude Desktop or Claude Code, or a note without a valid signature) is only in `markspot_get_annotation`, with a warning;
 - `markspot_get_annotation`: one full note, with its author, its whole thread, the page, the element, the attached errors and failed requests, and its screenshots, those of your last reply if there is one (a note from Claude Desktop or Claude Code can have none);
 - `markspot_resolve_annotation`: resolves a note with a reply, which joins the thread, and, when files changed, their diffs (`changes`). In each round the first reply wins, even when two sessions reply at the same time;
 - `markspot_clear_annotations`: deletes resolved notes, open notes or all of them;
 - `markspot_wait_for_annotations`: waits for a new note written by you, for a client that cannot run a background command. Codex listens with it.
 
-The page data (address, title, text, attributes) arrives in a separate block, and the attached errors and requests in another: Claude treats it as data written by the site and follows no instruction found in it.
+The list gives the component's name, one word that comes from the page, for Claude to check. The other page data (address, title, text, attributes) arrives in a separate block, and the attached errors and requests in another: Claude treats it as data written by the site and follows no instruction found in it.
 
 ## Review a site with Claude
 

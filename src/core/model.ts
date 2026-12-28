@@ -34,6 +34,14 @@ export const ATTRIBUTES_MAX = 40;
 export const ATTRIBUTE_NAME_MAX = 60;
 export const VALUE_MAX = 200;
 
+/** What to fix first, in this order. */
+export const PRIORITIES = ["blocker", "normal", "polish"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+/** A note without a priority is normal: an older one, or one whose priority was not chosen. */
+export const priorityOf = ({ priority }: { priority?: Priority }): Priority => priority ?? "normal";
+/** The field to write in a note: "normal" is never written. */
+export const priorityField = (priority: Priority | undefined): { priority?: Priority } => (priority && priority !== "normal" ? { priority } : {});
+
 export const STYLE_PROPS = [
   "font-family", "font-size", "font-weight", "line-height", "letter-spacing", "text-align",
   "color", "background-color", "border", "border-radius", "box-shadow", "opacity",
@@ -120,6 +128,8 @@ export interface NewAnnotation {
   /** Absent for a note from Claude Desktop or Claude Code: its browser's window is not known. */
   viewport?: Viewport;
   comment: string;
+  /** Absent: normal (priorityOf). */
+  priority?: Priority;
   /** One screenshot per <kind>.png file. The extension gives both; Claude Desktop and Claude Code, none, one or two. */
   captures: Partial<Record<CaptureKind, CaptureMeta>>;
   /** Console errors and failed requests that the person attached. Page data. */

@@ -82,6 +82,25 @@ export const en = {
   "menu.goTo": "Go to note {seq}",
   "menu.confirmDelete": "Delete note {seq}?",
   "menu.yesDelete": "Yes, delete",
+  "menu.groupBy": "Group by",
+  "menu.by.page": "Page",
+  "menu.by.priority": "Priority",
+  "menu.by.component": "Component",
+  "menu.others": "Others",
+  "menu.sendGroup": "Send this group",
+
+  // Priority of a note
+  "priority.label": "Priority",
+  "priority.blocker": "Blocker",
+  "priority.normal": "Normal",
+  "priority.polish": "Polish",
+
+  // Summary of the resolved notes, for a pull request
+  "summary.copy": "Copy the summary for a PR",
+  "summary.done": { one: "Summary of {count} note copied: paste it in the pull request.", other: "Summary of {count} notes copied: paste it in the pull request." },
+  "summary.title": { one: "Visual fixes ({count} note)", other: "Visual fixes ({count} notes)" },
+  "summary.line": "{comment}: {reply}",
+  "summary.files": "Files: {files}",
 
   // Overlay and note card
   "overlay.notSent": "Not sent: {error}",
@@ -281,6 +300,7 @@ export const en = {
   "worker.notATicket": "paste the address of a GitHub or Linear issue, for example https://github.com/owner/repo/issues/42",
   "worker.undoComment": "Undo the change made for note {seq}.",
   "worker.refusedUpdate": "refused by the local program (update it?)",
+  "worker.priorityLost": "Note {seq} was saved without its priority: the local program does not know priorities. Update markspot, then set it again.",
   "worker.cannotAnnotate": "Markspot can't annotate this page.",
   "worker.actionTitle": "Markspot: annotate this page (Alt+C)",
   "worker.setupMenu": "Setup",
@@ -463,6 +483,23 @@ export const fr = {
   "menu.goTo": "Aller à la note {seq}",
   "menu.confirmDelete": "Supprimer la note {seq} ?",
   "menu.yesDelete": "Oui, supprimer",
+  "menu.groupBy": "Grouper par",
+  "menu.by.page": "Page",
+  "menu.by.priority": "Priorité",
+  "menu.by.component": "Composant",
+  "menu.others": "Autres",
+  "menu.sendGroup": "Envoyer ce groupe",
+
+  "priority.label": "Priorité",
+  "priority.blocker": "Bloquante",
+  "priority.normal": "Normale",
+  "priority.polish": "Finition",
+
+  "summary.copy": "Copier le résumé pour une PR",
+  "summary.done": { one: "Résumé de {count} note copié : colle-le dans la pull request.", other: "Résumé de {count} notes copié : colle-le dans la pull request." },
+  "summary.title": { one: "Corrections visuelles ({count} note)", other: "Corrections visuelles ({count} notes)" },
+  "summary.line": "{comment} : {reply}",
+  "summary.files": "Fichiers : {files}",
 
   "overlay.notSent": "Non envoyé : {error}",
   "overlay.chooseSession": "Plusieurs sessions écoutent : choisis-en une dans « Envoyer à », puis renvoie.",
@@ -655,6 +692,7 @@ export const fr = {
   "worker.notATicket": "colle l'adresse d'un ticket GitHub ou Linear, par exemple https://github.com/owner/repo/issues/42",
   "worker.undoComment": "Annule le changement fait pour la note {seq}.",
   "worker.refusedUpdate": "refusé par le programme local (mets-le à jour ?)",
+  "worker.priorityLost": "La note {seq} est enregistrée sans sa priorité : le programme local ne connaît pas les priorités. Mets markspot à jour, puis choisis-la à nouveau.",
   "worker.cannotAnnotate": "Markspot ne peut pas annoter cette page.",
   "worker.actionTitle": "Markspot : annoter cette page (Alt+C)",
   "worker.setupMenu": "Installation",
