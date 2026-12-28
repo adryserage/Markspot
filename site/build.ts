@@ -7,7 +7,7 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, posix, resolve } from "node:path";
 import { build } from "esbuild";
 import { Marked } from "marked";
-import { landing } from "./landing.ts";
+import { author, landing } from "./landing.ts";
 
 export const SITE = "https://adryserage.github.io/Markspot/";
 const REPO = "https://github.com/adryserage/Markspot";
@@ -160,7 +160,7 @@ ${notice}
 <article>
 ${html}
 </article>
-<p class="edit"><a href="${REPO}/blob/main/${file}">${t("See this page on GitHub", "Voir cette page sur GitHub")}</a></p>
+<p class="edit"><a href="${REPO}/blob/main/${file}">${t("See this page on GitHub", "Voir cette page sur GitHub")}</a> · ${author(c)}</p>
 </main>
 ${toc.length > 1 ? `<nav class="toc" aria-label="${t("On this page", "Dans cette page")}"><p>${t("On this page", "Dans cette page")}</p><ul>${inPage}</ul></nav>` : ""}
 </div>`;

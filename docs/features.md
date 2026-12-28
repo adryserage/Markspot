@@ -27,7 +27,15 @@ Browser pages (`chrome://`, the extension store) cannot be annotated: the icon s
 - A click marks an element. On hover, the element is framed with its name.
 - A drag draws an area, of any size.
 
-Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles with the CSS declaration behind them, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is not kept in the note, but the screenshots show the ordinary fields as they are on screen (a name, an email). In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
+Markspot keeps the page address, the element (selector, visible text, useful attributes, computed styles with the CSS declaration behind them, accessibility, and on a site in development with Vue, Svelte or React, the component and its source file), the screen size and two screenshots: a close-up of the area and the whole screen with the area framed. Text typed in a form field is not kept in the note, but the screenshots show the ordinary fields as they are on screen (a name, an email). In both screenshots, solid dark rectangles cover filled password, code and card fields, known tokens and keys, and frames from another site (see [Privacy and security](privacy-and-security.md)).
+
+The accessibility part gives the element's role, its accessible name and where the name comes from (`aria-label`, `<label>`, text, `alt`), whether it is disabled, expanded or checked, and the closest ancestors and direct children that have a role. It also gives the contrast of the text with its background, both colors, and the ratio WCAG AA asks for (4.5:1, or 3:1 for large text). When an image, a gradient, a translucent background or a filter makes the ratio uncertain, the note says "not calculated" and why. For example, for a button in a menu:
+
+```
+role: button (implicit), name: none
+contrast: 2.35:1 (#9aabbc on #ffffff), AA asks for 4.5:1, fails
+inside: navigation "Main" > list > listitem
+```
 
 For each style, the note also gives the declaration as written (`border-radius: var(--radius-md)`), its chain of variables down to the final value (`--radius-md → var(--radius-base) → 6px`), the selector of the rule that wins, or its class with Tailwind, and the file when the style sheet names it. Claude can then change the token instead of writing `10px` in the code. Style sheets from another origin (a CDN) cannot be read: the styles they set keep their computed value alone. On a page with such a sheet, a declaration is given only when it matches what the page shows. The computed value also stands alone for the styles set under `@container` or `@scope`. This is a lead that Claude checks, and it adds 5 KB at most to a note.
 
@@ -44,6 +52,22 @@ Once annotation mode has been on in a page, Markspot keeps the last 50 console e
 The "New note" box shows the count, for example "2 errors, 1 failed request". Click it to unfold the list, and "Remove" to take a line out. "Attach to the note" is checked by default on `localhost` and unchecked elsewhere. What happened before you turned Markspot on is not in the list, and the box says so.
 
 A request keeps its method, address, status and duration, never its headers or body. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. When the site had replaced `fetch` before you turned Markspot on (a monitoring tool, a mock), a `no-cors` request to another site, or a request sent with `redirect: "manual"`, that gets no response is not listed either, because the browser does not tell it apart from a reply that the page may not read. On such a site, requests to the same address started in the same instant show the method `UNKNOWN`, and a request started before you turned Markspot on is not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
+
+### Attaching other screen sizes
+
+A note describes the element at the size of your window. Check "Attach other screen sizes" in the "New note" box, and it also says what changes on the element at 375, 768 and 1440 px. The box is unchecked for each new note, and the widths can be changed in [the options](#choosing-the-screen-sizes). Claude receives this, for a note taken at 1440 px:
+
+```
+375 px: display "flex" → "none"
+768 px: font-size "18px" → "16px" · width "340px" → "100%"
+1440 px: no change found
+```
+
+Markspot reads the style sheets of the page: it does not resize or reload the page, and it takes no screenshot at these sizes. The values are those written in the CSS, with their variables replaced. "not set" means that no rule sets the style at that size. The skill asks Claude to open the page at each size before it resolves the note.
+
+A size that could not be read says so, for example when the element left the page before you saved. "incomplete" means that something is missing: a style sheet from another origin (a CDN), a rule under `@container` or `@scope`, a component with its own styles (shadow DOM), a style sheet still loading or not found, a text direction that changes with the size, a variable whose value the browser refuses, or a list cut because it was too long. In all, the sizes add 5 KB at most to a note.
+
+Some changes are not seen, and the note cannot tell: a layout made by JavaScript, a parent hidden at that size, a value in `em` or `%` whose base changes, and a page that serves other HTML to phones.
 
 ### Drawing on the screenshot
 
@@ -75,10 +99,27 @@ A note has one of these states:
 When Claude resolved the note, its card can also show:
 
 - "Before" and "After": the capture of the note next to one of the same element after the fix, with a slider. Reload the page, then open Markspot on it: the capture is taken then, or when you open the card if the element was out of the window. It stays in this browser;
+- "Compare on the page": puts the capture "Before" over the element as it is now, in its place and at its real size. "Slider" cuts the capture, "Transparency" fades it, and the arrow keys, Home and End move the setting. The capture follows the element when you scroll. Esc or "Close" brings the card back. The capture includes what you drew on it and the dark rectangles that hide sensitive parts. If the bar warns that the window width or the zoom has changed since the note, the page may be laid out differently and the capture may not line up. The button is off when the element is gone or hidden, or when the size of the window is not known, as in a note prepared by an agent;
 - "Files changed": each file with its added and removed lines. Click a file to see its diff, cut after 200 lines;
 - "Undo this change": sends a new note to the session's project that made the fix. Markspot compares the files first. If none changed since, Claude applies the reverse of the diffs; otherwise it changes nothing and the card says why. Another fix in the same file counts as a change, and so does a link or a folder in place of the file. The text of this request cannot be edited: delete the note to give up.
 
 An older note, or a session that does not give its changes, shows only the reply.
+
+### Checking a fix
+
+Reload the page after a fix, then open Markspot on it: each note that Claude or Codex resolved is checked, and checked again when you open its card. The pin takes a sign and the card a word:
+
+- "Changed" (≠): the element is there, and its styles, its text or its attributes differ from the note. The card lists each one, before and after, as the browser gives it (`rgb(…)` for a color);
+- "Nothing changed" (=): the element shows the same values. This is not a failure: the fix may be about a hover, a script or another element;
+- "Not found" (?): the note's selector finds no element, or several.
+
+"Reply", next to the result, sends the note back. "Check again" reads the element once more, for a page that was not ready. No note is reopened on its own, and nothing about the check is stored or sent.
+
+What the check does not tell:
+
+- it compares with the note as you wrote it, even after several replies, and says that something changed, not that it is the right change;
+- width and height are ignored when the window is not the size it was. Other values that follow the window, such as an automatic margin, can still show as a difference;
+- it does not check a question (`?`), a note you resolved by hand, a request to undo, a note prepared by Claude Desktop or Claude Code (it holds no style to compare with), nor a note with an unreadable message in its thread.
 
 ### Replying to Claude
 
@@ -103,6 +144,7 @@ In "This page":
 - "Send to" picks the Claude Code session that receives the notes, and "Refresh" reloads the list (see below);
 - "Send to Claude" sends the open notes to that session;
 - "Copy", on a note, and "Copy all open notes" copy for another agent (see [Copy for Claude](#copy-for-claude));
+- "Create a GitHub issue", on an open note, opens a ticket already filled in (see [below](#create-a-github-issue-or-a-linear-ticket));
 - "Clear resolved notes" removes the resolved notes of the page;
 - "Clear all on this page" removes every note of the page, after "Yes, clear" ("No, keep them" cancels).
 
@@ -165,13 +207,30 @@ When the same project listens on two computers (the same folder on Linux and on 
 
 "Copy for Claude" puts notes in the clipboard, ready to paste in Claude Code, Codex or any other tool. It works without the local program: this is what the extension offers right after you add it. The button is in the "New note" box (it also saves the note), in a note's card and in the notes menu, where "Copy all open notes" makes one numbered block.
 
-- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles and where they are written, the marked area, the screen size, the component with its source file when the page gives them, and the attached errors and requests. Secrets in the address are masked, and what is typed in a form field is never copied.
+- The text is Markdown: your comment, the page address, the selector, the visible text, the attributes, the styles and where they are written, the accessibility, the marked area, the screen size, the component with its source file when the page gives them, and the attached errors and requests. Secrets in the address are masked, and what is typed in a form field is never copied.
 - When a note has a thread, its messages follow your comment, in order.
 - "JSON", in the menu, copies the same notes in the export format, without the screenshots.
 - A copy or an export holds the whole thread, even a very long one. If the local program cannot give the oldest messages, the copy says how many are missing.
 - "Copy screenshot", in the box and in the card, copies the close-up with your drawing. The browser only allows it on an `https` page or on `localhost`.
 
 A copied note shows "Copied". The mark stays in this browser.
+
+### Create a GitHub issue or a Linear ticket
+
+"Create a GitHub issue", in the card of an open note and on its row in the notes menu, turns the note into a ticket for someone else. It works without the local program, and without a token.
+
+1. Write the repository as `owner/name`, or paste its address. For Linear, paste the address of a team, such as `https://linear.app/acme/team/ENG/active`. The choice is kept for the site (for a local file, for that file only), and the button then says "Create a Linear ticket" for a team.
+2. Click "Open". Markspot copies the close-up, then opens a new tab with the title and the text already filled in. From the field, Enter goes to that button.
+3. Paste the screenshot in the ticket, read it again and submit it yourself.
+
+The text goes to GitHub or Linear as soon as the tab opens, before you submit. In a public repository, anyone can read the ticket afterwards.
+
+- The ticket holds your comment, the page address, the selector, the component with its source file, the styles and where they are written. Known secrets are masked, and your personal folder in a path becomes `~/`.
+- Page errors, the element's text and attributes, the page title and the thread are left out.
+- An address has a maximum length. A note that is too long loses first where its styles are written, then the styles, then the end of the comment, and the ticket says it was shortened.
+- If the comment changed elsewhere since you opened the note, nothing opens: Markspot shows the new one, to read first.
+- Only the close-up taken with the note is copied, not the one of a later reply. For a note written by an agent, or not signed, none is copied, and none with a local program older than the extension: Markspot cannot confirm that it covered it. The browser only copies an image on an `https` page or on `localhost`; otherwise the message says that the screenshot was not copied.
+- GitHub Enterprise is not supported.
 
 ### Exporting notes
 
@@ -185,11 +244,15 @@ The question that `markspot launch` asks follows the terminal language (`LC_ALL`
 
 ### The options page
 
-Right-click the Markspot icon, then "Options". The language and "Listen from page load on localhost" are kept in the browser. The other three options, described below, are kept in the notes folder and signed, so every computer that uses that folder with the same key follows them. They show only while the extension is connected to the local program, so the trial version does not have them.
+Right-click the Markspot icon, then "Options". The language, "Listen from page load on localhost" and the screen sizes are kept in the browser. The other three options, described below, are kept in the notes folder and signed, so every computer that uses that folder with the same key follows them. They show only while the extension is connected to the local program, so the trial version does not have them.
 
 ### Listening from page load
 
 "Listen from page load on localhost" also keeps the errors and failed requests that happen while a page loads, on `localhost`, `*.localhost`, `127.0.0.1` and `[::1]`. It is off by default. The browser only allows it in a tab where you already pressed Alt+C: it then works at each reload, until the tab goes to another site. The box says "Listed since the page loaded." when it is the case.
+
+### Choosing the screen sizes
+
+"Screen sizes" holds the widths that "Attach other screen sizes" uses: 375, 768 and 1440 px at first. Type one to five whole numbers from 200 to 4000, separated by commas, semicolons or spaces. A width typed twice is kept once, and the field then shows the list as it was saved. If one of the numbers is not valid, or without any number, nothing is saved, and the page says so.
 
 ### Permanent listening
 

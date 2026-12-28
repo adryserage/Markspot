@@ -38,48 +38,64 @@ export function isShown(element: Element): boolean {
   return width > 0 && height > 0;
 }
 
-/** Whether a keyframe is written for this property at this end (0 or 1). Keyframes that cannot be read: as if written. */
-function isWritten(rule: CSSKeyframesRule | undefined, name: string, end: number): boolean {
-  if (!rule) return true;
-  const names = [name, ...longhandsOf(name)];
-  return [...rule.cssRules].some((frame) => {
-    const { keyText, style } = frame as CSSKeyframeRule;
-    return keyText.split(",").some((key) => parseFloat(key) === end * 100) && names.some((one) => style.getPropertyValue(one) !== "" || [...style].includes(one));
-  });
+/** The properties that the first and the last frame of a @keyframes write. */
+type Ends = Record<0 | 1, Set<string>>;
+function endsOf(rule: CSSKeyframesRule): Ends {
+  const ends: Ends = { 0: new Set(), 1: new Set() };
+  for (const { keyText, style } of rule.cssRules as Iterable<CSSRule> as Iterable<CSSKeyframeRule>)
+    for (const key of keyText.split(",").map(parseFloat)) if (key === 0 || key === 100) for (const name of style) ends[key === 0 ? 0 : 1].add(name);
+  return ends;
+}
+
+/** A frame of one property. base: it shows the value of the rule, alone or with an added one. */
+interface Frame { at: number; base: boolean }
+
+/** The frames that give what the page shows at this moment: the two around it, or the one that it is on. */
+function framesAt(frames: Frame[], progress: number): Frame[] {
+  // Several frames can share an end: the outermost one holds beyond it.
+  if (progress <= 0 && frames.filter(({ at }) => at === 0).length > 1) return progress === 0 ? [frames.findLast(({ at }) => at === 0)!] : frames.slice(0, 1);
+  if (progress >= 1 && frames.filter(({ at }) => at === 1).length > 1) return frames.slice(-1);
+  const from = Math.max(0, frames.findLastIndex(({ at }) => at <= progress && at < 1));
+  const around = frames.slice(from, from + 2);
+  return around.find(({ at }) => at === progress) ? around.filter(({ at }) => at === progress) : around;
 }
 
 /**
- * The properties where a running animation replaces what the rules of each element give. A transition does not count:
- * it goes to the value of the rule. Nor does an added effect: the value of the rule is still in what the page shows.
- * Where the keyframes have no end, the browser starts from or goes to the value of the rule: it shows too, unless the
- * animation rests at the other end.
+ * The properties where an animation replaces what the rules of each element give. A transition does not count: it goes
+ * to the value of the rule. While it runs, an animation shows all its frames; held or over, only those of this moment.
+ * One of them is enough for the value of the rule to show: an added effect, or an end that nobody wrote, where the
+ * browser starts from or goes to that value.
  */
 function* readAnimated(keyframes: Map<string, CSSKeyframesRule>): Generator<void, Map<Element, Set<string>>> {
   const animated = new Map<Element, Set<string>>();
+  /** Read once for each @keyframes: thousands of elements can share one. */
+  const read = new Map<CSSKeyframesRule, Ends>();
   for (const animation of document.getAnimations()) {
     yield;
     const { effect } = animation;
     if (animation instanceof CSSTransition || !(effect instanceof KeyframeEffect) || !effect.target || effect.pseudoElement) continue;
     const { progress } = effect.getComputedTiming();
-    if (progress === null) continue; // waiting, or over
-    /** Per property: whether a frame keeps the value of the rule, and the ends that have a frame. */
-    const frames = new Map<string, { kept: boolean; ends: Set<number> }>();
-    for (const { offset: _offset, easing: _easing, composite, computedOffset, ...values } of effect.getKeyframes()) {
-      for (const name of Object.keys(values)) {
-        const frame = frames.get(name) ?? { kept: false, ends: new Set() };
-        if ((composite === "auto" ? effect.composite : composite) !== "replace") frame.kept = true;
-        frame.ends.add(computedOffset);
-        frames.set(name, frame);
+    if (typeof progress !== "number") continue; // waiting, or over
+    // The browser gives the end that a CSS animation does not write, with the value of the rule. Keyframes that cannot be read: as if written.
+    const rule = animation instanceof CSSAnimation ? keyframes.get(animation.animationName) : undefined;
+    let ends = rule && read.get(rule);
+    if (rule && !ends) read.set(rule, (ends = endsOf(rule)));
+    const frames = new Map<string, Frame[]>();
+    for (const { offset: _offset, easing: _easing, composite, computedOffset: at = 0, ...values } of effect.getKeyframes()) {
+      const added = (composite === "auto" ? effect.composite : composite) !== "replace";
+      for (const property of Object.keys(values)) {
+        const name = property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+        const given = ends && (at === 0 || at === 1) && ![name, ...longhandsOf(name)].some((one) => ends[at].has(one));
+        const known = frames.get(name) ?? [];
+        frames.set(name, known);
+        known.push({ at, base: added || given === true });
       }
     }
-    const rule = animation instanceof CSSAnimation ? keyframes.get(animation.animationName) : undefined;
     const names = animated.get(effect.target) ?? new Set();
-    for (const [property, { kept, ends }] of frames) {
-      const name = property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-      if (kept || !ends.has(0) || !ends.has(1)) continue;
-      // The browser gives the frame that the keyframes of a CSS animation do not write, with the value of the rule.
-      const given = animation instanceof CSSAnimation ? [0, 1].find((end) => !isWritten(rule, name, end)) : undefined;
-      if (given === undefined || (progress === 1 - given && animation.playState !== "running")) names.add(name);
+    for (const [name, known] of frames) {
+      if (known[0]!.at !== 0) known.unshift({ at: 0, base: true });
+      if (known.at(-1)!.at !== 1) known.push({ at: 1, base: true });
+      if (!(animation.playState === "running" ? known : framesAt(known, progress)).some(({ base }) => base)) names.add(name);
     }
     animated.set(effect.target, names);
   }

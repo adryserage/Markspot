@@ -30,8 +30,16 @@ const PAGES: Record<string, string> = {
     .on, .off { color: red } .on { animation: a 1s infinite }
     @keyframes grow { from { padding-top: 16px } to { padding-top: var(--large) } } .card { padding-top: 16px; animation: grow 1s -2s forwards }
     @keyframes lift { to { margin-top: var(--large) } } .done { margin-top: 16px; animation: lift 1s -2s forwards } .held { margin-top: 16px; animation: lift 1s paused }
-    @keyframes nudge { from { margin-left: 0px } to { margin-left: 2px } } .added { margin-left: 16px; animation: nudge 1s -2s forwards; animation-composition: add }</style>
-    <p class="on">Animated</p><p class="off">Still</p><p class="card">Written first frame</p><p class="done">Over</p><p class="held">Held</p><p class="added">Added</p>`,
+    @keyframes nudge { from { margin-left: 0px } to { margin-left: 2px } } .added { margin-left: 16px; animation: nudge 1s -2s forwards; animation-composition: add }
+    @keyframes pulse { 50% { margin-top: var(--large) } } .back { margin-top: 16px; animation: pulse 1s -2s forwards } .middle { margin-top: 16px; animation: pulse 1s -0.5s paused }
+    @keyframes stay { 50%, 100% { margin-top: var(--large) } } .stay { margin-top: 16px; animation: stay 1s linear -0.75s paused } .leave { margin-top: 16px; animation: stay 1s linear -0.25s paused }
+    @layer high, low; @keyframes first { from, to { color: var(--brand) } } @layer low { @keyframes first { to { color: var(--brand) } } }
+    @layer low { @keyframes last { to { color: var(--brand) } } } @keyframes last { from, to { color: var(--brand) } }
+    @layer low { @keyframes named { from, to { color: var(--brand) } } } @layer high { @keyframes named { to { color: var(--brand) } } }
+    .first { color: red; animation: first 1s infinite } .last { color: red; animation: last 1s infinite } .named { color: red; animation: named 1s infinite }</style>
+    <p class="on">Animated</p><p class="off">Still</p><p class="card">Written first frame</p><p class="done">Over</p><p class="held">Held</p><p class="added">Added</p>
+    <p class="back">Back to its rule</p><p class="middle">Held on the written frame</p><p class="stay">Between two written frames</p><p class="leave">Leaving its rule</p>
+    <p class="first">First</p><p class="last">Last</p><p class="named">Named</p>`,
   "/bare": '<!doctype html><title>Bare</title><style>.a { --local: 15px; padding: 15px; color: #1d4ed8 }</style><p class="a" style="margin: 15px">No token</p>',
 };
 const server = createServer((request, response) => {
@@ -178,6 +186,7 @@ try {
   assert.equal((await rows(dom)).length, 20, "the results stay for the next note");
 
   // A note being edited in its card is kept too.
+  await until(async () => (await flat(dom)).some((n) => classes(n).includes("pin"))); // drawn a little after the note is saved
   await click(page, dom, (n) => classes(n).includes("pin"), "pin");
   await click(page, dom, (n, text) => button("Edit")(n, text) && !classes(n).includes("small"), "Edit in the card");
   await assertTyping(page, "the comment is a field");
@@ -272,6 +281,8 @@ try {
     ".on, .off | 1 élément | color: red = var(--red)",
     ".held | 1 élément | margin-top: 16px = var(--space)",
     ".added | 1 élément | margin-left: 16px = var(--space)",
+    ".back | 1 élément | margin-top: 16px = var(--space)",
+    ".leave | 1 élément | margin-top: 16px = var(--space)",
   ], "a written first frame with the value of the rule does not show it once the animation is at its end");
   await moving.page.close();
   console.log("ok: a value that an animation replaces is not reported");

@@ -151,7 +151,7 @@ The options are in the [feature guide](docs/features.md#commands).
 
 ## Privacy and security
 
-Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connected it, or when you paste them somewhere yourself. Markspot sends nothing to its developer. The extension makes no network request, unless you connect it to another computer of yours.
+Notes reach the model only when your own Claude Code or Codex session reads them, or Claude Desktop if you connected it, or when you paste them somewhere yourself. GitHub or Linear receives the text of a note only when you open a ticket with it. Markspot sends nothing to its developer. The extension makes no network request, unless you connect it to another computer of yours.
 
 The covering of screenshots does not catch everything: a secret with no known shape stays visible. Look at the preview before you save.
 
@@ -169,6 +169,10 @@ Read [what is kept and what is not protected](docs/privacy-and-security.md), the
 ## Contributing
 
 Report bugs in [Issues](https://github.com/adryserage/Markspot/issues). Ask questions and share ideas in [Discussions](https://github.com/adryserage/Markspot/discussions). Only collaborators can open pull requests, so start there. [CONTRIBUTING.md](CONTRIBUTING.md) explains why, and how to build from a clone.
+
+## Author
+
+Markspot is created and maintained by [Adryan Serage](https://adryanserage.ca/en/).
 
 ## License
 

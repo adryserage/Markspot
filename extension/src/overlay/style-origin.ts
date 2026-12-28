@@ -3,7 +3,8 @@
 // A sheet of another origin cannot be read: the styles it sets keep their computed value alone.
 
 import { nonEmptyStyles } from "../../../src/core/markdown.ts";
-import type { ComputedStyles } from "../../../src/core/model.ts";
+import { STYLE_PROPS, type ComputedStyles, type Viewport } from "../../../src/core/model.ts";
+import { cleanScreens, type ScreenChange, type ScreenStyles } from "../../../src/core/screens.ts";
 import {
   INLINE,
   cleanStyleOrigins,
@@ -21,15 +22,22 @@ import {
   type StyleOrigin,
   type Weight,
 } from "../../../src/core/style-origin.ts";
+import { shadowOf } from "./masks.ts";
 
 /** Beyond this, the page would wait: the note keeps its computed styles alone. */
 const MAX_RULES = 50_000;
 const MAX_SELECTOR = 5000;
 const MAX_SOURCE = 5_000_000;
 
-const INHERITED = new Set(["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "text-align", "color"]);
+const INHERITED = new Set(["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "text-align", "color", "writing-mode", "direction"]);
 /** The browser gives these their own font and color: they do not take their parent's. */
 const FORM_FIELDS = new Set(["button", "input", "select", "textarea", "option"]);
+/** They turn the names relative to the text (margin-inline-start) into sides. */
+const AXES = ["writing-mode", "direction"];
+const inheritsOn = (on: Element, longhand: string) => INHERITED.has(longhand) && (AXES.includes(longhand) || !FORM_FIELDS.has(on.localName));
+const KEYWORD = /^(?:initial|inherit|unset|revert|revert-layer)$/i;
+/** A property that takes the values of a syntax of @property, and no other. */
+const TAKES: Record<string, string> = { "<length>": "outline-offset", "<length-percentage>": "text-indent", "<color>": "color", "<number>": "flex-grow", "<integer>": "order" };
 
 interface Part { selector: string; specificity: Weight["specificity"] }
 interface Rule {
@@ -63,16 +71,34 @@ function layerIn(root: Layer, from: Layer | null, name: string): Layer {
   return at;
 }
 
-/**
- * The rules of the page that may apply, by declared property. hidden: how many sheets could not be read.
- * keyframes: the last @keyframes of each name. Can pause after each rule.
- */
-function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<string, Rule[]>; hidden: number; keyframes: Map<string, CSSKeyframesRule> }> {
-  const index = new Map<string, Rule[]>();
-  const keyframes = new Map<string, CSSKeyframesRule>();
+type MediaTest = (media: string) => boolean;
+interface Rules {
+  /** The rules that may apply, by declared property. */
+  index: Map<string, Rule[]>;
+  /** The variables declared with @property. */
+  registered: Map<string, { syntax: string; inherits: boolean; initial: string | null }>;
+  /** The @keyframes that the browser uses for each name. */
+  keyframes: Map<string, CSSKeyframesRule>;
+  /** How many sheets could not be read. */
+  hidden: number;
+  /** A sheet that applies is not there: still loading, or not found. */
+  missing: boolean;
+}
+
+const inPage: MediaTest = (media) => matchMedia(media).matches;
+
+/** The rules of the page for the screen that test answers for. Can pause after each rule. */
+function* readRules(root: Document | ShadowRoot, test: MediaTest): Generator<void, Rules> {
+  const index: Rules["index"] = new Map();
+  const registered: Rules["registered"] = new Map();
+  const keyframes: Rules["keyframes"] = new Map();
+  /** The layer of each of them. */
+  const ranks = new Map<string, number[]>();
+  const matches = (media: MediaList): boolean => media.mediaText === "" || test(media.mediaText);
   const layers: Layer = { path: [], children: new Map() };
   let count = 0;
   let hidden = 0;
+  let missing = false;
 
   function add(style: CSSStyleDeclaration, selector: string, { sheet, layer, uncertain }: Context): void {
     if (++count > MAX_RULES) throw new Error("too many rules");
@@ -132,11 +158,23 @@ function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<s
           if (!matches(media) || (supportsText !== null && !CSS.supports(supportsText))) break;
           const layer = layerName === null ? context.layer : layerIn(layers, context.layer, layerName);
           if (styleSheet) yield* walkSheet(styleSheet, layer, context.uncertain);
+          else missing = true;
           break;
         }
-        case "CSSKeyframesRule":
-          keyframes.set((rule as CSSKeyframesRule).name, rule as CSSKeyframesRule);
+        case "CSSPropertyRule": {
+          const { name, syntax, inherits, initialValue } = rule as CSSPropertyRule;
+          registered.set(name, { syntax, inherits, initial: initialValue });
           break;
+        }
+        case "CSSKeyframesRule": {
+          // The highest layer wins, then the last one written.
+          const { name } = rule as CSSKeyframesRule;
+          const rank = [...(context.layer?.path ?? []), Infinity];
+          if (compareLists(rank, ranks.get(name) ?? []) < 0) break;
+          ranks.set(name, rank);
+          keyframes.set(name, rule as CSSKeyframesRule);
+          break;
+        }
         case "CSSStartingStyleRule":
           break; // only for the first frame of a transition
         case "CSSScopeRule": {
@@ -153,10 +191,12 @@ function* readRules(root: Document | ShadowRoot): Generator<void, { index: Map<s
   }
 
   for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) yield* walkSheet(sheet, null, false);
-  return { index, hidden, keyframes };
+  // Until it is loaded, the sheet of a link is not in the list.
+  for (const link of root.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet" i]:not([rel~="alternate" i], [disabled])')) {
+    if (!link.sheet && /^(?:text\/css)?$/i.test(link.type) && (link.media === "" || test(link.media))) missing = true;
+  }
+  return { index, registered, keyframes, hidden, missing };
 }
-
-const matches = (media: MediaList): boolean => media.mediaText === "" || matchMedia(media.mediaText).matches;
 
 /** For matches(), :scope is the element itself; in a sheet, outside @scope, it is the root of the document. */
 function selectable(selector: string, root: Node): string {
@@ -207,9 +247,13 @@ function fileOf(sheet: CSSStyleSheet): string | null {
   return sheet.href;
 }
 
-/** Reads the rules once, for any number of elements of the root. Can pause: next() until done gives the reader. */
-export function* readStyles(root: Document | ShadowRoot) {
-  const { index, hidden, keyframes } = yield* readRules(root);
+/**
+ * Finds the declarations of the elements of the root among these rules. shown: the rules are those of the page as it is
+ * displayed, so their computed values settle what the rules do not say. For another screen they say nothing.
+ */
+function readerOf(root: Document | ShadowRoot, { index, registered }: Rules, shown: boolean) {
+  /** Something whose effect is not known was met since it was last set to false. */
+  let doubt = false;
 
   const computedOf = new Map<Element, CSSStyleDeclaration>();
   function computed(of: Element, name: string): string {
@@ -254,11 +298,11 @@ export function* readStyles(root: Document | ShadowRoot) {
   function candidates(of: Element, names: string[]): Winner[] {
     const all: Winner[] = [];
     const inline = (of as HTMLElement).style as CSSStyleDeclaration | undefined;
-    for (let at = 0; at < (inline?.length ?? 0); at++) {
-      const item = inline![at]!;
+    for (let at = 0; inline && at < inline.length; at++) {
+      const item = inline[at]!;
       if (!names.includes(item)) continue;
-      const important = inline!.getPropertyPriority(item) === "important";
-      all.push({ weight: { important, inline: true, layer: [], specificity: [0, 0, 0], order: [0, at] }, style: inline!, item, selector: INLINE, rule: null });
+      const important = inline.getPropertyPriority(item) === "important";
+      all.push({ weight: { important, inline: true, layer: [], specificity: [0, 0, 0], order: [0, at] }, style: inline, item, selector: INLINE, rule: null });
     }
     for (const item of names) {
       for (const rule of (gathered?.names.has(item) ? gathered.rules.get(of) : index.get(item)) ?? []) {
@@ -278,6 +322,23 @@ export function* readStyles(root: Document | ShadowRoot) {
     const known = lookups.get(start);
     if (known) return known;
     const lookup: Lookup = (name) => {
+      for (let at = start; !shown; at = at.parentElement!) {
+        const found = winner(at, [name]);
+        if (found?.rule?.uncertain) doubt = true;
+        const written = found?.style.getPropertyValue(name).trim() ?? "";
+        const property = registered.get(name);
+        if (found && !KEYWORD.test(written)) {
+          // Refused by its @property, or without a value, the variable takes another one than its text. Told by the
+          // resolution that asked for it, which knows the circles and counts the lookups.
+          const settled = property && ((text: string | null) => {
+            if (text === null || KEYWORD.test(text) || (property.syntax !== "*" && !CSS.supports(TAKES[property.syntax] ?? "", text))) doubt = true;
+          });
+          return { value: written, ...(settled ? { settled } : {}), next: lookupFrom(at) };
+        }
+        if (/^initial$/i.test(written)) return property?.initial ? { value: property.initial, next: lookupFrom(at) } : null;
+        if (at.parentElement && (property?.inherits !== false || /^inherit$/i.test(written))) continue;
+        return property?.initial ? { value: property.initial, next: lookupFrom(at) } : null;
+      }
       for (let at = start; ; at = at.parentElement!) {
         const value = computed(at, name);
         const found = winner(at, [name]);
@@ -300,10 +361,14 @@ export function* readStyles(root: Document | ShadowRoot) {
   function originOf(from: Element, longhand: string): Found | null {
     for (let on: Element | null = from; on; on = on.parentElement) {
       const found = declaredOn(on, longhand);
-      if (found?.rule?.uncertain) return null;
+      if (found?.rule?.uncertain) {
+        doubt = true;
+        return null;
+      }
       const value = found?.style.getPropertyValue(found.item).trim().toLowerCase();
-      const inherits = found ? value === "inherit" || (value === "unset" && INHERITED.has(longhand)) || (value === "revert" && INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName)) : INHERITED.has(longhand) && !FORM_FIELDS.has(on.localName);
+      const inherits = found ? value === "inherit" || (value === "unset" && INHERITED.has(longhand)) || (value === "revert" && inheritsOn(on, longhand)) : inheritsOn(on, longhand);
       if (!inherits) return found && { ...found, on, from };
+      if (!shown) continue;
       // Another value on the parent: the style comes from the browser, or from a sheet that cannot be read.
       if (!on.parentElement || computed(on.parentElement, longhand) !== computed(on, longhand)) return null;
     }
@@ -367,7 +432,7 @@ export function* readStyles(root: Document | ShadowRoot) {
   }
 
   /** Keywords that the browser changes by itself: a flex item is a block, an axis next to a scrolled one is scrolled. */
-  const ADJUSTED: Record<string, Record<string, string>> = {
+  const ADJUSTED: Record<"display" | "overflow", Record<string, string>> = {
     display: { inline: "block", "inline-block": "block", "inline-flex": "flex", "inline-grid": "grid", "inline-table": "table" },
     overflow: { visible: "auto", clip: "hidden" },
   };
@@ -375,17 +440,17 @@ export function* readStyles(root: Document | ShadowRoot) {
   /** Whether the place of the element is what turns the written keyword into the one shown, not an unread rule. */
   function adjusted({ on, from }: Found, longhand: string, written: string, shown: string): boolean {
     if (longhand === "display") {
-      if (ADJUSTED.display![written] !== shown) return false;
+      if (ADJUSTED.display[written] !== shown) return false;
       const parent = on.parentElement;
       return !parent || /flex|grid/.test(computed(parent, "display")) || computed(on, "float") !== "none" || /^(?:absolute|fixed)$/.test(computed(on, "position"));
     }
     const other = longhand === "overflow-x" ? "overflow-y" : longhand === "overflow-y" ? "overflow-x" : null;
-    if (!other || ADJUSTED.overflow![written] !== shown) return false;
+    if (!other || ADJUSTED.overflow[written] !== shown) return false;
     // The other axis scrolls because a readable rule says so, its shorthand and its variables followed.
     const cause = originOf(from, other);
     const read = cause?.on === on ? declared(cause) : null;
     const set = cause && read && read.text !== null ? absolute(cause, other, read.name, read.text) : "";
-    return set !== "" && set === computed(on, other) && !(set in ADJUSTED.overflow!);
+    return set !== "" && set === computed(on, other) && !(set in ADJUSTED.overflow);
   }
 
   function confirmed(found: Found, longhand: string, name: string, text: string | null): boolean {
@@ -409,6 +474,49 @@ export function* readStyles(root: Document | ShadowRoot) {
     return a !== null && b !== null && Math.abs(a - b) <= slack;
   }
 
+  /** The declaration of a longhand and its value. null: none. undefined: it cannot be told. */
+  function written(element: Element, longhand: string): Written | null | undefined {
+    doubt = false;
+    const found = originOf(element, longhand);
+    const read = found && declared(found);
+    if (doubt || read?.cut) return undefined;
+    if (!found || !read) return null;
+    const { name, value, text } = read;
+    if (text === null) return { found, name, value, text, own: null };
+    // A keyword that comes from a variable acts on the property, as if it were written there: not followed.
+    if (KEYWORD.test(text.trim()) && text !== value) return undefined;
+    probe.cssText = "";
+    probe.setProperty(name, text);
+    const own = probe.getPropertyValue(found.item);
+    // The browser refuses the value once its variables are replaced: the style is not the one written.
+    return own === "" ? undefined : { found, name, value, text, own };
+  }
+
+  return { computed, gather, declaredOn, originOf, declared, confirmed, color, written };
+}
+
+/** own: the part of the text that goes to the longhand alone. text: null when a variable has no value. */
+interface Written { found: Found; name: string; value: string; text: string | null; own: string | null }
+
+/** Reads the rules of the page once, for any number of elements of the root. Can pause: next() until done gives the reader. */
+export function* readStyles(root: Document | ShadowRoot) {
+  const rules = yield* readRules(root, inPage);
+  return { ...rules, ...readerOf(root, rules, true) };
+}
+
+/** Without a pause. */
+function atOnce<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
+  const root = element.getRootNode();
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return [];
+  const { hidden, originOf, declared, confirmed } = atOnce(readStyles(root));
+
   // Reading a sheet's file may decode its whole source map: once per note, since hot reload can change the sheet.
   const files = new Map<CSSStyleSheet, string | null>();
   function fileFor(sheet: CSSStyleSheet): string | null {
@@ -416,17 +524,6 @@ export function* readStyles(root: Document | ShadowRoot) {
     if (file === undefined) files.set(sheet, (file = fileOf(sheet)));
     return file;
   }
-
-  return { index, hidden, keyframes, computed, gather, declaredOn, originOf, declared, confirmed, color, fileFor };
-}
-
-function readOrigins(element: Element, styles: ComputedStyles): StyleOrigin[] {
-  const root = element.getRootNode();
-  if (!(root instanceof Document || root instanceof ShadowRoot)) return [];
-  const reading = readStyles(root);
-  let step = reading.next();
-  while (!step.done) step = reading.next();
-  const { hidden, originOf, declared, confirmed, fileFor } = step.value;
 
   const origins: StyleOrigin[] = [];
   for (const property of Object.keys(nonEmptyStyles(styles)) as (keyof ComputedStyles)[]) {
@@ -454,4 +551,91 @@ export function styleOriginsOf(element: Element, styles: ComputedStyles): StyleO
   } catch {
     return undefined;
   }
+}
+
+/** What changes between two readings of the same element. partial: a style that cannot be told, or that contradicts the page. */
+function changesBetween(element: Element, from: Reading, to: Reading): { changes: ScreenChange[]; partial: boolean } {
+  const changes: ScreenChange[] = [];
+  let partial = from.hidden || to.hidden;
+  const { writingMode, direction } = getComputedStyle(element);
+  // When the text turns, width is no longer the same side of the element as inline-size: neither is compared.
+  const turned = AXES.some((name) => {
+    const [before, after] = [from.written(element, name), to.written(element, name)];
+    return before === undefined || after === undefined || before?.text === null || after?.text === null || before?.own !== after?.own;
+  });
+  partial ||= turned;
+  const rows = STYLE_PROPS.flatMap(longhandsOf).flatMap((longhand) => {
+    const logical = logicalName(longhand, writingMode, direction);
+    if (turned && logical) return [];
+    const names = [longhand, ...(logical ? [logical] : [])];
+    return [{ names: [...names, ...names.flatMap(shorthandsOf)], longhand, before: from.written(element, longhand), after: to.written(element, longhand) }];
+  });
+  /** Whether this declaration gives all that its name covers. null: whether nothing gives any of it. */
+  const gives = (side: "before" | "after", one: Written | null, name: string) =>
+    rows.every(({ names, [side]: row }) => !names.includes(name) || (one ? row?.found.style === one.found.style && row.name === name : row === null));
+  for (const { longhand, before, after } of rows) {
+    if (before === undefined || after === undefined) {
+      partial = true;
+      continue;
+    }
+    if ((before?.own ?? null) === (after?.own ?? null) && (before?.text === null) === (after?.text === null)) {
+      // Two different declarations whose variables have no value: nothing says that they give the same style.
+      if (before?.text === null && before.value !== after?.value) partial = true;
+      continue;
+    }
+    if ((before?.text === null || after?.text === null) && before?.value !== after?.value) {
+      partial = true;
+      continue;
+    }
+    // Another sheet, that cannot be read, wins over this declaration.
+    if (from.hidden && before && !from.confirmed(before.found, longhand, before.name, before.text)) continue;
+    const { name } = (before ?? after)!;
+    const change = gives("before", before, name) && gives("after", after, name)
+      ? { property: name, before: before?.text ?? null, after: after?.text ?? null }
+      : { property: longhand, before: before?.own ?? null, after: after?.own ?? null };
+    if (!changes.some((one) => one.property === change.property && one.before === change.before && one.after === change.after)) changes.push(change);
+  }
+  return { changes, partial };
+}
+type Reading = ReturnType<typeof readerOf> & { hidden: boolean };
+
+/**
+ * What the style sheets change on the element at these widths, compared with the size of the note. Nothing moves in the
+ * page: the browser evaluates the @media rules in empty, invisible frames of each width, placed in host and removed.
+ */
+export function screensOf(element: Element, widths: number[], { width: noteWidth, height }: Viewport, host: ShadowRoot): ScreenStyles[] {
+  const frames: HTMLIFrameElement[] = [];
+  // The rules of a shadow root (:host) are not read, on the element or on a parent that it inherits from.
+  let hosted = false;
+  for (let on: Element | null = element; on; on = on.parentElement) hosted ||= shadowOf(on) !== null;
+  function readAt(width: number): Reading {
+    if (element.getRootNode() !== document) throw new Error("not in the page");
+    const frame = document.createElement("iframe");
+    frames.push(frame);
+    // color-scheme: a frame has the preference of the element that holds it, not of the page. zoom: at 125 %, on the page or
+    // on the screen, 375 px is not a whole number of pixels, and the frame would be a little wider than asked.
+    frame.style.cssText = `all: initial; position: fixed; top: 0; left: 0; border: 0; visibility: hidden; pointer-events: none; width: ${width}px; height: ${height}px; zoom: ${Math.max(1, Math.round(devicePixelRatio)) / devicePixelRatio}; color-scheme: ${inPage("(prefers-color-scheme: dark)") ? "dark" : "light"}`;
+    host.append(frame);
+    const view = frame.contentWindow!;
+    if (!view.matchMedia(`(width: ${width}px)`).matches) throw new Error("not the width asked for");
+    const rules = atOnce(readRules(document, (media) => view.matchMedia(media).matches));
+    return { ...readerOf(document, rules, false), hidden: rules.hidden > 0 || rules.missing || hosted };
+  }
+  let screens: ScreenStyles[];
+  try {
+    const note = readAt(noteWidth);
+    screens = widths.map((width) => {
+      try {
+        const { changes, partial } = changesBetween(element, note, readAt(width));
+        return { width, changes, ...(partial ? { problem: "partial" as const } : {}) };
+      } catch {
+        return { width, changes: [], problem: "unread" };
+      }
+    });
+  } catch {
+    screens = widths.map((width) => ({ width, changes: [], problem: "unread" }));
+  } finally {
+    for (const frame of frames) frame.remove();
+  }
+  return cleanScreens(screens) ?? [];
 }
