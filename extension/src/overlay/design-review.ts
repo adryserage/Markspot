@@ -48,7 +48,19 @@ function endsOf(rule: CSSKeyframesRule): Ends {
 }
 
 /** A frame of one property. base: it shows the value of the rule, alone or with an added one. */
-interface Frame { at: number; base: boolean }
+interface Frame { at: number; base: boolean; easing: string }
+
+/** Of two neighbours, those that show at this part of the way: with steps(), the first or the last one can be alone. */
+function between([from, to]: Frame[], part: number): Frame[] {
+  const [, count, jump] = /^steps\((\d+)(?:, (?:jump-)?(\w+))?\)$/.exec(from!.easing) ?? [];
+  if (!count) return [from!, to!];
+  const done = Math.floor(part * Number(count)) + (jump === "start" || jump === "both" ? 1 : 0);
+  const all = Number(count) + (jump === "both" ? 1 : jump === "none" ? -1 : 0);
+  return [...(done < all ? [from!] : []), ...(done > 0 ? [to!] : [])];
+}
+
+/** The frames that show at one moment or another of the whole animation. */
+const framesOf = (frames: Frame[]) => frames.slice(1).flatMap((to, i) => [0, 0.99].flatMap((part) => between([frames[i]!, to], part)));
 
 /** The frames that give what the page shows at this moment: the two around it, or the one that it is on. */
 function framesAt(frames: Frame[], progress: number): Frame[] {
@@ -57,12 +69,13 @@ function framesAt(frames: Frame[], progress: number): Frame[] {
   if (progress >= 1 && frames.filter(({ at }) => at === 1).length > 1) return frames.slice(-1);
   const from = Math.max(0, frames.findLastIndex(({ at }) => at <= progress && at < 1));
   const around = frames.slice(from, from + 2);
-  return around.find(({ at }) => at === progress) ? around.filter(({ at }) => at === progress) : around;
+  const exact = around.filter(({ at }) => at === progress);
+  return exact.length > 0 ? exact : between(around, (progress - around[0]!.at) / (around[1]!.at - around[0]!.at));
 }
 
 /**
  * The properties where an animation replaces what the rules of each element give. A transition does not count: it goes
- * to the value of the rule. While it runs, an animation shows all its frames; held or over, only those of this moment.
+ * to the value of the rule. While it runs, an animation shows all its frames; waiting, held or over, only those of this moment.
  * One of them is enough for the value of the rule to show: an added effect, or an end that nobody wrote, where the
  * browser starts from or goes to that value.
  */
@@ -74,28 +87,30 @@ function* readAnimated(keyframes: Map<string, CSSKeyframesRule>): Generator<void
     yield;
     const { effect } = animation;
     if (animation instanceof CSSTransition || !(effect instanceof KeyframeEffect) || !effect.target || effect.pseudoElement) continue;
-    const { progress } = effect.getComputedTiming();
-    if (typeof progress !== "number") continue; // waiting, or over
-    // The browser gives the end that a CSS animation does not write, with the value of the rule. Keyframes that cannot be read: as if written.
+    const { progress, localTime, delay } = effect.getComputedTiming();
+    if (typeof progress !== "number") continue; // waiting, or over, without a fill
+    const runs = animation.playState === "running" && !(Number(localTime) < Number(delay));
+    // The browser gives the end that a CSS animation does not write, with the value of the rule and "replace". Keyframes that cannot be read: as if written.
+    // "replace" alone could be written too; the rule alone can name margin-inline-start what the browser gives as margin-left.
     const rule = animation instanceof CSSAnimation ? keyframes.get(animation.animationName) : undefined;
     let ends = rule && read.get(rule);
     if (rule && !ends) read.set(rule, (ends = endsOf(rule)));
     const frames = new Map<string, Frame[]>();
-    for (const { offset: _offset, easing: _easing, composite, computedOffset: at = 0, ...values } of effect.getKeyframes()) {
+    for (const { offset: _offset, easing, composite, computedOffset: at = 0, ...values } of effect.getKeyframes()) {
       const added = (composite === "auto" ? effect.composite : composite) !== "replace";
       for (const property of Object.keys(values)) {
         const name = property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-        const given = ends && (at === 0 || at === 1) && ![name, ...longhandsOf(name)].some((one) => ends[at].has(one));
+        const given = ends && composite === "replace" && (at === 0 || at === 1) && ![name, ...longhandsOf(name)].some((one) => ends[at].has(one));
         const known = frames.get(name) ?? [];
         frames.set(name, known);
-        known.push({ at, base: added || given === true });
+        known.push({ at, base: added || given === true, easing });
       }
     }
     const names = animated.get(effect.target) ?? new Set();
     for (const [name, known] of frames) {
-      if (known[0]!.at !== 0) known.unshift({ at: 0, base: true });
-      if (known.at(-1)!.at !== 1) known.push({ at: 1, base: true });
-      if (!(animation.playState === "running" ? known : framesAt(known, progress)).some(({ base }) => base)) names.add(name);
+      if (known[0]!.at !== 0) known.unshift({ at: 0, base: true, easing: "linear" });
+      if (known.at(-1)!.at !== 1) known.push({ at: 1, base: true, easing: "linear" });
+      if (!(runs ? framesOf(known) : framesAt(known, progress)).some(({ base }) => base)) names.add(name);
     }
     animated.set(effect.target, names);
   }
@@ -288,6 +303,26 @@ export class DesignReview {
     }
     this.render();
     this.place();
+    if (this.#signs.size > 0) this.#follow(running.signal);
+  }
+
+  /** The page can move without a scroll: a panel opens, an element leaves, an image loads. */
+  #follow(signal: AbortSignal): void {
+    let frame = 0;
+    const move = () => (frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      this.place();
+    }));
+    const changes = new MutationObserver(move);
+    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    const size = new ResizeObserver(move);
+    size.observe(document.body);
+    // In a body of a fixed height, only its end tells where a movement stopped.
+    for (const type of ["transitionend", "animationend"]) document.addEventListener(type, move, { capture: true, passive: true, signal });
+    signal.addEventListener("abort", () => {
+      changes.disconnect();
+      size.disconnect();
+    });
   }
 
   stop(): void {
