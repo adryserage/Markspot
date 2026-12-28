@@ -49,7 +49,7 @@
     "e2e": "node tests/e2e/run.ts"
   },
   "devDependencies": {
-    "@fontsource/atkinson-hyperlegible": "5.3.1",
+    "@fontsource/atkinson-hyperlegible": "6.0.0",
     "@fontsource/atkinson-hyperlegible-mono": "6.0.0",
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/server": "2.6.0",
