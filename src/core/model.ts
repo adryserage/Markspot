@@ -29,6 +29,10 @@ export type ViewportRect = Brand<Rect, "ViewportRect">;
 export const LOCAL_SCOPE = "local" as ScopeId;
 export const COMMENT_MAX = 4000;
 export const ANCHOR_TEXT_MAX = 80;
+/** Attributes of the marked element that a note keeps, and the cuts of their names, of their values and of the styles. */
+export const ATTRIBUTES_MAX = 40;
+export const ATTRIBUTE_NAME_MAX = 60;
+export const VALUE_MAX = 200;
 
 export const STYLE_PROPS = [
   "font-family", "font-size", "font-weight", "line-height", "letter-spacing", "text-align",

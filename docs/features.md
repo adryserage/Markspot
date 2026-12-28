@@ -105,6 +105,22 @@ When Claude resolved the note, its card can also show:
 
 An older note, or a session that does not give its changes, shows only the reply.
 
+### Checking a fix
+
+Reload the page after a fix, then open Markspot on it: each note that Claude or Codex resolved is checked, and checked again when you open its card. The pin takes a sign and the card a word:
+
+- "Changed" (≠): the element is there, and its styles, its text or its attributes differ from the note. The card lists each one, before and after, as the browser gives it (`rgb(…)` for a color);
+- "Nothing changed" (=): the element shows the same values. This is not a failure: the fix may be about a hover, a script or another element;
+- "Not found" (?): the note's selector finds no element, or several.
+
+"Reply", next to the result, sends the note back. "Check again" reads the element once more, for a page that was not ready. No note is reopened on its own, and nothing about the check is stored or sent.
+
+What the check does not tell:
+
+- it compares with the note as you wrote it, even after several replies, and says that something changed, not that it is the right change;
+- width and height are ignored when the window is not the size it was. Other values that follow the window, such as an automatic margin, can still show as a difference;
+- it does not check a question (`?`), a note you resolved by hand, a request to undo, a note prepared by Claude Desktop or Claude Code (it holds no style to compare with), nor a note with an unreadable message in its thread.
+
 ### Replying to Claude
 
 In the card of a resolved note, "Reply" takes a new screenshot of the element, with the same masks as the first one, and shows it above a field. Write what is still wrong, then press Enter or "Send back to Claude" ("Send back to agent" when Codex is installed or listens): the note is open again with its whole thread (your comment, Claude's answers, your replies), and it goes to the session chosen in "Send to". If no session listens, the reply is kept and the menu says so: send the note later with "Send to Claude". "Cancel", Esc or closing the card drops the reply and its screenshot. When the element is not on screen, the reply goes without a screenshot and the card says so. A request to undo a change takes no reply: ask again from the card of the fix.

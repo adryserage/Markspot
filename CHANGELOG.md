@@ -6,6 +6,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
 ### Added
 
+- Once the page is reloaded, Markspot checks each note that Claude or Codex resolved: the pin and the card say "Changed", "Nothing changed" or "Not found". The card lists the differences, next to "Reply", and "Check again" reads the element once more. No note is reopened on its own. ([#144](https://github.com/adryserage/Markspot/issues/144))
 - "Compare on the page", in the card of a resolved note, puts the capture "Before" over the element at its real size, with a slider or an adjustable transparency. ([#142](https://github.com/adryserage/Markspot/issues/142))
 - "Attach other screen sizes", in the "New note" box, off by default: the note says which declared styles of the element change at 375, 768 and 1440 px, or at the widths you choose in the options. Claude is asked to check each size before it resolves the note. The page is neither resized nor reloaded, and no screenshot is added: the style sheets are read. A size that could not be read, or not entirely, is reported. ([#140](https://github.com/adryserage/Markspot/issues/140))
 - A note gives the element's accessibility: its role, its accessible name and where the name comes from, its states, the contrast of its text with the ratio WCAG AA asks for, and the closest elements around it that have a role. When the ratio is not certain (image, gradient, translucent background), the note says so instead of giving a number. ([#139](https://github.com/adryserage/Markspot/issues/139))

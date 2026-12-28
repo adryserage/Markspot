@@ -4,6 +4,7 @@
 import {
   ANCHOR_TEXT_MAX,
   STYLE_PROPS,
+  VALUE_MAX,
   redactAttribute,
   redactUrl,
   type ComputedStyles,
@@ -18,7 +19,6 @@ import { uniqueSelector } from "../../../src/core/selector.ts";
 const KEPT_ATTRIBUTES = ["id", "class", "name", "type", "role", "href", "src", "alt", "title", "placeholder", "for"];
 /** What a person set in a slider or a field made by the page. */
 const VALUES = new Set(["aria-valuetext", "aria-valuenow"]);
-const MAX_ATTRIBUTE = 200;
 
 /** [name="value"] in a selector, the value as CSS.escape wrote it. */
 const QUOTED = /\[([\w-]+)="((?:[^"\\]|\\.)*)"\]/g;
@@ -54,7 +54,7 @@ function attributesOf(element: Element): Record<string, string> {
         // value that is not an address: kept as is
       }
     }
-    kept[name] = value.slice(0, MAX_ATTRIBUTE);
+    kept[name] = value.slice(0, VALUE_MAX);
   }
   return kept;
 }
@@ -64,16 +64,21 @@ function stylesOf(element: Element): ComputedStyles {
   return Object.fromEntries(STYLE_PROPS.map((p) => [p, computed.getPropertyValue(p)])) as ComputedStyles;
 }
 
+/** What a note keeps of an element to tell later whether it changed, sensitive parts masked. */
+export function readElement(element: Element): Pick<ElementAnchor, "text" | "attributes" | "styles"> {
+  return { text: visibleText(element), attributes: attributesOf(element), styles: stylesOf(element) };
+}
+
 export function describeElement(element: Element): ElementAnchor {
-  const styles = stylesOf(element);
+  const { text, attributes, styles } = readElement(element);
   const styleOrigins = styleOriginsOf(element, styles);
   const accessibility = accessibilityOf(element);
   return {
     selector: uniqueSelector(element, (selector) => isUnique(selector, element), CSS.escape),
     tag: element.localName,
     role: element.getAttribute("role"),
-    text: visibleText(element),
-    attributes: attributesOf(element),
+    text,
+    attributes,
     styles,
     ...(styleOrigins ? { styleOrigins } : {}),
     ...(accessibility ? { accessibility } : {}),
