@@ -303,26 +303,6 @@ export class DesignReview {
     }
     this.render();
     this.place();
-    if (this.#signs.size > 0) this.#follow(running.signal);
-  }
-
-  /** The page can move without a scroll: a panel opens, an element leaves, an image loads. */
-  #follow(signal: AbortSignal): void {
-    let frame = 0;
-    const move = () => (frame ||= requestAnimationFrame(() => {
-      frame = 0;
-      this.place();
-    }));
-    const changes = new MutationObserver(move);
-    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
-    const size = new ResizeObserver(move);
-    size.observe(document.body);
-    // In a body of a fixed height, only its end tells where a movement stopped.
-    for (const type of ["transitionend", "animationend"]) document.addEventListener(type, move, { capture: true, passive: true, signal });
-    signal.addEventListener("abort", () => {
-      changes.disconnect();
-      size.disconnect();
-    });
   }
 
   stop(): void {

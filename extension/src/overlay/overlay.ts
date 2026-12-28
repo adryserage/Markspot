@@ -140,6 +140,8 @@ class Overlay {
   readonly #drag = el("div", "drag");
   readonly #bar = el("div", "bar");
   readonly #pins = el("div", "pins");
+  /** Each pin with its note, to move it where its element is now. */
+  #placed: [HTMLButtonElement, Annotation][] = [];
   #panel: HTMLElement | null = null;
   /** Removes the listeners of the open panel when it closes. */
   #panelListeners: AbortController | null = null;
@@ -183,6 +185,8 @@ class Overlay {
   /** The screenshot of the reply being written in the card: thrown away when the card closes. */
   #replyDraft: string | null = null;
   #frame = 0;
+  /** Present while the mode is on: stops watching the page. */
+  #following: AbortController | null = null;
   /** Present during a recording only: it holds the listeners. */
   #recorder: Recorder | null = null;
   #awake = 0;
@@ -395,6 +399,7 @@ class Overlay {
     if (!this.#bar.hidden) this.#renderBar();
     this.#menu.relabel();
     this.#review.render();
+    this.#renderPins();
     if (this.#cardNote && !this.#cardCancel) {
       const id = this.#cardNote.annotation.id;
       const fresh = this.#notes.find((n) => n.annotation.id === id);
@@ -412,6 +417,7 @@ class Overlay {
     this.#pins.hidden = false;
     this.#menu.element.hidden = false;
     this.#showBar(() => t("overlay.pickHint"), true);
+    this.#follow();
   }
 
   #stop(): void {
@@ -430,6 +436,8 @@ class Overlay {
     this.#drag.hidden = true;
     this.#bar.hidden = true;
     this.#pins.hidden = true;
+    this.#following?.abort();
+    this.#following = null;
     this.#review.stop();
     this.#menu.close();
     this.#menu.element.hidden = true;
@@ -1296,29 +1304,61 @@ class Overlay {
   #renderPins(): void {
     // A request to undo would cover the pin of its note, whose card already shows it.
     const ids = new Set(this.#notes.map((n) => n.annotation.id));
-    this.#pins.replaceChildren(
-      ...this.#notes.filter(({ annotation: { undoes } }) => !undoes || !ids.has(undoes.id)).map((note) => {
-        const { annotation } = note;
-        const pin = el("button", `pin ${stateClass(note)}`, String(annotation.seq));
-        pin.type = "button";
-        const check = this.#checkOf(note);
-        if (check) pin.classList.add(`check-${check.result}`);
-        const state = [stateLabel(stateClass(note)), ...(check ? [t(CHECK_LABEL[check.result])] : [])].join(", ");
-        pin.setAttribute("aria-label", t("overlay.pinLabel", { seq: annotation.seq, state, comment: annotation.comment.slice(0, 60) }));
-        const { x, y } = this.#pinPosition(annotation);
-        pin.style.left = `${x}px`;
-        pin.style.top = `${y}px`;
-        pin.addEventListener("click", () => void this.#openCard(note));
-        return pin;
-      }),
-    );
+    this.#placed = this.#notes.filter(({ annotation: { undoes } }) => !undoes || !ids.has(undoes.id)).map((note) => {
+      const { annotation } = note;
+      const pin = el("button", `pin ${stateClass(note)}`, String(annotation.seq));
+      pin.type = "button";
+      const check = this.#checkOf(note);
+      if (check) pin.classList.add(`check-${check.result}`);
+      const state = [stateLabel(stateClass(note)), ...(check ? [t(CHECK_LABEL[check.result])] : [])].join(", ");
+      pin.setAttribute("aria-label", t("overlay.pinLabel", { seq: annotation.seq, state, comment: annotation.comment.slice(0, 60) }));
+      pin.addEventListener("click", () => void this.#openCard(note));
+      return [pin, annotation];
+    });
+    this.#pins.replaceChildren(...this.#placed.map(([pin]) => pin));
+    this.#placePins();
+  }
+
+  /** Moves the pins without making them again: a click or the focus in progress stays. */
+  #placePins(): void {
+    // Every place is read before the first write: the browser computes the layout once.
+    const places = this.#placed.map(([, annotation]) => this.#pinPosition(annotation));
+    for (const [i, [pin]] of this.#placed.entries()) Object.assign(pin.style, { left: `${places[i]!.x}px`, top: `${places[i]!.y}px` });
+  }
+
+  /** The page can move without a scroll: a panel opens, an element leaves, an image loads. */
+  #follow(): void {
+    if (this.#following) return;
+    const { signal } = (this.#following = new AbortController());
+    const move = () => this.#schedule();
+    const size = new ResizeObserver(move);
+    let body: HTMLElement | null = null;
+    // A page can replace its body, or not have one yet; an SVG document never has one.
+    const watchBody = () => {
+      if (document.body === body) return;
+      size.disconnect();
+      body = document.body;
+      if (body) size.observe(body);
+    };
+    watchBody();
+    const changes = new MutationObserver(() => {
+      watchBody();
+      move();
+    });
+    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    // In a body of a fixed height, only its end tells where a movement stopped.
+    for (const type of ["transitionend", "animationend"]) document.addEventListener(type, move, { capture: true, passive: true, signal });
+    signal.addEventListener("abort", () => {
+      changes.disconnect();
+      size.disconnect();
+    });
   }
 
   #schedule(): void {
     if (this.#frame || this.#mode === "idle") return;
     this.#frame = requestAnimationFrame(() => {
       this.#frame = 0;
-      this.#renderPins();
+      this.#placePins();
       this.#review.place();
       this.#compared?.place();
     });
