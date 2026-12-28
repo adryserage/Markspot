@@ -312,10 +312,12 @@ async function excerpts(reading: unknown, grants: unknown): Promise<object[] | n
   let some = false;
   for (let i = 0; i < GRANTS_MAX && i < list.length; i++) {
     const grant = list[i];
-    const id = grant?.[0];
-    if (!grant || typeof id !== "number" || id !== id >>> 0) continue;
+    if (!grant) continue;
+    // Each one is read once, before any comparison: a getter of the page would learn which number is right.
+    const [id, a, b, c, d] = [grant[0], grant[1], grant[2], grant[3], grant[4]];
+    if (typeof id !== "number" || id !== id >>> 0) continue;
     const token = readToken(key, READS, id, reading);
-    if (grant[1] !== token[0] || grant[2] !== token[1] || grant[3] !== token[2] || grant[4] !== token[3]) continue;
+    if (a !== token[0] || b !== token[1] || c !== token[2] || d !== token[3]) continue;
     granted[id] = some = true;
   }
   if (!some) return null;
