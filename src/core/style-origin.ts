@@ -113,8 +113,9 @@ function varsOf(value: string): VarUse[] {
  * Finds the declaration of a variable, null when it has none. next looks from where that declaration
  * applies: a variable of :root reads the others in :root. The same place must give the same function.
  * computed: what the browser gives for it, "" when it has no value or an empty one.
+ * settled: called with the text of the variable once its own variables are replaced, null when it has none or when it is not known.
  */
-export type Lookup = (name: string) => { value: string; computed?: string; next: Lookup } | null;
+export type Lookup = (name: string) => { value: string; computed?: string; settled?: (text: string | null) => void; next: Lookup } | null;
 
 const MAX_LOOKUPS = 60;
 const MAX_TEXT = 5000;
@@ -123,10 +124,15 @@ const squeeze = (text: string) => text.replace(/\/\*[^]*?\*\//g, "").replace(/\s
 /** One line per variable of a value, each followed to its final value. */
 export const resolveChain = (value: string, lookup: Lookup): string[] => resolveVars(value, lookup).chain;
 
-/** text: the value once its variables are replaced, null when one of them has no value. */
-export function resolveVars(value: string, lookup: Lookup): { text: string | null; chain: string[] } {
+/** text: the value once its variables are replaced, null when one of them has no value. cut: a limit was reached, the text is not the whole value. */
+export function resolveVars(value: string, lookup: Lookup): { text: string | null; chain: string[]; cut: boolean } {
   const path: { name: string; lookup: Lookup }[] = [];
   let left = MAX_LOOKUPS;
+  let cut = false;
+  function limited(text: string): string {
+    if (text.length > MAX_TEXT) cut = true;
+    return text.slice(0, MAX_TEXT);
+  }
 
   /** The final text of a value, null when it has none. loop: the oldest variable of the path it comes back to. */
   interface Read { text: string | null; loop: number; steps: string[]; lines: string[] }
@@ -143,7 +149,7 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
       else result.lines.push([use.name, ...one.steps].join(" → "));
       result.lines.push(...one.lines);
       result.loop = Math.min(result.loop, one.loop);
-      result.text = result.text === null || one.text === null ? null : (result.text + written.slice(at, use.start) + one.text).slice(0, MAX_TEXT);
+      result.text = result.text === null || one.text === null ? null : limited(result.text + written.slice(at, use.start) + one.text);
       at = use.end;
     }
     if (result.text !== null) result.text += written.slice(at);
@@ -151,15 +157,17 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
   }
 
   function follow({ name, fallback }: VarUse, from: Lookup): Read {
-    const cut = (): Read => ({ text: null, loop: Infinity, steps: ["…"], lines: [] });
-    if (left-- <= 0) return cut();
+    if (left-- <= 0) {
+      cut = true;
+      return { text: null, loop: Infinity, steps: ["…"], lines: [] };
+    }
     const found = from(name);
     const depth = path.length;
     let result: Read = { text: null, loop: Infinity, steps: ["(no value)"], lines: [] };
     if (found) {
       const seen = path.findIndex((step) => step.name === name && step.lookup === found.next);
       if (seen >= 0) return { text: null, loop: seen, steps: ["(circular)"], lines: [] };
-      const written = found.value.trim().slice(0, MAX_TEXT);
+      const written = limited(found.value.trim());
       path.push({ name, lookup: found.next });
       const inner = read(written, found.next);
       path.pop();
@@ -167,16 +175,18 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
       // Every variable of a circle has no value, even with a fallback in the circle.
       if (inner.loop <= depth) result.text = null;
       if (inner.loop >= depth) result.loop = Infinity;
+      found.settled?.(result.text);
       // The browser has the last word: a sheet that cannot be read may have changed the variable.
       const computed = found.computed?.trim();
       // For a variable, "initial" is not a text: it takes its value away, unless @property gives it one.
       const gone = result.text !== null && (/^initial$/i.test(squeeze(result.text)) || (computed === "" && squeeze(result.text) !== ""));
       if (gone) result = { ...result, text: null, steps: [...result.steps, "(no value)"] };
-      if (computed && left > 0 && (result.text === null || squeeze(result.text) !== squeeze(computed))) {
+      if (computed && (result.text === null || squeeze(result.text) !== squeeze(computed))) {
         result = { text: computed, loop: Infinity, steps: [computed], lines: [] };
       }
     }
-    if (fallback === null || left <= 0 || (result.text !== null && path.length === 0)) return result;
+    // After the last lookup a fallback is still read: its text needs none. Once one was refused, the value is cut anyway.
+    if (fallback === null || left < 0 || (result.text !== null && path.length === 0)) return result;
     const other = read(fallback, from);
     // A fallback counts for a circle even when it is not used. Inside a circle, it changes nothing.
     if (result.text !== null) return other.loop < Infinity ? { text: null, loop: other.loop, steps: ["(circular)"], lines: [] } : result;
@@ -184,9 +194,9 @@ export function resolveVars(value: string, lookup: Lookup): { text: string | nul
     return { text: other.text, loop: other.loop, steps: [...result.steps, `${fallback || "(empty)"} (fallback)`, ...other.steps], lines: [...result.lines, ...other.lines] };
   }
 
-  const { text, steps, lines } = read(value.trim().slice(0, MAX_TEXT), lookup);
+  const { text, steps, lines } = read(limited(value.trim()), lookup);
   const [first] = varsOf(value.trim());
-  return { text, chain: [...new Set([...(steps.length > 0 && first ? [[first.name, ...steps].join(" → ")] : []), ...lines])] };
+  return { text, cut, chain: [...new Set([...(steps.length > 0 && first ? [[first.name, ...steps].join(" → ")] : []), ...lines])] };
 }
 
 // ---------------------------------------------------------------- cascade
@@ -378,7 +388,7 @@ const TEXT_MAX = 200;
 const FILE_MAX = 300;
 
 /** Control characters, Unicode line separators and text direction controls. */
-const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");
+export const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");
 
 /** Cut at the end, or in the middle for a chain: its final value matters most. */
 const shorten = (text: string, max: number, tail = 0) => (text.length > max ? `${text.slice(0, max - tail - 1)}…${text.slice(text.length - tail)}` : text);
@@ -458,6 +468,9 @@ function clean(raw: unknown, tail = 0, mask = (text: string) => text): string {
   return shorten(maskSecrets(withoutUrls(mask(raw.slice(0, 10_000).replace(UNSAFE, " ")))).trim(), TEXT_MAX, tail);
 }
 
+/** The value of a declaration as a note keeps it: on one line, without addresses or secrets, cut. */
+export const cleanDeclared = (raw: unknown): string => clean(raw);
+
 /** The address of a sheet without its query, or a path as the build tool gives it. */
 function cleanFile(raw: unknown): string | null {
   if (typeof raw !== "string" || /^(?:data|blob):/i.test(raw)) return null;
@@ -473,8 +486,9 @@ function cleanFile(raw: unknown): string | null {
 }
 
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value, null, 2)).length;
-/** What this list adds to the file, its indentation included. */
-const addedBytes = (styleOrigins: StyleOrigin[]) => bytes({ mark: { anchor: { tag: "", styleOrigins } } }) - bytes({ mark: { anchor: { tag: "" } } });
+/** What these fields of the anchor add to the file, their indentation included. */
+export const anchorBytes = (fields: object) => bytes({ mark: { anchor: { tag: "", ...fields } } }) - bytes({ mark: { anchor: { tag: "" } } });
+const addedBytes = (styleOrigins: StyleOrigin[]) => anchorBytes({ styleOrigins });
 /** What the list adds around its origins, however many they are: each one can then be counted alone. */
 const AROUND = 2 * addedBytes([{} as StyleOrigin]) - addedBytes([{} as StyleOrigin, {} as StyleOrigin]);
 
