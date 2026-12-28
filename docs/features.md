@@ -176,6 +176,32 @@ In "This page":
 
 Only the notes of the open page have pins. Notes of another site never show. A local file (`file://`) only shows its own notes.
 
+### Design review
+
+"Design review", at the top of the notes menu, looks in the whole page for values written by hand where a CSS variable already exists. It checks colors (text, background, borders), `font-size`, `padding`, `margin`, `gap` and `border-radius`, and compares them with the final values of the variables of `:root`:
+
+- `=` and a solid outline: the value equals a variable, which should replace it;
+- `≈` and a dashed outline: the value is close to a variable, probably by mistake. Close means 1 px at most and an eighth of the variable at most (15 px for 16 px, but not 3 px for 4 px), or 4 out of 255 at most on each channel of a color.
+
+The list groups the same value of a CSS rule on one line, with its number of elements:
+
+```
+.cta     12 elements   color: #1d4ed8 = var(--brand-600)
+.card     4 elements   padding: 15px ≈ var(--space-4) (16px)
+```
+
+A click on a line goes to its first element and opens the "New note" box, already filled. Change the text if you want, then save it: until then, there is no note. Click "Design review" again, or press Esc, to leave the mode. The result is a picture of the page at that moment: turn the mode off and on to read the page again. Nothing changes in the page, and nothing runs while the mode is off.
+
+A value that goes through `var()` is never listed, even next to a fixed one (`padding: 15px var(--space-4)`). The name of a variable says what it is for: `--space-4` is not proposed for a `font-size`. A variable whose name says nothing is proposed only when it is equal. A variable that has another value on the element than in `:root` is not proposed there. The review ignores:
+
+- `0`, `auto`, `inherit`, `currentColor`, `transparent`, percentages, and lengths in `em`, `vw` or `vh`;
+- values that a running animation replaces;
+- hidden elements, pseudo-elements (`::before`), frames and the shadow DOM of the page;
+- rules under `@container` or `@scope`;
+- style sheets from another origin, which cannot be read. The menu says how many there are. A variable declared only there is not known.
+
+On a page without a color or size variable in `:root`, the menu says so and outlines nothing.
+
 ### Quick buttons
 
 Next to the menu, buttons do the same in one click, for the open page only:

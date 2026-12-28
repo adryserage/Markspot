@@ -172,7 +172,7 @@ export async function buildSite(out: string): Promise<void> {
     if (!found) throw new Error(`no version in ${file}`);
     return found;
   };
-  const version = await read("CHANGELOG.md", /^## (\d\S*) \(/m);
+  const version = await read("CHANGELOG.md", /^## (\d\S*) \(\d/m); // dated: published
   const store = await read("CHROMEWEBSTORE.md", /Version published on the Chrome Web Store: (\d+\.\d+\.\d+)/);
   const addresses: string[] = [];
   const write = async (path: string, text: string) => {

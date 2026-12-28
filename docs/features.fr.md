@@ -176,6 +176,32 @@ Dans « Cette page » :
 
 Seules les notes de la page ouverte ont une pastille. Les notes d'un autre site n'apparaissent jamais. Un fichier local (`file://`) ne montre que ses propres notes.
 
+### Revue de design
+
+« Revue de design », en haut du menu des notes, cherche dans toute la page les valeurs écrites en dur alors qu'une variable CSS existe déjà. Elle regarde les couleurs (texte, fond, bordures), `font-size`, `padding`, `margin`, `gap` et `border-radius`, et les compare aux valeurs finales des variables de `:root` :
+
+- `=` et un contour plein : la valeur est celle d'une variable, qui devrait la remplacer ;
+- `≈` et un contour en tirets : la valeur est proche de celle d'une variable, sans doute par erreur. Proche veut dire 1 px au plus et un huitième de la variable au plus (15 px pour 16 px, mais pas 3 px pour 4 px), ou 4 sur 255 au plus sur chaque canal d'une couleur.
+
+La liste groupe sur une ligne la même valeur d'une règle CSS, avec son nombre d'éléments :
+
+```
+.cta     12 éléments   color: #1d4ed8 = var(--brand-600)
+.card     4 éléments   padding: 15px ≈ var(--space-4) (16px)
+```
+
+Un clic sur une ligne va à son premier élément et ouvre la boîte « Nouvelle note », déjà remplie. Change le texte si tu veux, puis enregistre : d'ici là, aucune note n'existe. Clique de nouveau sur « Revue de design », ou appuie sur Échap, pour quitter le mode. Le résultat est une photo de la page à ce moment : éteins et rallume le mode pour relire la page. Rien ne change dans la page, et rien ne tourne quand le mode est éteint.
+
+Une valeur qui passe par `var()` n'est jamais listée, même à côté d'une valeur fixe (`padding: 15px var(--space-4)`). Le nom d'une variable dit à quoi elle sert : `--space-4` n'est pas proposée pour un `font-size`. Une variable dont le nom ne dit rien n'est proposée que si elle est égale. Une variable qui n'a pas la même valeur sur l'élément que dans `:root` n'y est pas proposée. La revue ignore :
+
+- `0`, `auto`, `inherit`, `currentColor`, `transparent`, les pourcentages, et les longueurs en `em`, `vw` ou `vh` ;
+- les valeurs qu'une animation en cours remplace ;
+- les éléments cachés, les pseudo-éléments (`::before`), les cadres et le shadow DOM de la page ;
+- les règles sous `@container` ou `@scope` ;
+- les feuilles de style d'une autre origine, qui ne sont pas lisibles. Le menu dit combien il y en a. Une variable déclarée seulement là n'est pas connue.
+
+Sur une page sans variable de couleur ou de taille dans `:root`, le menu le dit et n'encadre rien.
+
 ### Les boutons express
 
 À côté du menu, des boutons font la même chose en un clic, pour la page ouverte seulement :
