@@ -9,7 +9,7 @@ import { chromium, type CDPSession, type Page } from "playwright-core";
 import type { PageEvent } from "../../src/core/page-events.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
-import { button, classes, click, flat, textOf, until } from "./ui.ts";
+import { assertTyping, button, classes, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const HOOK = "markspot.events";
@@ -72,7 +72,8 @@ async function openBox(page: Page, dom: CDPSession): Promise<void> {
   const box = (await page.locator("#save").boundingBox())!;
   await page.mouse.click(box.x + 20, box.y + 20);
   await until(async () => (await texts(dom)).includes("Save note"));
-  await page.waitForTimeout(500);
+  // "Save note" is in the page while the box is still hidden and its field not ready: typing then is lost.
+  await assertTyping(page, "the comment field is not ready");
 }
 /** The "Attach to the note" checkbox, read as the person sees it; null when it is not shown. */
 async function attached(dom: CDPSession): Promise<boolean | null> {
@@ -82,14 +83,31 @@ async function attached(dom: CDPSession): Promise<boolean | null> {
   const { result } = (await dom.send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: "function () { return this.checked; }" })) as { result: { value: boolean } };
   return result.value;
 }
+/** The text of the open comment field: in its iframe, or in the plain field without one. */
+async function typed(page: Page, dom: CDPSession): Promise<string | undefined> {
+  const frame = page.frames().find((f) => f.url().includes("/compose-frame.html"));
+  if (frame) return frame.evaluate(() => (document.getElementById("field") as HTMLTextAreaElement).value);
+  const plain = (await flat(dom)).find((n) => n.nodeName === "TEXTAREA");
+  if (!plain) return undefined;
+  const { object } = (await dom.send("DOM.resolveNode", { nodeId: plain.nodeId })) as { object: { objectId: string } };
+  const { result } = (await dom.send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: "function () { return this.value; }" })) as { result: { value: string } };
+  return result.value;
+}
 /** Types the comment, saves, and gives the events of the note in the notes folder. */
-async function save(page: Page, comment: string): Promise<PageEvent[] | undefined> {
+async function save(page: Page, dom: CDPSession, comment: string): Promise<PageEvent[] | undefined> {
   await page.keyboard.type(comment);
+  assert.equal(await typed(page, dom), comment, `comment not typed: ${comment}`);
   await page.keyboard.press("Enter");
+  // The box closes only once the extension has the note; otherwise its hint says why.
+  const open = async () => (await flat(dom)).some((n) => button("Save note")(n, textOf(n)));
+  await until(async () => !(await open()));
+  const stillOpen = await open();
+  const hints = stillOpen ? (await flat(dom)).filter((n) => classes(n).includes("hint")).map(textOf) : [];
+  assert.ok(!stillOpen, `note not sent: ${comment} (${hints.join(" | ")})`);
   const find = async () => (await store.list()).find((t) => t.annotation.comment === comment);
   await until(async () => (await find()) !== undefined);
   const note = await find();
-  assert.ok(note, `the note "${comment}" did not reach the local program`);
+  assert.ok(note, `note late: ${comment} did not reach the local program`);
   await page.waitForTimeout(300);
   return note.annotation.events;
 }
@@ -124,7 +142,7 @@ try {
   assert.ok((await texts(dom)).includes("0 errors, 0 failed requests"), "the count shows even at zero");
   assert.ok((await texts(dom)).some((text) => text.startsWith("What happened before you turned Markspot on")));
   assert.deepEqual(await rows(dom), [], "an error from before Alt+C is not there");
-  assert.equal(await save(page, "Nothing yet"), undefined);
+  assert.equal(await save(page, dom, "Nothing yet"), undefined);
   console.log("ok: nothing is kept before Alt+C, and the box says so");
 
   // One event of each kind, with annotation mode off, as when the person tries the button.
@@ -194,7 +212,7 @@ try {
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   await click(page, dom, button("Remove"), "Remove");
   assert.ok((await texts(dom)).includes("3 errors, 5 failed requests"));
-  const kept = await save(page, "The button does nothing");
+  const kept = await save(page, dom, "The button does nothing");
   assert.equal(kept?.length, expected.length - 1);
   const saved = JSON.stringify(kept);
   assert.ok(!saved.includes("missing key"), "the removed line is not in the note");
@@ -209,7 +227,7 @@ try {
   const frame = (await flat(dom)).find((n) => n.nodeName === "IFRAME" && n.attributes?.some((a) => a.includes("compose-frame")))!;
   const { model } = (await dom.send("DOM.getBoxModel", { nodeId: frame.nodeId })) as { model: { content: number[] } };
   await page.mouse.click(model.content[0]! + 20, model.content[1]! + 15);
-  assert.equal(await save(page, "Without the events"), undefined);
+  assert.equal(await save(page, dom, "Without the events"), undefined);
   console.log("ok: a removed line stays out of the note, and so does everything when the box is unchecked");
 
   // The page's own getters and conversions run as often as without Markspot, and its cancellations are not failures.
@@ -388,7 +406,7 @@ try {
   await openBox(other, otherDom);
   assert.ok((await texts(otherDom)).includes("1 error, 0 failed requests"));
   assert.equal(await attached(otherDom), false, "not checked away from localhost");
-  assert.equal(await save(other, "Elsewhere"), undefined);
+  assert.equal(await save(other, otherDom, "Elsewhere"), undefined);
   console.log("ok: not attached by default on another site");
 
   // From page load: off by default, then on. The tab has already been activated.
@@ -403,7 +421,7 @@ try {
   const early = await rows(dom);
   assert.deepEqual([early[0], early[1]?.replace(/\d+ ms/, "N ms"), early.length], ["early error", "PUT /early → 500 (N ms)", 2]);
   assert.ok((await texts(dom)).includes("Listed since the page loaded."));
-  assert.equal((await save(page, "From the load"))?.length, 2);
+  assert.equal((await save(page, dom, "From the load"))?.length, 2);
   const fresh = await open("localhost");
   assert.equal(await hooked(fresh.page), false, "a tab where nobody pressed Alt+C stays alone");
   assert.equal(await setOption(false), 0);
