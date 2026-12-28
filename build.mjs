@@ -95,7 +95,12 @@ const { metafile } = await build({
 const written = new Set(Object.keys(metafile.outputs).map((path) => basename(path)));
 for (const file of await readdir(dist)) if (/^shared-[A-Z\d]{8}\.js$/.test(file) && !written.has(file)) await rm(join(dist, file));
 await build({ ...browser, entryPoints: ["extension/src/overlay/overlay.ts"], outfile: join(dist, "overlay.js"), format: "iife" });
-await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, "page-hook.js"), format: "iife" });
+// The key of the hook goes to the extension only: it is the value of the file, which executeScript returns.
+// Before the scripts of the page, nobody gets that value: page-key.ts, in the extension's world, listens.
+for (const [name, give] of [["page-hook", "return markspotReadKey"], ["page-hook-load", 'if (markspotReadKey) dispatchEvent(new CustomEvent("markspotReadKey", { detail: markspotReadKey }))']]) {
+  await build({ ...browser, entryPoints: ["extension/src/page-hook.ts"], outfile: join(dist, `${name}.js`), format: "iife", banner: { js: "(() => { let markspotReadKey;" }, footer: { js: `${give}; })();` } });
+}
+await build({ ...browser, entryPoints: ["extension/src/page-key.ts"], outfile: join(dist, "page-key.js"), format: "iife" });
 await build({ ...browser, entryPoints: ["extension/src/compose-frame.ts"], outfile: join(dist, "compose-frame.js"), format: "iife" });
 for (const page of ["export.html", "export.css", "setup.html", "setup.css", "options.html", "options.css", "compose-frame.html", "compose-frame.css"]) await copyFile(join("extension/src", page), join(dist, page));
 

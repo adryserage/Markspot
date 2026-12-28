@@ -7,7 +7,7 @@ import type { SourceHint } from "./source-hint.ts";
 import type { ScreenStyles } from "./screens.ts";
 import type { StyleOrigin } from "./style-origin.ts";
 import type { Stroke } from "./drawing.ts";
-import { MASK, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
+import { MASK, maskBearer, maskNamedValues, maskPath, maskSecrets, type MaskReason } from "./secrets.ts";
 // See docs/conception.md for the role of each field.
 
 type Brand<T, B extends string> = T & { readonly __brand: B };
@@ -338,8 +338,7 @@ export const redactText = (text: string): string =>
     maskHiddenPairs(
       // encodeURIComponent refuses half of a surrogate pair.
       // First of all: a value between quotes would be cut at its first space.
-      maskHiddenPairs(maskSecrets(text.replace(/\p{Surrogate}/gu, "\ufffd")))
-        .replace(/\b(Bearer\s+)(?=\S*\d)[\w.~+/=-]{8,}/gi, `$1${MASK}`)
+      maskBearer(maskHiddenPairs(maskSecrets(text.replace(/\p{Surrogate}/gu, "\ufffd"))))
         // An address followed by ":" or "." does not always parse: its password goes first.
         .replace(/(:\/\/|(?<![\w/.-])\/\/)[^\s/?#"`<>]*@/g, "$1")
         // A quote ends a path but not a query, where it can be part of a value.

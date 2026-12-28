@@ -3,20 +3,26 @@
 // Pure, tested in tests/unit/page-events.test.ts.
 
 import { maskHiddenPairs, redactText, redactUrl } from "./model.ts";
-import { maskJsonValues, maskNamedValues } from "./secrets.ts";
+import { maskJsonBody, maskJsonValues, maskNamedValues } from "./secrets.ts";
 import { UNSAFE } from "./source-hint.ts";
 
-/** No other field: neither a header nor a body has a place here. */
+/** No other field: neither a header nor what the page sent has a place here. */
 export type PageEvent =
   /** console.error, an uncaught exception or a rejected promise. */
   | { kind: "console"; text: string }
-  /** status: null when no response came. */
-  | { kind: "request"; method: string; url: string; status: number | null; ms: number };
+  /** status: null when no response came. excerpt: the start of the response of a failed request, masked, when the person asked for it. */
+  | RequestEvent;
+type RequestEvent = { kind: "request"; method: string; url: string; status: number | null; ms: number; excerpt?: string };
+/** An event shown in the box. id: which one it is in the page, until the note is saved; the page can forge it. */
+export type ShownEvent = PageEvent & { id?: number };
 
 export const EVENTS_MAX = 50;
 const TEXT_MAX = 1000;
 /** All the events together, as Claude reads them. */
 const TOTAL_MAX = 20_000;
+const EXCERPTS_MAX = 5;
+/** A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
+export const BODY_MAX = 65_536;
 /** What is read of a text before the masking: a huge one is not worth the time. */
 export const RAW_MAX = 10_000;
 
@@ -34,13 +40,37 @@ const INVISIBLE = /[\p{Cf}\p{Variation_Selector}]/gu;
 const ESCAPED_QUOTE = /\\{1,8}(?:u00|x)(2[27])/gi;
 const ESCAPED_SIGN = /\\{1,8}(?:u00|x)(2[36]|3[bdf])/gi;
 const signOf = (_all: string, code: string): string => String.fromCharCode(parseInt(code, 16));
+const unescapeQuotes = (text: string): string => text.replace(ESCAPED_QUOTE, (all, code: string) => `\\${signOf(all, code)}`);
 /** The named values go first: decoded, a "&" inside a password would end it. */
-const unescapeSigns = (line: string): string => maskNamedValues(maskJsonValues(line.replace(ESCAPED_QUOTE, (all, code: string) => `\\${signOf(all, code)}`))).replace(ESCAPED_SIGN, signOf);
+const unescapeSigns = (line: string): string => maskNamedValues(maskJsonValues(unescapeQuotes(line))).replace(ESCAPED_SIGN, signOf);
+const visible = (line: string): string => line.replace(UNSAFE, "").replace(INVISIBLE, "");
 
 function cleanText(raw: string): string {
   // Before the masking: a character that nobody sees inside a name, or a sign escaped as in JSON, would hide a secret.
-  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => unescapeSigns(line.replace(UNSAFE, "").replace(INVISIBLE, "")).trimEnd());
+  const lines = cutText(raw, RAW_MAX).replaceAll("\t", " ").split("\n").map((line) => unescapeSigns(visible(line)).trimEnd());
   return cutText(redactText(lines.filter(Boolean).join("\n")), TEXT_MAX).trim();
+}
+
+/** The start of a response, masked before any cut; "" when it has none to show. */
+function cleanExcerpt(raw: unknown): string {
+  if (typeof raw !== "string" || raw.length > BODY_MAX) return "";
+  // Masked as received: a character that nobody sees separates two words of a name, and is gone after.
+  // Masked before the quotes are decoded, which loses their depth, then after: they can show another pair.
+  // A string of a JSON text is masked as a free text once read: its slashes can be escaped (https:\/\/user:password@site).
+  const mask = (text: string) => maskJsonBody(text, redactText);
+  const clean = (text: string) => {
+    const masked = mask(text.replaceAll("\t", " "));
+    const seen = masked.split("\n").map(visible).join("\n");
+    return cleanText(mask(unescapeQuotes(seen === masked ? masked : mask(seen))));
+  };
+  // One rule can uncover a pair for another: again until nothing changes. A text that never settles is not shown.
+  let text = clean(raw);
+  for (let i = 0; i < 5; i++) {
+    const next = clean(text);
+    if (next === text) return text;
+    text = next;
+  }
+  return "";
 }
 
 /** The whole address, or without its query, or its origin: the first that is short enough. */
@@ -75,20 +105,47 @@ function cleanEvent(raw: unknown): PageEvent | null {
 
 /**
  * The last events, rebuilt field by field, masked and cut; everything else is dropped. The oldest
- * leave first when the whole is too long. Cleaning twice changes nothing.
+ * leave first when the whole is too long. The excerpts do not count there: adding them takes no event
+ * away, only the last ones are kept. Cleaning twice changes nothing.
  */
-export function cleanPageEvents(raw: unknown): PageEvent[] {
+export const cleanPageEvents = (raw: unknown): PageEvent[] => cleanAll(raw).map(({ event }) => event);
+
+/** The same, with the number that the page's script gave to each one: never for a note. */
+export const cleanShownEvents = (raw: unknown): ShownEvent[] => cleanAll(raw).map(({ event, id }) => (Number.isSafeInteger(id) ? { ...event, id: id as number } : event));
+
+function cleanAll(raw: unknown): { event: PageEvent; id: unknown }[] {
   if (!Array.isArray(raw)) return [];
-  const kept: PageEvent[] = [];
+  const kept: { event: PageEvent; id: unknown }[] = [];
   let room = TOTAL_MAX;
+  let failed = 0;
   for (const item of raw.slice(-EVENTS_MAX).reverse()) {
     const event = cleanEvent(item);
     if (!event) continue;
     room -= renderPageEvents([event]).length;
     if (room < 0) break;
-    kept.unshift(event);
+    // One without an excerpt counts too: it is among the last ones.
+    if (event.kind === "request" && event.status !== null && event.status >= 400 && failed++ < EXCERPTS_MAX) {
+      const excerpt = cleanExcerpt((item as { excerpt?: unknown }).excerpt);
+      if (excerpt) event.excerpt = excerpt;
+    }
+    kept.unshift({ event, id: (item as { id?: unknown }).id });
   }
   return kept;
+}
+
+/**
+ * The events that the person sees, with the excerpts read afterwards. Each one gets the excerpt of its
+ * own number: other events may have come or left in between, and two can look the same. Numbers that
+ * the page forged twice, or on another request, give none.
+ */
+export function withExcerpts(events: ShownEvent[], read: ShownEvent[]): ShownEvent[] {
+  return events.map((event) => {
+    if (event.kind !== "request" || event.id === undefined || events.filter(({ id }) => id === event.id).length > 1) return event;
+    const [found, ...others] = read.filter(({ id }) => id === event.id);
+    if (others.length > 0 || found?.kind !== "request" || !found.excerpt) return event;
+    const same = found.method === event.method && found.url === event.url && found.status === event.status && found.ms === event.ms;
+    return same ? { ...event, excerpt: found.excerpt } : event;
+  });
 }
 
 /** One event. The lines after the first are indented: a text cannot imitate another event. */
@@ -96,7 +153,7 @@ export function describePageEvent(event: PageEvent, pageUrl?: string, failed = "
   if (event.kind === "console") return event.text.split("\n").map((line, i) => (i === 0 ? line : `    ${line.trim()}`)).join("\n");
   const url = new URL(event.url);
   const address = pageUrl && URL.canParse(pageUrl) && new URL(pageUrl).origin === url.origin ? url.pathname + url.search + url.hash : event.url;
-  return `${event.method} ${address} → ${event.status ?? failed} (${event.ms} ms)`;
+  return [`${event.method} ${address} → ${event.status ?? failed} (${event.ms} ms)`, ...(event.excerpt?.split("\n").map((line) => `  ${line}`) ?? [])].join("\n");
 }
 
 /** The events for Claude, in two lists: "Console (2)", then "Network (1)". */

@@ -52,8 +52,12 @@ test("the home page marks what the extension of the Chrome Web Store does not ha
   assert.match(home("0.6.0"), /Takes your reply, or your question <span class="soon">Coming soon/);
   assert.match(home("0.6.0"), /\(Codex soon\)/);
   assert.doesNotMatch(home("0.6.0"), /Claude Code or Codex/);
-  for (const store of ["0.6.1", "0.7.0", "0.10.0"]) {
-    assert.doesNotMatch(home(store), /soon/i, store);
+  const excerpts = /(known secrets masked\.) <span class="soon">Coming soon<\/span>/;
+  for (const store of ["0.6.1", "0.7.0", "0.9.0", "0.10.0"]) {
+    // The start of the failed responses comes with 0.9.0: until then, it is the only one marked.
+    const late = ["0.6.1", "0.7.0"].includes(store);
+    assert.equal(excerpts.test(home(store)), late, store);
+    assert.doesNotMatch(home(store).replace(excerpts, "$1"), /soon/i, store);
     assert.match(home(store), /Claude Code or Codex/);
   }
 });

@@ -51,7 +51,18 @@ Dès que le mode annotation a été activé dans une page, Markspot garde les 50
 
 La boîte « Nouvelle note » montre le compte, par exemple « 2 erreurs, 1 requête échouée ». Clique dessus pour déplier la liste, et sur « Retirer » pour enlever une ligne. « Joindre à la note » est coché par défaut sur `localhost` et décoché ailleurs. Ce qui est arrivé avant l'activation de Markspot n'est pas dans la liste, et la boîte le dit.
 
-Une requête garde sa méthode, son adresse, son statut et sa durée, jamais ses en-têtes ni son corps. Un objet écrit dans la console ne garde que son type, et une erreur son nom, son message et le début de sa pile. Les requêtes que la page annule, les avertissements, les cadres, et les images ou scripts qui ne se chargent pas ne sont pas listés. Si le site avait remplacé `fetch` avant l'activation de Markspot (outil de suivi, simulation), une requête `no-cors` sans réponse vers un autre site, ou une requête sans réponse envoyée avec `redirect: "manual"`, n'est pas listée non plus, car le navigateur ne la distingue pas d'une réponse que la page n'a pas le droit de lire. Sur un tel site, des requêtes vers la même adresse lancées au même instant portent la méthode `UNKNOWN`, et une requête lancée avant l'activation de Markspot n'est pas listée. Les lignes de pile sont celles du code reçu par le navigateur : sans source map, elles peuvent différer de ton fichier source.
+« Joindre aussi le début des réponses en échec » est un choix à part, décoché à chaque ouverture de la boîte, même sur `localhost`. La case apparaît quand la liste contient une requête au statut 4xx ou 5xx. Coche-la : Markspot lit les réponses des 5 dernières requêtes de ce genre et montre le début de chacune sous sa requête, 1 000 caractères au plus. C'est souvent le message d'erreur du serveur lui-même. « Retirer l'extrait » en enlève un et laisse sa requête dans la note. Décochée, aucun texte de réponse n'est lu. Les secrets sont masqués avant la coupe, mais Markspot ne peut pas tous les reconnaître : lis les extraits avant d'enregistrer.
+
+Certaines réponses n'ont pas d'extrait :
+
+- tout type autre que le texte brut et le JSON. Les pages HTML sont exclues : leurs 1 000 premiers caractères sont surtout du balisage, et leurs champs cachés peuvent contenir des jetons ;
+- une réponse de plus de 64 Ko, ou qui n'est pas finie ;
+- une réponse à `fetch` de plus de 5 minutes, ou moins quand le navigateur ne dit pas à Markspot qu'elle est finie ;
+- celles de `fetch` quand le site l'avait remplacé, ou avait remplacé une fonction du navigateur qu'il faut pour lire une réponse, avant l'activation de Markspot ;
+- toutes, quand le site avait remplacé `Object.freeze` ou `crypto.getRandomValues`, par exemple, avant l'activation de Markspot : il s'en sert pour que la page ne puisse pas lancer la lecture elle-même ;
+- un `XMLHttpRequest` dont le `responseType` n'est ni vide ni `text`.
+
+Une requête garde sa méthode, son adresse, son statut et sa durée, et le début de sa réponse si tu le demandes. Ce que la page envoie et les en-têtes ne sont jamais gardés. Un objet écrit dans la console ne garde que son type, et une erreur son nom, son message et le début de sa pile. Les requêtes que la page annule, les avertissements, les cadres, et les images ou scripts qui ne se chargent pas ne sont pas listés. Si le site avait remplacé `fetch` avant l'activation de Markspot (outil de suivi, simulation), une requête `no-cors` sans réponse vers un autre site, ou une requête sans réponse envoyée avec `redirect: "manual"`, n'est pas listée non plus, car le navigateur ne la distingue pas d'une réponse que la page n'a pas le droit de lire. Sur un tel site, des requêtes vers la même adresse lancées au même instant portent la méthode `UNKNOWN`, et une requête lancée avant l'activation de Markspot n'est pas listée. Les lignes de pile sont celles du code reçu par le navigateur : sans source map, elles peuvent différer de ton fichier source.
 
 ### Joindre d'autres tailles d'écran
 
@@ -268,7 +279,7 @@ Une session reçoit les envois de « Envoyer à Claude » de deux façons, décr
 Le serveur MCP `markspot` donne cinq outils à Claude, et trois de plus quand « Claude Desktop et Claude Code peuvent envoyer des notes » est coché (voir [Faire auditer un site par Claude](#faire-auditer-un-site-par-claude)) :
 
 - `markspot_list_annotations` : les notes, avec leur numéro, leur état, l'origine du site et le commentaire. Le commentaire d'une note que tu n'as pas écrite (Claude Desktop ou Claude Code, ou une note sans signature valable) n'est que dans `markspot_get_annotation`, avec un avertissement ;
-- `markspot_get_annotation` : une note complète, avec son auteur, tout son fil, la page, l'élément, les erreurs et requêtes jointes, et ses images, celles de ta dernière réponse s'il y en a une (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
+- `markspot_get_annotation` : une note complète, avec son auteur, tout son fil, la page, l'élément, les erreurs et requêtes jointes, avec les extraits de réponse que tu as laissés, et ses images, celles de ta dernière réponse s'il y en a une (une note de Claude Desktop ou de Claude Code peut n'en avoir aucune) ;
 - `markspot_resolve_annotation` : règle une note avec une réponse, qui rejoint le fil, et, si des fichiers ont changé, leurs diffs (`changes`). À chaque tour, la première réponse gagne, même si deux sessions répondent en même temps ;
 - `markspot_clear_annotations` : efface les notes réglées, ouvertes ou toutes ;
 - `markspot_wait_for_annotations` : attend une nouvelle note écrite par toi, pour un client qui ne lance pas de commande en tâche de fond. Codex écoute avec cet outil.

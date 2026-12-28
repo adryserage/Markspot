@@ -14,7 +14,7 @@ import { cleanPageEvents } from "../../src/core/page-events.ts";
 import { parseLink } from "../../src/core/remote-link.ts";
 import { AnnotationSchema, ExtensionToHostSchema } from "../../src/core/schema.ts";
 import { SCREENS_BUDGET, cleanScreens, describeScreen, parseScreenWidths } from "../../src/core/screens.ts";
-import { findSecrets, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
+import { findSecrets, maskBearer, maskJsonBody, maskNamedValues, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 import { cleanSourceHint } from "../../src/core/source-hint.ts";
 import { ORIGINS_BUDGET, cleanStyleOrigins, describeStyleOrigin, nestSelector, resolveChain, specificity, type Lookup } from "../../src/core/style-origin.ts";
 import { FrameDecoder, runHost } from "../../src/host/host.ts";
@@ -86,11 +86,12 @@ note.mark = {
 
 note.events = [
   { kind: "console", text: "TypeError: x\n    at a (http://a.test/b.ts:1:2)" },
-  { kind: "request", method: "GET", url: "http://a.test/x?a=1", status: 500, ms: 3 },
+  { kind: "request", method: "GET", url: "http://a.test/x?a=1", status: 500, ms: 3, excerpt: '{"error":"x","otp":1}' },
 ];
 
 test("a damaged note is refused or repaired, never an exception", () => {
   assert.ok(AnnotationSchema.safeParse(note).success, "the starting note is valid");
+  assert.deepEqual(AnnotationSchema.parse(note).events, [note.events![0], { ...note.events![1], excerpt: '{"error":"x","otp":"[masqué]"}' }], "the excerpt stays in the note, masked");
   fuzz(5000, (r) => {
     AnnotationSchema.safeParse(damaged(r, note));
     const strokes = sanitizeStrokes([value(r), ...note.mark.drawing!, value(r)]);
@@ -191,6 +192,92 @@ test("a secret in an address never goes through, whatever surrounds it", () => {
   }
 });
 
+test("a secret under a sensitive key of a response never goes through, whatever surrounds it", () => {
+  const secret = "s3cr3tValue42";
+  const nameOf = (r: Random) => r.pick(["", "", '"', 'a"', "\\", "'", "\n", '\\"', "x:"]) + r.pick(["token", "otp", "password", "user_session", "Set-Cookie", "pass\u200bword", "authorization", "credentials", "apiKey", "pin"]) + r.pick(["", "", '"', '"field', "\\", "\\\"b", "'s", "\n", ":", "\tfield", "\rfield", "\u200bfield", "\u00adfield", "\u0000field"]);
+  const noise = (r: Random) => r.pick([text(r).slice(0, 300), ":", '"', "\\", "'", "]}", ',"', "\n", "\t", "a b", "\\u0022", "\u0000", "password", 12, 1e30, null, true]);
+  const hidden = (r: Random, depth = 0): unknown => {
+    const kind = r.int(depth > 2 ? 2 : 4);
+    if (kind === 2) return [noise(r), hidden(r, depth + 1), noise(r)];
+    if (kind === 3) return { [`a${String(noise(r))}`]: hidden(r, depth + 1), b: noise(r) };
+    return `${kind ? String(noise(r)) : ""}${secret}${String(noise(r))}`;
+  };
+  const build = (r: Random, depth = 0): unknown => {
+    const pair = { [String(noise(r))]: noise(r), [nameOf(r)]: hidden(r), z: noise(r) };
+    if (depth > 2) return pair;
+    const inner = build(r, depth + 1);
+    return r.pick([pair, [noise(r), inner], { a: inner, ...pair }, { [String(noise(r)) || "e"]: JSON.stringify(inner, null, r.pick([0, 2, "\t"])), ...pair }]);
+  };
+  const excerptOf = (excerpt: string) => (cleanPageEvents([{ ...note.events![1], excerpt }])[0] as { excerpt?: string }).excerpt ?? "";
+  fuzz(2000, (r) => {
+    const body = JSON.stringify(build(r), null, r.pick([0, 0, 2, "\t"]));
+    assert.doesNotThrow(() => JSON.parse(maskJsonBody(body)), "a JSON text stays one");
+    for (const raw of [body, body.slice(0, r.int(body.length))]) {
+      const once = excerptOf(raw);
+      assert.ok(!maskJsonBody(raw).includes(secret) && !once.includes(secret), `${raw} -> ${once}`);
+      assert.equal(excerptOf(once), once, raw);
+    }
+    const named = `${r.pick(["", "x ", "{", "a&", "\n"])}${r.pick(["password", "token", "otp", "api_key", "Authorization"])}${r.pick(["=", ": ", " = ", ":\t"])}${r.pick(["", '"', "'", "Bearer ", "a, ", "1,"])}`;
+    for (const raw of [`${named}zq7`, `${named}zq7${String(noise(r)).replaceAll("\n", "")}`, JSON.stringify({ [`k${String(noise(r))}`]: `${named}zq7` }), JSON.stringify({ a: JSON.stringify({ b: `${named}zq7` }, null, 2) })]) {
+      const once = excerptOf(raw);
+      assert.ok(!once.includes("zq7"), `${raw} -> ${once}`);
+      assert.equal(excerptOf(once), once, raw);
+    }
+    const any = Array.from({ length: r.int(14) }, () => r.pick([...WORDS, '"', '\\"', "'", "\\", "{", "}", "[", "]", ",", ": ", '"otp":', '\\"tokens\\":', '"cookie"', "null", "\\u0022", "\n", " …", "[masqué]", "password=", "otp: ", "\\n"])).join("");
+    const once = excerptOf(any);
+    assert.equal(excerptOf(once), once, any);
+    // A mask that the page wrote itself does not protect what follows it.
+    for (const raw of [`${named}[masqué]zq7`, `${named}%5Bmasqu%C3%A9%5Dzq7`, JSON.stringify({ [`k${String(noise(r))}`]: `${named}[masqué]zq7` }), `{"${r.pick(["otp", "password"])}":${r.pick(["[masqué]", '"[masqué]"'])}zq7${r.pick(["", "}", ',"n":1}'])}`]) {
+      const again = excerptOf(raw);
+      assert.ok(!again.includes("zq7"), `${raw} -> ${again}`);
+      assert.equal(excerptOf(again), again, raw);
+    }
+    // A slash of a token (16 characters at least) escaped as JSON allows it, at any place.
+    const hook = `whsec_${"zq7a".repeat(2 + r.int(8))}\\/${"zq7b".repeat(2 + r.int(8))}`;
+    for (const raw of [`{"${r.pick(["message", "error"])}":"${r.pick(["", "Bad key "])}${hook}"}`, JSON.stringify({ a: `{"m":"${hook}"}` })]) {
+      const again = excerptOf(raw);
+      assert.ok(!again.includes("zq7"), `${raw} -> ${again}`);
+      assert.equal(excerptOf(again), again, raw);
+    }
+    // A private key, whole or cut, and a bearer token without a digit.
+    const lines = Array.from({ length: 1 + r.int(4) }, () => "zqab".repeat(16)).join(r.pick(["\n", "\r\n"]));
+    const message = r.pick([`-----BEGIN PRIVATE KEY-----\n${lines}${r.pick(["", "\nzqab=", "\nzqab=\n-----END PRIVATE KEY-----"])}`, `Bearer${r.pick([" ", "\n", "\t"])}${"zqab".repeat(4 + r.int(8))}`]);
+    for (const raw of [JSON.stringify({ message, n: noise(r) }), JSON.stringify({ [`k${String(noise(r))}`]: JSON.stringify({ message }) }), message]) {
+      const again = excerptOf(raw);
+      assert.ok(!again.includes("zqab"), `${raw} -> ${again}`);
+      assert.equal(excerptOf(again), again, raw);
+    }
+    // A validation error that names the field beside its value, the keys in any order, at any level.
+    const pointer = r.pick<[string, unknown]>([["path", "password"], ["param", "user.token"], ["loc", ["body", r.int(3), "password"]], ["field", "otp"], ["name", "db_pass"], ["key", "auth"], ["property", "password"], ["propertyPath", "user.token"], ["instancePath", "/password"], ["propertyName", "Password"], ["PropertyName", "password"], ["dataPath", ".password"], ["fieldName", "otp"], ["fieldPath", "user.token"], ["parameterName", "password"], ["property_name", "db_pass"], ["error-key", "auth"], ["path", [{ type: "object", key: "password", value: "zq7" }]], ["path", [{ key: "user" }, { key: "token" }]]]);
+    const pairs: [string, unknown][] = [pointer, [r.pick(["value", "input", "rejectedValue", "invalidValue", "received", "data", "attemptedValue", "AttemptedValue", "attempted_value", "actualValue", "originalValue", "original-value", "rawInput", "USER_INPUT"]), r.pick<unknown>(["zq7", ["zq7"], { a: "zq7" }, `${String(noise(r))}zq7`])], ["msg", noise(r)]];
+    // A pair whose value is not a text, at any place, and a name spelled as JSON allows it.
+    pairs.push([r.pick(["key", "name", "param", "loc"].filter((name) => name !== pairs[0]![0])), r.pick<unknown>([0, null, false, 1e100, {}, [], [0], ""])]);
+    const spell = (name: string) => r.pick([name, name, `${name[0]}_${name.slice(1)}`, `${name[0]}\u200b${name.slice(1)}`, name.toUpperCase()]);
+    for (const pair of pairs.slice(0, 2)) pair[0] = spell(pair[0]);
+    const failed = Object.fromEntries(Array.from({ length: 4 }, () => pairs.splice(r.int(pairs.length), 1)[0]!));
+    for (const raw of [JSON.stringify({ errors: [{ path: "email", value: "kept" }, failed] }, null, r.pick([0, 2])), `${r.pick(["Don't: ", "it's bad, isn't it ", "' "])}${JSON.stringify(failed)}`, JSON.stringify(failed).replace(/"(\w)(\w+)":/g, (all, first: string, rest: string) => (r.int(3) ? all : `"\\u00${first.charCodeAt(0).toString(16)}${rest}":`)), JSON.stringify({ [`k${String(noise(r))}`]: JSON.stringify([noise(r), failed]) })]) {
+      const again = excerptOf(raw);
+      assert.ok(!again.includes("zq7"), `${raw} -> ${again}`);
+      assert.equal(excerptOf(again), again, raw);
+    }
+    // An address whose slashes are escaped as JSON allows it: its password and its one-time token.
+    const slash = r.pick(["\\/", "\\u002f", "\\u002F", "/"]);
+    const address = r.pick(["postgres://app:zq7zq7@db/main", "https://a.test/reset/zq7a8f3k2l9d0s7f6g5", "https://a.test/cb?token=zq7&x=1"]).replaceAll("/", slash);
+    for (const raw of [`{"${r.pick(["message", "link"])}":"${r.pick(["", "see "])}${address}"}`, JSON.stringify({ a: `{"m":"${address}"}` }), JSON.stringify({ a: JSON.stringify({ b: `{"m":"${address}"}` }) })]) {
+      const again = excerptOf(raw);
+      assert.ok(!again.includes("zq7"), `${raw} -> ${again}`);
+      assert.equal(excerptOf(again), again, raw);
+    }
+    // A token whose signs are escaped in the JSON text.
+    const token = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJl"].join(".").replace(r.pick([".", "e", "J", "y"]), (sign) => `\\u00${sign.charCodeAt(0).toString(16)}`);
+    for (const raw of [`{"${r.pick(["message", "error"])}":"${r.pick(["", "Bad key "])}${token}"}`, JSON.stringify({ a: `{"m":"${token}"}` })]) {
+      const again = excerptOf(raw);
+      assert.ok(!again.includes("c2lnbmF0dXJl"), `${raw} -> ${again}`);
+      assert.equal(excerptOf(again), again, raw);
+    }
+  });
+});
+
 test("frames split anywhere give the same messages as in one piece", () => {
   fuzz(1000, (r) => {
     const bodies = Array.from({ length: 1 + r.int(5) }, () => (r.int(4) ? JSON.stringify({ a: text(r) }) : r.pick(["", "{", "é", "\u0000"])));
@@ -286,10 +373,25 @@ test("crafted text and large frames stay fast", () => {
     const ms = (used.user + used.system) / 1000;
     assert.ok(ms < 2000, `${what}: ${Math.round(ms)} ms`);
   };
-  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- ", "Bearer ", "://", "?a=", "a&", "=&", "?a='", "?code='x ", ";a=", "%3Fcode%3D", ")", ":1", "//", "?a?"]) {
+  for (const piece of ["-eyJaaaaaaaaaaaa", "-sk-aaaa", "token-", "-----BEGIN PRIVATE KEY----- ", "Bearer ", "Bearer\\n,", "://", "?a=", "a&", "=&", "?a='", "?code='x ", ";a=", "%3Fcode%3D", ")", ":1", "//", "?a?"]) {
     const long = piece.repeat(100_000 / piece.length);
     quick(piece, () => void (findSecrets(long), maskNamedValues(long), redactText(long)));
   }
+  for (const piece of ['"', "'", "\\", '\\"', '"a', '"a"', '"a" ', '"otp":', '"otp":[', '"otp":["', '"otp":"', '"otp":\\"', "\\u0070", '"a":', "[", "{\"a\":[", "a ", "otp=", "otp ", "otp:\n", "\\n", '"\\n', '"a:', "password", "[]"]) {
+    const long = piece.repeat(65_536 / piece.length);
+    quick(piece, () => void (maskJsonBody(long), cleanPageEvents(Array(5).fill({ ...note.events![1], excerpt: long }))));
+  }
+  // "Bearer" before an escaped line break, in a JSON string: the search for the digit of the token stays within the token.
+  for (const piece of ["Bearer\\n,", "Bearer\\\\n,", "Bearer\\n, ", "Bearer\\u0020,", "Bearer\\n\\/", "Bearer\\nab "]) {
+    const long = `{"m":"${piece.repeat(Math.floor(65_000 / piece.length))}"}`;
+    quick(piece, () => void (maskBearer(long), redactText(long), cleanPageEvents(Array(5).fill({ ...note.events![1], excerpt: long }))));
+  }
+  // The reading of the objects of a validation error, which starts only when a text names "value".
+  for (const piece of ['"value":', "{'", "[' \\'", "' {", "'", "a'", '{"path":[', '"loc":["password",', '{"value":"', '{"path":"password","value":{', "['a',"]) {
+    const long = `"value"${piece.repeat(Math.floor(65_000 / piece.length))}`;
+    quick(`"value"${piece}`, () => void (maskJsonBody(long), cleanPageEvents(Array(5).fill({ ...note.events![1], excerpt: long }))));
+  }
+  for (const start of ['"otp":"', '"otp":[']) quick(`${start}\\…`, () => void maskJsonBody(`${start}${"\\".repeat(65_000)}a`));
   for (const piece of ["a-", "x ", "var(", "var(--a,", "--a:var(--a)", "url(\"", ":is(", "[", "\\", "(", "/*", ".a,"]) {
     const long = piece.repeat(100_000 / piece.length);
     const lookup: Lookup = () => ({ value: long, next: lookup });

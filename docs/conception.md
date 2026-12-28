@@ -16,7 +16,7 @@ This document keeps the phase 1 design and the reasons for it. The code has move
 | Transport | native messaging only | also `markspot link`: the same protocol over HTTP on `127.0.0.1`, for another computer (`src/host/link-server.ts`) |
 | Typing the comment | field in the closed shadow root | iframe of the extension, which the page cannot read (`compose-frame`) |
 | Screenshots | no masking | solid rectangles over what looks sensitive (`extension/src/overlay/masks.ts`, `capture.ts`) |
-| Errors of the page | nothing | console errors and failed requests, kept by a script in the MAIN world from the first Alt+C (`extension/src/page-hook.ts`), cleaned and masked by `src/core/page-events.ts`, with no new permission |
+| Errors of the page | nothing | console errors and failed requests, kept by a script in the MAIN world from the first Alt+C (`extension/src/page-hook.ts`), cleaned and masked by `src/core/page-events.ts`, with no new permission. The last 5 failed responses are held unread (`extension/src/held-bodies.ts`) and read only when the person asks for their excerpts |
 | Permissions | `tabs` | `activeTab` instead, plus `unlimitedStorage` and `contextMenus` |
 | Without the local program | nothing | "Copy for Claude" and the export |
 | Launchers | notes folder | next to the key, outside the notes folder |

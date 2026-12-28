@@ -881,6 +881,7 @@ button.small {
 
 .events li {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
   padding: 4px 6px;
@@ -896,6 +897,19 @@ button.small {
   font: 12px/1.4 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The start of a response, on its own row under its request. */
+.events .excerpt {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: flex-start;
+  gap: 8px;
+  padding-left: 12px;
+}
+
+.events .excerpt code {
+  color: var(--muted);
 }
 
 .events button.ghost {
