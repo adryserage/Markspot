@@ -118,9 +118,11 @@ try {
   await page.waitForTimeout(500);
   await page.mouse.click(second.x + 5, second.y + second.height / 2);
   await page.waitForTimeout(800);
-  await page.keyboard.type("Deuxième élément de la liste.");
+  // Pasted, over 1 MB: Chrome refuses such a message from the local program in one piece.
+  const long = `Deuxième élément de la liste. ${"Un très long texte. ".repeat(60_000)}Fin.`;
+  await page.keyboard.insertText(long);
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(3000);
 
   // Escape during the capture of a 3rd note: no draft may remain.
   await page.mouse.click(second.x + 5, second.y + second.height / 2 + 30);
@@ -140,6 +142,7 @@ try {
     assert.ok(note, "no annotation written by the native host for the fixture page");
     const listNote = stored.find((n) => n.comment.startsWith("Deuxième"));
     assert.ok(listNote, "the list item note was not saved");
+    assert.ok(listNote.comment === long, `${listNote.comment.length} characters kept out of ${long.length}`);
     assert.doesNotMatch(listNote.mark.anchor.selector, /^html/, "selector fell back to the full path");
     assert.match(listNote.mark.anchor.selector, /li:nth-of-type\(2\)$/);
     assert.equal(stored.length, 2, "Escape during capture must not save a note");

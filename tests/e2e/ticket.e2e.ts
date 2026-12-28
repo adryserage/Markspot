@@ -76,7 +76,9 @@ async function annotate(selector: string, comment: string) {
 }
 async function openCard(seq: number) {
   if (await shown("card")) await click(page!, dom, button("Fermer"), "Fermer");
-  await click(page!, dom, (n, text) => cls("pin")(n) && text === String(seq), `pin ${seq}`);
+  const pin = (n: FlatNode, text: string) => cls("pin")(n) && text === String(seq);
+  await until(async () => (await flat(dom)).some((n) => pin(n, textOf(n))));
+  await click(page!, dom, pin, `pin ${seq}`);
   await until(() => shown("card"));
 }
 const sync = (n: FlatNode) => n.nodeName === "INPUT" && (n.attributes ?? []).includes("checkbox");

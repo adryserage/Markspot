@@ -6,7 +6,7 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { ulid } from "ulid";
 import * as z from "zod/v4";
-import { CAPTURE_KINDS, CLAUDE_CODE, CLAUDE_DESKTOP, CODEX, COMMENT_MAX, pageKeyOf, redactUrl, type AnnotationId, type Author, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
+import { CAPTURE_KINDS, CLAUDE_CODE, CLAUDE_DESKTOP, CODEX, pageKeyOf, redactUrl, type AnnotationId, type Author, type CaptureKind, type NewAnnotation, type Thread } from "../core/model.ts";
 import { AGENTS, AGENT_NAMES, type Agent } from "../core/protocol.ts";
 import { maskSecrets } from "../core/secrets.ts";
 import { NewAnnotationSchema, PROJECT_DIR, parseAnnotationId } from "../core/schema.ts";
@@ -50,7 +50,7 @@ const CreateInput = z.strictObject({
   selector: z.string().min(1).max(1000).describe("CSS selector that finds the element on that page with document.querySelector"),
   tag: z.string().min(1).max(40).describe("Tag name of the element, e.g. button"),
   element_text: z.string().default("").describe("Visible text of the element, first 80 characters"),
-  comment: z.string().min(1).max(COMMENT_MAX).describe("The problem and the change you suggest, in the user's language"),
+  comment: z.string().min(1).describe("The problem and the change you suggest, in the user's language"),
   rect: RectInput.optional().describe("Element box in CSS px from the top of the document, if you measured it"),
   zone_png: Base64Png.optional().describe("PNG screenshot of the element, base64"),
   context_png: Base64Png.optional().describe("PNG screenshot of the visible page, base64"),

@@ -131,7 +131,6 @@ export class CommentField {
     field.value = this.#value;
     field.placeholder = placeholder;
     field.rows = 3;
-    field.maxLength = 4000;
     field.setAttribute("aria-label", label);
     field.addEventListener("keydown", (e) => {
       if (!onEnter || e.key !== "Enter" || e.shiftKey || e.isComposing) return;

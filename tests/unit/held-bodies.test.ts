@@ -412,7 +412,7 @@ test("a page too busy for the timer does not lengthen the reading", async () => 
   assert.equal(await response.text(), "short");
 });
 
-test("a body over 64 KB gives nothing, and one of 64 KB is whole", async (t) => {
+test("a body over the limit gives nothing, and one at the limit is whole", async (t) => {
   const { clones, bodies } = spy(t);
   const [declared, whole, over] = [{ declared: 1 }, { whole: 1 }, { over: 1 }];
   bodies.hold(declared, call(), failed("small", { ...JSON_TYPE, "content-length": `${BODY_MAX + 1}` }));
@@ -523,8 +523,8 @@ test("what the page replaces later is never called", async (t) => {
     return new Error().stack!.split("\n")[2]!.includes("held-bodies.ts") ? 1 : (length.get!.call(this) as number);
   } });
   t.after(() => Object.defineProperty(typedArray, "byteLength", length));
-  bodies.hold({}, call(), failed("é".repeat(40_000)));
-  bodies.holdXhr({}, xhrOf(new FakeXhr("é".repeat(40_000))));
+  bodies.hold({}, call(), failed("é".repeat(BODY_MAX / 2 + 1)));
+  bodies.holdXhr({}, xhrOf(new FakeXhr("é".repeat(BODY_MAX / 2 + 1))));
   const response = failed("text");
   Object.defineProperty(response, "headers", { get: trap });
   Object.defineProperty(response, "clone", { value: trap });

@@ -1052,7 +1052,7 @@ button.small {
   overflow-wrap: anywhere;
 }
 
-/* The start of a response, on its own row under its request. */
+/* A response, on its own row under its request. */
 .events .excerpt {
   display: flex;
   flex: 1 0 100%;

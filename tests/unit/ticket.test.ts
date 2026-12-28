@@ -50,3 +50,9 @@ test("the secrets of the answer are masked, up to its last character", () => {
   }
   assert.ok(!ticketComment({ kind: "agent", name: secret }, "x").includes(secret), "the name too");
 });
+
+test("an answer too long for GitHub is cut with a word about it", () => {
+  const comment = ticketComment({ kind: "agent", name: "Claude Code" }, "word ".repeat(20_000));
+  assert.ok(comment.length < 65_536 - 200);
+  assert.match(comment, /the rest is in the note\.\n```$/);
+});

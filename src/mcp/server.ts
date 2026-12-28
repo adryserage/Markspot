@@ -8,10 +8,10 @@ import * as z from "zod/v4";
 import { readDiff } from "../core/changes.ts";
 import { CAPTURE_KINDS, CODEX, isUsersOwn, isWhollyTrusted, PRIORITIES, type AnnotationId, type CaptureKind, type Turn } from "../core/model.ts";
 import type { Agent } from "../core/protocol.ts";
-import { ChangesInputSchema, REPLY_MAX, parseAnnotationId } from "../core/schema.ts";
+import { ChangesInputSchema, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
-import { dispatchSummary, listSummary, renderDispatch, renderSummary, renderThread, summary } from "./render.ts";
+import { dispatchSummary, listSummary, renderDispatch, renderSummary, partOf, renderThread, summary } from "./render.ts";
 import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
@@ -213,10 +213,13 @@ export function createServer(
         "marked zone and the whole screen with the zone framed, taken with the user's last reply when " +
         "there is one. A note from Claude Desktop or Claude Code may have no image. A note whose last message starts with \"?\" is a " +
         "question: answer it with markspot_resolve_annotation and change no file.",
-      inputSchema: z.strictObject({ id: z.string().describe("Note id from markspot_list_annotations") }),
+      inputSchema: z.strictObject({
+        id: z.string().describe("Note id from markspot_list_annotations"),
+        part: z.number().int().min(1).default(1).describe("A very long note comes in several parts: the answer says how many. The screenshots come with the first one"),
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ id }) => {
+    async ({ id, part }) => {
       const noteId = idOrThrow(id);
       activity(noteId);
       const thread = await store.get(noteId);
@@ -243,11 +246,12 @@ export function createServer(
       const latest = thread.turns?.findLast((turn) => turn.captures?.zone || turn.captures?.context);
       const reply = latest ? { turn: latest, ...(await load(latest)) } : undefined;
       const undo = thread.annotation.undoes && !thread.resolution && isUsersOwn(thread) ? await checkUndo(store, cwd, thread) : null;
-      const text = renderThread(thread, original.paths, token, original.missing, undo, reply);
+      const text = partOf(renderThread(thread, original.paths, token, original.missing, undo, reply), token, part);
+      if (text === null) throw new Error(`Note ${id} has no part ${part}.`);
       const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [
         { type: "text", text },
       ];
-      for (const png of (reply ?? original).pngs) {
+      if (part === 1) for (const png of (reply ?? original).pngs) {
         if (png.length <= MAX_IMAGE_BYTES) content.push({ type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" });
       }
       return { content };
@@ -265,7 +269,7 @@ export function createServer(
         "calling again with the same reply changes nothing.",
       inputSchema: z.strictObject({
         id: z.string(),
-        reply: z.string().min(1).max(REPLY_MAX).describe("What was changed, in the user's language, one or two sentences"),
+        reply: z.string().min(1).describe("What was changed, in the user's language, one or two sentences"),
         changes: ChangesInputSchema.optional().describe(
           "The files changed for this note, shown on the page and used if the user asks to undo: `path` from this session's " +
             "folder, with /, and `diff`, a unified diff of that file as git writes it, with its --- and +++ lines (/dev/null for a file created or deleted) and exact @@ line counts. One entry per file, with only the changes made for this " +

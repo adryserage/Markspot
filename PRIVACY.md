@@ -19,7 +19,7 @@ When you annotate a page, Markspot records:
 - when you reply to an answer from Claude: your reply and two new screenshots of the same kind, taken when you click "Reply", if the element is on screen. Claude's answers are kept with the note;
 - on a site in development, the component name and source file path that the build tool exposes;
 - if you leave "Attach to the note" checked, the page's console errors and failed requests listed in the comment box;
-- if you also check "Also attach the start of the failed responses", the start of the responses shown there.
+- if you also check "Also attach the failed responses", the responses shown there.
 
 When Claude resolves a note, Markspot also keeps:
 
@@ -34,7 +34,7 @@ Before it keeps a screenshot, Markspot covers what looks sensitive with solid re
 
 From the first time you turn annotation mode on in a page, and until you leave or reload that page, even after Esc, Markspot keeps the last 50 of these events in the page's own memory: `console.error` messages, uncaught exceptions, rejected promises, and requests that fail or get a 4xx or 5xx status. For a request, it keeps the method, the address, the status and the duration. It never reads the body or the headers of what the page sends. For an object written to the console, it keeps only its type, because it could hold them; for an error, it keeps the name, the message and the first five lines of the stack. A message that the site itself writes as text is kept as text, whatever the site put in it.
 
-The responses of the last 5 requests with a 4xx or 5xx status also stay in the page's memory, without their text being read. To choose the ones it can show, Markspot reads their type and their announced size in the response headers, and keeps neither. It reads the text of these responses only if you check "Also attach the start of the failed responses" in the comment box. That box is unchecked every time, on `localhost` too. Only plain text and JSON responses of 64 KB at most give an excerpt: masked first, then cut to 1,000 characters. The box shows each excerpt before you save, and you can remove it. Those you leave are kept with the note, on your computer, and your own session reads them with the rest of the note.
+The responses of the last 5 requests with a 4xx or 5xx status also stay in the page's memory, without their text being read. To choose the ones it can show, Markspot reads their type and their announced size in the response headers, and keeps neither. It reads the text of these responses only if you check "Also attach the failed responses" in the comment box. That box is unchecked every time, on `localhost` too. Only plain text and JSON responses of 1 MB at most give an excerpt: the whole response, with its known secrets masked. The box shows each excerpt before you save, and you can remove it. Those you leave are kept with the note, on your computer, and your own session reads them with the rest of the note.
 
 Nothing is kept before you turn annotation mode on, with one exception that you choose: "Listen from page load on localhost", in the options, is off by default. When it is on, pages of `localhost` and of this computer's own address are listened to from the start, in the tabs where you already turned annotation mode on.
 

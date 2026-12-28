@@ -1,5 +1,5 @@
 // The page's errors and failed requests in the "New note" box: a count, the list where each line can
-// be removed, "Attach to the note", and the choice to add the start of the failed responses, which are
+// be removed, "Attach to the note", and the choice to add the failed responses, which are
 // read only then. The texts come from the page: placed with textContent only.
 
 import { t } from "../../../src/core/i18n.ts";
