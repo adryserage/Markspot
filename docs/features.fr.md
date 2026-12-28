@@ -144,6 +144,7 @@ Dans « Cette page » :
 - « Envoyer à » choisit la session Claude Code qui reçoit les notes, et « Rafraîchir » relit la liste (voir plus bas) ;
 - « Envoyer à Claude » envoie les notes ouvertes à cette session ;
 - « Copier », sur une note, et « Copier toutes les notes ouvertes » copient pour un autre agent (voir [Copier pour Claude](#copier-pour-claude)) ;
+- « Créer une issue GitHub », sur une note ouverte, ouvre un ticket déjà rempli (voir [plus bas](#créer-une-issue-github-ou-un-ticket-linear)) ;
 - « Effacer les notes réglées » retire les notes réglées de la page ;
 - « Tout effacer sur cette page » retire toutes les notes de la page, après « Oui, effacer » (« Non, garder » annule).
 
@@ -187,6 +188,23 @@ Quand un même projet écoute sur deux postes (le même dossier sous Linux et so
 - « Copier la capture », dans la boîte et dans la fiche, copie le gros plan avec ton dessin. Le navigateur ne le permet que sur une page en `https` ou sur `localhost`.
 
 Une note copiée affiche « Copiée ». La marque reste dans ce navigateur.
+
+### Créer une issue GitHub ou un ticket Linear
+
+« Créer une issue GitHub », dans la fiche d'une note ouverte et sur sa ligne dans le menu des notes, fait de la note un ticket pour quelqu'un d'autre. Il marche sans le programme local et sans jeton.
+
+1. Écris le dépôt sous la forme `propriétaire/nom`, ou colle son adresse. Pour Linear, colle l'adresse d'une équipe, comme `https://linear.app/acme/team/ENG/active`. Le choix est gardé pour le site (pour un fichier local, pour ce fichier seulement), et le bouton devient « Créer un ticket Linear » pour une équipe.
+2. Clique sur « Ouvrir ». Markspot copie le gros plan, puis ouvre un onglet avec le titre et le texte déjà remplis. Dans le champ, Entrée mène à ce bouton.
+3. Colle la capture dans le ticket, relis-le et valide-le toi-même.
+
+Le texte part chez GitHub ou Linear dès l'ouverture de l'onglet, avant que tu valides. Dans un dépôt public, tout le monde peut ensuite lire le ticket.
+
+- Le ticket contient ton commentaire, l'adresse de la page, le sélecteur, le composant avec son fichier source, les styles et l'endroit où ils sont écrits. Les secrets connus sont masqués, et ton dossier personnel devient `~/` dans un chemin.
+- Les erreurs de la page, le texte et les attributs de l'élément, le titre de la page et le fil restent dans Markspot.
+- Une adresse a une longueur maximale. Une note trop longue perd d'abord l'endroit où ses styles sont écrits, puis les styles, puis la fin du commentaire, et le ticket dit qu'il est raccourci.
+- Si le commentaire a changé ailleurs depuis que tu as ouvert la note, rien ne s'ouvre : Markspot montre le nouveau, à lire d'abord.
+- Seul le gros plan pris avec la note est copié, pas celui d'une réponse. Pour une note écrite par un agent, ou non signée, aucun n'est copié, ni avec un programme local plus ancien que l'extension : Markspot ne peut pas confirmer son masquage. Le navigateur ne copie une image que sur une page en `https` ou sur `localhost` ; sinon, le message dit que la capture n'est pas copiée.
+- GitHub Enterprise n'est pas pris en charge.
 
 ### Exporter les notes
 

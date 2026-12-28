@@ -2,7 +2,7 @@
 
 Français : [PRIVACY.fr.md](PRIVACY.fr.md)
 
-Effective date: December 25, 2026.
+Effective date: December 27, 2026.
 
 Markspot is a Chrome extension and a local program. You use them to leave notes on web pages for your own Claude Code or Codex session. This policy covers the extension published on the Chrome Web Store and the `markspot` npm package.
 
@@ -44,12 +44,13 @@ These events leave the page only when you open the comment box, which lists them
 - Your Claude Code session reads the notes when you ask it to. What Claude Code then sends to Anthropic is governed by your Claude Code account and Anthropic's terms, not by Markspot. If you connect Claude Desktop, it can read the notes too, under the same terms. If you installed Markspot for Codex, your Codex session reads them the same way, and what Codex sends to OpenAI is governed by your Codex account and OpenAI's terms.
 
 - If you paste a link from `markspot link` in the Setup page, the extension sends your notes and screenshots to that other computer of yours instead, at the address in the link. It accepts only HTTPS addresses and addresses of this computer, such as the entry of an SSH tunnel. You can undo it on the same page.
+- If you click "Create a GitHub issue" (or "Create a Linear ticket") on a note, then "Open", Markspot opens a new tab of your browser on GitHub or Linear. The address of that tab holds the text of the ticket: your comment, the page address, and the element's selector, component, source file and styles. GitHub or Linear receives this text as soon as the tab opens, before you submit the ticket, and your browser can keep the address in its history. What they do with it is governed by their terms and your account there. In a public repository, anyone can read the ticket once you submit it. Secrets of a known shape are masked, and a personal folder at the start of a path, which holds your user name, becomes `~/`. The page's console errors and failed requests, its title, the element's text and attributes, and the thread are not included. The covered close-up goes to your clipboard only: it leaves when you paste it. The repository or team you chose is kept for each site in the browser's extension storage.
 
-Markspot sends nothing to the developer or to any other server. It has no telemetry, no analytics, no advertising and no account. Without such a link, the extension makes no network requests. The local program opens no network port; `markspot link`, which you start yourself, listens on that computer's own address (127.0.0.1) only.
+Apart from these two choices of yours, Markspot sends nothing to any server, and never anything to the developer. It has no telemetry, no analytics, no advertising and no account. Without a link to another computer, the extension makes no network requests: for a ticket, it is your browser that opens the tab. The local program opens no network port; `markspot link`, which you start yourself, listens on that computer's own address (127.0.0.1) only.
 
 ## Sharing and sale
 
-The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code or Codex session, and to Claude Desktop if you connect it.
+The developer does not collect your data, so there is nothing to sell or share. Markspot does not use your data for any purpose other than delivering your notes to your own Claude Code or Codex session, to Claude Desktop if you connect it, and to GitHub or Linear when you open a ticket there.
 
 ## Keeping and deleting data
 
