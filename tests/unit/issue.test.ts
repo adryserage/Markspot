@@ -339,6 +339,8 @@ test("a folder of the site stays in an agent's comment, and the person's comment
   assert.equal(title, "see /home/bob/a");
   assert.ok(body.startsWith("see /home/bob/a\n"));
   assert.ok(read(note((n) => (n.mark.anchor.styles.color = "url(/home/hero/a.png)"))).body.includes("url(/home/hero/a.png)"), "an address of the site in a style");
+  const selector = 'a[href="/users/x"] .w-\\(1\\)';
+  assert.ok(read(note((n) => (n.mark.anchor.selector = selector))).body.includes(selector), "a selector keeps its backslashes");
 });
 
 test("a choice is kept per origin, and per page for local files, without their path", async () => {

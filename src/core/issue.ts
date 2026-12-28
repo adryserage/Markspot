@@ -106,11 +106,11 @@ const HOME_PATH = home(`${SEGMENT}[\\\\/]*`);
 /** The same at the start of a path, without what tells it from a folder of the site: only for a file. */
 const HOME_START = new RegExp(`^/+(?:(?:var|usr|export|[a-z])/)?(?:home|Users)/+${SEGMENT}/*`);
 
-/** The backslash a shell puts before a space, a quote or a bracket of the user name (/Users/jane\ doe): it would end the name too soon. */
+/** The backslash a shell puts before a space, a quote or a bracket of the user name (/Users/jane\ doe): it would end the name too soon. Not in a selector, which has its own. */
 const ESCAPED = /(?<=[\\/](?:home|users)[\\/]+(?:[^\\/\r\n]|\\[ '()&]){1,255})\\(?=[ '()&])/gi;
 
 /** A value written by the page or by an agent, on one line, without its secrets nor the user name. */
-const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " ").replace(ESCAPED, "").replace(HOME, "~/"));
+const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " ").replace(HOME, "~/"));
 const LINE = /[\r\n\u2028\u2029]/;
 /** The same for what an agent wrote, line by line: a name does not go on to the next line. Any space counts as one. */
 const cleanText = (text: string): string => flat(maskSecrets(text).split(LINE).map((line) => line.replace(UNSAFE, " ").replace(/\s+/g, " ").replace(ESCAPED, "").replace(HOME_NAMED, "~/").replace(HOME_TEXT, "~/")).join("\n"));
