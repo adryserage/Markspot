@@ -253,14 +253,14 @@ test("the personal folder of a path alone does not leave in an agent's comment n
     ["see /Users/alice/x", "see ~/x"],
     ["from /home/bob/a to /Users/alice/b", "from ~/a to ~/b"],
     ["from /home/bob to /Users/alice/b", "from ~/ to ~/b"],
-    ["/home/bob,/home/alice/b", "~/~/b"],
+    ["/home/bob,/home/alice/b", "~/,~/b"],
     ["/home/bob (/home/alice/b)", "~/ (~/b)"],
     ["/home/bob -I/home/alice/b", "~/ -I~/b"],
-    ["C:\\Users\\bob, /home/alice/b", "~/ ~/b"],
-    ["C:\\Users\\bob,/home/alice/b", "~/~/b"],
+    ["C:\\Users\\bob, /home/alice/b", "~/, ~/b"],
+    ["C:\\Users\\bob,/home/alice/b", "~/,~/b"],
     ["C:\\Users\\bob and /mnt/c/Users/alice/b", "~/ and ~/b"],
     ["/home/bob/home/a", "~/home/a"],
-    ["(/home/bob)", "(~/"],
+    ["(/home/bob)", "(~/)"],
     ["src=/home/bob/a", "src=~/a"],
     ["-I/home/bob/i", "-I~/i"],
     ["h:/home/bob/a", "~/a"],
@@ -271,6 +271,17 @@ test("the personal folder of a path alone does not leave in an agent's comment n
     ["//home//bob//a", "~/a"],
     ["/Users/Bob Doe/a", "~/a"],
     ["file:///home/bob/a", "~/a"],
+    ["/Users/Bob Doe", "~/"],
+    ["/home/Bob Doe is broken", "~/ is broken"],
+    ["see /Users/Bob J. Doe, then the header", "see ~/, then the header"],
+    ["/Users/Bob van der Doe", "~/"],
+    ["/Users/Bob d'Oe.", "~/."],
+    ["C:\\Users\\Bob Doe", "~/"],
+    ["file:///Users/Bob Doe", "~/"],
+    ["open '/home/bob doe' first", "open '~/' first"],
+    ['src="/Users/bob doe" is wrong', 'src="~/" is wrong'],
+    ["/home/bob is broken", "~/ is broken"],
+    ["/home/bob. Then the header", "~/. Then the header"],
   ] as const;
   for (const [text, expected] of texts) {
     const { title, body } = read(note((n) => { n.author = CLAUDE_CODE; n.comment = text; }));
@@ -278,8 +289,8 @@ test("the personal folder of a path alone does not leave in an agent's comment n
     assert.ok(body.includes(`\n\n\`${expected}\`\n`), body);
     assert.ok(read(note((n) => (n.author = { ...CLAUDE_CODE, name: text }))).body.startsWith(`From \`${expected}\`\n`), text);
   }
-  const { title, body } = read(note((n) => { n.author = UNSIGNED; n.comment = "Look at `/home/bob/a`\nand /home/bob/b"; }));
-  assert.ok(title.includes("~/a") && body.includes("~/b") && !/bob/.test(title + body), body);
+  const { title, body } = read(note((n) => { n.author = UNSIGNED; n.comment = "Look at `/home/bob/a`\nand /home/bob/b, `/home/bob doe`"; }));
+  assert.ok(title.includes("~/a") && body.includes("~/b") && !/bob|doe/.test(title + body), body);
 });
 
 test("a folder of the site stays in an agent's comment, and the person's comment stays as written", () => {

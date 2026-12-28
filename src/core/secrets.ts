@@ -77,7 +77,7 @@ const NAMED_VALUE = new RegExp(`(${SECRET_KEY}\\\\{0,8}["']?\\s*[:=]\\s*\\\\{0,8
 export const maskNamedValues = (text: string): string => text.replace(NAMED_VALUE, (_all, name: string) => `${name}${MASK}`);
 
 /** The same value at the end of a text that was cut, where it can be too short to be recognized; between quotes, all that follows the one left open. */
-const CUT_VALUE = new RegExp(`(${SECRET_KEY}\\\\{0,8}["']?\\s*[:=]\\s*)\\\\{0,8}(?:(["'])(?:(?!\\2)[^]|(?<=\\\\)\\2)*|[^"'\\s,;&{}[\\]]+)$`, "i");
+const CUT_VALUE = new RegExp(`(${SECRET_KEY}\\\\{0,8}["']?\\s*[:=]\\s*)\\\\{0,8}(?:(["'])(?:(?!\\2)[^]|(?<=\\\\)\\2)*|(?:[^"'\\s,;&{}[\\]]|(?<=\\\\)["'])+)$`, "i");
 export const withoutCutValue = (text: string): string => text.replace(CUT_VALUE, "$1");
 
 /** "name":"value" in JSON, also inside another JSON text: the whole value, whatever it holds, up to the quote that ends it. */

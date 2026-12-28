@@ -73,7 +73,7 @@ const SEGMENT = String.raw`[^\\/\r\n]+`;
  */
 const TEXT_START = String.raw`(?:(?<![\p{L}\p{N}_~%/:]|(?<![\p{L}\p{N}])\.{1,2})/+|(?<=(?<![\p{L}\p{N}])-[A-Za-z]{1,10}|://file|~/)/+|(?<=:)(?:/|/{3,}))(?:(?:var|usr|export|[a-z])/+)?(?:home|Users)/+`;
 /** The user name in a free text. A name can hold spaces, but does not go on up to the next path of the sentence. */
-const USER = String.raw`(?:${NAME}(?<!\s)(?!${TEXT_START})[\\/]+|${NAME.replace("\\r\\n", "\\s")})`;
+const USER = String.raw`(?:${NAME}(?<!\s)(?!${TEXT_START})[\\/]+|${NAME.replace("\\r\\n", "\\s")}(?<![.,;!?)]))`;
 /**
  * A personal folder, which holds the user name, in a full path: behind file:, a Windows drive or share, Vite's /@fs
  * or WSL. Whatever the case: Windows ignores it.
@@ -98,8 +98,13 @@ const HOME_START = new RegExp(`^/+(?:(?:var|usr|export|[a-z])/)?(?:home|Users)/+
 
 /** A value written by the page or by an agent, on one line, without its secrets nor the user name. */
 const clean = (text: string): string => flat(maskSecrets(text).replace(UNSAFE, " ").replace(HOME, "~/"));
+/**
+ * The rest of a name with spaces and nothing after it (/Users/Jane Doe): up to the quote that ends the path, or the next
+ * words with a capital. Without either, nothing tells it from the sentence.
+ */
+const NAME_REST = /(?<=(["'`])[^\s"'`]{0,100}~\/) [^\\/:"`<>|]*?(?=\1)|(?<=~\/)(?:(?: (?:d[aeiu]|de[lnrs]|l[ae]|v[ao]n)){0,2} (?:[dl]['’])?\p{Lu}(?:\.(?= \p{Lu})|[\p{L}\p{M}\p{N}_'’-]*)){1,4}/gu;
 /** The same for what an agent wrote. */
-const cleanText = (text: string): string => clean(text).replace(HOME_TEXT, "~/");
+const cleanText = (text: string): string => clean(text).replace(HOME_TEXT, "~/").replace(NAME_REST, "");
 const cleanPath = (path: string): string => clean(path.replace(HOME_START, "~/").replace(HOME_PATH, "~/"));
 
 /** image: the close-up is in the clipboard, and the ticket says to paste it. */

@@ -32,6 +32,20 @@ test("the cut value of a name that announces a secret goes whole, whatever its l
   assert.equal(withoutEnd('"token":"漢字漢","名":"漢字'), '"token":"漢字漢","名":"漢字…', "a value that ends before the cut");
 });
 
+test("a value with an escaped quote goes whole, wherever the cut is", () => {
+  for (const quote of ['"', "'"]) {
+    const value = `漢字\\${quote}漢字漢字\\${quote}漢字`;
+    for (const name of ["token=", "token: ", '"token":']) {
+      for (const open of ["", '"', "'", '\\"', "\\'"]) {
+        for (let length = 1; length <= value.length; length++) {
+          const text = `見る ${name}${open}${value.slice(0, length)}`;
+          assert.equal(withoutEnd(text), `見る ${name}…`, text);
+        }
+      }
+    }
+  }
+});
+
 test("a text with spaces still loses its last word", () => {
   assert.equal(withoutEnd("mot coupé"), "mot …");
   assert.equal(withoutEnd("mot coupé  "), "mot …");
@@ -39,7 +53,7 @@ test("a text with spaces still loses its last word", () => {
 });
 
 test("a page cannot make the cut slow", () => {
-  for (const unit of ["token=", "token='", "token=\"'", "token\\\\\\\\", "token ", "a", "漢", " "]) {
+  for (const unit of ["token=", "token='", "token=\"'", "token\\\\\\\\", "token=\\\\\"", "token ", "a", "漢", " "]) {
     const start = performance.now();
     withoutEnd(`${unit.repeat((2 * MAX_CHARS) / unit.length)}, 漢`);
     assert.ok(performance.now() - start < 2000, unit);
