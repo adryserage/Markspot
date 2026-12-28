@@ -49,7 +49,7 @@ const compare = (before: Seen, after: Seen | null, now: Viewport = viewport) => 
 test("the three results", () => {
   assert.deepEqual(compare(element(), element()), { result: "same", differences: [] });
   assert.deepEqual(compare(element(), null), { result: "missing", differences: [] });
-  assert.equal(compare(element(), element({ text: "Order" })).result, "changed");
+  assert.equal(compare(element(), element({ text: "Order" }))?.result, "changed");
 });
 
 test("differences of style, text and attributes changed, added and removed", () => {
@@ -59,7 +59,7 @@ test("differences of style, text and attributes changed, added and removed", () 
     styles: styles({ ...element().styles, color: "rgb(255, 255, 255)" }),
   });
   const before = element({ attributes: { id: "buy", class: "button", title: "Old" } });
-  assert.deepEqual(compare(before, after).differences, [
+  assert.deepEqual(compare(before, after)?.differences, [
     { name: "color", before: "rgb(1, 2, 3)", after: "rgb(255, 255, 255)" },
     { name: "text", before: "Buy", after: "Order" },
     { name: "class", before: "button", after: "button big" },
@@ -69,17 +69,62 @@ test("differences of style, text and attributes changed, added and removed", () 
 });
 
 test("a style that the note does not have is ignored", () => {
-  assert.equal(compare(element(), element({ styles: styles({ ...element().styles, gap: "4px" }) })).result, "same");
+  assert.equal(compare(element(), element({ styles: styles({ ...element().styles, gap: "4px" }) }))?.result, "same");
 });
 
 test("width and height count only in the window of the note", () => {
   const after = element({ styles: styles({ ...element().styles, width: "50px", height: "40px" }) });
-  assert.deepEqual(compare(element(), after).differences.map((d) => d.name), ["width", "height"]);
+  assert.deepEqual(compare(element(), after)?.differences.map((d) => d.name), ["width", "height"]);
   for (const other of [{ width: 900 }, { height: 600 }, { devicePixelRatio: 2 }]) {
-    assert.equal(compare(element(), after, { ...viewport, ...other }).result, "same", JSON.stringify(other));
+    assert.equal(compare(element(), after, { ...viewport, ...other })?.result, "same", JSON.stringify(other));
   }
-  assert.equal(compareElement(annotation(element(), { viewport: undefined }), after, viewport).result, "same");
-  assert.equal(compare(element(), after, { ...viewport, scrollX: 40, scrollY: 900 }).result, "changed");
+  assert.equal(compareElement(annotation(element(), { viewport: undefined }), after, viewport)?.result, "same");
+  assert.equal(compare(element(), after, { ...viewport, scrollX: 40, scrollY: 900 })?.result, "changed");
+});
+
+/** The styles whose value can follow the window, by themselves. */
+const LAID_OUT = STYLE_PROPS.filter((p) => !["font-family", "font-weight", "color", "background-color", "border", "box-shadow", "opacity"].includes(p));
+const otherWindows = [{ width: 600 }, { height: 600 }, { devicePixelRatio: 2 }].map((over) => ({ ...viewport, ...over }));
+const styled = (over: Record<string, string>) => element({ styles: styles({ ...element().styles, "font-size": "20px", padding: "10px", border: "1px solid rgb(1, 2, 3)", ...over }) });
+
+test("in another window, a font size or a padding that differs gives no result", () => {
+  for (const over of [{ "font-size": "16px" }, { padding: "5px" }, { "font-size": "16px", padding: "5px", width: "50px" }, { border: "0.9px solid rgb(1, 2, 3)" }]) {
+    assert.equal(compare(styled({}), styled(over))?.result, "changed", "in the window of the note");
+    for (const now of otherWindows) assert.equal(compare(styled({}), styled(over), now), null, JSON.stringify([over, now]));
+    assert.equal(compareElement(annotation(styled({}), { viewport: undefined }), styled(over), viewport), null, "a window not known");
+  }
+});
+
+test("in another window, the look, the text and the attributes still tell a change, alone in the list", () => {
+  const cases: [Seen, string][] = [
+    ...Object.entries({ "font-family": "serif", "font-weight": "700", color: "red", "background-color": "red", "box-shadow": "red 0px 0px 1px", opacity: "0.5" })
+      .map(([name, value]): [Seen, string] => [styled({ "font-size": "16px", [name]: value }), name]),
+    [styled({ "font-size": "16px", border: "1px solid red" }), "border"],
+    [styled({ "font-size": "16px", border: "0px none rgb(1, 2, 3)" }), "border"],
+    [{ ...styled({ "font-size": "16px" }), text: "Order" }, "text"],
+    [{ ...styled({ "font-size": "16px" }), attributes: { id: "buy", class: "big" } }, "class"],
+  ];
+  const before = styled({ "font-family": "sans-serif", "font-weight": "400", "background-color": "white", "box-shadow": "none", opacity: "1" });
+  for (const [after, name] of cases) {
+    const now = { ...after, styles: { ...before.styles, ...Object.fromEntries(Object.entries(after.styles).filter(([, value]) => value)) } };
+    for (const window of otherWindows) {
+      const check = compare(before, now, window);
+      assert.equal(check?.result, "changed", name);
+      assert.deepEqual(check.differences.map((d) => d.name), [name]);
+    }
+  }
+});
+
+test("property: in another window, the styles that follow it never give a change", () => {
+  let seed = Number(process.env.MARKSPOT_FUZZ_SEED ?? 176);
+  const int = (max: number) => (seed = (seed * 48271) % 2147483647) % max;
+  const some = () => styled(Object.fromEntries(LAID_OUT.map((p) => [p, ["", "1px", "2px", "auto"][int(4)]!])));
+  for (let i = 0; i < 300; i++) {
+    const [before, after] = [some(), some()];
+    const differs = LAID_OUT.some((p) => p !== "width" && p !== "height" && before.styles[p] && before.styles[p] !== after.styles[p]);
+    const expected = differs ? null : { result: "same", differences: [] };
+    assert.deepEqual(compare(before, after, otherWindows[int(3)]), expected, `run ${i}`);
+  }
 });
 
 test("long values and more than 40 attributes are not differences", () => {
@@ -92,7 +137,7 @@ test("long values and more than 40 attributes are not differences", () => {
   assert.deepEqual(compare(long, long), { result: "same", differences: [] });
   // Kept in another order by the browser's storage: the same attributes.
   const reversed = element({ ...long, attributes: Object.fromEntries(Object.entries(many).reverse()) });
-  assert.equal(compareElement(annotation(long), reversed, viewport).result, "same");
+  assert.equal(compareElement(annotation(long), reversed, viewport)?.result, "same");
 });
 
 test("an emoji cut in half is not a difference, in the text, a style, an attribute or its name", () => {
@@ -109,17 +154,17 @@ test("an emoji cut in half is not a difference, in the text, a style, an attribu
     // The overlay may read the element already cut, or not.
     const cut = { ...seen, text: seen.text.slice(0, ANCHOR_TEXT_MAX) };
     for (const now of [seen, cut]) assert.deepEqual(compareElement(kept(seen), now, viewport), { result: "same", differences: [] });
-    assert.equal(compareElement(annotation(seen), seen, viewport).result, "same");
+    assert.equal(compareElement(annotation(seen), seen, viewport)?.result, "same");
   }
   const other = element({ text: `b${cutAt(ANCHOR_TEXT_MAX - 1)}` });
-  assert.equal(compareElement(kept(element(cases[0])), other, viewport).result, "changed");
+  assert.equal(compareElement(kept(element(cases[0])), other, viewport)?.result, "changed");
 });
 
 test("the color of a border of no width is not a difference, its style and width are", () => {
   const border = (value: string) => element({ styles: styles({ ...element().styles, border: value }) });
-  assert.equal(compare(element(), border("0px none rgb(9, 9, 9)")).result, "same");
-  assert.equal(compare(element(), border("0px solid rgb(1, 2, 3)")).result, "changed");
-  assert.equal(compare(element(), border("1px none rgb(1, 2, 3)")).result, "changed");
+  assert.equal(compare(element(), border("0px none rgb(9, 9, 9)"))?.result, "same");
+  assert.equal(compare(element(), border("0px solid rgb(1, 2, 3)"))?.result, "changed");
+  assert.equal(compare(element(), border("1px none rgb(1, 2, 3)"))?.result, "changed");
 });
 
 const resolution = (kind: "agent" | "user" = "agent") =>
@@ -128,17 +173,30 @@ const turn = (kind: "agent" | "user", text: string, id: string = kind) => ({ aut
 const thread = (over: Record<string, unknown> = {}) => ({ annotation: annotation(), resolution: resolution(), turns: [] as Turn[], ...over });
 
 test("only after a load of the page later than the fix", () => {
-  assert.equal(canCheck(thread(), at - 1), false);
-  assert.equal(canCheck(thread(), at), false);
-  assert.equal(canCheck(thread(), at + 1), true);
+  assert.equal(canCheck(thread(), [], at - 1), false);
+  assert.equal(canCheck(thread(), [], at), false);
+  assert.equal(canCheck(thread(), [], at + 1), true);
 });
 
 test("a question is not checked, as a comment or as the last reply", () => {
-  assert.equal(canCheck(thread({ annotation: annotation(element(), { comment: " ? why" }) }), at + 1), false);
-  assert.equal(canCheck(thread({ turns: [turn("agent", "Done"), turn("user", "? why")] }), at + 1), false);
-  assert.equal(canCheck(thread({ turns: [turn("user", "? why", "unsigned")] }), at + 1), false);
+  assert.equal(canCheck(thread({ annotation: annotation(element(), { comment: " ? why" }) }), [], at + 1), false);
+  assert.equal(canCheck(thread({ turns: [turn("agent", "Done"), turn("user", "? why")] }), [], at + 1), false);
+  assert.equal(canCheck(thread({ turns: [turn("user", "? why", "unsigned")] }), [], at + 1), false);
   const asked = annotation(element(), { comment: "? why" });
-  assert.equal(canCheck(thread({ annotation: asked, turns: [turn("user", "Then fix it")] }), at + 1), true);
+  assert.equal(canCheck(thread({ annotation: asked, turns: [turn("user", "Then fix it")] }), [], at + 1), true);
+});
+
+test("a fix undone by the agent is no longer checked", () => {
+  const fix = thread();
+  const undo = (resolution: object | null, over: object = {}) =>
+    thread({ annotation: annotation(element(), { id: "1".repeat(26), undoes: { id: fix.annotation.id, resolvedAt: RESOLVED, ...over } }), resolution });
+  const done = { ...resolution(), changes: [{ path: "a.css", diff: "" }] };
+  assert.equal(canCheck(fix, [fix, undo(done)], at + 1), false);
+  assert.equal(canCheck(fix, [undo(resolution()), fix, undo(done)], at + 1), false, "refused, then done");
+  assert.equal(canCheck(fix, [fix, undo(null)], at + 1), true, "still open");
+  assert.equal(canCheck(fix, [fix, undo(resolution())], at + 1), true, "refused");
+  assert.equal(canCheck(fix, [fix, undo(done, { resolvedAt: "2026-01-01T10:00:00.000Z" })], at + 1), true, "of an earlier fix");
+  assert.equal(canCheck(fix, [fix, undo(done, { id: "2".repeat(26) })], at + 1), true, "of another note");
 });
 
 test("neither a note resolved by hand, a request to undo, an MCP note nor an incomplete thread", () => {
@@ -149,7 +207,7 @@ test("neither a note resolved by hand, a request to undo, an MCP note nor an inc
     { annotation: annotation(element(), { source: { kind: "mcp", trust: "owner" } }) },
     { incompleteTurns: true },
   ];
-  for (const over of not) assert.equal(canCheck(thread(over), at + 1), false, Object.keys(over).join());
+  for (const over of not) assert.equal(canCheck(thread(over), [], at + 1), false, Object.keys(over).join());
 });
 
 test("property: an element compared to its own note is always the same", () => {
