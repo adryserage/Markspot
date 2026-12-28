@@ -144,8 +144,8 @@ const PATH = new RegExp(`(${START}${REST})((?:(?<!\\.[a-z]{1,5}|[.,;:!?)\\]}*])(
 
 function hidePath(path: string, depth: number): string {
   const bare = path.replace(AFTER, "");
-  // One name after the slash is an address of the site (/pricing); "//cdn.example.com/a" is a public address.
-  if (/^\/[^/\\]*$/.test(bare) || (/^\/\/[^/]+\.[^/]+\//.test(bare) && isPublic(`https:${bare}`, depth))) return path;
+  // One name after the slash is an address of the site (/pricing); "//cdn.example.com/a", or what follows "https:", is a public address.
+  if (/^\/[^/\\]*$/.test(bare) || (/^\/\/[^/]+\.[^/]/.test(bare) && isPublic(`https:${bare}`, depth))) return path;
   const parts = bare.split(/[\\/]+/);
   const last = parts.at(-1)!;
   // The name of a home folder can have a dot too: /home/jane.doe
