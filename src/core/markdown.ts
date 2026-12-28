@@ -5,10 +5,13 @@
 // one line, between backticks, so that a site cannot add its own lines to it. An answer from an
 // agent fits on one line too.
 
+import { describeAccessibility } from "./accessibility.ts";
 import { t } from "./i18n.ts";
 import { isQuestion, type Annotation, type Author, type Resolution, type Turn } from "./model.ts";
 import { describePageEvent } from "./page-events.ts";
-import { describeStyleOrigin } from "./style-origin.ts";
+import { describeScreen } from "./screens.ts";
+import type { SourceHint } from "./source-hint.ts";
+import { describeStyleOrigin, type StyleOrigin } from "./style-origin.ts";
 
 /** The styles that say something: neither empty, nor left at their neutral value. */
 export function nonEmptyStyles(styles: Record<string, string>): Record<string, string> {
@@ -17,8 +20,25 @@ export function nonEmptyStyles(styles: Record<string, string>): Record<string, s
   );
 }
 
-const flat = (text: string) => text.replaceAll("`", "'").replace(/\s+/g, " ").trim();
-const code = (text: string) => `\`${flat(text)}\``;
+export const flat = (text: string) => text.replaceAll("`", "'").replace(/\s+/g, " ").trim();
+export const code = (text: string) => `\`${flat(text)}\``;
+
+// The lines about the element, shared with the ticket of issue.ts.
+export const elementLine = (selector: string): string => `- ${t("copy.element")} ${code(selector)}`;
+
+export function componentLine({ component, file, line }: Pick<SourceHint, "component" | "file" | "line">): string {
+  const path = file ? code(`${file}${line ? `:${line}` : ""}`) : "";
+  const name = component ? code(component) : "";
+  return `- ${t("copy.component")} ${[name, name && path ? `(${path})` : path].filter(Boolean).join(" ")}`;
+}
+
+export function stylesLine(styles: Record<string, string>): string[] {
+  const list = Object.entries(nonEmptyStyles(styles)).map(([name, value]) => `${name}: ${value}`).join("; ");
+  return list ? [`- ${t("copy.styles")} ${code(list)}`] : [];
+}
+
+export const originLines = (origins: StyleOrigin[]): string[] =>
+  origins.length > 0 ? [`- ${t("copy.styleOrigins")}`, ...origins.map((origin) => `  - ${code(describeStyleOrigin(origin))}`)] : [];
 
 /** What a note needs to be copied: its thread too, when it has one. */
 export interface CopiedNote { annotation: Annotation; resolution?: Resolution | null; turns?: Turn[]; omittedTurns?: number; incompleteTurns?: true }
@@ -29,24 +49,20 @@ function renderMessage({ author, text }: { author: Author; text: string }): stri
 
 function renderNote({ annotation, resolution, turns = [], omittedTurns = 0, incompleteTurns }: CopiedNote): string {
   const { seq, author, page, comment, mark, viewport, events = [] } = annotation;
-  const { selector, text, tag, attributes, styles, sourceHint, styleOrigins } = mark.anchor;
+  const { selector, text, tag, attributes, styles, sourceHint, styleOrigins, screens, accessibility } = mark.anchor;
   const attributeList = Object.entries(attributes).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(" ");
-  const styleList = Object.entries(nonEmptyStyles(styles)).map(([name, value]) => `${name}: ${value}`).join("; ");
-  const lines = [`- ${t("copy.element")} ${code(selector)} (${code(`<${tag}>`)})${text ? `, ${t("copy.text")} ${code(text)}` : ""}`];
+  const lines = [`${elementLine(selector)} (${code(`<${tag}>`)})${text ? `, ${t("copy.text")} ${code(text)}` : ""}`];
   if (mark.kind === "region") {
     const { x, y, width, height } = mark.rectInAnchor;
     const [left, top, w, h] = [x, y, width, height].map(Math.round);
     lines.push(`- ${t("copy.region")} ${w}×${h}, x ${left}, y ${top}`);
   }
   if (attributeList) lines.push(`- ${t("copy.attributes")} ${code(attributeList)}`);
-  if (sourceHint) {
-    const file = sourceHint.file ? `${sourceHint.file}${sourceHint.line ? `:${sourceHint.line}` : ""}` : null;
-    const name = sourceHint.component ? code(sourceHint.component) : "";
-    lines.push(`- ${t("copy.component")} ${[name, file ? (name ? `(${code(file)})` : code(file)) : ""].filter(Boolean).join(" ")}`);
-  }
-  if (styleList) lines.push(`- ${t("copy.styles")} ${code(styleList)}`);
-  if (styleOrigins) lines.push(`- ${t("copy.styleOrigins")}`, ...styleOrigins.map((origin) => `  - ${code(describeStyleOrigin(origin))}`));
+  if (sourceHint) lines.push(componentLine(sourceHint));
+  lines.push(...stylesLine(styles), ...originLines(styleOrigins ?? []));
+  if (accessibility) lines.push(`- ${t("copy.accessibility")}`, ...describeAccessibility(accessibility).map((line) => `  - ${code(line)}`));
   if (viewport) lines.push(`- ${t("copy.screen")} ${viewport.width}×${viewport.height}`);
+  if (screens) lines.push(`- ${t("copy.screens")}`, ...screens.map((screen) => `  - ${code(describeScreen(screen))}`));
   for (const event of events) lines.push(`- ${t(event.kind === "console" ? "copy.console" : "copy.network")} ${code(describePageEvent(event, page.url))}`);
   // An agent may have copied a text from the page: its note is a suggestion, not a request.
   // Its text fits on one line: it cannot imitate another note.

@@ -16,8 +16,8 @@ import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension } from "./extension.ts";
 import { until } from "./ui.ts";
 
-/** cli: the local program that Chrome starts; null: none is installed. */
-export async function ownChrome(root: string, extension: string, cli: string | null = resolve("dist/cli.js")) {
+/** cli: the local program that Chrome starts; null: none is installed. flags: more arguments for Chrome. */
+export async function ownChrome(root: string, extension: string, cli: string | null = resolve("dist/cli.js"), flags: string[] = []) {
   const profile = join(root, "chrome");
   // Programs that a test replaces (gh) go in bin: this Chrome and its local program find them first, nothing else does.
   const fakeBin = join(root, "bin");
@@ -40,7 +40,7 @@ export async function ownChrome(root: string, extension: string, cli: string | n
   const agent = await openAgentStore({ dataDir: paths.dataDir, scope: LOCAL_SCOPE, dispatchKey, ticketsDir: ticketsDirOf(paths.keyFile) });
   const chrome = spawn(
     process.env.MARKSPOT_CHROME ?? "google-chrome",
-    ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--lang=en-US", "about:blank"],
+    ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--lang=en-US", ...flags, "about:blank"],
     { env: { ...env, LANGUAGE: "en" }, stdio: "ignore" },
   );
   try {

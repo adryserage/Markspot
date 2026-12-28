@@ -11,8 +11,9 @@ Markspot est une extension Chrome et un programme local. Tu t'en sers pour laiss
 Quand tu annotes une page, Markspot enregistre :
 
 - l'adresse et le titre de la page ;
-- l'élément que tu as marqué : son sélecteur, son texte visible, ses attributs utiles, ses styles calculés et, pour ces styles, la déclaration CSS d'origine (avec ses variables, son sélecteur et le fichier de sa feuille de style, quand la page laisse l'extension la lire) ;
+- l'élément que tu as marqué : son sélecteur, son texte visible, ses attributs utiles, ses styles calculés et, pour ces styles, la déclaration CSS d'origine (avec ses variables, son sélecteur et le fichier de sa feuille de style, quand la page laisse l'extension la lire), son accessibilité : rôle, nom accessible, états (désactivé, déplié, coché) et contraste du texte, avec le rôle et le nom de cinq ancêtres et de cinq enfants directs au plus. Ce que tu tapes ou choisis dans un champ n'est jamais lu comme un nom ;
 - la taille de la fenêtre du navigateur ;
+- si tu coches « Joindre d'autres tailles d'écran », décoché par défaut, les valeurs CSS de cet élément qui changent aux largeurs choisies dans les options. Aucune capture n'est prise à ces tailles ;
 - deux captures de l'onglet visible : un gros plan de la zone, et l'écran entier avec la zone encadrée ;
 - ton commentaire, et le dessin que tu ajoutes à la capture s'il y en a un ;
 - quand tu réponds à Claude : ta réponse et deux nouvelles captures du même genre, prises au clic sur « Répondre », si l'élément est à l'écran. Les réponses de Claude sont gardées avec la note ;
@@ -43,6 +44,7 @@ Ces événements ne sortent de la page que lorsque tu ouvres la boîte de commen
 - Ta session Claude Code lit les notes quand tu le lui demandes. Ce que Claude Code envoie ensuite à Anthropic dépend de ton compte Claude Code et des conditions d'Anthropic, pas de Markspot. Si tu relies Claude Desktop, il peut lire les notes aussi, dans les mêmes conditions. Si tu as installé Markspot pour Codex, ta session Codex les lit de la même façon, et ce que Codex envoie à OpenAI dépend de ton compte Codex et des conditions d'OpenAI.
 
 - Si tu colles un lien de `markspot link` dans la page « Installation », l'extension envoie plutôt tes notes et tes captures à ton autre ordinateur, à l'adresse du lien. Elle n'accepte que les adresses HTTPS et les adresses de cet ordinateur, comme l'entrée d'un tunnel SSH. Tu peux l'annuler sur la même page.
+- Si tu cliques sur « Créer une issue GitHub » (ou « Créer un ticket Linear ») sur une note, puis sur « Ouvrir », Markspot ouvre un nouvel onglet de ton navigateur chez GitHub ou Linear. L'adresse de cet onglet contient le texte du ticket : ton commentaire, l'adresse de la page, et le sélecteur, le composant, le fichier source et les styles de l'élément. GitHub ou Linear reçoit ce texte dès l'ouverture de l'onglet, avant que tu valides le ticket, et ton navigateur peut garder l'adresse dans son historique. Ce qu'ils en font dépend de leurs conditions et de ton compte chez eux. Dans un dépôt public, tout le monde peut lire le ticket une fois validé. Les secrets de forme connue sont masqués, et un dossier personnel au début d'un chemin, qui contient ton nom d'utilisateur, devient `~/`. Les erreurs de console et les requêtes échouées de la page, son titre, le texte et les attributs de l'élément, et le fil de la note n'y sont pas. Le gros plan masqué va seulement dans ton presse-papiers : il part quand tu le colles. Le dépôt ou l'équipe que tu as choisi est gardé pour chaque site dans le stockage de l'extension, dans le navigateur.
 
 - Si tu lies une note à un ticket GitHub ou Linear et que tu coches « Synchroniser les notes de ce site avec leurs tickets », le programme local parle à GitHub ou à Linear pour les notes de ce site, avec ton propre compte :
   - quand une note liée est réglée, il ajoute au ticket un commentaire avec la réponse et le nom de l'agent qui l'a écrite. Les secrets connus sont masqués avant. Ton commentaire, tes captures, l'adresse de la page et les diffs ne partent pas ;
@@ -50,11 +52,11 @@ Ces événements ne sortent de la page que lorsque tu ouvres la boîte de commen
 
   C'est éteint par défaut, pour chaque site et sur chaque ordinateur. Tout le monde peut lire les tickets d'un dépôt public. Ce que GitHub ou Linear fait de ces données dépend de ton compte chez eux et de leurs conditions. Pour GitHub, Markspot passe par GitHub CLI (`gh`) et ne lit jamais son jeton. Pour Linear, ta clé reste dans le trousseau de ton système et ne va qu'à Linear.
 
-En dehors de ce que tu actives ci-dessus, Markspot n'envoie rien à un autre serveur, et il n'envoie jamais rien au développeur. Il n'a ni télémétrie, ni mesure d'audience, ni publicité, ni compte. Sans un tel lien, l'extension ne fait aucune requête réseau. Le programme local n'ouvre aucun port réseau ; `markspot link`, que tu lances toi-même, n'écoute que sur l'adresse propre à cet ordinateur (127.0.0.1).
+En dehors de ces choix de ta part, Markspot n'envoie rien à un autre serveur, et il n'envoie jamais rien au développeur. Il n'a ni télémétrie, ni mesure d'audience, ni publicité, ni compte. Sans lien vers un autre ordinateur, l'extension ne fait aucune requête réseau : pour ouvrir un ticket, c'est ton navigateur qui ouvre l'onglet. Le programme local n'ouvre aucun port réseau ; `markspot link`, que tu lances toi-même, n'écoute que sur l'adresse propre à cet ordinateur (127.0.0.1).
 
 ## Partage et vente
 
-Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, à Claude Desktop si tu le relies, et aux tickets GitHub ou Linear que tu lies si tu actives la synchronisation. Ces données ne vont jamais au développeur.
+Le développeur ne recueille pas tes données : il n'y a donc rien à vendre ni à partager. Markspot n'utilise tes données que pour remettre tes notes à ta propre session Claude Code ou Codex, à Claude Desktop si tu le relies, et à GitHub ou Linear quand tu y ouvres un ticket ou, si tu actives la synchronisation, dans les tickets que tu lies. Ces données ne vont jamais au développeur.
 
 ## Garder et supprimer les données
 

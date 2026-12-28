@@ -81,6 +81,8 @@ export interface ElementAnchor {
   styles: ComputedStyles;              // vraies valeurs, pour les problèmes visuels
   sourceHint: SourceHint | null;       // fichier source si le framework l'expose, sinon null
   styleOrigins?: StyleOrigin[];        // où les styles sont écrits, 5 Ko au plus (src/core/style-origin.ts)
+  screens?: ScreenStyles[];            // seulement sur demande : ce qui change à d'autres largeurs, 5 Ko au plus (src/core/screens.ts)
+  accessibility?: Accessibility;       // rôle, nom, états, contraste, voisins, 2 Ko au plus (src/core/accessibility.ts)
 }
 
 /** Sous-ensemble fixe de getComputedStyle, une seule liste (STYLE_PROPS) dont le type est dérivé. */
@@ -110,6 +112,15 @@ export interface StyleOrigin {
   selector: string;                    // la règle qui gagne ; "element.style" pour l'attribut style
   file: string | null;                 // id de Vite, sourceURL, carte source intégrée d'un seul fichier, ou adresse de la feuille
   chain: string[];                     // une ligne par variable : "--radius-md → var(--radius-base) → 6px"
+}
+
+/** Lu dans les mêmes feuilles, pour une autre largeur. Le navigateur évalue les règles @media dans des cadres vides et
+ *  invisibles de cette largeur, dans l'overlay : la page n'est pas redimensionnée, aucune capture n'est prise. Deux lectures
+ *  sont comparées, la largeur de la note et l'autre, jamais les styles calculés. « debugger » donnerait un vrai rendu, pour une permission trop large. */
+export interface ScreenStyles {
+  width: number;
+  changes: { property: string; before: string | null; after: string | null }[]; // valeurs déclarées, variables remplacées ; null : pas de déclaration
+  problem?: "partial" | "unread";      // partial : une feuille ou une règle n'a pas pu être lue, ou la liste a été coupée
 }
 
 export interface Mark {
@@ -207,7 +218,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 | Outil | Entrée | Sortie | Indices |
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open par défaut, resolved, all), `url` (préfixe), `limit`, `offset` | liste paginée : id, seq, état, origine du site, commentaire (rien d'autre venu de la page) | lecture seule, idempotent |
-| `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés et où ils sont écrits, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
+| `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés et où ils sont écrits, changements à d'autres largeurs d'écran s'ils sont joints, accessibilité, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
 | `markspot_resolve_annotation` | `id`, `reply` (1 à 4000), `changes` (facultatif : `path`, `diff`) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
 | `markspot_clear_annotations` | `state` (obligatoire), `url` | nombre supprimé | destructif, idempotent |
 
@@ -248,8 +259,8 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 
 1. Chrome démarre. Le service worker ouvre `connectNative` ; Chrome lance `markspot host`, qui vérifie l'origine, ouvre le stockage et répond au `sync` avec toutes les annotations.
 2. Alt+C : le service worker injecte l'overlay dans l'onglet. Surbrillance au survol ; clic = élément, glissé = zone. Seuls les événements `isTrusted` comptent.
-3. L'overlay relève l'ancre, les styles calculés et leurs déclarations d'origine ; le service worker lit l'indice de fichier source dans le monde MAIN. L'overlay se cache et demande la capture. Le service worker fait un seul `captureVisibleTab` et en tire le gros plan et le contexte encadré.
-4. La boîte de commentaire montre la vignette (ce que Claude recevra). L'utilisateur écrit et valide.
+3. L'overlay relève l'ancre, les styles calculés, leurs déclarations d'origine et l'accessibilité, calculée dans la page car l'arbre du navigateur demande la permission `debugger` ; le service worker lit l'indice de fichier source dans le monde MAIN. L'overlay se cache et demande la capture. Le service worker fait un seul `captureVisibleTab` et en tire le gros plan et le contexte encadré.
+4. La boîte de commentaire montre la vignette (ce que Claude recevra). L'utilisateur écrit et valide. Si « Joindre d'autres tailles d'écran » est coché, les feuilles de style sont lues à ce moment, pour chaque largeur.
 5. Service worker -> hôte : `create`. L'hôte écrit dans `.staging/<id>/` puis renomme en `local/<id>/`, et répond `created` avec le numéro. La pastille apparaît, état ouvert.
 6. Dans Claude Code : « règle mes annotations ». Le skill appelle `markspot_list_annotations`, puis `markspot_get_annotation` (texte + image) pour chacune.
 7. Claude part du fichier source s'il est donné, sinon le trouve par le texte, les attributs et le sélecteur. Il lit le problème visuel sur les deux images et les styles calculés, corrige, recharge avec le MCP chrome-devtools et capture l'élément.
@@ -257,10 +268,12 @@ Hors du dépôt, écrit par `markspot install` et retiré par `uninstall` : `~/.
 9. L'hôte voit le fichier (`fs.watch`) et pousse `thread` au service worker, qui met à jour les onglets de cette page : la pastille passe à « réglée », un clic montre la réponse.
 10. Chrome fermé : les étapes 6 à 8 marchent quand même ; le prochain `sync` rattrape l'affichage.
 11. « Annuler ce changement » : l'hôte écrit une note de la personne avec `undoes`, et le service worker l'envoie au projet de la résolution. `markspot_get_annotation` compare le sha256 de chaque fichier à celui gardé après la correction, et dit à Claude d'appliquer l'inverse des diffs ou de ne rien toucher. Le serveur MCP n'écrit jamais lui-même dans le projet.
+12. Une fois la page rechargée après la correction d'un agent, l'ouverture de Markspot (ou d'une fiche) relit l'élément comme la note l'a lu (`anchor.ts`) et compare les deux (`src/core/check.ts`) : changé, identique ou introuvable. Le résultat reste dans la mémoire de la page.
 
 ## Compromis acceptés
 
 - La capture « après » attend que la personne ouvre Markspot sur la page rechargée : la prendre seule demanderait l'accès à tous les sites, et l'extension n'a que `activeTab`.
+- La vérification d'une correction compare à l'état d'origine de la note et dit seulement si quelque chose a changé : ce qui était attendu n'est déclaré nulle part. Seuls `width` et `height` sont laissés de côté quand la fenêtre diffère.
 - Un processus node vit tant que Chrome est ouvert, en échange de la poussée immédiate des résolutions vers la page.
 - Lister les notes lit O(n) fichiers, sans index ; en échange, il n'y a aucun fichier partagé à verrouiller.
 - Les parties sensibles sont couvertes avant la découpe (issue #22) : l'overlay donne les rectangles (`masks.ts`), `capture.ts` les peint sur la capture entière, et la note en garde la liste (`redactions`). Un secret sans forme connue passe : la vignette avant envoi permet d'annuler.

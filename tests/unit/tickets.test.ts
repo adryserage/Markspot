@@ -135,6 +135,24 @@ test("the note keeps its link after a restart, and only the one the person's com
   assert.deepEqual(await keyless.another({ files: none }).link(ID, ADDRESS.github), { ok: false, reason: "no dispatch key" });
 });
 
+test("a link made while an older one is being forgotten is followed", async () => {
+  const { tickets, files, folder, ticketsDir } = await place();
+  for (let i = 0; i < 60; i++) {
+    assert.ok((await tickets.link(ID, ADDRESS.github)).ok);
+    // Taken away, or replaced, by the person's other computer: each reading forgets the consent of this one.
+    if (i % 2) await unlink(join(folder, "ticket.json"));
+    else await writeFile(join(folder, "ticket.json"), "{}");
+    pass(1000);
+    const link = { url: ADDRESS.linear, origin: SITE, at: new Date().toISOString() };
+    const readings = Array.from({ length: 8 }, () => files.link(ID));
+    for (let turn = 0; turn < i % 6; turn++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(await files.setLink(ID, link), "written");
+    await Promise.all(readings);
+    assert.deepEqual(await files.link(ID), { ...link, here: true }, `run ${i}`);
+  }
+  assert.deepEqual(await readdir(join(ticketsDir, "links")), [`${ID}.json`], "nothing is left aside");
+});
+
 both("a resolved note adds its answer to the ticket, and nothing closes the ticket", async (which) => {
   const { tickets, another, resolve, service, linkAndTurnOn } = await place();
   assert.equal((await linkAndTurnOn(which)).state, "open");

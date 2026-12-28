@@ -9,6 +9,16 @@ Après la mise à jour, lance `markspot install`.
 ### Ajouts
 
 - Lie une note à un ticket GitHub ou Linear depuis sa fiche. Si tu actives la synchronisation pour le site, la réponse est ajoutée une fois au ticket quand la note est réglée, et la fiche montre si le ticket est fermé et ses derniers commentaires. Éteint par défaut. GitHub passe par `gh` ; pour Linear, lance `markspot linear login`. ([#149](https://github.com/adryserage/Markspot/issues/149))
+- « Créer une issue GitHub », dans la fiche d'une note ouverte et dans le menu, ouvre un onglet avec l'issue déjà remplie : ton commentaire, l'adresse de la page, l'élément, son composant et ses styles. Tu la relis là-bas et tu la valides toi-même. Le gros plan masqué va dans le presse-papiers, prêt à coller. Linear marche aussi : colle l'adresse d'une équipe. Le choix est gardé pour chaque site. Le texte part chez GitHub ou Linear dès l'ouverture de l'onglet, et le formulaire le dit. Aucune permission nouvelle, aucun jeton. ([#145](https://github.com/adryserage/Markspot/issues/145))
+- Une fois la page rechargée, Markspot vérifie chaque note réglée par Claude ou Codex : la pastille et la fiche disent « Changé », « Rien n'a changé » ou « Introuvable ». La fiche liste les écarts, à côté de « Répondre », et « Vérifier de nouveau » relit l'élément. Aucune note n'est rouverte toute seule. ([#144](https://github.com/adryserage/Markspot/issues/144))
+- « Comparer sur la page », dans la fiche d'une note réglée, pose la capture « Avant » sur l'élément à sa taille réelle, avec un curseur ou une transparence réglable. ([#142](https://github.com/adryserage/Markspot/issues/142))
+- « Joindre d'autres tailles d'écran », dans la boîte « Nouvelle note », décochée par défaut : la note dit quels styles déclarés de l'élément changent à 375, 768 et 1440 px, ou aux largeurs choisies dans les options. Claude a pour consigne de vérifier chaque taille avant de régler la note. La page n'est ni redimensionnée ni rechargée, et aucune capture n'est ajoutée : les feuilles de style sont lues. Une taille qui n'a pas pu être lue, ou pas en entier, est signalée. ([#140](https://github.com/adryserage/Markspot/issues/140))
+- Une note donne l'accessibilité de l'élément : son rôle, son nom accessible et d'où il vient, ses états, le contraste de son texte avec le ratio que demande WCAG AA, et les éléments les plus proches qui ont un rôle. Quand le ratio n'est pas sûr (image, dégradé, fond semi-transparent), la note le dit au lieu de donner un chiffre. ([#139](https://github.com/adryserage/Markspot/issues/139))
+
+### Corrections
+
+- Les fichiers locaux (`file://`) ne partagent plus un seul choix « Envoyer à » : chaque page garde le sien. Choisis de nouveau la session, une fois, pour ces pages. ([#145](https://github.com/adryserage/Markspot/issues/145))
+- Une note ne garde plus, dans le texte visible de l'élément, le texte d'une zone modifiable ni le choix fait dans une liste construite par la page. La moitié d'un jeton coupé entre deux éléments est masquée aussi. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
 ## 0.6.1 (2026-12-27)
 

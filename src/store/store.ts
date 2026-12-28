@@ -1104,6 +1104,20 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
     await replaceJson(file, { schemaVersion: 1, ...value });
   }
 
+  /** Takes away the consent given at this time, never one that another program writes meanwhile: set aside first, it is read there and put back if it is another one. */
+  async function dropConsent(id: string, at: string): Promise<void> {
+    const file = consentFile(id);
+    const aside = `${file}.${randomBytes(8).toString("hex")}.old`;
+    try {
+      await rename(file, aside);
+    } catch {
+      return; // gone already
+    }
+    // A newer one in its place stays.
+    if (TicketConsentSchema.safeParse(await readLocal(aside)).data?.at !== at) await linkFile(aside, file).catch(() => undefined);
+    await rm(aside, { force: true });
+  }
+
   /** The number of each ticket-<mark>.<n>.json of the note. */
   const tries = async (id: AnnotationId, mark: string) =>
     (await readdir(paths.note(id)).catch(() => []))
@@ -1123,14 +1137,14 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
         raw = parse(await readBytes(id, "ticket.json"));
       } catch (error) {
         // Taken away by the person's other computer. A share that does not answer takes nothing away.
-        if (consent && code(error) === "ENOENT" && (await isNote(id))) await rm(consentFile(id), { force: true });
+        if (consent && code(error) === "ENOENT" && (await isNote(id))) await dropConsent(id, consent.at);
         return null;
       }
       const parsed = TicketLinkSchema.safeParse(raw);
       const found = parsed.success && ticketLinkSigned(key, id, parsed.data) ? parsed.data : null;
       const here = consent !== null && found?.url === consent.url && found.origin === consent.origin;
       // Another link took its place: put back later, the old one does not count as chosen.
-      if (consent && !here && (await consentOf(id))?.at === consent.at) await rm(consentFile(id), { force: true });
+      if (consent && !here) await dropConsent(id, consent.at);
       return found && { url: found.url, origin: found.origin, at: here ? consent!.at : found.at, here };
     },
 

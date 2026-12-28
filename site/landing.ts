@@ -6,6 +6,10 @@ import { escape, type Context } from "./build.ts";
 const REPO = "https://github.com/adryserage/Markspot";
 const STORE = "https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie";
 
+/** Who made Markspot, with a link to their site in the language of the page. */
+export const author = ({ t }: Pick<Context, "t">) =>
+  t('Created by <a href="https://adryanserage.ca/en/">Adryan Serage</a>', 'Créé par <a href="https://adryanserage.ca/">Adryan Serage</a>');
+
 export function landing(c: Context): string {
   const { t, root, home, store } = c;
   const lang = t("", ".fr");
@@ -281,5 +285,6 @@ ${c.guides.map((g) => `<li><a href="${home}docs/${g.name}/"><b>${g.title}</b> <s
 <li><a href="${REPO}/discussions">${t("Ask a question", "Poser une question")}</a></li>
 </ul>
 <p>${t("“Claude” and “Claude Code” are trademarks of Anthropic, PBC. “Codex” is a product of OpenAI.", "« Claude » et « Claude Code » sont des marques d’Anthropic, PBC. « Codex » est un produit d’OpenAI.")}</p>
+<p>${author(c)}</p>
 </footer>`;
 }

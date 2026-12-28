@@ -89,8 +89,9 @@ export const canUndo = ({ annotation, resolution, verified }: Thread): boolean =
   verified === true &&
   !annotation.undoes &&
   resolution?.project !== undefined &&
-  (resolution.changes?.length ?? 0) > 0 &&
-  resolution.changes!.every((change) => change.after !== undefined);
+  resolution.changes !== undefined &&
+  resolution.changes.length > 0 &&
+  resolution.changes.every((change) => change.after !== undefined);
 
 /** The request to undo this resolution of a note: the one open or done, otherwise the last refused. One made for an earlier fix does not count. */
 export function lastUndo<T extends { annotation: Annotation; resolution: Resolution | null }>(notes: T[], origin: T): T | undefined {

@@ -70,7 +70,8 @@ export type ExtensionToHost =
   | { type: "sync"; requestId: number }
   /** Idempotent on annotation.id. The PNGs are in base64. */
   | { type: "create"; requestId: number; annotation: NewAnnotation; pngs: Record<CaptureKind, string> }
-  | { type: "capture"; requestId: number; id: AnnotationId }
+  /** original: the close-up signed with the note itself, covered by the extension; never the one of a reply. */
+  | { type: "capture"; requestId: number; id: AnnotationId; original?: boolean }
   /** The messages of a thread numbered between after and before, both excluded: as many as fit in a frame, oldest first. */
   | { type: "turns"; requestId: number; id: AnnotationId; after: number; before: number }
   /** New comment; refused if the note is already resolved, or asks to undo a fix. */
@@ -122,7 +123,8 @@ export type HostReply =
   | { type: "status"; requestId: number; status: InstallStatus }
   | { type: "synced"; requestId: number }
   | { type: "created"; requestId: number; thread: Thread }
-  | { type: "capture"; requestId: number; png: string | null }
+  /** original: the request was understood. A local program from before it sends the last close-up, signed or not. */
+  | { type: "capture"; requestId: number; png: string | null; original?: true }
   | { type: "turns"; requestId: number; turns: Turn[] }
   | { type: "edited"; requestId: number; thread: Thread }
   | { type: "cleared"; requestId: number; ids: AnnotationId[] }
