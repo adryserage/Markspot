@@ -26,6 +26,7 @@ declare let markspotReadKey: number[] | undefined;
  * with the key, can write it for this number: the extension asks for no response of an event that the page made up.
  */
 function keep(event: object): object {
+  // count is the number of this event until the next one: a response is held with it at once (bodies.hold).
   const kept = { ...event, id: ++count, proof: markspotReadKey && readToken(markspotReadKey, EXISTS, count, 0) };
   events.push(kept);
   if (events.length > EVENTS_MAX) events.shift();
@@ -175,7 +176,7 @@ function watchNativeFetch(call: () => unknown, request: Sent | null): unknown {
         if (typeof status !== "number" || status < 400 || typeof url !== "string" || !url) return;
         const event = keepRequest({ ...request, url: web(url) }, status);
         request.status = status;
-        if (event) bodies?.hold(event, request, result);
+        if (event) bodies?.hold(event, request, result, count);
       });
       return result;
     },
@@ -257,7 +258,7 @@ function watchTimings(native: boolean): (request: Sent) => void {
       }
       const request: Sent = { type: "fetch", method: group?.method ?? "UNKNOWN", url: web(entry.name), start: 0, end: 0, signal: null, mode: group ? group.mode : UNREAD };
       const event = status >= 400 && keepRequest(request, status, entry.duration);
-      if (event) bodies?.holdXhr(event, null); // its response is the page's: it only takes a place
+      if (event) bodies?.holdXhr(event, null, count); // its response is the page's: it only takes a place
       if (status !== 0 || !group || request.url === null) continue;
       const stopped = group.calls.some((one) => {
         const state = cancelled(one);
@@ -315,7 +316,8 @@ async function excerpts(reading: unknown, grants: unknown): Promise<object[] | n
   }
   if (!some) return null;
   lastReading = reading;
-  const texts = await bodies?.read((event) => granted[(event as { id: number }).id] === true);
+  // By the number that this script gave, kept with the response: the one on the event is the page's to change.
+  const texts = await bodies?.read((number) => granted[number] === true);
   return events.map((event) => (texts?.has(event) ? { ...event, excerpt: texts.get(event) } : event));
 }
 
@@ -420,7 +422,7 @@ function install(): void {
           else if (typeof status === "number" && status >= 400 && typeof url === "string" && url) {
             const event = keepRequest({ ...request, url: web(url) }, status);
             const readable = watched && xhrState && xhrType && loadedSize && ["", "text"].includes(xhrType(xhr) as string) && (loadedSize(loaded) as number) <= BODY_MAX;
-            if (event) bodies?.holdXhr(event, readable ? xhr : null);
+            if (event) bodies?.holdXhr(event, readable ? xhr : null, count);
           }
         }));
       }

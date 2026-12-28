@@ -627,16 +627,30 @@ try {
     for (const [reading, grants] of [[heardReading, heardGrants], [heardReading + 1, heardGrants], [heardReading, [stolen]], [heardReading + 1, [stolen]], [heardReading + 1, [...heardGrants, [newId, 0, 0, 0, 0]]], [heardReading + 1, [[newId]]]] as const) replayed.push(await hook.excerpts(reading, grants));
     // The second box, with only the first request left in it, then with both.
     const boxTwo = [await list([oldId]), await list()];
+    // Three failed requests, and the person removes two of them from the box. The page writes the number of the one
+    // that stays on the two others, with its proof: their responses are still not read. Asked for afterwards, they are.
+    hook.events.length = 0;
+    await fetch("/invalid?stays");
+    await fetch("/invalid?removed");
+    await send("/invalid?removed-xhr");
+    const [stays, ...removed] = hook.events as [Record<string, unknown>, ...Record<string, unknown>[]];
+    const theirs = removed.map(({ id, proof }) => ({ id, proof }));
+    for (const event of removed) Object.assign(event, { id: stays.id, proof: stays.proof });
+    const sameNumber = await list([stays.id as number]);
+    removed.forEach((event, i) => Object.assign(event, theirs[i]));
+    const askedAfter = await list();
     hook.events.splice(0, Infinity, ...shown);
     // What the extension finds cannot be replaced, so the page is never handed the key.
     const w = window as unknown as Record<string, unknown>;
     const fixed = [Reflect.set(hook, "excerpts", () => null), Reflect.set(w, key, {}), Reflect.deleteProperty(w, key), Reflect.defineProperty(w, key, { value: {} }), w[key] === hook, readKey in window];
-    return { refused, text, json, soon, first, second, third, stopped, sentTwice, fixed, events, boxOne, replayed, boxTwo };
+    return { refused, text, json, soon, first, second, third, stopped, sentTwice, fixed, events, boxOne, replayed, boxTwo, sameNumber, askedAfter };
   }, { key: HOOK, readKey, askCode: ASK_CODE });
   assert.deepEqual(read, {
     refused: Array(30).fill(null),
     boxOne: [["/invalid?box-one", INVALID]],
     replayed: Array(6).fill(null),
+    sameNumber: [["/invalid?stays", INVALID], ["/invalid?removed", null], ["/invalid?removed-xhr", null]],
+    askedAfter: [["/invalid?stays", INVALID], ["/invalid?removed", INVALID], ["/invalid?removed-xhr", INVALID]],
     boxTwo: [[["/invalid?box-one", INVALID], ["/invalid?box-two", null]], [["/invalid?box-one", INVALID], ["/invalid?box-two", INVALID]]],
     text: INVALID, json: JSON.parse(INVALID),
     soon: ["/invalid?object", INVALID],

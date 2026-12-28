@@ -25,6 +25,8 @@ interface Group { calls: Set<Waiting>; ends: number; gone: number }
 interface Waiting { call: HeldCall; group: Group; one?: Held | undefined }
 interface Held {
   event: object;
+  /** The number of the event when it was held, kept here: the page can change the one that it sees on the event. 0: no asking names it. */
+  number: number;
   waiting?: Waiting | undefined;
   clone?: Response | undefined;
   xhr?: { request: XMLHttpRequest; status: number; url: string } | undefined;
@@ -269,8 +271,8 @@ export function holdBodies(find: Find = anyFunction) {
     },
 
     /** A failed fetch, before the page gets its response. null: a response that must not be touched, which still takes its place. */
-    hold(event: object, call: HeldCall, response: Response | null): void {
-      const one: Held = { event };
+    hold(event: object, call: HeldCall, response: Response | null, number = 0): void {
+      const one: Held = { event, number };
       one.waiting = [...pending].find((waiting) => waiting.call === call) ?? wait(call);
       one.waiting.one = one;
       try {
@@ -288,8 +290,8 @@ export function holdBodies(find: Find = anyFunction) {
     },
 
     /** A failed XMLHttpRequest, once loaded: it keeps its own text. null: a request without a text to show, which still takes its place. */
-    holdXhr(event: object, xhr: XMLHttpRequest | null): void {
-      const one: Held = { event };
+    holdXhr(event: object, xhr: XMLHttpRequest | null, number = 0): void {
+      const one: Held = { event, number };
       try {
         if (xhr && ofXhr && admitted((name) => ofXhr.header(xhr, name))) one.xhr = { request: xhr, status: ofXhr.statusOf(xhr), url: ofXhr.urlOf(xhr) };
       } catch {
@@ -326,13 +328,13 @@ export function holdBodies(find: Find = anyFunction) {
       }
     },
 
-    /** The text of each event that has one, as received: it is not masked yet. only: the events whose response may be read; no other one is. */
-    async read(only?: (event: object) => boolean): Promise<Map<object, string>> {
+    /** The text of each event that has one, as received: it is not masked yet. only: the numbers, given when they were held, of the responses that may be read; no other one is. */
+    async read(only?: (number: number) => boolean): Promise<Map<object, string>> {
       // All of them start now, and none rejects. Chosen without a method of a list, which the page may have replaced.
       const reading: { one: Held; text: Promise<string> }[] = [];
       for (let i = 0; i < held.length; i++) {
         const one = held[i]!;
-        if (!only || only(one.event) === true) reading[reading.length] = { one, text: (one.text ??= readOne(one)) };
+        if (!only || (one.number !== 0 && only(one.number) === true)) reading[reading.length] = { one, text: (one.text ??= readOne(one)) };
       }
       const read: { one: Held; text: string }[] = [];
       for (const { one, text } of reading) read.push({ one, text: await text });

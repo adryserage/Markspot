@@ -718,9 +718,9 @@ test("read() reads only the responses of the events that it is given, whatever t
   const [first, second, third] = [{ id: 1 }, { id: 2 }, { id: 3 }];
   const responses = [failed('{"error":"one"}'), failed('{"error":"two"}')];
   const fake = new FakeXhr("three");
-  bodies.hold(first, call(), responses[0]!);
-  bodies.hold(second, call(1, "https://site.test/b"), responses[1]!);
-  bodies.holdXhr(third, xhrOf(fake));
+  bodies.hold(first, call(), responses[0]!, 1);
+  bodies.hold(second, call(1, "https://site.test/b"), responses[1]!, 2);
+  bodies.holdXhr(third, xhrOf(fake), 3);
   assert.equal((await bodies.read(() => false)).size, 0);
   await settle();
   assert.deepEqual([fake.reads, ...clones.map((clone) => clone.bodyUsed)], [0, false, false], "none was asked: none is read");
@@ -730,14 +730,36 @@ test("read() reads only the responses of the events that it is given, whatever t
   try {
     Array.prototype.filter = function (this: unknown[]) { return this; } as never;
     Array.prototype.map = function (this: unknown[], run: (one: unknown) => unknown) { return real.map.call(this, run); } as never;
-    texts = await bodies.read((event) => event === second);
+    texts = await bodies.read((number) => number === 2);
   } finally {
     Object.assign(Array.prototype, real);
   }
   assert.deepEqual([...texts], [[second, '{"error":"two"}']]);
   assert.deepEqual([fake.reads, ...clones.map((clone) => clone.bodyUsed)], [0, false, true], "the others stay unread");
-  assert.deepEqual([...(await bodies.read((event) => event === third || event === second))], [[second, '{"error":"two"}'], [third, "three"]]);
+  assert.deepEqual([...(await bodies.read((number) => number === 3 || number === 2))], [[second, '{"error":"two"}'], [third, "three"]]);
   assert.equal(clones[0]!.bodyUsed, false);
+});
+
+test("a response is chosen by the number given when it was held, whatever the page writes on the event that it sees", async (t) => {
+  const { clones, bodies } = spy(t);
+  // The objects that the page sees, with the number that it can change.
+  const [stays, removed, removedXhr] = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const fake = new FakeXhr("of the removed one");
+  bodies.hold(stays, call(), failed('{"error":"stays"}'), 1);
+  bodies.hold(removed, call(1, "https://site.test/b"), failed('{"error":"removed"}'), 2);
+  bodies.holdXhr(removedXhr, xhrOf(fake), 3);
+  await settle();
+  // The person removed two of them from the box; the page gives them the number of the one that stays.
+  removed.id = removedXhr.id = stays.id;
+  const texts = await bodies.read((number) => number === 1);
+  assert.deepEqual([...texts], [[stays, '{"error":"stays"}']]);
+  assert.deepEqual([clones.map((clone) => clone.bodyUsed), fake.reads], [[true, false], 0], "the clone of the removed one is not used, and its XMLHttpRequest is not read");
+  // Held without a number: no asking names it.
+  const none = {};
+  bodies.hold(none, call(2, "https://site.test/c"), failed('{"error":"none"}'));
+  await settle();
+  assert.equal((await bodies.read((number) => number === 0 || number === 1)).has(none), false);
+  assert.equal(clones[2]!.bodyUsed, false);
 });
 
 test("a toString that throws or that is a getter of the page stops nothing", async () => {
