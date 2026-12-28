@@ -150,6 +150,39 @@ test("a value announced as a secret is hidden whole, before the cut, in the comm
   for (const kept of ["Le mot de passe est trop petit", "le champ password déborde", "le bearer token manque"]) assert.equal(lineOf(kept), `- ${kept}: Fait.`);
 });
 
+test("a cookie, the password of curl and a value between backticks are hidden, the words around them are not", () => {
+  for (const [secret, shown] of [
+    ["Cookie: session=horse", "Cookie: …"], ["Cookie: a=horse; b=horse;c=horse", "Cookie: …"], ["Set-Cookie: sid=horse; HttpOnly", "Set-Cookie: …; HttpOnly"], ["curl -H 'Cookie: a=horse; b=horse' x", "curl -H 'Cookie: …' x"],
+    ['{"cookie":"a=horse; b=a horse","x":1}', '{"cookie":…,"x":1}'], ['document.cookie = "a=horse"', "document.cookie = …"], ['Cookie: p={"t":"horse"}; b=horse', "Cookie: …"], ["**Cookie:** a=horse", "**Cookie:** …"],
+    ["STRIPE_KEY=horse", "STRIPE_KEY=…"], ["STRIPE_KEY='a horse' npm start", "STRIPE_KEY=… npm start"], ["`STRIPE_KEY=horse`", "`STRIPE_KEY=…`"], ['{"STRIPE_KEY": "horse"}', '{"STRIPE_KEY": …}'],
+    ["curl -u nom:horse", "curl -u …"], ["`curl -s -u nom:horse https://example.com`", "`curl -s -u … https://example.com`"], ["curl -su 'nom:a horse'", "curl -su …"], ["curl --user=nom:horse", "curl --user=…"], ["curl https://example.com \\\n  -u nom:horse", "curl https://example.com \\ -u …"], ["curl -unom:horse", "curl -u…"], ["curl -u horse:", "curl -u …"],
+    ["the password is `horse`", "the password is …"], ["the API key is now `a horse`", "the API key is now …"], ["le mot de passe est : `horse`", "le mot de passe est : …"], ["the access token is ``horse``", "the access token is …"],
+  ] as const) {
+    const masked = shown.replace("…", "[masqué]");
+    assert.equal(lineOf("Voir", `Mis ${secret} ici`), `- Voir: Mis ${masked} ici`, secret);
+    assert.equal(lineOf("Voir", `Mis ${masked} ici`), `- Voir: Mis ${masked} ici`, "cleaning twice changes nothing");
+  }
+  for (const kept of [
+    "the password is too short", "password reset", "the password is `required`", "le mot de passe est `null`", "the token is `--space-4`", "the token is `var(--ink-900)`", "the secret is out", "the password field is `<input>`",
+    "Cookie: le bandeau déborde", "cookie: SameSite=Lax manque", "the cookie banner", "docker run -u 1000:1000 app", "docker run --user app:app x", "curl -u nom", "curl puis z-index:1000", "PRIMARY_KEY=id", "CACHE_KEY=menu", "STRIPE_KEY manque",
+  ]) assert.equal(lineOf("Voir", kept), `- Voir: ${kept}`);
+});
+
+test("a machine named after ssh, a home folder with a space and a path stuck to an option are hidden", () => {
+  for (const [text, shown] of [
+    ["ssh root@vps4", "ssh …"], ["ssh -p 22 -i key root@vps4", "ssh -p 22 -i key …"], ["`ssh root@vps4`", "`ssh …`"], ["sftp jane@nas", "sftp …"], ["ssh-copy-id root@vps4", "ssh-copy-id …"],
+    ["/Users/Jane Doe", "…"], ["/Users/Jane Van Doe", "…"], ["C:\\Users\\Jane Doe", "…"], ["(/home/Jane Doe)", "(…)"], ["/Users/Jane Doe/site/a.tsx", "a.tsx"], ["/Users/Jane Doe. Page", "…. Page"], ["/Users/Jane. Page", "…. Page"],
+    ["-I/home/jane/include", "-I…"], ["-L/usr/local/lib", "-L…"], ["gcc -isystem/home/jane/a.h", "gcc -isystema.h"],
+    ["jane@config.local", "…"], ["config.local:3000", "…"], ["http://config.local", "…"], ["config.local/admin", "…"], ["nas.internal", "…"], ["my-config.local", "…"],
+  ] as const) {
+    assert.equal(lineOf(`Voir ${text} puis`), `- Voir ${shown} puis: Fait.`, text);
+    assert.equal(lineOf(`Voir ${shown} puis`), `- Voir ${shown} puis: Fait.`, "cleaning twice changes nothing");
+  }
+  for (const kept of ["config.local", "self.internal", "this.state.local", "config.local: true", "config.local.ts", "ssh root@vps4.example.com", "react@next", "ssh puis react@next", "icon@2x", "app-I/home/a", "text-sm/var/a", "/Users Jane Doe"])
+    assert.equal(lineOf(`Voir ${kept} puis`), `- Voir ${kept} puis: Fait.`, kept);
+  assert.equal(lineOf("Voir", "Dans /Users/jane Header déborde"), "- Voir: Dans … Header déborde");
+});
+
 test("whatever surrounds them, no local address, absolute path nor secret gets out", () => {
   const seed = Number(process.env.MARKSPOT_FUZZ_SEED ?? 143);
   let state = seed;
@@ -169,6 +202,11 @@ test("whatever surrounds them, no local address, absolute path nor secret gets o
     () => [`https://example.com/${pick(["?next=", "?a=1&next=", "#", "#x="])}${pick(["/home/zurg/a.ts", "~/zurg/a", "C:/zurg/a", "127.1:3000/zurg", "zurg:22/x", "file://zurg.example/a", "%2Fhome%2Fzurg%2Fa", "%252Fhome%252Fzurg"])}`, "zurg"],
     () => [`file:${pick(["zurg.html", "../zurg/a.html", "./zurg", "zurg/zurg.html"])}`, "zurg"],
     () => [`Authorization: ${pick(["Bot", "Digest", "Token", "Custom-Scheme", "My.Scheme", "Custom+Scheme", "1Scheme", "a|b~c", "x/y:z"])} ${pick(["zurgzurg", "username=\"zurg\", response=\"a zurg\"", "a=zurg, b=zurg", "username = \"zurg\", response = \"a zurg\"", "a = zurg, b = zurg", "x=1 ; b=\"a zurg\""])}`, "zurg"],
+    () => [`${pick(["Cookie: ", "Set-Cookie: ", "cookie = "])}${pick(["a=zurg", "a=zurg; b=zurg", "a.b-c=zurg;d=zurg"])}`, "zurg"],
+    () => [`curl ${pick(["", "-s ", "https://example.com/a "])}${pick(["-u ", "--user ", "--user=", "-su "])}${pick(["me:zurg", "'me:a zurg'", "\"me:zurg\"", "zurg:"])}`, "zurg"],
+    () => [`${pick(["ssh ", "ssh -p 22 ", "sftp "])}me@zurg`, "zurg"],
+    () => [`-${pick(["I", "L", "isystem"])}/home/zurg/include`, "zurg"],
+    () => [`${pick(["/Users/", "/home/", "C:\\Users\\"])}Jane Zurg`, "zurg"],
     // In double quotes the secret can hold spaces, letters only.
     () => [`${pick(["password=", "password: ", "api_key = ", "Bearer ", "\"token\": ", "--secret ", "Authorization: Bearer "])}${pick(["\"abc zurg zurg\"", "“abc zurg”", "zurgzurgzurg", "zurg,zurg", "zurg{zurg"])}`, "zurg"],
     () => [`${pick(["/home/zurg", "/Users/zurg", "/var/zurg/zurg", "~/zurg", "C:\\Users\\zurg", "d:/zurg", "\\\\zurg\\part"])}${pick(["", "/src/a.tsx", "/src/", "/b.css:12"])}`, "zurg"],
@@ -197,7 +235,7 @@ test("whatever surrounds them, no local address, absolute path nor secret gets o
 });
 
 test("a long hostile text is read quickly", () => {
-  for (const piece of ["https://a.b/?x=", "https://a.b/#%25", "password=\"a", "Bearer ", "'token", "/a A/", "C:\\a b", "'file:/", "fe80:", "127.1.", "a@", "(a", "Authorization: a ", "Authorization: a=", "Authorization: a = ", "Authorization: a ' ", "authorization: a; b=\"", "1.1:1/1 ", "https://a.b/c:1/d:22/", "authorization: a, ", "file:", "'file:a ", "1.1:1/"]) {
+  for (const piece of ["https://a.b/?x=", "https://a.b/#%25", "password=\"a", "Bearer ", "'token", "/a A/", "C:\\a b", "'file:/", "fe80:", "127.1.", "a@", "(a", "Authorization: a ", "Authorization: a=", "Authorization: a = ", "Authorization: a ' ", "authorization: a; b=\"", "1.1:1/1 ", "https://a.b/c:1/d:22/", "authorization: a, ", "file:", "'file:a ", "1.1:1/", "cookie: a=", "cookie: \"a=", "a=b;", "cookie:", "curl ", "curl -u ", "-u a", "A_KEY", "A_KEY=", "A_KEY='a ", "password is `", "ssh ", "ssh -a ", "-a a ", "ssh a@", "/Users/Jane Doe ", "/Users/J", " Doe", "-I/home/", "self.", "self.local.", "a.internal/"]) {
     const start = performance.now();
     lineOf(piece.repeat(4000 / piece.length), piece.repeat(4000 / piece.length));
     const ms = performance.now() - start;

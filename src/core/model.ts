@@ -27,7 +27,6 @@ export type PageRect = Brand<Rect, "PageRect">;
 export type ViewportRect = Brand<Rect, "ViewportRect">;
 
 export const LOCAL_SCOPE = "local" as ScopeId;
-export const COMMENT_MAX = 4000;
 export const ANCHOR_TEXT_MAX = 80;
 /** Attributes of the marked element that a note keeps, and the cuts of their names, of their values and of the styles. */
 export const ATTRIBUTES_MAX = 40;

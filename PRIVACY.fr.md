@@ -19,7 +19,7 @@ Quand tu annotes une page, Markspot enregistre :
 - quand tu réponds à Claude : ta réponse et deux nouvelles captures du même genre, prises au clic sur « Répondre », si l'élément est à l'écran. Les réponses de Claude sont gardées avec la note ;
 - sur un site en développement, le nom du composant et le chemin du fichier source que l'outil de build expose ;
 - si tu laisses « Joindre à la note » coché, les erreurs de console et les requêtes échouées de la page, listées dans la boîte de commentaire ;
-- si tu coches aussi « Joindre aussi le début des réponses en échec », le début des réponses qu'elle montre.
+- si tu coches aussi « Joindre aussi les réponses en échec », les réponses qu'elle montre.
 
 Quand Claude règle une note, Markspot garde aussi :
 
@@ -34,7 +34,7 @@ Avant de garder une capture, Markspot couvre de rectangles pleins ce qui semble 
 
 À partir du moment où tu actives le mode annotation dans une page, et jusqu'à ce que tu la quittes ou la recharges, même après Échap, Markspot garde les 50 derniers de ces événements dans la mémoire de la page elle-même : messages `console.error`, exceptions non rattrapées, promesses rejetées, et requêtes en échec ou avec un statut 4xx ou 5xx. D'une requête, il garde la méthode, l'adresse, le statut et la durée. Il ne lit jamais le corps ni les en-têtes de ce que la page envoie. D'un objet écrit dans la console, il ne garde que le type, car l'objet pourrait en contenir ; d'une erreur, il garde le nom, le message et les cinq premières lignes de la pile. Un message que le site écrit lui-même en texte est gardé comme texte, quoi que le site y ait mis.
 
-Les réponses des 5 dernières requêtes au statut 4xx ou 5xx restent aussi dans la mémoire de la page, sans que leur texte soit lu. Pour savoir lesquelles il peut montrer, Markspot lit leur type et leur taille annoncée dans les en-têtes de la réponse, et ne garde ni l'un ni l'autre. Il ne lit le texte de ces réponses que si tu coches « Joindre aussi le début des réponses en échec » dans la boîte de commentaire. Cette case est décochée à chaque fois, même sur `localhost`. Seules les réponses en texte brut ou en JSON de 64 Ko au plus donnent un extrait : masqué d'abord, puis coupé à 1 000 caractères. La boîte montre chaque extrait avant l'enregistrement, et tu peux le retirer. Ceux que tu laisses sont gardés avec la note, sur ton ordinateur, et ta propre session les lit avec le reste de la note.
+Les réponses des 5 dernières requêtes au statut 4xx ou 5xx restent aussi dans la mémoire de la page, sans que leur texte soit lu. Pour savoir lesquelles il peut montrer, Markspot lit leur type et leur taille annoncée dans les en-têtes de la réponse, et ne garde ni l'un ni l'autre. Il ne lit le texte de ces réponses que si tu coches « Joindre aussi les réponses en échec » dans la boîte de commentaire. Cette case est décochée à chaque fois, même sur `localhost`. Seules les réponses en texte brut ou en JSON de 1 Mo au plus donnent un extrait : la réponse entière, avec ses secrets connus masqués. La boîte montre chaque extrait avant l'enregistrement, et tu peux le retirer. Ceux que tu laisses sont gardés avec la note, sur ton ordinateur, et ta propre session les lit avec le reste de la note.
 
 Rien n'est gardé avant que tu actives le mode annotation, sauf si tu le choisis : l'option « Écouter dès le chargement sur localhost » est éteinte par défaut. Allumée, elle écoute dès le début les pages de `localhost` et de l'adresse propre à cet ordinateur, dans les onglets où tu as déjà activé le mode annotation.
 

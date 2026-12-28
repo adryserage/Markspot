@@ -9,6 +9,7 @@ import {
   type HostPush,
   type HostReply,
   type HostToExtension,
+  type MessagePart,
 } from "../../src/core/protocol.ts";
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
@@ -29,7 +30,7 @@ interface HostPort {
   postMessage(message: ExtensionToHost): void;
   disconnect(): void;
 }
-export type OpenPort = (onMessage: (message: HostToExtension) => void, onClosed: (reason: string) => void) => HostPort;
+export type OpenPort = (onMessage: (message: HostToExtension | MessagePart) => void, onClosed: (reason: string) => void) => HostPort;
 
 export const nativePort: OpenPort = (onMessage, onClosed) => {
   const port = chrome.runtime.connectNative(HOST_NAME);
@@ -75,9 +76,20 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     }
   }
 
-  function onMessage(message: HostToExtension): void {
+  /** The start of a message that comes in parts. */
+  let parts: Uint8Array[] = [];
+
+  function onMessage(received: HostToExtension | MessagePart): void {
     retryMs = RETRY_MIN_MS;
     lastError = null;
+    let message = received as HostToExtension;
+    if (received.type === "part") {
+      parts.push(Uint8Array.from(atob(received.data), (char) => char.charCodeAt(0)));
+      if (!received.last) return;
+      const decoder = new TextDecoder();
+      message = JSON.parse(parts.map((part) => decoder.decode(part, { stream: true })).join("") + decoder.decode()) as HostToExtension;
+      parts = [];
+    }
     if (isReply(message)) {
       const waiter = message.requestId === null ? undefined : pending.get(message.requestId);
       if (!waiter) return;
@@ -94,6 +106,7 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     lastError = reason;
     port = null;
     ready = false;
+    parts = [];
     failAll(reason ?? "host changed");
     // No reason: the port is replaced by another, whose answer is still to come.
     if (!wasReady && reason !== null) for (const listener of unreachableListeners) listener();
@@ -112,7 +125,7 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     port = opened;
     ready = false;
     // The port opens without an error even if the host is absent: a ping confirms the connection.
-    void link.request({ type: "ping" }).then(
+    void link.request({ type: "ping", parts: true }).then(
       () => {
         if (port !== opened) return;
         ready = true;

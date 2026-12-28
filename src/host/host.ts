@@ -15,16 +15,26 @@ import {
   type ExtensionToHost,
   type HostToExtension,
   type InstallStatus,
+  type MessagePart,
 } from "../core/protocol.ts";
 import { ExtensionToHostSchema } from "../core/schema.ts";
 import { sha256 } from "../store/integrity.ts";
 import type { HostStore } from "../store/store.ts";
 import type { Tickets } from "./tickets.ts";
 
-export function encodeFrame(message: HostToExtension): Buffer {
+/** Bytes of a message in each of its parts: in base64, with the envelope, they stay under the limit. */
+const PART_BYTES = 768_000;
+
+/** parts: a message too long for one frame goes in several. An extension that did not say it knows them gets an error instead. */
+export function encodeFrame(message: HostToExtension | MessagePart, parts = false): Buffer {
   const body = Buffer.from(JSON.stringify(message), "utf8");
   if (body.length > MAX_FRAME_TO_EXTENSION) {
-    throw new Error(`frame of ${body.length} bytes exceeds the 1 MB limit to the extension`);
+    if (!parts) throw new Error(`frame of ${body.length} bytes exceeds the 1 MB limit to the extension`);
+    const frames: Buffer[] = [];
+    for (let at = 0; at < body.length; at += PART_BYTES) {
+      frames.push(encodeFrame({ type: "part", data: body.toString("base64", at, at + PART_BYTES), last: at + PART_BYTES >= body.length }));
+    }
+    return Buffer.concat(frames);
   }
   const header = Buffer.alloc(4);
   header.writeUInt32LE(body.length);
@@ -35,7 +45,7 @@ const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "
 /** Some room for the envelope of the message and for omittedTurns. */
 const TURNS_ROOM = MAX_FRAME_TO_EXTENSION - 1024;
 
-/** The note always reaches the page: a thread too long for one frame loses its oldest messages, and says how many. */
+/** For an extension that does not know the parts: a thread too long for one frame loses its oldest messages, and says how many. */
 export function fitThread(thread: Thread): Thread {
   const turns = thread.turns ?? [];
   if (turns.length === 0) return thread;
@@ -326,10 +336,11 @@ async function handle(
 /** Ends when the browser closes stdin. Returns the exit code. */
 export async function runHost(options: HostOptions): Promise<number> {
   const { input, output } = options;
+  let parts = false;
   const send = (raw: HostToExtension) => {
-    const message = "thread" in raw ? { ...raw, thread: fitThread(raw.thread) } : raw;
+    const message = "thread" in raw && !parts ? { ...raw, thread: fitThread(raw.thread) } : raw;
     try {
-      output.write(encodeFrame(message));
+      output.write(encodeFrame(message, parts));
     } catch (error) {
       output.write(encodeFrame({ type: "rejected", requestId: null, reason: (error as Error).message }));
     }
@@ -365,6 +376,7 @@ export async function runHost(options: HostOptions): Promise<number> {
             return;
           }
           const message = parsed.data as ExtensionToHost;
+          if (message.type === "ping" && message.parts) parts = true;
           if (message.type === "status") {
             // Slow (claude, reg, PowerShell): outside the queue, the notes go through in the meantime.
             const { requestId } = message;

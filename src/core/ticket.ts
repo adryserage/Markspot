@@ -28,13 +28,18 @@ export function parseTicket(text: string): Ticket | null {
   return { service: "linear", workspace, key, url: `https://linear.app/${workspace}/issue/${key}`, label: key };
 }
 
+/** GitHub refuses a comment over 65,536 characters. */
+const REPLY_ON_TICKET = 60_000;
+
 /**
  * The comment added to the ticket: who answered and the answer, without its secrets. All of it is in a block of
  * code, whose fence is longer than any in the text: no mention, link or image of the answer works there.
  */
 export function ticketComment(author: { kind: "user" | "agent"; name: string }, reply: string): string {
   // The person's own name on this computer is only "local".
-  const text = redactText(author.kind === "agent" ? `${author.name.replace(/\s+/g, " ")}: ${reply}` : reply);
+  const whole = redactText(author.kind === "agent" ? `${author.name.replace(/\s+/g, " ")}: ${reply}` : reply);
+  // A ticket that refuses it would never get the answer. The whole text stays in the note.
+  const text = whole.length > REPLY_ON_TICKET ? `${whole.slice(0, REPLY_ON_TICKET).replace(/[\uD800-\uDBFF]$/, "")}\n[…] The answer is too long for a comment: the rest is in the note.` : whole;
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
   const fence = "`".repeat(longest + 1);
   return `${fence}text\n${text}\n${fence}`;

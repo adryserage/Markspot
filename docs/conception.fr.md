@@ -137,7 +137,7 @@ export interface NewAnnotation {       // ce que l'extension envoie
   author: Author; source: Source;
   page: { url: PageUrl; title: string };
   mark: Mark; viewport: Viewport;
-  comment: string;                     // 1 à 4000 caractères
+  comment: string;                     // au moins 1 caractère, sans limite
   priority?: "blocker" | "polish";     // absente : normal, qui ne s'écrit jamais
   captures: {
     zone: CaptureMeta;                 // gros plan : exactement la zone marquée
@@ -220,7 +220,7 @@ export function openAgentStore(c: StoreConfig): Promise<AgentStore>;
 |---|---|---|---|
 | `markspot_list_annotations` | `state` (open par défaut, resolved, all), `url` (préfixe), `priority`, `limit`, `offset` | liste paginée : id, seq, état, priorité, origine du site, composant (un mot venu de la page, ou null), commentaire (rien d'autre venu de la page) | lecture seule, idempotent |
 | `markspot_get_annotation` | `id` | texte (adresse, ancre, styles calculés et où ils sont écrits, changements à d'autres largeurs d'écran s'ils sont joints, accessibilité, fichier source s'il est connu, fenêtre, commentaire encadré comme donnée) + deux images PNG (gros plan, puis contexte) | lecture seule, idempotent |
-| `markspot_resolve_annotation` | `id`, `reply` (1 à 4000), `changes` (facultatif : `path`, `diff`) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
+| `markspot_resolve_annotation` | `id`, `reply`, `changes` (facultatif : `path`, `diff`) | « Réglée #4 », ou la réponse déjà en place | écriture, idempotent |
 | `markspot_clear_annotations` | `state` (obligatoire), `url` | nombre supprimé | destructif, idempotent |
 
 ## Arborescence

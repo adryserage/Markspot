@@ -12,11 +12,10 @@ import { cleanStyleOrigins } from "./style-origin.ts";
 import * as z from "zod/v4";
 import type { AnnotationId, ScopeId } from "./model.ts";
 import { MAX_STROKES, sanitizeStrokes } from "./drawing.ts";
-import { ATTRIBUTES_MAX, ATTRIBUTE_NAME_MAX, COMMENT_MAX, PRIORITIES, STYLE_PROPS, VALUE_MAX } from "./model.ts";
+import { ATTRIBUTES_MAX, ATTRIBUTE_NAME_MAX, PRIORITIES, STYLE_PROPS, VALUE_MAX } from "./model.ts";
 import { AGENTS, WAKE_UPS } from "./protocol.ts";
 import { MASK_REASONS } from "./secrets.ts";
 
-export const REPLY_MAX = 4000;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
 /** Fingerprint of a project's folder (projectOf, src/store/dispatch.ts). */
@@ -100,7 +99,7 @@ export const NewAnnotationSchema = z.object({
     drawing: z.array(z.unknown()).max(MAX_STROKES).optional().transform((raw) => (raw ? sanitizeStrokes(raw) : undefined)),
   }),
   viewport: z.object({ width: finite, height: finite, devicePixelRatio: finite, scrollX: finite, scrollY: finite }).optional(),
-  comment: z.string().min(1).max(COMMENT_MAX),
+  comment: z.string().min(1),
   // An unknown priority never refuses the note: it reads as normal.
   priority: z.enum(PRIORITIES).optional().catch(undefined),
   captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }),
@@ -134,7 +133,7 @@ export const ResolutionSchema = z.object({
   annotationId: AnnotationIdSchema,
   resolvedAt: z.iso.datetime(),
   author: AuthorSchema,
-  reply: z.string().min(1).max(REPLY_MAX),
+  reply: z.string().min(1),
   // Malformed, they are dropped: the reply stays.
   changes: z
     .array(z.object({ path: PathSchema, op: z.enum(["created", "modified", "deleted"]), diff: z.string(), after: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional() }))
@@ -174,14 +173,14 @@ export const TurnSchema = z.object({
   n: z.number().int().positive().max(TURNS_MAX),
   at: z.iso.datetime(),
   author: AuthorSchema,
-  text: z.string().min(1).max(COMMENT_MAX),
+  text: z.string().min(1),
   captures: z.object({ zone: CaptureMetaSchema.optional(), context: CaptureMetaSchema.optional() }).optional(),
 });
 
 const Base64Schema = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/).max(40 * 1024 * 1024);
 
 export const ExtensionToHostSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("ping"), requestId: z.number().int() }),
+  z.object({ type: z.literal("ping"), requestId: z.number().int(), parts: z.boolean().optional() }),
   z.object({ type: z.literal("status"), requestId: z.number().int(), full: z.boolean() }),
   z.object({ type: z.literal("sync"), requestId: z.number().int() }),
   z.object({
@@ -196,7 +195,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     type: z.literal("edit"),
     requestId: z.number().int(),
     id: AnnotationIdSchema,
-    comment: z.string().min(1).max(COMMENT_MAX),
+    comment: z.string().min(1),
     priority: z.enum(PRIORITIES).optional(),
   }),
   z.object({
@@ -209,9 +208,9 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     type: z.literal("resolve"),
     requestId: z.number().int(),
     id: AnnotationIdSchema,
-    reply: z.string().min(1).max(REPLY_MAX),
+    reply: z.string().min(1),
   }),
-  z.object({ type: z.literal("undo"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime(), comment: z.string().min(1).max(COMMENT_MAX) }),
+  z.object({ type: z.literal("undo"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime(), comment: z.string().min(1) }),
   z.object({ type: z.literal("reopen"), requestId: z.number().int(), id: AnnotationIdSchema, resolvedAt: z.iso.datetime() }),
   z
     .object({
@@ -220,7 +219,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
       id: AnnotationIdSchema,
       turnId: UlidSchema,
       resolvedAt: z.iso.datetime(),
-      text: z.string().min(1).max(COMMENT_MAX),
+      text: z.string().min(1),
       captures: z.object({ zone: CaptureMetaSchema, context: CaptureMetaSchema }).optional(),
       pngs: z.object({ zone: Base64Schema, context: Base64Schema }).optional(),
     })

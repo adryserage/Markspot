@@ -194,8 +194,20 @@ function flushOutbox(): Promise<void> {
       const pngs = await outboxPngs(note.id);
       if (!pngs) continue;
       const { schemaVersion: _version, seq: _seq, ...annotation } = note;
-      const reply = await host.request({ type: "create", annotation, pngs }, CREATE_TIMEOUT_MS).catch(() => null);
-      if (reply?.type !== "created" || turn !== hostTurn) return; // host gone or note refused: we will try again
+      // Before the note: an older host refuses a long resolution, whatever the note, and would keep the note open without it.
+      const long = (await queuedResolutions()).get(note.id)?.reply ?? "";
+      const first = long.length > 4000 ? await host.request({ type: "resolve", id: note.id, reply: long }).catch(() => null) : undefined;
+      if (first === null || turn !== hostTurn) return;
+      const refused = first?.type === "rejected" && first.reason === "invalid message";
+      const reply = refused ? first : await host.request({ type: "create", annotation, pngs }, CREATE_TIMEOUT_MS).catch(() => null);
+      if (turn !== hostTurn) return;
+      // The note stays queued with its long text, says so, and does not hold back the others.
+      if (reply?.type === "rejected" && reply.reason === "invalid message") {
+        await ready;
+        broadcast({ type: "notice", text: t("worker.noteTooNew", { seq: note.seq }) }, note.page.url);
+        continue;
+      }
+      if (reply?.type !== "created") return; // host gone or note refused: we will try again
       let thread = reply.thread;
       // Resolved by hand while it was queued: the resolution goes too.
       const queuedResolution = (await queuedResolutions()).get(note.id);
@@ -521,7 +533,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         page: { url: redactUrl(request.url), title: maskSecrets(request.title).slice(0, 300) },
         mark: strokes.length > 0 ? { ...mark, drawing: strokes } : mark,
         viewport: request.viewport,
-        comment: request.comment.slice(0, 4000),
+        comment: request.comment,
         ...priorityField(request.priority),
         captures: capture.meta,
         ...(events.length > 0 ? { events } : {}),
@@ -532,7 +544,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       return { ok: true, type: "saved", note };
     }
     case "edit": {
-      const queued = await afterFlush(() => editQueued(request.id, request.comment.slice(0, 4000), request.priority));
+      const queued = await afterFlush(() => editQueued(request.id, request.comment, request.priority));
       if (queued === "resolved") return { ok: false, error: t("worker.reopenFirst") };
       // The copied text is no longer the note's text: the note is to be handled again.
       if (queued) {
@@ -541,9 +553,9 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         broadcast({ type: "note", note }, queued.page.url);
         return { ok: true, type: "edited", note };
       }
-      const reply = await host.request({ type: "edit", id: request.id, comment: request.comment.slice(0, 4000), priority: request.priority });
+      const reply = await host.request({ type: "edit", id: request.id, comment: request.comment, priority: request.priority });
       if (reply.type !== "edited") {
-        return { ok: false, error: t(reply.type === "rejected" && reply.reason === "note already resolved" ? "worker.alreadyResolved" : "worker.refused") };
+        return { ok: false, error: t(reply.type !== "rejected" ? "worker.refused" : reply.reason === "note already resolved" ? "worker.alreadyResolved" : reply.reason === "invalid message" ? "worker.refusedUpdate" : "worker.refused") };
       }
       await forgetCopied([request.id]);
       threads.set(reply.thread.annotation.id, reply.thread);
@@ -559,7 +571,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
     }
     case "resolve": {
       // Written in the language chosen at the time the note is resolved.
-      const reply = request.reply.trim().slice(0, 4000) || t("worker.resolvedByHand");
+      const reply = request.reply.trim() || t("worker.resolvedByHand");
       const resolution: Resolution = {
         schemaVersion: 1,
         annotationId: request.id,
@@ -571,7 +583,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         return { ok: true, type: "state", note: await queuedView(request.id) };
       }
       const answer = await host.request({ type: "resolve", id: request.id, reply });
-      if (answer.type !== "resolved") return { ok: false, error: t("worker.noteNotFound") };
+      if (answer.type !== "resolved") return { ok: false, error: t(answer.type === "rejected" && answer.reason === "invalid message" ? "worker.refusedUpdate" : "worker.noteNotFound") };
       threads.set(answer.thread.annotation.id, answer.thread);
       broadcast({ type: "note", note: hostView(answer.thread) }, answer.thread.annotation.page.url);
       return { ok: true, type: "state", note: hostView(answer.thread) };
@@ -601,7 +613,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
           id: request.id,
           turnId: request.turnId,
           resolvedAt: request.resolvedAt,
-          text: request.text.slice(0, 4000),
+          text: request.text,
           ...(capture ? { captures: capture.meta, pngs: capture.png } : {}),
         },
         CREATE_TIMEOUT_MS,

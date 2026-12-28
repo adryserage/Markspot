@@ -35,7 +35,7 @@ const CUSTOM = HTML.replace("<script>", `<script>
 const held: ServerResponse[] = [];
 const INVALID = '{"error":"validation","field":"email","message":"already used"}';
 const REFUSED = '{"error":"refused","password":"reply-body-secret"}';
-const LONG = JSON.stringify({ error: "é".repeat(500_000) });
+const LONG = JSON.stringify({ error: "é".repeat(600_000) });
 /** When the connection of each response without end was closed, by its query. */
 const closed = new Map<string, number>();
 const server = createServer((request, response) => {
@@ -117,7 +117,7 @@ async function excerptBox(dom: CDPSession, act = ""): Promise<{ checked: boolean
   const { result } = (await dom.send("Runtime.callFunctionOn", { objectId: object.objectId, returnByValue: true, functionDeclaration: `function () { ${act}; return { checked: this.checked, disabled: this.disabled }; }` })) as { result: { value: { checked: boolean; disabled: boolean } } };
   return result.value;
 }
-const EXCERPT_LABEL = "Also attach the start of the failed responses";
+const EXCERPT_LABEL = "Also attach the failed responses";
 const clickExcerpts = (page: Page, dom: CDPSession) => click(page, dom, (n, text) => n.nodeName === "LABEL" && text === EXCERPT_LABEL, "the choice of the excerpts");
 /** Types the comment, saves, and gives the events of the note in the notes folder. */
 async function save(page: Page, dom: CDPSession, comment: string): Promise<PageEvent[] | undefined> {

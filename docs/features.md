@@ -57,18 +57,18 @@ Once annotation mode has been on in a page, Markspot keeps the last 50 console e
 
 The "New note" box shows the count, for example "2 errors, 1 failed request". Click it to unfold the list, and "Remove" to take a line out. "Attach to the note" is checked by default on `localhost` and unchecked elsewhere. What happened before you turned Markspot on is not in the list, and the box says so.
 
-"Also attach the start of the failed responses" is a separate choice, unchecked each time the box opens, on `localhost` too. It shows when the list has a request with a 4xx or 5xx status. Check it, and Markspot reads the responses of the last 5 such requests and shows the start of each one under its request, 1,000 characters at most: often the server's own error message. "Remove excerpt" takes one out and leaves its request in the note. Unchecked, no response text is read. Secrets are masked before the cut, but Markspot cannot recognize them all: read the excerpts before you save.
+"Also attach the failed responses" is a separate choice, unchecked each time the box opens, on `localhost` too. It shows when the list has a request with a 4xx or 5xx status. Check it, and Markspot reads the responses of the last 5 such requests and shows each one whole under its request: often the server's own error message. "Remove excerpt" takes one out and leaves its request in the note. Unchecked, no response text is read. Secrets are masked first, but Markspot cannot recognize them all: read the excerpts before you save.
 
 Some responses have no excerpt:
 
-- any type other than plain text and JSON. HTML pages are left out: their first 1,000 characters are mostly markup, and their hidden fields can hold tokens;
-- a response over 64 KB, or one that has not ended;
+- any type other than plain text and JSON. HTML pages are left out: they are mostly markup, and their hidden fields can hold tokens;
+- a response over 1 MB, because masking its secrets would hold the browser up for too long, or one that has not ended;
 - a response to `fetch` more than 5 minutes old, or sooner when the browser does not tell Markspot that it ended;
 - those of `fetch` when the site had replaced it, or a browser function needed to read a response, before you turned Markspot on;
 - all of them when the site had replaced `Object.freeze` or `Object.defineProperty`, for example, before you turned Markspot on: Markspot uses these functions so that the page cannot start the reading itself;
 - an `XMLHttpRequest` whose `responseType` is neither empty nor `text`.
 
-A request keeps its method, address, status and duration, and the start of its response if you ask for it. What the page sends and the headers are never kept. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. When the site had replaced `fetch` before you turned Markspot on (a monitoring tool, a mock), a `no-cors` request to another site, or a request sent with `redirect: "manual"`, that gets no response is not listed either, because the browser does not tell it apart from a reply that the page may not read. On such a site, requests to the same address started in the same instant show the method `UNKNOWN`, and a request started before you turned Markspot on is not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
+A request keeps its method, address, status and duration, and its response if you ask for it. What the page sends and the headers are never kept. An object written to the console keeps only its type, and an error its name, message and first stack lines. Requests that the page cancels, warnings, frames, and images or scripts that do not load are not listed. When the site had replaced `fetch` before you turned Markspot on (a monitoring tool, a mock), a `no-cors` request to another site, or a request sent with `redirect: "manual"`, that gets no response is not listed either, because the browser does not tell it apart from a reply that the page may not read. On such a site, requests to the same address started in the same instant show the method `UNKNOWN`, and a request started before you turned Markspot on is not listed. Stack lines are those of the code the browser received: without a source map, they can differ from your source file.
 
 ### Attaching other screen sizes
 

@@ -121,6 +121,19 @@ test("the note's file holds the attached events, without a header or a body, and
   }
 });
 
+test("a long excerpt is whole in a signed note, and left out of a note changed by someone else", async () => {
+  const cfg = await config();
+  const excerpt = "word ".repeat(100_000).trim();
+  const note = NewAnnotationSchema.parse({ ...newAnnotation(), events: [{ kind: "request", method: "GET", url: "http://localhost:3000/", status: 500, ms: 1, excerpt }] }) as unknown as NewAnnotation;
+  const store = await openHostStore(cfg);
+  await store.create(note, pngs);
+  const kept = async () => (await store.get(note.id))!.annotation.events![0] as { excerpt?: string };
+  assert.ok((await kept()).excerpt === excerpt);
+  const path = join(cfg.dataDir, "local", note.id, "annotation.json");
+  await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, "utf8")), comment: "changed" }));
+  assert.equal((await kept()).excerpt, "[left out: too long for a note that is not signed]");
+});
+
 test("clear removes matching notes once", async () => {
   const cfg = await config();
   const host = await openHostStore(cfg);

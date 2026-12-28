@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pageKeyOf, redactAttribute, redactUrl } from "../../src/core/model.ts";
-import { fieldReason, findJoinedSecrets, findSecrets, maskPath, maskSecrets } from "../../src/core/secrets.ts";
+import { cleanPageEvents } from "../../src/core/page-events.ts";
+import { fieldReason, findJoinedSecrets, findSecrets, maskJsonBody, maskPath, maskSecrets } from "../../src/core/secrets.ts";
 
 // Assembled here: written in one piece, the repositories' secret checks would take them for real ones.
 const JWT = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJl"].join(".");
@@ -89,4 +90,39 @@ test("a private key is masked to its end, and a lone header does not swallow the
   assert.equal(maskSecrets(`a ${dash}BEGIN PRIVATE KEY${dash}\n${body}\n${dash}END PRIVATE KEY${dash} b`), "a [masqué] b");
   assert.equal(maskSecrets(`${dash}BEGIN RSA PRIVATE KEY${dash}\n${body}\n${body}`), "[masqué]");
   assert.equal(maskSecrets(`${dash}BEGIN PRIVATE KEY${dash} is the first line.`), "[masqué] is the first line.");
+});
+
+/** The start of a failed response, as the note keeps it. */
+const excerptOf = (excerpt: string) => (cleanPageEvents([{ kind: "request", method: "GET", url: "http://a.test/", status: 422, ms: 1, excerpt }])[0] as { excerpt?: string }).excerpt!;
+
+test("a response that tells a secret in a sentence, a tag, a dump, a list or a card loses it", () => {
+  const sentences = [
+    "Invalid API key provided: horse123", "Invalid API key provided: horse123. See the docs", "Incorrect API key provided: sk_test_****horse", "Incorrect API key horse123 supplied", "password horse123 is too short", "The password 'horse123' is too common",
+    "token horse123horse123 has expired", "Mot de passe horse123 est trop court", "Invalid API key provided: horsehorsehorsehorse", "Invalid API key provided: ho/rse123", "<password>horse</password>", "<ns:Password type=\"x\">a horse</ns:Password>", "<password><![CDATA[a<horse]]></password>",
+    'array(1) {\n  ["password"]=>\n  string(8) "horse123"\n}', 'array(1) { ["token"]=> string(8) "hor"se12" }', 'object(User)#1 (1) {\n  ["password":protected]=>\n  string(5) "horse"\n}', '["password":"App\\User":private]=>\n  string(5) "horse"', 'array(1) {\n  ["tokens"]=>\n  array(1) {\n    [0]=>\n    string(5) "horse"\n  }\n}',
+    "STRIPE_KEY=horse", "iban: horse", '["authorization","Basic horse"]', '{"card":{"number":"4242 4242 4242 4242"}}',
+  ];
+  const raws = [
+    '[["Authorization", "Basic horse"],["accept","kept"]]', '["accept","kept","authorization","Bearer horse"]', '["cookie","a=horse; b=horse"]', '["proxy-authorization","Custom horse123"]', "[('authorization', 'Basic horse')]",
+    '{"card":{"brand":"kept","number":"4242-4242-4242-4242"}}', '{"credit_card":{"number":4242424242424242,"a":"kept"}}', '{"iban":"FR76 horse"}', '{"userIban":"horse"}', '{"STRIPE_KEY":"horse"}', '{"name":"STRIPE_KEY","value":"horse"}',
+  ];
+  for (const text of [...sentences, ...sentences.flatMap((one) => [JSON.stringify({ message: one, n: 1 }), JSON.stringify({ a: JSON.stringify({ b: one }) }), JSON.stringify({ message: one, n: 1 }).replaceAll("/", "\\/"), JSON.stringify({ message: one }).slice(0, -2)]), ...raws, ...raws.map((raw) => JSON.stringify({ data: raw }))]) {
+    const once = excerptOf(text);
+    assert.ok(once.includes("masqu") && !/horse|4242/.test(once), `${text} -> ${once}`);
+    assert.equal(once.includes("kept"), text.includes("kept"), once);
+    assert.equal(excerptOf(once), once, "masking twice changes nothing");
+  }
+  assert.equal(excerptOf('{"error":"Invalid API key provided: horse123.\\nSee docs"}'), '{"error":"Invalid API key provided: [masqué].\\nSee docs"}');
+  assert.equal(excerptOf("password horse123 is too short"), "password [masqué] is too short");
+  assert.equal(excerptOf("<a><password>horse</password><b>1</b></a>"), "<a><password>[masqué]</password><b>1</b></a>");
+  assert.equal(excerptOf('["authorization","Basic horse"]'), '["authorization","[masqué]"]');
+  assert.doesNotThrow(() => JSON.parse(maskJsonBody('{"a":"Invalid API key provided: ","b1":"<password>","c":"</password>","d":"password a1 ","e":" is"}')));
+});
+
+test("the ordinary messages of a response stay whole", () => {
+  for (const same of [
+    "The password is too short", "password reset is disabled", "password confirmation is missing", "No token provided: unauthorized", "Invalid API key provided", "the API key is invalid", "token expired", "Unexpected token '<' is not valid", "password must have 8 characters", "secret v2 is deprecated",
+    "Use the <password> element", "<label>Password</label>", '{"required":["password","email"]}', '{"allowed":["authorization","x-b3-traceid"]}', '["authorization","is required"]', '["cookie","accept"]',
+    '{"card":{"number":3,"title":"Prices"}}', '{"order":{"number":"4242424242424242"}}', '{"code":"DUPLICATE_KEY"}', "DUPLICATE_KEY: row 12", "PRIMARY_KEY=id", "CACHE_KEY=home", '{"SORT_KEY":"name"}', '{"key":"value"}', "keyboard_key=a", 'array(1) {\n  ["name"]=>\n  string(5) "horse"\n}',
+  ]) assert.equal(excerptOf(same), same);
 });
