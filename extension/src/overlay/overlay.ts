@@ -38,6 +38,9 @@ const FONT_FAMILY = "Markspot Atkinson";
 
 const UNDO_TEXT = { open: "overlay.undoAsked", done: "overlay.undone", refused: "overlay.notUndone" } as const;
 const CHECK_LABEL = { changed: "check.changed", same: "check.same", missing: "check.missing" } as const;
+/** A single-page app draws its new page after the address changes: the checks wait, then follow what it draws. */
+const SETTLE_MS = 300;
+const SETTLE_LIMIT_MS = 5000;
 
 /** Who resolved the note, by its id: the name in the file is not signed. */
 const agentName = ({ author }: Resolution): string => (author.id === "codex" ? AGENT_NAMES.codex : "Claude");
@@ -156,6 +159,8 @@ class Overlay {
   #showCheck: (() => void) | null = null;
   /** What the page showed of each fix, by note id. In memory only: read again from the page. */
   #checks = new Map<string, { resolvedAt: string; check: Check }>();
+  /** Stops the checks that follow a change of page without a reload. */
+  #settling: AbortController | null = null;
   /** The capture "before" shown over the page: follows its element, and leaves with the card. */
   #compared: { place: () => void; remove: () => void } | null = null;
   /** The captures "after" in progress: one at a time. */
@@ -299,9 +304,11 @@ class Overlay {
       if (this.#cardNote) this.#closePanel();
       this.#review.stop(); // its results are those of the page before
       this.#setSite(this.#site);
+      this.#checkSettling();
     });
     // The page leaves, or goes to the browser's memory: the recording goes on in the next one.
     addEventListener("pagehide", () => {
+      this.#settling?.abort();
       if (!this.#endRecording()) return;
       this.#bar.hidden = true;
       this.#mode = "idle";
@@ -310,6 +317,7 @@ class Overlay {
       if (!e.persisted) return;
       this.#port?.disconnect(); // Chrome closed it when the page left
       this.#port = null;
+      this.#checkSettling(); // stopped when the page left
       void this.resume();
     });
     // Fallback if the port is closed (service worker asleep): the saved choice changes here too.
@@ -419,6 +427,7 @@ class Overlay {
 
   /** Leaves the page to the person: only the bar of a recording stays. */
   #hide(mode: "idle" | "recording"): void {
+    this.#settling?.abort();
     this.#discardDraft();
     this.#closePanel();
     this.#mode = mode;
@@ -468,6 +477,7 @@ class Overlay {
     const reply = await ask({ type: "stopSteps", steps });
     this.#steps = cleanSteps(reply.ok && reply.type === "steps" ? reply.steps : steps);
     await this.#start();
+    this.#checkSettling(); // the app may still draw a page opened during the recording
     const count = this.#steps.length;
     this.#showBar(() => t(full ? "overlay.stepsFull" : "overlay.stepsRecorded", { count }), true);
   }
@@ -758,7 +768,10 @@ class Overlay {
   #check(notes: NoteView[]): void {
     for (const note of notes) {
       const { annotation, resolution } = note;
-      if (!canCheck(note, performance.timeOrigin)) continue;
+      if (!canCheck(note, this.#site, performance.timeOrigin)) {
+        this.#checks.delete(annotation.id);
+        continue;
+      }
       let found: NodeListOf<Element> | null = null;
       try {
         found = document.querySelectorAll(annotation.mark.anchor.selector);
@@ -766,7 +779,9 @@ class Overlay {
         // a selector the page cannot read finds nothing
       }
       const seen = found?.length === 1 ? readElement(found[0]!) : null;
-      this.#checks.set(annotation.id, { resolvedAt: resolution!.resolvedAt, check: compareElement(annotation, seen, currentViewport()) });
+      const check = compareElement(annotation, seen, currentViewport());
+      if (check) this.#checks.set(annotation.id, { resolvedAt: resolution!.resolvedAt, check });
+      else this.#checks.delete(annotation.id);
     }
   }
 
@@ -777,10 +792,42 @@ class Overlay {
     this.#showCheck?.();
   }
 
-  /** Nothing for a note reopened or fixed again since. */
-  #checkOf({ annotation, resolution }: NoteView): Check | null {
-    const known = this.#checks.get(annotation.id);
-    return known && known.resolvedAt === resolution?.resolvedAt ? known.check : null;
+  /** Checks the notes of a page opened without a reload, while the app draws it: nothing says when it is done. Not while the pins are hidden. */
+  #checkSettling(): void {
+    this.#settling?.abort();
+    if (this.#mode === "idle" || this.#mode === "recording") return;
+    const { signal } = (this.#settling = new AbortController());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = () => {
+      timer = undefined;
+      const before = JSON.stringify([...this.#checks]);
+      this.#check(this.#notes);
+      // Pins drawn again for nothing would lose the click or the focus they have.
+      if (JSON.stringify([...this.#checks]) !== before) this.#checkPins();
+    };
+    const plan = () => void (timer ??= setTimeout(read, SETTLE_MS));
+    const observer = new MutationObserver((records) => {
+      if (records.some(({ target }) => target !== this.#host)) plan();
+    });
+    observer.observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      clearTimeout(end);
+    };
+    // One last time: a transition ends without changing the document.
+    const end = setTimeout(() => {
+      stop();
+      read();
+    }, SETTLE_LIMIT_MS);
+    signal.addEventListener("abort", stop);
+    plan();
+  }
+
+  /** Nothing for a note reopened, fixed again or undone since. */
+  #checkOf(note: NoteView): Check | null {
+    const known = this.#checks.get(note.annotation.id);
+    return known && known.resolvedAt === note.resolution?.resolvedAt && canCheck(note, this.#site, performance.timeOrigin) ? known.check : null;
   }
 
   /** The values come from the page: text only. */
@@ -1084,7 +1131,10 @@ class Overlay {
     const card = this.#cardNote;
     const fresh = card && this.#site.find((n) => n.annotation.id === card.annotation.id);
     if (fresh && !this.#cardCancel && (fresh.resolution?.resolvedAt !== card.resolution?.resolvedAt || fresh.annotation.comment !== card.annotation.comment)) void this.#openCard(fresh);
-    else this.#showUndo?.();
+    else {
+      this.#showUndo?.();
+      this.#showCheck?.();
+    }
   }
 
   #anchorOf({ anchor }: Mark): Element | null {
@@ -1628,16 +1678,16 @@ class Overlay {
       });
     }
     // Whether the fix shows on the page: a result in the head, the differences under the answer, next to "Reply".
-    const checkBox = this.#checkOf(note) ? el("div", "card-check") : null;
+    const checkBox = canCheck(note, this.#site, performance.timeOrigin) ? el("div", "card-check") : null;
     const checkTag = el("span", "");
     const checked = el("div", "");
     checked.setAttribute("aria-live", "polite");
     const showCheck = () => {
       const check = this.#checkOf(note);
-      if (!check) return;
-      checkTag.className = `check-tag check-${check.result}`;
-      checkTag.textContent = t(CHECK_LABEL[check.result]);
-      checked.replaceChildren(...this.#checkView(check, resolution!));
+      checkTag.hidden = !check;
+      checkTag.className = check ? `check-tag check-${check.result}` : "";
+      checkTag.textContent = check ? t(CHECK_LABEL[check.result]) : "";
+      checked.replaceChildren(...(check ? this.#checkView(check, resolution!) : []));
     };
     if (checkBox) {
       showCheck();
