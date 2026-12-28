@@ -1281,10 +1281,21 @@ class Overlay {
     if (this.#following) return;
     const { signal } = (this.#following = new AbortController());
     const move = () => this.#schedule();
-    const changes = new MutationObserver(move);
-    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
     const size = new ResizeObserver(move);
-    if (document.body) size.observe(document.body); // an SVG document has none
+    let body: HTMLElement | null = null;
+    // A page can replace its body, or not have one yet; an SVG document never has one.
+    const watchBody = () => {
+      if (document.body === body) return;
+      size.disconnect();
+      body = document.body;
+      if (body) size.observe(body);
+    };
+    watchBody();
+    const changes = new MutationObserver(() => {
+      watchBody();
+      move();
+    });
+    changes.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
     // In a body of a fixed height, only its end tells where a movement stopped.
     for (const type of ["transitionend", "animationend"]) document.addEventListener(type, move, { capture: true, passive: true, signal });
     signal.addEventListener("abort", () => {
