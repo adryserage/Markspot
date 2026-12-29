@@ -9,7 +9,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
+import { assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const { url, server } = await serveFixtures();
@@ -25,8 +25,7 @@ const clipboard = () => page!.evaluate(() => navigator.clipboard.readText());
 async function openNote(selector: string): Promise<void> {
   const box = (await page!.locator(selector).boundingBox())!;
   await page!.mouse.click(box.x + 10, box.y + box.height / 2);
-  await until(async () => (await flat(dom)).some((n) => button("Enregistrer la note")(n, textOf(n))));
-  await page!.waitForTimeout(400);
+  await assertTyping(page!, `the field for ${selector} is ready`);
 }
 const states = async (dom: CDPSession) => (await flat(dom)).filter((n) => classes(n).includes("state")).map(textOf);
 const cls = (name: string) => (n: FlatNode) => n.nodeName === "BUTTON" && classes(n).includes(name);
