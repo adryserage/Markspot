@@ -1137,9 +1137,21 @@ class Overlay {
   // -------------------------------------------------------------- pins
 
   async #refresh(): Promise<void> {
-    const [reply, kept] = await Promise.all([ask({ type: "list" }), ask({ type: "tracker" })]);
-    if (kept.ok && kept.type === "tracker") this.#setTracker(kept.tracker ?? "");
+    const tracker = ask({ type: "tracker" });
+    // The list is shown as soon as it comes: later, it would undo a note pushed meanwhile.
+    const reply = await ask({ type: "list" });
     if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
+    const kept = await tracker;
+    if (kept.ok && kept.type === "tracker") this.#setTracker(kept.tracker ?? "");
+  }
+
+  /** The service worker has read the whole list again: changes made while the connection was cut show here. */
+  async #reread(): Promise<void> {
+    if (this.#mode === "idle" || this.#mode === "recording") return; // #start reads the list
+    await this.#refresh();
+    const card = this.#cardNote?.annotation.id;
+    if (card && !this.#site.some((n) => n.annotation.id === card)) this.#closePanel();
+    for (const note of this.#notes) this.#checkHeard(note);
   }
 
   /** Keeps the notes of the site, and picks out those of the open page. */
@@ -1189,14 +1201,16 @@ class Overlay {
         this.#checkHeard(push.note);
       }
       else if (push.type === "removed") this.#remove([push.id]);
+      else if (push.type === "refresh") void this.#reread();
       else if (push.type === "lang") this.#applyLang(push.lang);
       else this.#menu.notify(push.text);
     });
     port.onDisconnect.addListener(() => {
       if (this.#port !== port) return;
       this.#port = null;
-      // The service worker restarted: without a port, it would not know that the page changes.
-      if (this.#recorder && chrome.runtime?.id) this.#listen();
+      // The service worker stopped: without a port, the page would miss the changes, and the worker the end of a recording.
+      // Not while Markspot is closed on the page: connecting wakes the worker up.
+      if (this.#mode !== "idle" && chrome.runtime?.id) this.#listen();
     });
   }
 

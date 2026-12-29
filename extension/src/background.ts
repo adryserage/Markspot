@@ -240,23 +240,37 @@ function flushOutbox(): Promise<void> {
   });
 }
 
-/** The notes the pages may still show since the last whole sync. Kept through a sync that was cut. */
-const shown = new Map<AnnotationId, string>();
+const SYNC_TIMEOUT_MS = 15_000;
+/** The whole list was read since the last connection: a page that opens its port can ask for it. */
+let listed = false;
+/** Changes with each connection and each computer: the sync asked before stops. */
+let connection = 0;
 
 host.onConnected(async () => {
+  const own = ++connection;
   const synced = threadsSync.expect();
-  for (const [id, { annotation }] of threads) shown.set(id, annotation.page.url);
+  listed = false;
   threads.clear();
-  const reply = await host.request({ type: "sync" }).catch(() => null);
-  synced();
-  if (reply?.type === "synced") {
-    // Removed while the connection was cut: no push said so.
-    for (const [id, url] of shown) if (!threads.has(id)) broadcast({ type: "removed", id }, url);
-    shown.clear();
-    // The notes removed or reopened while this browser was closed.
-    await keepAfter(resolutionsByClaude());
+  // Twice as long each time: a reply that comes after its timeout is ignored, and a slow share needs more than the first one.
+  for (let wait = SYNC_TIMEOUT_MS; !listed; wait *= 2) {
+    const reply = await host.request({ type: "sync" }, wait).catch(() => null);
+    if (own !== connection) return;
+    synced();
+    if (reply?.type === "synced") {
+      listed = true;
+      // Removed or resolved while the connection was cut, or this worker stopped: no push said so.
+      broadcastAll({ type: "refresh" });
+      // The notes removed or reopened while this browser was closed.
+      await keepAfter(resolutionsByClaude());
+      await flushOutbox();
+    } else {
+      void flushOutbox(); // the queue does not wait for the list
+      // Refused, so answered at once: asking again without a pause would never stop.
+      if (reply) await new Promise((resolve) => setTimeout(resolve, wait));
+      // A request would open the port again, before its delay.
+      if (own !== connection || !host.connected) return;
+    }
   }
-  await flushOutbox();
 });
 // Without a local program, the first Alt+C does not wait for a sync that never comes.
 host.onUnreachable(() => threadsSync.done());
@@ -267,11 +281,11 @@ const resolutionsByClaude = () => [...threads.values()].flatMap(({ resolution })
 async function changeHost(url: string | null): Promise<void> {
   remote = url;
   hostTurn++;
-  for (const [id, { annotation }] of threads) shown.set(id, annotation.page.url);
-  for (const [id, url] of shown) broadcast({ type: "removed", id }, url);
-  shown.clear();
+  connection++;
+  listed = false;
   threads.clear();
   threadsSync.expect();
+  broadcastAll({ type: "refresh" });
   await host.use(url ? remotePort(url) : localPort);
 }
 
@@ -336,9 +350,11 @@ async function queuedView(id: AnnotationId): Promise<NoteView> {
 }
 
 async function notesForSite(url: string): Promise<NoteView[]> {
-  const fromHost = [...threads.values()].filter((t) => sameSite(t.annotation.page.url, url)).map(hostView);
   const resolutions = await queuedResolutions();
-  const queued = (await allAnnotations())
+  const annotations = await allAnnotations();
+  // Read after the queue: a note that leaves it meanwhile is already in threads.
+  const fromHost = [...threads.values()].filter((t) => sameSite(t.annotation.page.url, url)).map(hostView);
+  const queued = annotations
     .filter((a) => sameSite(a.page.url, url) && !threads.has(a.id))
     .map((annotation) => outboxView(annotation, resolutions.get(annotation.id) ?? null));
   return [...fromHost, ...queued].sort((a, b) => a.annotation.seq - b.annotation.seq);
@@ -465,6 +481,8 @@ chrome.action.onClicked.addListener(injectOverlay);
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== OVERLAY_PORT) return;
   overlays.add(port);
+  // Opened again after the sync: the page may have missed what it changed.
+  if (listed) port.postMessage({ type: "refresh" } satisfies OverlayPush);
   port.onDisconnect.addListener(() => {
     overlays.delete(port);
     const tabId = port.sender?.tab?.id;

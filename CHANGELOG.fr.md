@@ -30,6 +30,7 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 
 ### Corrections
 
+- Après une coupure de plus d'une minute, ou quand la liste des notes tardait à venir, la page ouverte gardait la pastille d'une note supprimée et ne montrait pas une note réglée entre-temps. Elle se met maintenant à jour toute seule. ([#208](https://github.com/adryserage/Markspot/issues/208))
 - Une note supprimée pendant que la connexion au programme local ou à un autre ordinateur était coupée gardait sa pastille sur les pages ouvertes. ([#207](https://github.com/adryserage/Markspot/issues/207))
 - Une adresse avec une très longue suite de barres obliques pouvait bloquer la page et l'extension. ([#207](https://github.com/adryserage/Markspot/issues/207))
 - « Copier le résumé pour une PR » pouvait figer la page plusieurs secondes sur une note avec une très longue suite d'espaces ou d'accents graves. ([#202](https://github.com/adryserage/Markspot/issues/202))
