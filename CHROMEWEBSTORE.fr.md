@@ -138,6 +138,7 @@ markspot install
 Avec Codex CLI, lance : markspot install --agent codex
 Il faut Node.js 20 ou plus récent, et Claude Code ou Codex. Une page d'installation s'ouvre avec l'extension et vérifie chaque étape.
 
+Site et guides : https://adryserage.github.io/Markspot/fr/
 Code ouvert sous licence Apache 2.0. Code source, documentation et signalement de bogues : https://github.com/adryserage/Markspot
 Les nouveautés de chaque version : https://github.com/adryserage/Markspot/releases
 
@@ -221,5 +222,5 @@ Certifications, toutes cochées : les données ne sont pas vendues ; elles ne se
 
 - Éditeur et adresse de contact : à choisir au moment de créer le compte développeur. L'adresse est publique sur la fiche et reçoit les avis de Google.
 - Assistance : `https://github.com/adryserage/Markspot/issues`
-- Site : `https://github.com/adryserage/Markspot`
+- Site : `https://adryserage.github.io/Markspot/`
 - Visibilité : publique, toutes les régions.

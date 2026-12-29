@@ -4,7 +4,7 @@
 import { escape, type Context } from "./build.ts";
 
 const REPO = "https://github.com/adryserage/Markspot";
-const STORE = "https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie";
+export const STORE = "https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie";
 
 /** Who made Markspot, with a link to their site in the language of the page. */
 export const author = ({ t }: Pick<Context, "t">) =>
