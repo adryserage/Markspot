@@ -1174,10 +1174,10 @@ test("a note swapped for a link to another note while a reply waits gets nothing
   const file = join(dir, "turns", "2.json");
   await writeFile(file, (await readFile(file, "utf8")).slice(0, 50));
   const before = (await readdir(join(other.dir, "turns"))).sort();
-  // Swapped between the look at the note and the look at its turns/, it is another folder that is seen: refused too.
-  const waiting = assert.rejects(host.reply(id, mine), /not (a|the same) folder/);
+  // Refused in one of three ways: read between the two steps of a swap, the note is only missing, and nothing is written either.
+  const refused = (why: RegExp) => host.reply(id, mine).then(({ kind }) => assert.equal(kind, "not_found"), (error: Error) => assert.match(error.message, why));
+  const waiting = refused(/not (a|the same) folder/);
   await new Promise((r) => setTimeout(r, 250));
-  // At once: read between the two steps, the note is only missing, and the reply ends without an error.
   renameSync(dir, `${dir}-aside`);
   symlinkSync(other.dir, dir);
   await waiting;
@@ -1187,7 +1187,7 @@ test("a note swapped for a link to another note while a reply waits gets nothing
   await rename(`${dir}-aside`, dir);
   const copy = join(cfg.dataDir, "copy");
   await cp(join(other.dir, "turns"), copy, { recursive: true });
-  const swapped = assert.rejects(host.reply(id, mine), /not the same folder/);
+  const swapped = refused(/not the same folder/);
   await new Promise((r) => setTimeout(r, 250));
   renameSync(join(dir, "turns"), join(cfg.dataDir, "aside"));
   renameSync(copy, join(dir, "turns"));

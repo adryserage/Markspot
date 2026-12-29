@@ -25,9 +25,14 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 ### Changements
 
 - Plus aucune limite de longueur pour un commentaire, une réponse ou un message, pour toi comme pour Claude : ils s'arrêtaient à 4 000 caractères, parfois sans le dire. Une très longue note arrive à Claude en plusieurs parties, et un long fil s'affiche entier dans sa fiche. Mets Markspot à jour sur chaque ordinateur qui partage ton dossier de notes : une ancienne version ne montre pas une note dont le commentaire dépasse 4 000 caractères. ([#181](https://github.com/adryserage/Markspot/issues/181))
+- Les secrets connus sont masqués plus vite : une réponse en échec de 1 Mo prend moins d'une seconde au lieu de cinq environ. ([#202](https://github.com/adryserage/Markspot/issues/202))
 
 ### Corrections
 
+- « Copier le résumé pour une PR » pouvait figer la page plusieurs secondes sur une note avec une très longue suite d'espaces, de points ou d'accents graves. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- Un programme local lent à démarrer, sur un ordinateur chargé, restait marqué absent. Markspot redemande maintenant tant que la connexion est ouverte. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- Une réponse enregistrée pendant le réveil de l'extension pouvait attendre 3 secondes pour rien, et un changement d'ordinateur en pleine synchronisation pouvait montrer une liste de notes vide. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- Quand une page apprenait une correction seulement après son chargement, la pastille ne disait pas si la correction se voit sur la page. ([#199](https://github.com/adryserage/Markspot/issues/199))
 - Une note envoyée pouvait revenir une deuxième fois, ou faire échouer l'attente, si le délai au bout duquel une session en attente quitte la page expirait pendant sa prise ou sa lecture. ([#190](https://github.com/adryserage/Markspot/issues/190))
 - Un jeton partagé entre deux liens autour d'un `<textarea>` rempli est masqué des deux côtés. Dans un ticket, `/home/<nom>` ou `/Users/<nom>` dans le commentaire d'un agent devient `~/`. Un long texte écrit sans espaces, en chinois ou en japonais par exemple, garde son début au lieu d'un « … » seul. ([#175](https://github.com/adryserage/Markspot/issues/175))
 - Les pastilles des notes suivent maintenant leur élément quand la page bouge sans défilement ni changement de taille de la fenêtre : un panneau qui s'ouvre, une image qui charge, un élément qui part. ([#183](https://github.com/adryserage/Markspot/issues/183))

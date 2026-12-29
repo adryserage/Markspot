@@ -25,9 +25,14 @@ After the update, run `markspot install`: an older local program takes a note wi
 ### Changed
 
 - No more limit on the length of a comment, a reply or a message, for you and for Claude: they stopped at 4,000 characters, sometimes without a word. A very long note reaches Claude in several parts, and a long thread shows whole in its card. Update Markspot on every computer that shares your notes folder: an older one does not show a note with a comment over 4,000 characters. ([#181](https://github.com/adryserage/Markspot/issues/181))
+- Known secrets are masked faster: a failed response of 1 MB takes under a second instead of about five. ([#202](https://github.com/adryserage/Markspot/issues/202))
 
 ### Fixed
 
+- "Copy the summary for a PR" could freeze the page for several seconds on a note with a very long run of spaces, dots or backticks. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- A local program slow to start, on a busy computer, stayed marked as absent. Markspot now asks again while the connection is open. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- A reply saved while the extension was waking up could wait 3 seconds for nothing, and changing computer during a sync could show an empty list of notes. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- When a page heard of a fix only after it had loaded, the pin did not say whether the fix shows on the page. ([#199](https://github.com/adryserage/Markspot/issues/199))
 - A note you sent could come back a second time, or make the wait fail, if the delay after which a waiting session leaves the page expired while the note was being taken or read. ([#190](https://github.com/adryserage/Markspot/issues/190))
 - A token split between two links around a filled `<textarea>` is masked on both sides. In a ticket, `/home/<name>` or `/Users/<name>` in the comment of an agent becomes `~/`. A long text written without spaces, in Chinese or Japanese for example, keeps its beginning instead of a lone "…". ([#175](https://github.com/adryserage/Markspot/issues/175))
 - The pins of the notes now follow their element when the page moves without a scroll or a resize of the window: a panel opens, an image loads, an element leaves. ([#183](https://github.com/adryserage/Markspot/issues/183))

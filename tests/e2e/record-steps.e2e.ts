@@ -408,16 +408,23 @@ try {
     ["Escape", () => page.keyboard.press("Escape")],
     ["typing", () => page.keyboard.type("x")],
   ];
-  for (const [what, act] of goesOn) {
+  let missed = 0;
+  for (const [what, act] of goesOn) for (let done = false; !done; ) {
     await startAnnotating(cdp, page);
     await startRecording(page, dom);
     for (let i = 0; i < 28; i++) await page.click("#wrong");
     await recorded(dom, 29, "one step left");
     await page.click("#area"); // the page answers each key pressed there with a request
     await page.waitForTimeout(300);
-    const answered = page.waitForResponse("**/api/late");
-    await act();
-    await answered;
+    const [answered] = await Promise.all([page.waitForResponse("**/api/late", { timeout: 3000 }).catch(() => null), act()]);
+    // Markspot takes the page back a second after the 30th step: on a busy computer, the act can come too late to reach it.
+    if (!answered) {
+      assert.ok(++missed <= 5, `${what} never reaches the page`);
+      for (let i = 0; i < 2; i++) await page.keyboard.press("Escape"); // the box that a click opened, then the mode
+      await until(async () => (await held()) === "{}");
+      continue;
+    }
+    done = true;
     await until(async () => (await bar(dom))?.startsWith("The recording stopped at 30 steps.") === true);
     await openBox(page, dom, "#wrong");
     const rows = await listed(dom);

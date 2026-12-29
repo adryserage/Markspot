@@ -221,7 +221,7 @@ try {
   await openNote(page, "#acheter");
   await until(() => warning(sandboxed));
   assert.equal(await warning(sandboxed), true, "the warning shows on a page that blocks the frame");
-  await page.waitForTimeout(200);
+  await assertTyping(page, "the field takes the typing");
   await page.keyboard.type("Note sous sandbox");
   await page.keyboard.press("Enter");
   await until(() => saved("Note sous sandbox"));

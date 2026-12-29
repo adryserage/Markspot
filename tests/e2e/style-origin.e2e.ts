@@ -12,7 +12,7 @@ import type { ElementAnchor } from "../../src/core/model.ts";
 import { describeStyleOrigin } from "../../src/core/style-origin.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
-import { until } from "./ui.ts";
+import { assertTyping, until } from "./ui.ts";
 
 const RULES = 10_000;
 /** Fills a page of a big site. The shared computer of the tests can be slow: the limit is wide. */
@@ -62,7 +62,7 @@ async function anchorOf(page: Awaited<ReturnType<typeof open>>, id: string): Pro
   await page.locator(`#${id}`).scrollIntoViewIfNeeded();
   const box = (await page.locator(`#${id}`).boundingBox())!;
   await page.mouse.click(box.x + 60, box.y + box.height / 2);
-  await page.waitForTimeout(900);
+  await assertTyping(page, "the field takes the typing");
   await page.keyboard.type(`note ${id}`);
   await page.keyboard.press("Enter");
   let found: ElementAnchor | undefined;

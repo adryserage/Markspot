@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { ACCESSIBILITY_BUDGET, cleanAccessibility, describeAccessibility } from "../../src/core/accessibility.ts";
-import { transform } from "esbuild";
 import { sanitizeStrokes } from "../../src/core/drawing.ts";
 import { pageKeyOf, redactAttribute, redactText, redactUrl, sameSite, underUrl } from "../../src/core/model.ts";
 import { cleanPageEvents } from "../../src/core/page-events.ts";
@@ -128,6 +127,7 @@ test("a text of the page stays a text in the generated test: the code compiles, 
   const label = (r: Random) => Array.from({ length: 1 + r.int(7) }, () => r.pick(NASTY)).join("");
   let named = 0;
   const runs: Array<() => Promise<void>> = [];
+  const IMPORT = 'import { test } from "@playwright/test";\n';
   fuzz(3000, (r) => {
     const target = () => {
       const text = label(r);
@@ -182,10 +182,10 @@ test("a text of the page stays a text in the generated test: the code compiles, 
       getByRole: find("getByRole"), getByLabel: find("getByLabel"), getByTestId: find("getByTestId"), locator: find("locator"),
     };
     runs.push(async () => {
-      const js = (await transform(code, { loader: "ts", format: "cjs" })).code;
       const tests: Array<[string, (fixtures: object) => Promise<void>]> = [];
       // No other name than these is known to the code: a call that a label would add fails.
-      new Function("require", "module", "exports", "process", "alert", js)(() => ({ test: (...args: (typeof tests)[number]) => tests.push(args) }), { exports: {} }, {}, undefined, undefined);
+      assert.ok(code.startsWith(IMPORT));
+      new Function("test", "process", "alert", `"use strict";${code.slice(IMPORT.length)}`)((...args: (typeof tests)[number]) => tests.push(args), undefined, undefined);
       assert.deepEqual(tests.map(([title]) => title), ["note 7"]);
       await tests[0]![1]({ page });
       assert.deepEqual(called, expected, code);

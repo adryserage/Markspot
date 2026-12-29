@@ -125,14 +125,19 @@ export function createHostLink(first: Promise<OpenPort | null>): HostLink {
     port = opened;
     ready = false;
     // The port opens without an error even if the host is absent: a ping confirms the connection.
-    void link.request({ type: "ping", parts: true }).then(
-      () => {
+    // Slow to start, on a busy computer or a slow share: while the port stays open, it is asked again.
+    const again = (): void => void setTimeout(() => port === opened && ping(), RETRY_MIN_MS);
+    const ping = (): void => void link.request({ type: "ping", parts: true }).then(
+      (reply) => {
         if (port !== opened) return;
+        // A linked computer that a request did not reach answers "rejected".
+        if (reply.type !== "pong") return again();
         ready = true;
         for (const listener of connectedListeners) listener();
       },
-      () => undefined,
+      again,
     );
+    ping();
   }
 
   const link: HostLink = {

@@ -18,7 +18,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, textOf, until } from "./ui.ts";
+import { assertTyping, button, classes, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const ARTIFACTS = resolve(process.env.MARKSPOT_ARTIFACTS ?? "tests/e2e/artifacts");
@@ -73,7 +73,7 @@ try {
   await startAnnotating(cdp, page);
   const box = (await page.locator("#acheter").boundingBox())!;
   await page.mouse.click(box.x + 20, box.y + box.height / 2);
-  await page.waitForTimeout(800);
+  await assertTyping(page, "the field takes the typing");
   await page.keyboard.type("Dans page.html, remplace le texte du bouton, Acheter, par Commander. Ne change rien d'autre. Pas besoin de navigateur pour vérifier.");
   await page.keyboard.press("Enter");
   await until(async () => (await agent.list({ urlPrefix: url })).length === 1);
