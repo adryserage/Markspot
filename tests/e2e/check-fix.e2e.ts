@@ -253,7 +253,9 @@ try {
   });
   await until(async () => !!(await findPin(next.seq)));
   await until(async () => (await pinResult(next.seq)) === "check-changed");
-  assert.equal(await pinResult(next.seq), "check-changed", "no sign after a navigation without a reload");
+  // What the page knows, for a failure too rare to be run again (#199).
+  const known = `${classes(await findPin(next.seq)).join(" ")}, resolved ${(await resolved()).find((t) => t.annotation.id === next.id)?.resolution?.resolvedAt}, page loaded ${await page.evaluate(() => new Date(performance.timeOrigin).toISOString())}`;
+  assert.equal(await pinResult(next.seq), "check-changed", `no sign after a navigation without a reload: ${known}`);
   assert.equal(await shown("card"), false, "a card was opened");
   console.log("ok: a page opened without a reload is checked once it is drawn");
 
