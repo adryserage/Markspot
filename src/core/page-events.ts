@@ -21,7 +21,7 @@ const TEXT_MAX = 1000;
 /** All the events together, as Claude reads them. */
 const TOTAL_MAX = 20_000;
 export const EXCERPTS_MAX = 5;
-/** As the page received it: the masking takes about 4 s for each MB. A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
+/** As the page received it: the masking takes up to a second for each MB. A longer response has no excerpt at all: cut before the masking, it could show half a secret. */
 export const BODY_MAX = 1024 * 1024;
 /** What is read of a text before the masking: a huge one is not worth the time. */
 export const RAW_MAX = 10_000;
@@ -97,16 +97,27 @@ function cleanExcerpt(item: { excerpt?: unknown }): string {
   return text;
 }
 
+/** The same function, that does not start again on a text it has just read: the same one comes back at each step below. */
+function once(read: (text: string) => string): (text: string) => string {
+  const known = new Map<string, string>();
+  return (text) => {
+    const result = known.get(text) ?? read(text);
+    known.set(text, result);
+    return result;
+  };
+}
+
 /** A whole response, masked; "" when it has none to show. */
 function maskExcerpt(raw: string): string {
   // Masked as received: a character that nobody sees separates two words of a name, and is gone after.
   // Masked before the quotes are decoded, which loses their depth, then after: they can show another pair.
   // A string of a JSON text is masked as a free text once read: its slashes can be escaped (https:\/\/user:password@site).
-  const mask = (text: string) => maskJsonBody(text, redactText);
+  const mask = once((text) => maskJsonBody(text, redactText));
+  const free = once(cleanText);
   const clean = (text: string) => {
     const masked = mask(text.replaceAll("\t", " "));
     const seen = masked.split("\n").map(visible).join("\n");
-    return cleanText(mask(unescapeQuotes(seen === masked ? masked : mask(seen))));
+    return free(mask(unescapeQuotes(seen === masked ? masked : mask(seen))));
   };
   // One rule can uncover a pair for another: again until nothing changes. A text that never settles is not shown.
   let text = clean(raw);

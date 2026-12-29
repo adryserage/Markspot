@@ -10,7 +10,7 @@ A Claude Code session listens in one of two ways. Codex has [its own](#with-code
 
 ## Listen mode (default)
 
-Tell the session "listen to my annotations". Claude runs `markspot listen --name <project>` as a background command, which uses no tokens while it waits and exits when notes arrive. Claude fixes them, then starts listening again. Say it again in each new session.
+Tell the session "listen to my annotations". Claude runs `markspot listen --name <project>` as a background command, which uses no tokens while it waits and exits when notes arrive. Claude fixes them, then starts listening again. Say it again in each new session. In T3 Code, when its relay already delivers the notes to the conversation, there is nothing to start: the command says so and exits (code 4).
 
 If Claude waits with the `markspot_wait_for_annotations` tool instead of the command, the session also shows in "Send to" while it waits and for 10 minutes after.
 

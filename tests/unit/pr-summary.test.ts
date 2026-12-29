@@ -248,3 +248,22 @@ test("the names of the components and of the files are cleaned too", () => {
   assert.doesNotMatch(text, /10\.0|ghp_|jane/);
   assert.match(text, /, app\/\(shop\)\/\[id\]\/page\.tsx\n$/);
 });
+
+test("a long run of the same sign in a text does not hold the page up", () => {
+  // Quadratic or worse before: over 5 s for some of them. The limit is wide for a busy computer.
+  for (const piece of [" ", "\t", "\n", " \n", ".", ":", ")", "`", "a` ", "-", "ssh ", "ssh -a ", "authorization: a ", "authorization: ", "\"", "'", "/a ", "curl -u "]) {
+    const { user, system } = process.cpuUsage();
+    const summary = lineOf("Marge", `x${piece.repeat(32_000 / piece.length)}x`);
+    const used = process.cpuUsage({ user, system });
+    assert.ok(summary.length > 0);
+    assert.ok((used.user + used.system) / 1000 < 2000, `${JSON.stringify(piece)}: ${Math.round((used.user + used.system) / 1000)} ms`);
+  }
+});
+
+test("a line break and an indentation do not show the secret that follows, nor a backslash a tag", () => {
+  assert.doesNotMatch(lineOf("a", '"bearer\n    token abc123XYZ987"'), /abc123/);
+  assert.doesNotMatch(lineOf("a", "`--token\n   -Zx81kd9`"), /Zx81/);
+  assert.doesNotMatch(lineOf("a", "127.1\n\n\npx"), /127/);
+  for (const text of ["\\``a`<b>`", "\\`<b>`", "``<b>`"]) assert.doesNotMatch(lineOf("a", text), /<b>/, text);
+  assert.match(lineOf("a", "`<b>` ``<i>``"), /`<b>` ``<i>``/);
+});

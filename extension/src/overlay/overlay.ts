@@ -798,6 +798,15 @@ class Overlay {
     }
   }
 
+  /** A fix older than this page, and only heard of now. While the page loads, #start checks it at the end. */
+  #checkHeard(note: NoteView): void {
+    if (document.readyState !== "complete" || this.#mode === "idle" || this.#mode === "recording") return;
+    if (!canCheck(note, this.#site, performance.timeOrigin) || this.#checkOf(note)) return;
+    this.#check([note]);
+    this.#renderPins();
+    this.#showCheck?.();
+  }
+
   #checkPins(): void {
     if (this.#mode === "idle") return;
     this.#check(this.#notes);
@@ -1175,7 +1184,10 @@ class Overlay {
     const port = chrome.runtime.connect({ name: OVERLAY_PORT });
     this.#port = port;
     port.onMessage.addListener((push: OverlayPush) => {
-      if (push.type === "note") this.#upsert(push.note);
+      if (push.type === "note") {
+        this.#upsert(push.note);
+        this.#checkHeard(push.note);
+      }
       else if (push.type === "removed") this.#remove([push.id]);
       else if (push.type === "lang") this.#applyLang(push.lang);
       else this.#menu.notify(push.text);

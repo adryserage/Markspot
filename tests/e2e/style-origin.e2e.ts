@@ -62,7 +62,7 @@ async function anchorOf(page: Awaited<ReturnType<typeof open>>, id: string): Pro
   await page.locator(`#${id}`).scrollIntoViewIfNeeded();
   const box = (await page.locator(`#${id}`).boundingBox())!;
   await page.mouse.click(box.x + 60, box.y + box.height / 2);
-  await assertTyping(page, `the field for #${id}`);
+  await assertTyping(page, "the field takes the typing");
   await page.keyboard.type(`note ${id}`);
   await page.keyboard.press("Enter");
   let found: ElementAnchor | undefined;

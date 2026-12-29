@@ -418,7 +418,7 @@ Après `npm install -g markspot`, la commande `markspot` est dans le `PATH`. `in
 - `markspot key` : affiche la clé d'envoi de ce poste, à recopier une fois sur l'autre. Garde-la secrète ;
 - `markspot doctor` : vérifie chaque étape de l'installation, l'accès en écriture au dossier des notes et, avec `--cdp`, l'aller-retour entre l'extension et le programme local ;
 - `markspot uninstall` : défait chaque étape, puis supprime les notes et les dossiers de Markspot (un dossier de notes choisi avec `--data-dir` reste) ;
-- `markspot listen [--name <projet>] [--url <adresse>] [--timeout <secondes>]` : attend un envoi. Code 0 quand des notes arrivent, 2 après le délai (une heure par défaut, sans limite avec l'[écoute permanente](#écoute-permanente)) ;
+- `markspot listen [--name <projet>] [--url <adresse>] [--timeout <secondes>]` : attend un envoi. Code 0 quand des notes arrivent, 2 après le délai (une heure par défaut, sans limite avec l'[écoute permanente](#écoute-permanente)), 4 quand T3 Code remet déjà les notes à cette session ;
 - `markspot link [--port <n>] [--url <adresse https>]` : prend les notes d'un navigateur sur un autre ordinateur. Affiche le lien à coller dans la page « Installation » ;
 - `markspot linear login` et `markspot linear logout` : garde ta clé API Linear dans le trousseau de ton système, ou la retire (voir [Suivre un ticket GitHub ou Linear](#suivre-un-ticket-github-ou-linear)) ;
 - `markspot launch [options de claude]` : ce que lance la fonction `claude` ajoutée par `install` (la question, puis claude avec ou sans Markspot) ;

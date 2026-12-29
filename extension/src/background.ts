@@ -240,13 +240,22 @@ function flushOutbox(): Promise<void> {
   });
 }
 
+/** The notes the pages may still show since the last whole sync. Kept through a sync that was cut. */
+const shown = new Map<AnnotationId, string>();
+
 host.onConnected(async () => {
-  threadsSync.expect();
+  const synced = threadsSync.expect();
+  for (const [id, { annotation }] of threads) shown.set(id, annotation.page.url);
   threads.clear();
   const reply = await host.request({ type: "sync" }).catch(() => null);
-  threadsSync.done();
-  // The notes removed or reopened while this browser was closed.
-  if (reply?.type === "synced") await keepAfter(resolutionsByClaude());
+  synced();
+  if (reply?.type === "synced") {
+    // Removed while the connection was cut: no push said so.
+    for (const [id, url] of shown) if (!threads.has(id)) broadcast({ type: "removed", id }, url);
+    shown.clear();
+    // The notes removed or reopened while this browser was closed.
+    await keepAfter(resolutionsByClaude());
+  }
   await flushOutbox();
 });
 // Without a local program, the first Alt+C does not wait for a sync that never comes.
@@ -258,7 +267,9 @@ const resolutionsByClaude = () => [...threads.values()].flatMap(({ resolution })
 async function changeHost(url: string | null): Promise<void> {
   remote = url;
   hostTurn++;
-  for (const [id, thread] of threads) broadcast({ type: "removed", id }, thread.annotation.page.url);
+  for (const [id, { annotation }] of threads) shown.set(id, annotation.page.url);
+  for (const [id, url] of shown) broadcast({ type: "removed", id }, url);
+  shown.clear();
   threads.clear();
   threadsSync.expect();
   await host.use(url ? remotePort(url) : localPort);

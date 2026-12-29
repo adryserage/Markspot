@@ -98,7 +98,7 @@ try {
 
   await page.mouse.down();
   await page.mouse.up();
-  await assertTyping(page, "the note field is ready");
+  await assertTyping(page, "the field takes the typing");
   await page.screenshot({ path: join(ARTIFACTS, "2-boite.png") });
 
   await page.keyboard.type("Le bouton déborde de sa carte sur cette largeur.");
@@ -118,7 +118,7 @@ try {
   await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId });
   await page.waitForTimeout(500);
   await page.mouse.click(second.x + 5, second.y + second.height / 2);
-  await assertTyping(page, "the field of the 2nd note is ready");
+  await assertTyping(page, "the field takes the pasted text");
   // Pasted, over 1 MB: Chrome refuses such a message from the local program in one piece.
   const long = `Deuxième élément de la liste. ${"Un très long texte. ".repeat(60_000)}Fin.`;
   await page.keyboard.insertText(long);

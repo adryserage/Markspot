@@ -10,7 +10,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, until, type FlatNode } from "./ui.ts";
+import { assertTyping, button, classes, click, flat, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const { url, server } = await serveFixtures();
@@ -51,7 +51,7 @@ try {
     const box = (await page.getByText(text).boundingBox())!;
     await page.mouse.click(box.x + 5, box.y + box.height / 2);
     await until(() => shown("composer"));
-    await page.waitForTimeout(400);
+    await assertTyping(page, "the field takes the typing");
     await page.keyboard.type(`Note d'avis ${i + 1}`);
     await page.keyboard.press("Enter");
     await until(async () => !(await shown("composer")));

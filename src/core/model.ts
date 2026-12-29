@@ -219,7 +219,7 @@ export function pageKeyOf(url: string): PageKey {
   const parsed = new URL(url);
   // Masked as in the note: the /reset/<token> page finds its notes again.
   const masked = maskPath(parsed.pathname);
-  const path = masked.length > 1 ? masked.replace(/\/+$/, "") : masked;
+  const path = masked.length > 1 ? masked.replace(/(?<!\/)\/+$/, "") : masked;
   return `${parsed.origin}${path}` as PageKey;
 }
 
@@ -335,8 +335,12 @@ export function maskHiddenPairs(address: string): string {
   return masked + address.slice(done);
 }
 
+/** A Slack token (xoxb-…) of 15 characters is the shortest of the known shapes. */
+const SHORTEST_SECRET = 15;
 /** A path of a text, without what follows it: "/reset/<token>:48:21)" or "/reset/<token>.". */
 function maskTextPath(piece: string): string {
+  // Most words: shorter than any known secret, and without a path, which could hold a one-time page.
+  if (piece.length < SHORTEST_SECRET && !piece.includes("/")) return piece;
   const end = /(?::\d{1,9}){0,2}[).,;:]{0,5}$/.exec(piece)!.index;
   return maskAddress(piece.slice(0, end), 0) + piece.slice(end);
 }

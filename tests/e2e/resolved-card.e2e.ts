@@ -20,7 +20,7 @@ import { EXTENSION_ID } from "./extension-id.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { ownChrome } from "./own-chrome.ts";
-import { button, classes, click, flat, isVisible, textOf, until, type FlatNode } from "./ui.ts";
+import { assertTyping, button, classes, click, flat, isVisible, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const [RED, GREEN] = ["rgb(230, 0, 0)", "rgb(0, 200, 0)"];
@@ -59,7 +59,7 @@ async function annotate(selector: string, comment: string) {
   const box = (await page!.locator(selector).boundingBox())!;
   await page!.mouse.click(box.x + box.width - 5, box.y + 5);
   await until(() => shown("composer"));
-  await page!.waitForTimeout(400);
+  await assertTyping(page!, "the field takes the typing");
   await page!.keyboard.type(comment);
   await page!.keyboard.press("Enter");
   await until(async () => (await open()).some((t) => t.annotation.comment === comment));
@@ -316,7 +316,7 @@ async function comparedOnPage(ratio: number): Promise<void> {
       const box = (await tab.locator(`#${id}`).boundingBox())!;
       await tab.mouse.click(box.x + 40, y);
       await until(() => there("composer"));
-      await tab.waitForTimeout(400);
+      await assertTyping(tab, "the field takes the typing");
       await tab.keyboard.type(`Note sur ${id}`);
       await tab.keyboard.press("Enter");
       const find = async () => (await agent.list({ urlPrefix: address, state: "open" })).find((n) => n.annotation.comment === `Note sur ${id}`);
@@ -499,7 +499,7 @@ async function comparedOnPage(ratio: number): Promise<void> {
     // After a reply, "Before" is the capture of the reply, taken elsewhere in the window.
     await click(tab, tree, button("Reply"), "Reply");
     await until(() => says("Send back to Claude"));
-    await tab.waitForTimeout(700);
+    await assertTyping(tab, "the field takes the typing");
     await tab.keyboard.type("Encore");
     await tab.keyboard.press("Enter");
     await until(async () => (await agent.list({ urlPrefix: address, state: "open" })).length === 1);

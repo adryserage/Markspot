@@ -49,6 +49,7 @@ const USAGE = `markspot ${VERSION}
   markspot listen [--name <project>] [--url <prefix>] [--timeout <s>]
                                wait for notes sent with "Send to Claude" (exit 0), or time out (exit 2)
                                after an hour; never with the "Permanent listening" option
+                               (exit 4: T3 Code already delivers them to this session)
   markspot link [--port <n>] [--url <https address>]
                                take the notes of a browser on another computer: shows a link to
                                paste in the extension's Setup page (works once, for 10 minutes)

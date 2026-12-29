@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
+import { mock } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { chromium, type CDPSession, type Page } from "playwright-core";
@@ -70,7 +71,8 @@ const resolved = () => store.list({ urlPrefix: url, state: "resolved" });
 async function annotate(id: string, comment: string) {
   const box = (await page!.locator(`#${id}`).boundingBox())!;
   await page!.mouse.click(box.x + box.width - 5, box.y + 5);
-  await assertTyping(page!, `the field for #${id} is ready`);
+  await until(() => shown("composer"));
+  await assertTyping(page!, "the field takes the typing");
   await page!.keyboard.type(comment);
   await page!.keyboard.press("Enter");
   const find = async () => (await store.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment === comment);
@@ -251,7 +253,9 @@ try {
   });
   await until(async () => !!(await findPin(next.seq)));
   await until(async () => (await pinResult(next.seq)) === "check-changed");
-  assert.equal(await pinResult(next.seq), "check-changed", "no sign after a navigation without a reload");
+  // What the page knows, for a failure too rare to be run again (#199).
+  const known = `${classes(await findPin(next.seq)).join(" ")}, resolved ${(await resolved()).find((t) => t.annotation.id === next.id)?.resolution?.resolvedAt}, page loaded ${await page.evaluate(() => new Date(performance.timeOrigin).toISOString())}`;
+  assert.equal(await pinResult(next.seq), "check-changed", `no sign after a navigation without a reload: ${known}`);
   assert.equal(await shown("card"), false, "a card was opened");
   console.log("ok: a page opened without a reload is checked once it is drawn");
 
@@ -318,6 +322,27 @@ try {
   await until(async () => (await pinResult(next.seq)) === "check-same");
   assert.equal(await pinResult(next.seq), "check-same", "no sign once the page is back");
   console.log("ok: nothing is read while recording or once the page left, and the checks start again");
+
+  // Resolved before the page is loaded, but its extension hears of it only after, as on a busy computer (#199).
+  await page.goto(url);
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  const heard = await annotate("pareil", "Apprise après");
+  notes.push(heard);
+  const fixedAt = Date.now();
+  await page.reload({ waitUntil: "load" });
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  await until(async () => !!(await findPin(heard.seq)));
+  mock.timers.enable({ apis: ["Date"], now: fixedAt });
+  try {
+    await store.resolve(heard.id, "Fait.", { kind: "agent", id: "claude-code", name: "Claude Code" });
+  } finally {
+    mock.timers.reset();
+  }
+  await until(async () => (await pinResult(heard.seq)) === "check-same");
+  assert.equal(await pinResult(heard.seq), "check-same", "no sign for a fix heard of after the load");
+  console.log("ok: a fix heard of once the page is loaded is checked");
 
   assert.deepEqual((await resolved()).map((t) => t.annotation.id).sort(), notes.map((n) => n!.id).sort(), "a note was reopened");
   console.log("check fix test passed");

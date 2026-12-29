@@ -20,7 +20,7 @@ export function notesToSum<T extends SummedNote>(notes: T[]): T[] {
 
 const HIDDEN = "…";
 /** The punctuation of the sentence, after an address or a path. */
-const AFTER = /[).,;:!?\]}»*_]*$/;
+const AFTER = /(?<![).,;:!?\]}»*_])[).,;:!?\]}»*_]*$/;
 const hide = (piece: string, kept = "") => (kept || HIDDEN) + AFTER.exec(piece)![0];
 
 /** What is announced as a secret, in English or in French, whatever the shape of the value. */
@@ -188,12 +188,14 @@ const hidePaths = (text: string, depth = 0): string =>
     // The first path can be one to keep, and the words after it hold another: https://example.com/a C:\Users\jane
     .replace(PATH, (_all, path: string, more: string) => (more && hidePath(path, depth) === path ? path + hidePaths(more, depth) : hidePath(path + more, depth)));
 
+/** Read again from each of its spaces, a long run would hold the page up. What is left is still two of them, a line break kept: they end a value or a path. */
+const SPACES = /\s{3,}/g;
 /** A text on one line, without local addresses, absolute paths nor known secrets. */
 const clean = (text: string): string =>
-  hidePaths(hideAddresses(redactText(hideNamedSecrets(text.replace(UNSAFE, (char) => (/\s/.test(char) ? char : "")))))).replace(/\s+/g, " ").trim();
+  hidePaths(hideAddresses(redactText(hideNamedSecrets(text.replace(UNSAFE, (char) => (/\s/.test(char) ? char : "")).replace(SPACES, (run) => (run.includes("\n") ? "\n " : "  ")))))).replace(/\s+/g, " ").trim();
 
-/** No tag, nor a comment that would hide the rest. Between backticks, "<" is already plain text. */
-const plain = (line: string) => line.replace(/(`+)(?!`).*?(?<!`)\1(?!`)|</g, (piece) => (piece === "<" ? "&lt;" : piece));
+/** No tag, nor a comment that would hide the rest. Between backticks, "<" is already plain text; a backtick after a backslash opens nothing. */
+const plain = (line: string) => line.replace(/\\[\\`]|(`+)(?!`).*?(?<!`)\1(?!`)|`+|</g, (piece) => (piece === "<" ? "&lt;" : piece));
 
 function line({ annotation, resolution }: SummedNote): string {
   const priority = priorityOf(annotation);
@@ -201,7 +203,7 @@ function line({ annotation, resolution }: SummedNote): string {
   // Resolved by hand: the text only says so.
   const text =
     resolution!.author.kind === "agent"
-      ? t("summary.line", { comment: comment.replace(/[\s.,;:]+$/, ""), reply: clean(resolution!.reply) })
+      ? t("summary.line", { comment: comment.replace(/(?<![\s.,;:])[\s.,;:]+$/, ""), reply: clean(resolution!.reply) })
       : comment;
   return plain(`- ${priority === "normal" ? "" : `[${priority}] `}${text}`);
 }

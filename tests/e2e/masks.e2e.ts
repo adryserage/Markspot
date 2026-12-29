@@ -107,7 +107,7 @@ try {
   const text = (await page.locator("#text").boundingBox())!;
   await page.mouse.click(text.x + 4, text.y + 4);
   await until(async () => (await inWorker(countPixels)) !== null);
-  await assertTyping(page, "the field of the element note is ready");
+  await assertTyping(page, "the field takes the typing");
   await page.keyboard.type("Texte");
   await page.keyboard.press("Enter");
   const second = async () => (await store.list()).find((t) => t.annotation.comment === "Texte" && t.annotation.page.url.startsWith(site));

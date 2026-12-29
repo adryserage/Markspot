@@ -64,7 +64,7 @@ try {
   await dom.send("DOM.enable");
   const box = (await page.locator("#acheter").boundingBox())!;
   await page.mouse.click(box.x + 10, box.y + box.height / 2);
-  await assertTyping(page, "the note field is ready");
+  await assertTyping(page, "the field takes the typing");
   await page.keyboard.type("Pour le client B");
   await page.keyboard.press("Enter");
   await until(async () => (await agent.list({ urlPrefix: site.url })).length === 1);

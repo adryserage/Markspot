@@ -16,7 +16,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { classes, flat, textOf, type FlatNode } from "./ui.ts";
+import { assertTyping, classes, flat, textOf, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const PROJECT = `essai-reel-${Date.now().toString(36)}`;
@@ -107,7 +107,7 @@ try {
     await page!.mouse.move(box.x + dx, box.y + box.height / 2);
     await page!.mouse.down();
     await page!.mouse.up();
-    await page!.waitForTimeout(800);
+    await assertTyping(page!, "the field takes the typing");
     await page!.keyboard.type(comment);
     await page!.keyboard.press("Enter");
     await page!.waitForTimeout(1500);

@@ -420,7 +420,7 @@ After `npm install -g markspot`, the `markspot` command is on your `PATH`. `inst
 - `markspot key`: prints this computer's dispatch key, to copy once to the other one. Keep it secret;
 - `markspot doctor`: checks each install step, write access to the notes folder and, with `--cdp`, the round trip between the extension and the local program;
 - `markspot uninstall`: undoes each step, then deletes the notes and Markspot's folders (a notes folder chosen with `--data-dir` stays);
-- `markspot listen [--name <project>] [--url <prefix>] [--timeout <seconds>]`: waits for a dispatch. Exit code 0 when notes arrive, 2 after the timeout (one hour by default, no limit with [Permanent listening](#permanent-listening));
+- `markspot listen [--name <project>] [--url <prefix>] [--timeout <seconds>]`: waits for a dispatch. Exit code 0 when notes arrive, 2 after the timeout (one hour by default, no limit with [Permanent listening](#permanent-listening)), 4 when T3 Code already delivers the notes to this session;
 - `markspot link [--port <n>] [--url <https address>]`: takes the notes of a browser on another computer. Prints the link to paste in the Setup page;
 - `markspot linear login` and `markspot linear logout`: keep your Linear API key in the keychain of your system, or remove it (see [Following a GitHub or Linear issue](#following-a-github-or-linear-issue));
 - `markspot launch [claude options]`: what the `claude` function added by `install` runs (the question, then claude with or without Markspot);

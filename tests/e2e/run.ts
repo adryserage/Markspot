@@ -45,7 +45,8 @@ async function run(name: string): Promise<boolean> {
       });
     });
     const { output, summary } = splitProtocolLog(errors);
-    out += stopped ? `${output}\nstopped at the limit\n${summary}` : output;
+    // Printed for a failure only. One too rare to come back when it is run again leaves this trace (#188).
+    out += `${output}\n${stopped ? "stopped at the limit\n" : ""}${summary}`;
   } catch (error) {
     out += (error as Error).stack;
   } finally {
