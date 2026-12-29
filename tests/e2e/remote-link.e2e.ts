@@ -14,7 +14,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { classes, click, flat, textOf, until } from "./ui.ts";
+import { assertTyping, classes, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const SETUP = `chrome-extension://${EXTENSION_ID}/dist/setup.html`;
@@ -90,7 +90,7 @@ try {
     await page.mouse.click(box.x + 20, box.y + box.height / 2);
     const writing = async () => (await flat(dom)).some((n) => n.nodeName === "IFRAME" && classes(n).includes("comment-frame"));
     await until(writing);
-    await page.waitForTimeout(800); // the field takes the focus
+    await assertTyping(page, "the field takes the typing");
     await page.keyboard.type(text);
     await page.keyboard.press("Enter");
     await until(async () => !(await writing()));

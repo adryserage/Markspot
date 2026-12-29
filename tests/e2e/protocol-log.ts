@@ -29,6 +29,6 @@ export function splitProtocolLog(stderr: string): { output: string; summary: str
   const calls = [...waiting.values()].flat().sort();
   const head = calls.length > 0
     ? `${calls.length} DevTools call(s) without an answer:`
-    : "no DevTools call of Playwright is waiting: the hang is elsewhere, for instance in connectCdp (src/cli/cdp.ts), whose calls are not in this log";
+    : "no DevTools call of Playwright is waiting: a hang would be elsewhere, for instance in connectCdp (src/cli/cdp.ts), whose calls are not in this log";
   return { output: output.join("\n"), summary: [head, ...calls.map(cut), "last protocol lines:", ...last.map(cut)].join("\n") };
 }

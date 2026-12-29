@@ -88,3 +88,50 @@ test("a message over 1 MB comes in parts, and the extension puts it together", a
   assert.equal(pushes.length, 2);
   assert.deepEqual(pushes[0], { type: "thread", thread });
 });
+
+test("a local program slow to start is connected as soon as it answers", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let receive: Parameters<OpenPort>[0] = () => undefined;
+  const pings: number[] = [];
+  const link = createHostLink(Promise.resolve<OpenPort>((onMessage) => {
+    receive = onMessage;
+    return { postMessage: ({ requestId }) => void pings.push(requestId), disconnect: () => undefined };
+  }));
+  t.after(() => link.use(null));
+  let connections = 0;
+  link.onConnected(() => connections++);
+  link.connect();
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+  await settle();
+  t.mock.timers.tick(15_000);
+  await settle();
+  t.mock.timers.tick(15_000);
+  await settle();
+  assert.equal(link.connected, false);
+  // It reads the requests in their order, the late ones too.
+  for (const requestId of [...pings]) receive({ type: "pong", requestId, version: "0.6.0", node: "" });
+  await settle();
+  assert.deepEqual([link.connected, connections], [true, 1]);
+});
+
+test("a linked computer that a request did not reach is asked again, and not said to be connected", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let receive: Parameters<OpenPort>[0] = () => undefined;
+  const pings: number[] = [];
+  const link = createHostLink(Promise.resolve<OpenPort>((onMessage) => {
+    receive = onMessage;
+    return { postMessage: ({ requestId }) => void pings.push(requestId), disconnect: () => undefined };
+  }));
+  t.after(() => link.use(null));
+  link.connect();
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+  await settle();
+  receive({ type: "rejected", requestId: pings[0]!, reason: "HTTP 502" });
+  await settle();
+  assert.equal(link.connected, false);
+  t.mock.timers.tick(1_000);
+  await settle();
+  receive({ type: "pong", requestId: pings[1]!, version: "0.6.0", node: "" });
+  await settle();
+  assert.equal(link.connected, true);
+});

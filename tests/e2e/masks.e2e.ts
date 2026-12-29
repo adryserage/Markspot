@@ -8,7 +8,7 @@ import { chromium, type Page } from "playwright-core";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
-import { button, click, flat, textOf, until } from "./ui.ts";
+import { assertTyping, button, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const TOKEN = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJl"].join(".");
@@ -106,7 +106,7 @@ try {
   const text = (await page.locator("#text").boundingBox())!;
   await page.mouse.click(text.x + 4, text.y + 4);
   await until(async () => (await inWorker(countPixels)) !== null);
-  await page.waitForTimeout(400);
+  await assertTyping(page, "the field takes the typing");
   await page.keyboard.type("Texte");
   await page.keyboard.press("Enter");
   const second = async () => (await store.list()).find((t) => t.annotation.comment === "Texte" && t.annotation.page.url.startsWith(site));

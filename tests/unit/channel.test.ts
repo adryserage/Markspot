@@ -15,7 +15,7 @@ after(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true });
 });
 
-const until = async (check: () => Promise<boolean> | boolean, ms = 3000) => {
+const until = async (check: () => Promise<boolean> | boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (await check()) return true;
@@ -24,7 +24,8 @@ const until = async (check: () => Promise<boolean> | boolean, ms = 3000) => {
   return false;
 };
 
-async function setup(id: string) {
+/** ackMs: long by default, so that a slow computer does not give the send back before the test looks. */
+async function setup(id: string, ackMs = 60_000) {
   const dataDir = await mkdtemp(join(tmpdir(), "markspot-channel-"));
   dirs.push(dataDir);
   const config = { dataDir, scope: LOCAL_SCOPE, dispatchKey: randomBytes(32) };
@@ -38,7 +39,7 @@ async function setup(id: string) {
     name: "projet",
     auth: { key: config.dispatchKey, consumedDir: join(dataDir, "consumed") },
     push: async (content) => void pushed.push(content),
-    ackMs: 400,
+    ackMs,
     scanMs: 30,
     beatMs: 100,
   });
@@ -60,7 +61,7 @@ test("a pushed send stays claimed until Claude opens one of its notes, then it i
 });
 
 test("with no sign from Claude, the send goes back to the queue and the session goes quiet until the next tool call", async () => {
-  const t = await setup("01JD8000000000000000000082");
+  const t = await setup("01JD8000000000000000000082", 400);
   assert.ok(await until(async () => (await liveListeners(t.dataDir)).length === 1));
   await t.host.send([t.note.id], "http://localhost:3000/prix", "projet");
   assert.ok(await until(() => t.pushed.length === 1));

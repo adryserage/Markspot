@@ -241,10 +241,10 @@ function flushOutbox(): Promise<void> {
 }
 
 host.onConnected(async () => {
-  threadsSync.expect();
+  const synced = threadsSync.expect();
   threads.clear();
   const reply = await host.request({ type: "sync" }).catch(() => null);
-  threadsSync.done();
+  synced();
   // The notes removed or reopened while this browser was closed.
   if (reply?.type === "synced") await keepAfter(resolutionsByClaude());
   await flushOutbox();

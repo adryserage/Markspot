@@ -133,8 +133,19 @@ const SHORT_KEY = /\b(?:pin|pass|auth|sid|iban|(?:php)?sess ?id)\b|\baccess ?key
 /** STRIPE_KEY, a variable of the environment; neither PRIMARY_KEY nor DUPLICATE_KEY. */
 export const ENV_NAME = "(?!(?:\\w*_)?(?:PRIMARY|FOREIGN|UNIQUE|DUP|DUPLICATE|INVALID|MISSING|UNKNOWN|PUBLIC|CACHE|SORT|PARTITION|ROW|GROUP|INDEX)_KEY\\b)[A-Z][A-Z\\d_]*_KEY(?!\\w)";
 const ENV_KEY = new RegExp(`^${ENV_NAME}$`);
+/** The names read lately: a response repeats the same ones in each of its objects. */
+const knownKeys = new Map<string, boolean>();
+const KNOWN_KEYS_MAX = 2000;
 /** Does the name of a value announce a secret? \u0070assword is password, and a character that nobody sees does not count. */
 function isSensitiveKey(raw: string): boolean {
+  const known = knownKeys.get(raw);
+  if (known !== undefined) return known;
+  const sensitive = readKey(raw);
+  if (knownKeys.size >= KNOWN_KEYS_MAX) knownKeys.clear();
+  if (raw.length <= 100) knownKeys.set(raw, sensitive);
+  return sensitive;
+}
+function readKey(raw: string): boolean {
   const decoded = raw.replace(/(?<!\\)\\+u([\da-f]{4})/gi, (_all, code: string) => String.fromCharCode(parseInt(code, 16)));
   // The letter after a backslash is a line break (\notp) or the start of the name (\\otp): both are read.
   // As a character that nobody sees, the line break can also hide a name (pass\nword).
@@ -218,6 +229,7 @@ const plain = (name: string): string =>
  */
 function pointedValues(text: string): Set<number> {
   const pointed = new Set<number>();
+  if (!/[[{]/.test(text)) return pointed;
   /** values: the names found in an object. list: a list right under a name such as "loc". card: an object right under a name such as "card". */
   const open: { values: number[]; sensitive: boolean; list: boolean; card: boolean }[] = [];
   const close = () => {
@@ -274,14 +286,20 @@ const TOLD_VALUE = new RegExp(
 );
 /** <password>…</password> */
 const TAG = /(<([\w:.-]{1,100})(?:\s[^<>]{0,300})?>)(?:<!\[CDATA\[(?:(?!\]\]>)[^]){0,1000}\]\]>|[^<])+(?=<\\?\/\2\s*>)/g;
+/** A text that starts otherwise is not JSON: no need to try, an exception for each word is slow. */
+const JSON_START = /^[ \t\r\n]*["[{\d-]|^[ \t\r\n]*(?:true|false|null)/;
 function maskTold(text: string): string {
   const paired = text.replace(HEADER_PAIR, (_all, start: string, quote: string) => start + quote + MASK + quote);
+  // The strings of a JSON text are read one by one, once decoded.
+  if (JSON_START.test(paired) && isJson(paired)) return paired;
+  return paired.replace(TOLD_VALUE, (_all, before?: string, name?: string) => (before ?? name) + MASK).replace(TAG, (all, start: string, name: string) => (isSensitiveKey(name) ? start + MASK : all));
+}
+function isJson(text: string): boolean {
   try {
-    // The strings of a JSON text are read one by one, once decoded.
-    JSON.parse(paired);
-    return paired;
+    JSON.parse(text);
+    return true;
   } catch {
-    return paired.replace(TOLD_VALUE, (_all, before?: string, name?: string) => (before ?? name) + MASK).replace(TAG, (all, start: string, name: string) => (isSensitiveKey(name) ? start + MASK : all));
+    return false;
   }
 }
 
