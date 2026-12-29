@@ -13,7 +13,7 @@ import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
-import { button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
+import { assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 let fixed = false;
@@ -70,8 +70,7 @@ const resolved = () => store.list({ urlPrefix: url, state: "resolved" });
 async function annotate(id: string, comment: string) {
   const box = (await page!.locator(`#${id}`).boundingBox())!;
   await page!.mouse.click(box.x + box.width - 5, box.y + 5);
-  await until(() => shown("composer"));
-  await page!.waitForTimeout(400);
+  await assertTyping(page!, `the field for #${id} is ready`);
   await page!.keyboard.type(comment);
   await page!.keyboard.press("Enter");
   const find = async () => (await store.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment === comment);

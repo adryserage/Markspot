@@ -13,6 +13,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { useFrench } from "./french.ts";
+import { assertTyping } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
 const FIXTURE_TITLE = "Page d'essai Markspot";
@@ -97,7 +98,7 @@ try {
 
   await page.mouse.down();
   await page.mouse.up();
-  await page.waitForTimeout(800);
+  await assertTyping(page, "the note field is ready");
   await page.screenshot({ path: join(ARTIFACTS, "2-boite.png") });
 
   await page.keyboard.type("Le bouton déborde de sa carte sur cette largeur.");
@@ -117,7 +118,7 @@ try {
   await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId });
   await page.waitForTimeout(500);
   await page.mouse.click(second.x + 5, second.y + second.height / 2);
-  await page.waitForTimeout(800);
+  await assertTyping(page, "the field of the 2nd note is ready");
   // Pasted, over 1 MB: Chrome refuses such a message from the local program in one piece.
   const long = `Deuxième élément de la liste. ${"Un très long texte. ".repeat(60_000)}Fin.`;
   await page.keyboard.insertText(long);
