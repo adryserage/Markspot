@@ -267,7 +267,9 @@ const resolutionsByClaude = () => [...threads.values()].flatMap(({ resolution })
 async function changeHost(url: string | null): Promise<void> {
   remote = url;
   hostTurn++;
-  for (const [id, thread] of threads) broadcast({ type: "removed", id }, thread.annotation.page.url);
+  for (const [id, { annotation }] of threads) shown.set(id, annotation.page.url);
+  for (const [id, url] of shown) broadcast({ type: "removed", id }, url);
+  shown.clear();
   threads.clear();
   threadsSync.expect();
   await host.use(url ? remotePort(url) : localPort);

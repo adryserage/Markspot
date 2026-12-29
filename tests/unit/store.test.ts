@@ -193,16 +193,24 @@ test("the readings of a slow folder do not pile up", async () => {
   const host = await openHostStore(cfg);
   await host.create(newAnnotation(), pngs);
   let readings = 0;
+  const reading = async (count: number) => {
+    for (let i = 0; i < 200 && readings < count; i++) await new Promise((r) => setTimeout(r, 20));
+  };
   mock.timers.enable({ apis: ["setInterval"] });
   try {
     const watcher = host.watch(() => undefined, () => readings++);
-    for (let i = 0; i < 50; i++) mock.timers.tick(5_000); // the first reading is still under way
+    await Promise.resolve(); // the first reading is under way
+    for (let i = 0; i < 50; i++) mock.timers.tick(5_000);
+    await reading(2);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(readings, 2, "the one under way, and one after it");
+    mock.timers.tick(5_000);
+    await reading(3);
     watcher.close();
+    assert.equal(readings, 3, "then the folder is still read again");
   } finally {
     mock.timers.reset();
   }
-  await new Promise((r) => setTimeout(r, 600));
-  assert.ok(readings <= 2, `${readings} readings for one that lasts`);
 });
 
 test("a note is not checked again as long as its files say the same, and any change shows at once", async () => {
