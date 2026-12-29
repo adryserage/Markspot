@@ -68,3 +68,43 @@ test("the home page marks what the extension of the Chrome Web Store does not ha
     assert.match(home(store), /Claude Code or Codex/);
   }
 });
+
+test("each page has its own title and description, of a length a search engine can show", () => {
+  const seen = new Map<string, string>();
+  for (const [file, html] of pages) {
+    if (file === "404.html") continue;
+    const title = /<title>(.*?)<\/title>/.exec(html)![1]!;
+    const description = /<meta name="description" content="(.*?)">/.exec(html)![1]!;
+    assert.match(title, /Markspot/, file);
+    assert.ok(title.length <= 65, `${file}: title of ${title.length} characters`);
+    assert.ok(description.length >= 70 && description.length <= 170, `${file}: description of ${description.length} characters`);
+    for (const text of [title, description]) {
+      const key = `${file.startsWith("fr/")} ${text}`;
+      assert.equal(seen.get(key), undefined, `${file}: same text as another page`);
+      seen.set(key, file);
+    }
+  }
+});
+
+test("the 404 page does not claim the address of the home page", () => {
+  assert.doesNotMatch(pages.get("404.html")!, /rel="(canonical|alternate)"|og:url/);
+  assert.match(pages.get("index.html")!, /rel="canonical"/);
+});
+
+test("the structured data of the home page is valid JSON and says what the page shows", () => {
+  for (const file of ["index.html", "fr/index.html"]) {
+    const html = pages.get(file)!;
+    const data = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)![1]!);
+    assert.equal(data["@type"], "SoftwareApplication");
+    assert.ok(html.includes(`<link rel="canonical" href="${data.url}">`));
+    assert.ok(html.includes(`<meta name="description" content="${data.description}">`));
+    for (const link of data.sameAs) assert.ok(html.includes(`href="${link}"`), link);
+  }
+});
+
+test("llms.txt leads to every guide, in both languages", async () => {
+  const text = await readFile(join(dir, "llms.txt"), "utf8");
+  const guides = [...text.matchAll(/raw\.githubusercontent\.com\/adryserage\/Markspot\/main\/(\S+?)\)/g)].map((m) => m[1]!);
+  assert.equal(guides.length, [...pages.keys()].filter((file) => file.includes("docs/")).length);
+  for (const file of guides) await readFile(file);
+});

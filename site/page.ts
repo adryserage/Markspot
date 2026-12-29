@@ -68,9 +68,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".pause")) {
   else image.addEventListener("load", ready, { once: true });
 }
 
-// On a small screen, the list of guides would push the text a whole screen down.
-if (matchMedia("(max-width: 860px)").matches) document.querySelector(".guides details")?.removeAttribute("open");
-
 const data = document.getElementById("texts")?.textContent;
 const field = document.querySelector<HTMLElement>(".field");
 const inspector = document.querySelector<HTMLElement>(".inspector");
