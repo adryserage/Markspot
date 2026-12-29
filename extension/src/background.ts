@@ -240,7 +240,11 @@ function flushOutbox(): Promise<void> {
   });
 }
 
-const SYNC_TIMEOUT_MS = 15_000;
+/** Past this, the list is slow or lost: the queue and the replies no longer wait for it. */
+const SYNC_SLOW_MS = 15_000;
+const SYNC_LIMIT_MS = 2 * 60_000;
+const SYNC_PAUSE_MAX_MS = 60_000;
+const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms));
 /** The whole list was read since the last connection: a page that opens its port can ask for it. */
 let listed = false;
 /** Changes with each connection and each computer: the sync asked before stops. */
@@ -251,11 +255,19 @@ host.onConnected(async () => {
   const synced = threadsSync.expect();
   listed = false;
   threads.clear();
-  // Twice as long each time: a reply that comes after its timeout is ignored, and a slow share needs more than the first one.
-  for (let wait = SYNC_TIMEOUT_MS;; wait *= 2) {
-    const reply = await host.request({ type: "sync" }, wait).catch(() => null);
+  for (let limit = SYNC_LIMIT_MS, pause = SYNC_SLOW_MS;; limit *= 2, pause = Math.min(pause * 2, SYNC_PAUSE_MAX_MS)) {
+    const sync = host.request({ type: "sync" }, limit).catch(() => null);
+    let reply = await Promise.race([sync, after(SYNC_SLOW_MS)]);
     if (own !== connection) return;
     synced();
+    if (reply === undefined) {
+      void flushOutbox(); // the queue does not wait for the list
+      // The host answers in order: a ping answered before the list says that the list is lost. Asking for the list again
+      // while it is only slow would keep the host busy, and the person's own requests would wait behind.
+      const ping = host.request({ type: "ping", parts: true }, limit).then(() => undefined, () => undefined);
+      reply = await Promise.race([sync, ping]);
+      if (own !== connection) return;
+    }
     if (reply?.type === "synced") {
       listed = true;
       // Removed or resolved while the connection was cut, or this worker stopped: no push said so.
@@ -265,9 +277,11 @@ host.onConnected(async () => {
       await flushOutbox();
       return; // not on listed: another connection may have begun meanwhile, with its own sync
     }
-    void flushOutbox(); // the queue does not wait for the list
     // Refused, so answered at once: asking again without a pause would never stop.
-    if (reply) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (reply) {
+      void flushOutbox();
+      await after(pause);
+    }
     // A request would open the port again, before its delay.
     if (own !== connection || !host.connected) return;
   }

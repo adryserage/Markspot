@@ -29,14 +29,14 @@ try {
   const { browser, cdp, cdpUrl, agent, dataDir } = own;
   const store = await openHostStore({ dataDir, scope: LOCAL_SCOPE });
   const ids: AnnotationId[] = [];
-  for (const y of [100, 200, 300, 400, 500]) {
+  for (const y of [100, 200, 300, 400, 500, 600]) {
     const note = sampleNote(ulid());
     const rect = { x: 300, y, width: 40, height: 20 };
     const mark = { ...note.mark, rect, anchor: { ...note.mark.anchor, selector: "#nowhere" } };
     const { annotation } = await store.create({ ...note, page: { ...note.page, url }, mark } as unknown as typeof note, { zone: PNG, context: PNG });
     ids.push(annotation.id);
   }
-  const [muted, refused, removed, resolved] = ids as [AnnotationId, AnnotationId, AnnotationId, AnnotationId];
+  const [muted, refused, removed, resolved, , slowed] = ids as [AnnotationId, AnnotationId, AnnotationId, AnnotationId, AnnotationId, AnnotationId];
 
   const context = browser.contexts()[0]!;
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
@@ -63,15 +63,17 @@ try {
     await until(async () => (await log("cut")) > before);
     assert.equal(await log("cut"), before + 1, "the connection is cut");
   };
-  await become("1 2 3 4 5", "the notes show on the page");
+  await become("1 2 3 4 5 6", "the notes show on the page");
 
-  for (const { how, id, before, after } of [
-    { how: "mute", id: muted, before: "1 2 3 4 5", after: "2 3 4 5" },
-    { how: "refuse", id: refused, before: "2 3 4 5", after: "3 4 5" },
+  for (const { how, id, before, after, syncs } of [
+    { how: "mute", id: muted, before: "1 2 3 4 5 6", after: "2 3 4 5 6", syncs: 2 },
+    { how: "refuse", id: refused, before: "2 3 4 5 6", after: "3 4 5 6", syncs: 2 },
+    { how: "slow", id: slowed, before: "3 4 5 6", after: "3 4 5", syncs: 1 },
   ]) {
     await cut();
     await remove(id);
     await put(how);
+    const asked = await log("sync");
     await restore();
     await until(async () => !existsSync(join(root, how)));
     assert.ok(!existsSync(join(root, how)), `the first request for the list met: ${how}`);
@@ -79,9 +81,10 @@ try {
     await sleep(5_000);
     assert.equal(await pins(), before, "no pin leaves before the list is read, and it is not asked again at once");
     for (let left = 3; left > 0 && (await pins()) !== after; left--) await until(async () => (await pins()) === after);
-    assert.equal(await pins(), after, "the next request takes the pin away");
+    assert.equal(await pins(), after, "the list takes the pin away");
+    assert.equal(await log("sync"), asked + syncs, "a slow list is not asked again, a lost one is");
     assert.equal(await log("start"), starts, "on the same connection");
-    console.log(`ok: a first request for the list (${how}) is followed by another one`);
+    console.log(`ok: a first request for the list (${how}) ends with the right pins`);
   }
 
   // More than a minute, and Chrome stops the extension. Stopped by hand: a debugger attached to it may keep it alive.
@@ -135,7 +138,7 @@ try {
   assert.ok((await agent.list({ urlPrefix: url })).some((t) => t.annotation.comment === "Queued"), "the queued note arrives");
   assert.equal(await log("start"), starts + 1, "on one new connection");
   assert.equal(await log("sync"), syncs + 1, "which asks for the list once");
-  await become("4✓ 5 6", "and the page shows it");
+  await become("4✓ 5 7", "and the page shows it");
   console.log("ok: a sync cut by a change of computer does not ask on the new connection");
 } finally {
   await own?.browser.close().catch(() => undefined);

@@ -1147,7 +1147,7 @@ class Overlay {
 
   /** The service worker has read the whole list again: changes made while the connection was cut show here. */
   async #reread(): Promise<void> {
-    if (this.#mode === "idle" || this.#mode === "recording") return; // #start reads the list
+    if (this.#recorder) return; // #start reads the list at the end. Not while it runs: its own list may be from before.
     await this.#refresh();
     const card = this.#cardNote?.annotation.id;
     if (card && !this.#site.some((n) => n.annotation.id === card)) this.#closePanel();
