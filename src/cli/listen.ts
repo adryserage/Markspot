@@ -1,14 +1,15 @@
 // markspot listen: waits for a "Send to Claude" dispatch, prints it and exits.
 // A Claude Code session runs it as a background task: it is only woken when the process
 // exits, so the wait costs no Claude turn.
-// Exit codes: 0 notes received, 2 limit reached, 3 parent session gone. The limit is --timeout, or an
+// Exit codes: 0 notes received, 2 limit reached, 3 parent session gone, 4 T3 Code already
+// delivers the notes to this session. The limit is --timeout, or an
 // hour; with the "Permanent listening" option and no --timeout, there is none.
 
 import { execFile } from "node:child_process";
 import { hostname } from "node:os";
 import { ulid } from "ulid";
 import { renderDispatch } from "../mcp/render.ts";
-import { beat, claimNext, cleanName, completeClaim, notesToDeliver, projectOf, releaseClaim, removeBeat, type Listener } from "../store/dispatch.ts";
+import { beat, claimNext, cleanName, completeClaim, liveListeners, notesToDeliver, projectOf, releaseClaim, removeBeat, type Listener } from "../store/dispatch.ts";
 import { loadConfig, openAgentStore } from "../store/store.ts";
 import { actsWithoutAsking } from "./claude-command.ts";
 
@@ -41,6 +42,9 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
     ...(actsWithoutAsking(process.env, process.ppid, codex ? "codex" : "claude-code") ? { bypass: true } : {}),
     ...(codex ? { agent: "codex" as const } : {}),
   };
+  // T3 Code's relay announces each of its conversations under this id and delivers their notes itself.
+  const thread = process.env.T3CODE_THREAD_ID;
+  const relayId = thread ? `t3-${thread.replace(/[^A-Za-z0-9-]/g, "-")}` : null;
   const parent = process.ppid;
   // On Windows, ppid does not change when the parent dies: check that it still exists.
   const parentAlive = () => {
@@ -79,6 +83,11 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
       if (!parentAlive()) return 3; // orphan: do not steal the dispatches of another session
       if (Date.now() - lastBeat >= BEAT_MS) {
         if (!(await sessionAlive())) return 3;
+        // Before the first beat, so this session is never listed twice; then again, for a relay that comes back.
+        if (relayId && (await liveListeners(config.dataDir)).some((l) => l.id === relayId)) {
+          process.stdout.write("Markspot: T3 Code already delivers the notes to this session. Nothing to start: do not run markspot listen again.\n");
+          return 4;
+        }
         await beat(config.dataDir, me);
         lastBeat = Date.now();
       }

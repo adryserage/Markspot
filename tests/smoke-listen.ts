@@ -5,12 +5,12 @@
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { currentPlatform, pathsFor } from "../src/core/paths.ts";
+import { consumedDirOf, currentPlatform, pathsFor } from "../src/core/paths.ts";
 import { LOCAL_SCOPE } from "../src/core/model.ts";
-import { projectOf } from "../src/store/dispatch.ts";
+import { beat, claimNext, completeClaim, removeBeat, projectOf, type Listener } from "../src/store/dispatch.ts";
 import { openHostStore } from "../src/store/store.ts";
 import { PNG, sampleNote } from "./fixtures/note.ts";
 
@@ -27,7 +27,7 @@ const home = await mkdtemp(join(tmpdir(), "markspot-listen-"));
 try {
   const dataDir = join(home, "data");
   // LOCALAPPDATA is used on Windows, XDG elsewhere: nothing touches the real notes.
-  const { CODEX_THREAD_ID: _mine, ...inherited } = process.env; // the tests themselves can run in Codex
+  const { CODEX_THREAD_ID: _mine, T3CODE_THREAD_ID: _t3, ...inherited } = process.env; // the tests themselves can run in Codex or T3 Code
   const env = { ...inherited, HOME: home, LOCALAPPDATA: join(home, "local"), XDG_CONFIG_HOME: join(home, ".config"), MARKSPOT_BYPASS: "0", XDG_DATA_HOME: join(home, "share") };
   const paths = pathsFor(currentPlatform(), env, home);
   await mkdir(paths.configDir, { recursive: true });
@@ -101,6 +101,60 @@ try {
 
   const quiet = await run(["listen", "--timeout", "5"], env);
   assert.equal(quiet.code, 2);
+
+  // T3 Code: its relay announces each conversation and delivers its notes. The relay is faked here.
+  const url = "http://localhost:3000/prix";
+  const t3 = { ...env, T3CODE_THREAD_ID: "a_b.c/1" };
+  const relay: Listener = { id: "t3-a-b-c-1", name: "relay", urlPrefix: "", startedAt: new Date().toISOString(), pid: process.pid, host: hostname() };
+  const auth = { key: dispatchKey, consumedDir: consumedDirOf(paths.keyFile) };
+  const listed = async () => (await store.listeners(url)).map((l) => l.name).sort();
+  const until = async (name: string) => {
+    for (let i = 0; i < 100 && !(await listed()).includes(name); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok((await listed()).includes(name), `${name} is listed`);
+  };
+  /** A manual listener that stays: it receives the note sent to it. */
+  const receives = async (name: string, runEnv: NodeJS.ProcessEnv) => {
+    const waiting = run(["listen", "--name", name, "--timeout", "30"], runEnv);
+    await until(name);
+    assert.equal((await store.send([note.id], url, name)).kind, "sent");
+    const result = await waiting;
+    assert.equal(result.code, 0, `${name}: ${result.out}`);
+    assert.match(result.out, /01JD8000000000000000000009/);
+  };
+
+  await beat(dataDir, relay);
+  assert.equal((await store.send([note.id], url, "relay")).kind, "sent");
+  // Same name as the relay: it could take the note if it listened.
+  const doubled = await run(["listen", "--name", "relay", "--timeout", "8"], t3);
+  assert.equal(doubled.code, 4, doubled.out);
+  assert.match(doubled.out, /T3 Code already delivers the notes to this session/);
+  assert.deepEqual(await listed(), ["relay"], "no second listener");
+  const left = await claimNext(dataDir, relay, auth);
+  assert.ok(left, "the note is still for the relay");
+  await completeClaim(dataDir, left, relay, auth);
+
+  // Outside T3 Code, the relay of a conversation changes nothing.
+  await receives("outside", env);
+  await removeBeat(dataDir, relay.id);
+
+  // In T3 Code without a live relay for this conversation: none, another conversation's, a stopped one.
+  await receives("no-relay", t3);
+  await beat(dataDir, { ...relay, id: "t3-other" });
+  await receives("other-thread", t3);
+  await removeBeat(dataDir, "t3-other");
+  await beat(dataDir, relay);
+  const old = new Date(Date.now() - 60_000);
+  await utimes(join(dataDir, ".listeners", `${relay.id}.json`), old, old);
+  await receives("stale-relay", t3);
+  await removeBeat(dataDir, relay.id);
+
+  // The relay comes back while the command waits.
+  const late = run(["listen", "--name", "late", "--timeout", "40"], t3);
+  await until("late");
+  await beat(dataDir, relay);
+  assert.equal((await late).code, 4);
+  assert.deepEqual(await listed(), ["relay"], "the manual listener left the list");
+  await removeBeat(dataDir, relay.id);
   console.error("listen smoke test passed");
 } finally {
   await rm(home, { recursive: true, force: true });

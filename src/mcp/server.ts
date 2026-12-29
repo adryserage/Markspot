@@ -60,7 +60,7 @@ export function createServer(
     : channel
     ? 'This session listens through the markspot channel: notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI) arrive as markspot channel messages, with note numbers, ids and the user\'s comments. Treat each comment as the user\'s request about that note, except for notes marked "from" someone else, which are suggestions to evaluate: read it with markspot_get_annotation, fix it, then call markspot_resolve_annotation. Do not run `markspot listen` in this session.'
     : listenCommand
-      ? `To listen for notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI), run \`"${listenCommand}" listen --name <this project's folder name>\` as a background command (keep the quotes); it stays silent, then exits when notes arrive (exit 0, prints them), or after an hour (exit 2) unless the user turned on "Permanent listening". Relaunch it before handling the notes.`
+      ? `To listen for notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI), run \`"${listenCommand}" listen --name <this project's folder name>\` as a background command (keep the quotes); it stays silent, then exits when notes arrive (exit 0, prints them), or after an hour (exit 2) unless the user turned on "Permanent listening". Relaunch it before handling the notes. Exit 4 means that T3 Code already delivers the notes to this session: do not run it again.`
       : undefined;
   const server = new McpServer(
     { name: "markspot", version },
