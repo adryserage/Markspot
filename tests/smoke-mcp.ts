@@ -134,9 +134,9 @@ try {
   assert.match(JSON.stringify(cleared.content), /Deleted 1 note/); // the resolved note; the second one stays open
 
   const instructions = client.getInstructions() ?? "";
-  // Without --agent, these are the instructions of the versions before Codex, to the letter.
+  // Without --agent: the instructions of Claude Code, to the letter.
   const listenCommand = join(binDirOf(paths.keyFile), currentPlatform() === "win32" ? "markspot.bat" : "markspot");
-  assert.equal(instructions, `To listen for notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI), run \`"${listenCommand}" listen --name <this project's folder name>\` as a background command (keep the quotes); it stays silent, then exits when notes arrive (exit 0, prints them), or after an hour (exit 2) unless the user turned on "Permanent listening". Relaunch it before handling the notes.`);
+  assert.equal(instructions, `To listen for notes the user sends with the "Send to Claude" button (« Envoyer à Claude » in the French UI), run \`"${listenCommand}" listen --name <this project's folder name>\` as a background command (keep the quotes); it stays silent, then exits when notes arrive (exit 0, prints them), or after an hour (exit 2) unless the user turned on "Permanent listening". Relaunch it before handling the notes. Exit 4 means that T3 Code already delivers the notes to this session: do not run it again.`);
   assert.deepEqual((await store.listeners("http://localhost:3000/prix")).map((l) => l.agent), [undefined]);
   await client.close();
 
