@@ -219,7 +219,7 @@ export function pageKeyOf(url: string): PageKey {
   const parsed = new URL(url);
   // Masked as in the note: the /reset/<token> page finds its notes again.
   const masked = maskPath(parsed.pathname);
-  const path = masked.length > 1 ? masked.replace(/\/+$/, "") : masked;
+  const path = masked.length > 1 ? masked.replace(/(?<!\/)\/+$/, "") : masked;
   return `${parsed.origin}${path}` as PageKey;
 }
 

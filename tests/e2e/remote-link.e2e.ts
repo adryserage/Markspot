@@ -6,10 +6,12 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
-import { loadConfig, openAgentStore } from "../../src/store/store.ts";
+import { LOCAL_SCOPE } from "../../src/core/model.ts";
+import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
@@ -43,6 +45,18 @@ async function link(port = "0"): Promise<{ child: ChildProcess; output: () => st
   await until(async () => /#[\w-]{43}/.test(started.output()));
   return { ...started, url: /http:\S+#[\w-]{43}/.exec(started.output())![0] };
 }
+/** Stands in for the ssh tunnel to the other computer: cut, it lets nothing through and the link stays good. */
+const tunnel = { to: 0, cut: false, sockets: new Set<Socket>() };
+const tunnelServer = createServer((from) => {
+  if (tunnel.cut) return void from.destroy();
+  const to = connect(tunnel.to, "127.0.0.1");
+  for (const [socket, other] of [[from, to], [to, from]] as const) {
+    tunnel.sockets.add(socket);
+    socket.on("error", () => undefined);
+    socket.on("close", () => (tunnel.sockets.delete(socket), other.destroy()));
+    socket.pipe(other);
+  }
+});
 async function open(url: string): Promise<Page> {
   const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
   await cdp.send("Target.createTarget", { url, ...WINDOW });
@@ -116,25 +130,44 @@ try {
   await setup.bringToFront();
   await paste(first.url.replace(/:\d+/, `:${new URL(second.url).port}`));
   await setup.getByText("ce lien a déjà servi").waitFor();
-  await paste(second.url);
+  tunnel.to = Number(new URL(second.url).port);
+  await new Promise<void>((done) => tunnelServer.listen(0, "127.0.0.1", done));
+  await paste(second.url.replace(/:\d+/, `:${(tunnelServer.address() as AddressInfo).port}`));
   await setup.getByText("Autre ordinateur relié").waitFor({ timeout: 20_000 });
   await until(async () => !/en attente/i.test(await seen()));
   assert.match(await seen(), /Pendant la coupure/);
   console.log("ok: after a cut, the note waits, then a new link takes it");
 
+  // A note removed over there while the tunnel is cut: no push says so, the page learns it once the connection is back.
+  tunnel.cut = true;
+  for (const socket of tunnel.sockets) socket.destroy();
+  await until(async () => second.output().includes("disconnected"));
+  const there = await openHostStore({ dataDir: join(away, "share", "markspot"), scope: LOCAL_SCOPE });
+  const removed = (await there.list()).filter((t) => t.annotation.comment === "Pendant la coupure").map((t) => t.annotation.id);
+  assert.deepEqual(await there.clearNotes(removed, { includeOpen: true }), removed);
+  assert.equal(removed.length, 1);
+  const cutAt = second.output().length;
+  tunnel.cut = false;
+  await until(async () => second.output().slice(cutAt).includes("browser connected"));
+  await until(async () => !(await seen()).includes("Pendant la coupure"));
+  assert.doesNotMatch(await seen(), /Pendant la coupure/, "a note removed during the cut leaves the page");
+  assert.match(await seen(), /Vu de loin/, "the others stay");
+  console.log("ok: the notes removed while the tunnel was cut leave the page");
+
   // Idle for more than 30 s: the service worker stays alive and the connection holds.
   await setup.close();
   await new Promise((r) => setTimeout(r, 40_000));
-  assert.doesNotMatch(second.output(), /disconnected/, "the connection holds while nothing happens");
+  assert.doesNotMatch(second.output().slice(cutAt), /disconnected/, "the connection holds while nothing happens");
 
   const back = await open(SETUP);
   await back.locator("#remote-stop").click();
   await back.locator("#remote-link").waitFor();
   assert.equal(await back.evaluate(() => document.activeElement?.id), "remote-link", "and back to the field");
-  await until(async () => second.output().includes("disconnected"));
-  assert.match(second.output(), /disconnected/);
-  await until(async () => !(await seen()).includes("Vu de loin"));
-  assert.doesNotMatch(await seen(), /Vu de loin/, "the notes of the other computer leave the page");
+  await until(async () => second.output().slice(cutAt).includes("disconnected"));
+  assert.match(second.output().slice(cutAt), /disconnected/);
+  // The menu closes with its last note, and keeps its lines hidden: the count tells.
+  await until(async () => (await seen()).includes("Tout le site (0)"));
+  assert.match(await seen(), /Tout le site \(0\)/, "the notes of the other computer leave the page");
   assert.doesNotMatch(await back.locator("#steps").innerText(), /Autre ordinateur/);
   console.log("remote link test passed");
 } finally {
@@ -144,5 +177,6 @@ try {
   await here.clear({ state: "all", urlPrefix: site.url }).catch(() => undefined);
   await browser.close().catch(() => undefined);
   site.server.close();
+  tunnelServer.close();
   await rm(away, { recursive: true, force: true });
 }

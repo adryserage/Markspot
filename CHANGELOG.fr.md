@@ -26,9 +26,12 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 
 - Plus aucune limite de longueur pour un commentaire, une réponse ou un message, pour toi comme pour Claude : ils s'arrêtaient à 4 000 caractères, parfois sans le dire. Une très longue note arrive à Claude en plusieurs parties, et un long fil s'affiche entier dans sa fiche. Mets Markspot à jour sur chaque ordinateur qui partage ton dossier de notes : une ancienne version ne montre pas une note dont le commentaire dépasse 4 000 caractères. ([#181](https://github.com/adryserage/Markspot/issues/181))
 - Les secrets connus sont masqués plus vite : une réponse en échec de 1 Mo prend moins d'une seconde au lieu de plusieurs. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- Le programme local prend environ deux fois moins de temps de processeur pour surveiller le dossier des notes. ([#207](https://github.com/adryserage/Markspot/issues/207))
 
 ### Corrections
 
+- Une note supprimée pendant que la connexion au programme local ou à un autre ordinateur était coupée gardait sa pastille sur les pages ouvertes. ([#207](https://github.com/adryserage/Markspot/issues/207))
+- Une adresse avec une très longue suite de barres obliques pouvait bloquer la page et l'extension. ([#207](https://github.com/adryserage/Markspot/issues/207))
 - « Copier le résumé pour une PR » pouvait figer la page plusieurs secondes sur une note avec une très longue suite d'espaces ou d'accents graves. ([#202](https://github.com/adryserage/Markspot/issues/202))
 - Un programme local lent à démarrer, sur un ordinateur chargé, restait marqué absent. Markspot redemande maintenant tant que la connexion est ouverte. ([#202](https://github.com/adryserage/Markspot/issues/202))
 - Une réponse enregistrée pendant le réveil de l'extension pouvait attendre 3 secondes pour rien, et un changement d'ordinateur en pleine synchronisation pouvait montrer une liste de notes vide. ([#202](https://github.com/adryserage/Markspot/issues/202))

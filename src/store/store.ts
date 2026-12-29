@@ -230,12 +230,19 @@ function layout(config: StoreConfig) {
 
 type Layout = ReturnType<typeof layout>;
 
+function parseJson(text: string): unknown | undefined {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined; // file being written, or damaged
+  }
+}
+
 async function readJson(path: string): Promise<unknown | undefined> {
   try {
-    return JSON.parse(await readFile(path, "utf8"));
+    return parseJson(await readFile(path, "utf8"));
   } catch (error) {
     if (code(error) === "ENOENT") return undefined;
-    if (error instanceof SyntaxError) return undefined; // file being written, or damaged
     throw error;
   }
 }
@@ -326,29 +333,52 @@ async function readTurns(paths: Layout, id: AnnotationId, key: Buffer | null | u
   return { turns, incomplete: stray || unreadable.length > 0 || numbers.length < last, last, unreadable };
 }
 
-async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | undefined): Promise<Thread | null> {
-  const rawAnnotation = await readJson(join(paths.note(id), "annotation.json"));
-  if (rawAnnotation === undefined) return null;
-  const verified = verifyNote(key, rawAnnotation, id) !== null;
-  const events = (rawAnnotation as { events?: unknown } | null)?.events;
-  if (verified) trustEvents(events);
-  else if (key) shortenEvents(events); // without a key, no note is signed
-  const annotation = AnnotationSchema.safeParse(rawAnnotation);
-  if (!annotation.success) {
+/** What the last reading of a file gave, by note. */
+type Known<T> = Map<AnnotationId, { text: string; value: T }>;
+interface KnownNotes {
+  notes: Known<{ annotation: Annotation; verified: boolean }>;
+  resolutions: Known<{ resolution: Resolution; signed: boolean }>;
+}
+
+/** The file is read each time, but checked only when its text changed: the folder is read again every 5 s. undefined: missing, damaged, or refused by check. */
+async function readChecked<T>(known: Known<T>, id: AnnotationId, path: string, check: (raw: unknown) => T | undefined): Promise<T | undefined> {
+  const text = await readFile(path, "utf8").catch((error) => {
+    if (code(error) !== "ENOENT") throw error;
+  });
+  const last = known.get(id);
+  if (last && last.text === text) return last.value;
+  const raw = text === undefined ? undefined : parseJson(text);
+  const value = raw === undefined ? undefined : check(raw);
+  if (text === undefined || value === undefined) known.delete(id);
+  else known.set(id, { text, value });
+  return value;
+}
+
+async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | undefined, known: KnownNotes): Promise<Thread | null> {
+  const note = await readChecked(known.notes, id, join(paths.note(id), "annotation.json"), (raw) => {
+    const verified = verifyNote(key, raw, id) !== null;
+    const events = (raw as { events?: unknown } | null)?.events;
+    if (verified) trustEvents(events);
+    else if (key) shortenEvents(events); // without a key, no note is signed
+    const annotation = AnnotationSchema.safeParse(raw);
+    if (annotation.success) return { annotation: annotation.data as unknown as Annotation, verified };
     process.stderr.write(`markspot: skipped unreadable note ${id}\n`);
-    return null;
-  }
-  const rawResolution = await readJson(join(paths.note(id), "resolution.json"));
-  const parsed = rawResolution === undefined ? null : ResolutionSchema.safeParse(rawResolution);
-  const resolution = parsed?.success ? (parsed.data as unknown as Resolution) : null;
+    return undefined;
+  });
+  if (!note) return null;
+  const resolved = await readChecked(known.resolutions, id, join(paths.note(id), "resolution.json"), (raw) => {
+    const parsed = ResolutionSchema.safeParse(raw);
+    return parsed.success ? { resolution: parsed.data as unknown as Resolution, signed: resolutionSigned(key, id, raw) } : undefined;
+  });
+  const resolution = resolved?.resolution ?? null;
   // A thread that cannot be read hides neither its note nor the others.
   const { turns, incomplete } = await readTurns(paths, id, key).catch(() => ({ turns: [], incomplete: true }));
   return {
-    annotation: annotation.data as unknown as Annotation,
-    resolution: resolution && resolutionOf(resolution, resolutionSigned(key, id, rawResolution)),
+    annotation: note.annotation,
+    resolution: resolved ? resolutionOf(resolved.resolution, resolved.signed) : null,
     turns: turns.filter((turn) => !isCopyOf(turn, resolution)),
     ...(incomplete ? { incompleteTurns: true as const } : {}),
-    verified,
+    verified: note.verified,
   };
 }
 
@@ -360,6 +390,7 @@ function resolutionOf({ changes, project, ...reply }: Resolution, signed: boolea
 function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
   const capturePath = (id: AnnotationId, kind: CaptureKind, turn?: Turn) =>
     turn ? join(paths.turns(id), `${turn.id}-${kind}.png`) : join(paths.note(id), `${kind}.png`);
+  const known: KnownNotes = { notes: new Map(), resolutions: new Map() };
   return {
     async list(filter = {}) {
       let names: string[];
@@ -370,10 +401,12 @@ function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
         throw error;
       }
       const ids = names.map(parseAnnotationId).filter((id) => id !== null);
+      const there = new Set(ids);
+      for (const kept of [known.notes, known.resolutions]) for (const id of kept.keys()) if (!there.has(id)) kept.delete(id);
       const threads: Thread[] = [];
       // Several at a time: on a network share, each read waits for the network.
       for (let at = 0; at < ids.length; at += READS_AT_ONCE) {
-        for (const thread of await Promise.all(ids.slice(at, at + READS_AT_ONCE).map((id) => readThread(paths, id, key)))) {
+        for (const thread of await Promise.all(ids.slice(at, at + READS_AT_ONCE).map((id) => readThread(paths, id, key, known)))) {
           if (!thread) continue;
           if (filter.state && stateOf(thread) !== filter.state) continue;
           if (filter.priority && priorityOf(thread.annotation) !== filter.priority) continue;
@@ -383,7 +416,7 @@ function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
       }
       return threads.sort((a, b) => a.annotation.seq - b.annotation.seq);
     },
-    get: (id) => readThread(paths, id, key),
+    get: (id) => readThread(paths, id, key, known),
     async capture(id, kind, mustBeSigned, turn) {
       const path = capturePath(id, kind, turn);
       const png = await readPlain(path, { root: paths.scope, at: relative(paths.scope, path).split(sep) }).catch(() => null);
@@ -958,8 +991,13 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
         JSON.stringify([t.annotation.seq, t.annotation.revision, t.resolution?.resolvedAt, t.resolution?.reply, t.incompleteTurns, t.turns?.map((turn) => [turn.n, turn.id, turn.verified])]);
       let timer: NodeJS.Timeout | null = null;
       let running = Promise.resolve();
-      const rescan = () =>
-        (running = running.then(async () => {
+      let waiting = false;
+      const rescan = () => {
+        // On a slow share, a reading can last longer than RESCAN_MS: the next ones do not pile up behind it.
+        if (waiting) return;
+        waiting = true;
+        running = running.then(async () => {
+          waiting = false;
           const threads = await read.list();
           const seen = new Set<string>();
           for (const thread of threads) {
@@ -980,18 +1018,19 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
           }
           initialized = true;
           onScan?.();
-        }).catch(() => undefined));
+        }).catch(() => undefined);
+      };
       let initialized = false;
       const schedule = () => {
         if (timer) clearTimeout(timer);
-        timer = setTimeout(() => void rescan(), 150);
+        timer = setTimeout(rescan, 150);
       };
-      void rescan();
+      rescan();
       // fs.watch is only a trigger: it can miss an event, hence the regular rescan.
       const watcher = fsWatch(paths.scope, { recursive: true }, schedule);
       // Network share cut off: the regular rescan goes on instead of bringing the host down.
       watcher.on("error", () => undefined);
-      const interval = setInterval(() => void rescan(), RESCAN_MS);
+      const interval = setInterval(rescan, RESCAN_MS);
       return {
         close() {
           watcher.close();
