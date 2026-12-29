@@ -25,11 +25,11 @@ After the update, run `markspot install`: an older local program takes a note wi
 ### Changed
 
 - No more limit on the length of a comment, a reply or a message, for you and for Claude: they stopped at 4,000 characters, sometimes without a word. A very long note reaches Claude in several parts, and a long thread shows whole in its card. Update Markspot on every computer that shares your notes folder: an older one does not show a note with a comment over 4,000 characters. ([#181](https://github.com/adryserage/Markspot/issues/181))
-- Known secrets are masked faster: a failed response of 1 MB takes under a second instead of about five. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- Known secrets are masked faster: a failed response of 1 MB takes under a second instead of several. ([#202](https://github.com/adryserage/Markspot/issues/202))
 
 ### Fixed
 
-- "Copy the summary for a PR" could freeze the page for several seconds on a note with a very long run of spaces, dots or backticks. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- "Copy the summary for a PR" could freeze the page for several seconds on a note with a very long run of spaces or backticks. ([#202](https://github.com/adryserage/Markspot/issues/202))
 - A local program slow to start, on a busy computer, stayed marked as absent. Markspot now asks again while the connection is open. ([#202](https://github.com/adryserage/Markspot/issues/202))
 - A reply saved while the extension was waking up could wait 3 seconds for nothing, and changing computer during a sync could show an empty list of notes. ([#202](https://github.com/adryserage/Markspot/issues/202))
 - When a page heard of a fix only after it had loaded, the pin did not say whether the fix shows on the page. ([#199](https://github.com/adryserage/Markspot/issues/199))
