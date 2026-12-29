@@ -30,7 +30,7 @@ const GUIDES = [
     name: "features",
     file: "docs/features",
     en: ["Features", "Every button on the page, every option and every command.", "Features: annotate a web page for Claude Code", "Everything Markspot does: annotate an element or an area, draw on the screenshot, send the notes to Claude Code, follow the answers, with every option and command."],
-    fr: ["Fonctions", "Chaque bouton de la page, chaque option et chaque commande.", "Fonctions : annoter une page web pour Claude Code", "Tout ce que fait Markspot : annoter un élément ou une zone, dessiner sur la capture, envoyer les notes à Claude Code, suivre les réponses, avec chaque option et chaque commande."],
+    fr: ["Fonctions", "Chaque bouton de la page, chaque option et chaque commande.", "Fonctions : annoter une page web pour Claude Code", "Tout ce que fait Markspot : annoter un élément ou une zone, dessiner sur la capture, envoyer les notes à Claude Code et suivre les réponses, option par option."],
   },
   {
     name: "sending-notes",
@@ -198,6 +198,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${address(l)}">`
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="${root}assets/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${root}assets/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}assets/style.css">
 <script src="${root}assets/page.js" defer></script>${kind === "home" ? `\n<script type="application/ld+json">${about(c, description)}</script>` : ""}
 </head>
@@ -220,6 +221,9 @@ ${body}
 `;
 }
 
+/** On a small screen, the open list would push the text a whole screen down. It folds before the first paint, so that nothing moves. */
+const FOLD = `<script>if (matchMedia("(max-width: 860px)").matches) document.currentScript.previousElementSibling.open = false</script>`;
+
 function guidePage(c: Context, name: string, html: string, toc: ReturnType<typeof render>["toc"], file: string): string {
   const { t, home } = c;
   const notice = c.version !== c.store
@@ -232,7 +236,7 @@ function guidePage(c: Context, name: string, html: string, toc: ReturnType<typeo
   return `<div class="docs">
 <nav class="guides" aria-label="Documentation"><details open><summary>Documentation</summary><ul>
 ${c.guides.map((g) => `<li><a href="${home}docs/${g.name}/"${g.name === name ? ' aria-current="page"' : ""}>${g.title}</a></li>`).join("\n")}
-</ul></details></nav>
+</ul></details>${FOLD}</nav>
 <main id="main">
 ${notice}
 <article>
