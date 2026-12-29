@@ -15,7 +15,7 @@ import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { inExtension, startAnnotating, WINDOW } from "./extension.ts";
 import { ownChrome } from "./own-chrome.ts";
-import { classes, click, flat, textOf, until } from "./ui.ts";
+import { assertTyping, classes, click, flat, textOf, until } from "./ui.ts";
 
 const root = await mkdtemp(join(tmpdir(), "markspot-cut-link-"));
 const { url, server } = await serveFixtures();
@@ -108,6 +108,35 @@ try {
   assert.equal(await inExtension(cdpUrl, "Boolean(globalThis.beforeStop)"), false, "the extension did stop");
   assert.ok(await page.evaluate(() => document.body.hasAttribute("data-same-page")), "the page was not loaded again");
   console.log("ok: after more than a minute, the page finds the right list without a reload");
+
+  // The computer changes while a queued note is on its way: the sync of the connection before must not ask on the new one.
+  await cut();
+  const box = (await page.locator("h1").boundingBox())!;
+  await page.mouse.click(box.x + 10, box.y + box.height / 2);
+  await assertTyping(page, "the field takes the typing");
+  await page.keyboard.type("Queued");
+  await page.keyboard.press("Enter");
+  const pinCount = async () => (await pins()).split(" ").length;
+  await until(async () => (await pinCount()) === 3);
+  assert.equal(await pinCount(), 3, "the note waits in the queue");
+  await put("stall");
+  await restore();
+  await until(async () => !existsSync(join(root, "stall")));
+  assert.ok(!existsSync(join(root, "stall")), "the queued note is on its way");
+  const [starts, syncs] = [await log("start"), await log("sync")];
+  const setupOpened = context.waitForEvent("page", (p) => p.url().endsWith("/dist/setup.html"));
+  await cdp.send("Target.createTarget", { url: `chrome-extension://${EXTENSION_ID}/dist/setup.html` });
+  const setup = await setupOpened;
+  await setup.waitForLoadState("load");
+  // Back to this computer, already the chosen one: the same path as any change.
+  await setup.evaluate("chrome.runtime.sendMessage({ type: 'disconnectRemote' })");
+  await until(async () => (await agent.list({ urlPrefix: url })).some((t) => t.annotation.comment === "Queued"));
+  await sleep(1_000);
+  assert.ok((await agent.list({ urlPrefix: url })).some((t) => t.annotation.comment === "Queued"), "the queued note arrives");
+  assert.equal(await log("start"), starts + 1, "on one new connection");
+  assert.equal(await log("sync"), syncs + 1, "which asks for the list once");
+  await become("4✓ 5 6", "and the page shows it");
+  console.log("ok: a sync cut by a change of computer does not ask on the new connection");
 } finally {
   await own?.browser.close().catch(() => undefined);
   own?.chrome.kill();

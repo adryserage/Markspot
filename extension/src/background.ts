@@ -252,7 +252,7 @@ host.onConnected(async () => {
   listed = false;
   threads.clear();
   // Twice as long each time: a reply that comes after its timeout is ignored, and a slow share needs more than the first one.
-  for (let wait = SYNC_TIMEOUT_MS; !listed; wait *= 2) {
+  for (let wait = SYNC_TIMEOUT_MS;; wait *= 2) {
     const reply = await host.request({ type: "sync" }, wait).catch(() => null);
     if (own !== connection) return;
     synced();
@@ -263,13 +263,13 @@ host.onConnected(async () => {
       // The notes removed or reopened while this browser was closed.
       await keepAfter(resolutionsByClaude());
       await flushOutbox();
-    } else {
-      void flushOutbox(); // the queue does not wait for the list
-      // Refused, so answered at once: asking again without a pause would never stop.
-      if (reply) await new Promise((resolve) => setTimeout(resolve, wait));
-      // A request would open the port again, before its delay.
-      if (own !== connection || !host.connected) return;
+      return; // not on listed: another connection may have begun meanwhile, with its own sync
     }
+    void flushOutbox(); // the queue does not wait for the list
+    // Refused, so answered at once: asking again without a pause would never stop.
+    if (reply) await new Promise((resolve) => setTimeout(resolve, wait));
+    // A request would open the port again, before its delay.
+    if (own !== connection || !host.connected) return;
   }
 });
 // Without a local program, the first Alt+C does not wait for a sync that never comes.

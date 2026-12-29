@@ -1,8 +1,9 @@
 // The real local program, behind a connection that a test cuts with files in the home folder:
 // - cut: the program stops, and does not start while the file is there;
 // - mute: the next request for the whole list gets no reply;
-// - refuse: the next one is refused at once.
-// Each start and each cut adds a line to host.log. Chrome starts it in the place of dist/cli.js (see own-chrome.ts).
+// - refuse: the next one is refused at once;
+// - stall: the next note sent gets no reply.
+// Each start, each request for the list and each cut adds a line to host.log. Chrome starts it in the place of dist/cli.js (see own-chrome.ts).
 
 import { appendFileSync, existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,7 +18,9 @@ const asked = (name: string) => existsSync(file(name)) && (rmSync(file(name)), t
 if (existsSync(file("cut"))) process.exit(1);
 log("start");
 const host = relay<{ type: string }>((message) => {
+  if (message.type === "create") return !asked("stall");
   if (message.type !== "sync") return true;
+  log("sync");
   if (asked("refuse")) message.type = "unknown";
   return !asked("mute");
 });
