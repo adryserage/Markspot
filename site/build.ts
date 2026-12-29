@@ -7,25 +7,79 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, posix, resolve } from "node:path";
 import { build } from "esbuild";
 import { Marked } from "marked";
-import { author, landing } from "./landing.ts";
+import { author, landing, STORE } from "./landing.ts";
 
 export const SITE = "https://adryserage.github.io/Markspot/";
 const REPO = "https://github.com/adryserage/Markspot";
+const PITCH = "A free, open source extension for Chrome and Brave. Annotate a spot on a web page: Claude Code finds the source file, fixes it and answers on the page.";
 const LANGS = ["en", "fr"] as const;
 export type Lang = (typeof LANGS)[number];
 
-/** The guides, in the order of the menu. The name is the address: docs/<name>/. */
+/**
+ * The guides, in the order of the menu. The name is the address: docs/<name>/.
+ * For each language: the name in the menu, the line under it on the home page, then the title and the description for search engines.
+ */
 const GUIDES = [
-  { name: "installation", file: "docs/installation", en: ["Installation", "Install, update, uninstall, and what to do when a step fails."], fr: ["Installation", "Installer, mettre à jour, désinstaller, et que faire quand une étape échoue."] },
-  { name: "features", file: "docs/features", en: ["Features", "Every button on the page, every option and every command."], fr: ["Fonctions", "Chaque bouton de la page, chaque option et chaque commande."] },
-  { name: "sending-notes", file: "docs/sending-notes", en: ["Sending notes", "How a session receives your notes, and how an AI can review a site."], fr: ["Envoyer les notes", "Comment une session reçoit tes notes, et comment une IA audite un site."] },
-  { name: "other-computers", file: "docs/other-computers", en: ["Another computer", "When the browser and Claude Code are not on the same computer."], fr: ["Un autre ordinateur", "Quand le navigateur et Claude Code ne sont pas sur le même ordinateur."] },
-  { name: "privacy-and-security", file: "docs/privacy-and-security", en: ["Privacy and security", "What is kept, what is covered, and what is not protected."], fr: ["Confidentialité et sécurité", "Ce qui est gardé, ce qui est couvert et ce qui n’est pas protégé."] },
-  { name: "privacy-policy", file: "PRIVACY", en: ["Privacy policy", "The full policy of the extension and of the npm package."], fr: ["Politique de confidentialité", "La politique complète de l’extension et du paquet npm."] },
-  { name: "security-policy", file: "SECURITY", en: ["Security policy", "How to report a vulnerability, and the trust model."], fr: ["Politique de sécurité", "Signaler une faille, et le modèle de confiance."] },
-  { name: "design-notes", file: "docs/conception", en: ["Design notes", "Why Markspot is built this way."], fr: ["Notes de conception", "Pourquoi Markspot est construit ainsi."] },
-  { name: "contributing", file: "CONTRIBUTING", en: ["Contributing", "Report a bug, propose an idea, build from a clone."], fr: ["Contribuer", "Signaler un bogue, proposer une idée, construire depuis un clone."] },
-  { name: "changelog", file: "CHANGELOG", en: ["Changelog", "What changed in each version."], fr: ["Journal des changements", "Ce qui a changé dans chaque version."] },
+  {
+    name: "installation",
+    file: "docs/installation",
+    en: ["Installation", "Install, update, uninstall, and what to do when a step fails.", "Install Markspot with Claude Code", "Install Markspot from one Claude Code prompt, the plugin or a terminal. How to update it, uninstall it, and what to do when a step fails."],
+    fr: ["Installation", "Installer, mettre à jour, désinstaller, et que faire quand une étape échoue.", "Installer Markspot avec Claude Code", "Installe Markspot avec une consigne à Claude Code, le plugin ou un terminal. Comment le mettre à jour, le désinstaller, et que faire quand une étape échoue."],
+  },
+  {
+    name: "features",
+    file: "docs/features",
+    en: ["Features", "Every button on the page, every option and every command.", "Features: annotate a web page for Claude Code", "Everything Markspot does: annotate an element or an area, draw on the screenshot, send the notes to Claude Code, follow the answers, with every option and command."],
+    fr: ["Fonctions", "Chaque bouton de la page, chaque option et chaque commande.", "Fonctions : annoter une page web pour Claude Code", "Tout ce que fait Markspot : annoter un élément ou une zone, dessiner sur la capture, envoyer les notes à Claude Code, suivre les réponses, avec chaque option et chaque commande."],
+  },
+  {
+    name: "sending-notes",
+    file: "docs/sending-notes",
+    en: ["Sending notes", "How a session receives your notes, and how an AI can review a site.", "Send page notes to a Claude Code session", "How a Claude Code session receives the notes you leave on a web page, and how Claude Desktop can review a site and send its own notes."],
+    fr: ["Envoyer les notes", "Comment une session reçoit tes notes, et comment une IA audite un site.", "Envoyer les notes d’une page à Claude Code", "Comment une session Claude Code reçoit les notes laissées sur une page web, et comment Claude Desktop audite un site et envoie ses propres notes."],
+  },
+  {
+    name: "other-computers",
+    file: "docs/other-computers",
+    en: ["Another computer", "When the browser and Claude Code are not on the same computer.", "Annotate pages with Claude Code on another computer", "Your browser is on one computer and Claude Code on another, such as a server? Connect them with a link through SSH, or with a shared notes folder."],
+    fr: ["Un autre ordinateur", "Quand le navigateur et Claude Code ne sont pas sur le même ordinateur.", "Annoter avec Claude Code sur un autre ordinateur", "Ton navigateur est sur un ordinateur et Claude Code sur un autre, par exemple un serveur ? Relie-les par un lien à travers SSH, ou par un dossier de notes partagé."],
+  },
+  {
+    name: "privacy-and-security",
+    file: "docs/privacy-and-security",
+    en: ["Privacy and security", "What is kept, what is covered, and what is not protected.", "Privacy and security", "What Markspot keeps on your computer, what it covers in the screenshots of your notes, and what it does not protect."],
+    fr: ["Confidentialité et sécurité", "Ce qui est gardé, ce qui est couvert et ce qui n’est pas protégé.", "Confidentialité et sécurité", "Ce que Markspot garde sur ton ordinateur, ce qu’il couvre dans les captures de tes notes et ce qu’il ne protège pas."],
+  },
+  {
+    name: "privacy-policy",
+    file: "PRIVACY",
+    en: ["Privacy policy", "The full policy of the extension and of the npm package.", "Privacy policy", "The full privacy policy of the Markspot browser extension and of the markspot npm package."],
+    fr: ["Politique de confidentialité", "La politique complète de l’extension et du paquet npm.", "Politique de confidentialité", "La politique de confidentialité complète de l’extension de navigateur Markspot et du paquet npm markspot."],
+  },
+  {
+    name: "security-policy",
+    file: "SECURITY",
+    en: ["Security policy", "How to report a vulnerability, and the trust model.", "Security policy", "How to report a vulnerability in Markspot in private, and the trust model of the extension and its local program."],
+    fr: ["Politique de sécurité", "Signaler une faille, et le modèle de confiance.", "Politique de sécurité", "Comment signaler en privé une faille de Markspot, et le modèle de confiance de l’extension et de son programme local."],
+  },
+  {
+    name: "design-notes",
+    file: "docs/conception",
+    en: ["Design notes", "Why Markspot is built this way.", "Design notes", "Why Markspot is built this way: native messaging, signed notes, the MCP server, and what has changed since the first design."],
+    fr: ["Notes de conception", "Pourquoi Markspot est construit ainsi.", "Notes de conception", "Pourquoi Markspot est construit ainsi : native messaging, notes signées, serveur MCP, et ce qui a changé depuis la première conception."],
+  },
+  {
+    name: "contributing",
+    file: "CONTRIBUTING",
+    en: ["Contributing", "Report a bug, propose an idea, build from a clone.", "Contributing", "How to report a bug in Markspot, propose an idea, or build the extension and the local program from a clone."],
+    fr: ["Contribuer", "Signaler un bogue, proposer une idée, construire depuis un clone.", "Contribuer", "Comment signaler un bogue de Markspot, proposer une idée, ou construire l’extension et le programme local depuis un clone."],
+  },
+  {
+    name: "changelog",
+    file: "CHANGELOG",
+    en: ["Changelog", "What changed in each version.", "Changelog", "What changed in each version of the Markspot browser extension and of its npm package."],
+    fr: ["Journal des changements", "Ce qui a changé dans chaque version.", "Journal des changements", "Ce qui a changé dans chaque version de l’extension de navigateur Markspot et de son paquet npm."],
+  },
 ] as const;
 
 export interface Context {
@@ -95,9 +149,28 @@ function render(markdown: string, from: string, root: string) {
 
 const icon = `<svg viewBox="0 0 128 128" aria-hidden="true"><rect x="16" y="16" width="96" height="96" rx="22" fill="#151821"/><rect x="47" y="52" width="50" height="40" rx="4" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="9 7"/><circle cx="47" cy="52" r="16" fill="#f2ff3a" stroke="#151821" stroke-width="5"/></svg>`;
 
-function page(c: Context, path: string, kind: "home" | "guide", title: string, about: string, body: string): string {
+/** What the home page says, for search engines: a free extension, its author, its other addresses. */
+const about = (c: Context, description: string) =>
+  JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Markspot",
+    description,
+    url: `${SITE}${c.lang === "fr" ? "fr/" : ""}`,
+    image: `${SITE}assets/og.png`,
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Linux, Windows",
+    browserRequirements: "Chrome, Brave",
+    offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+    license: "https://www.apache.org/licenses/LICENSE-2.0",
+    author: { "@type": "Person", name: "Adryan Serage", url: "https://adryanserage.ca/" },
+    sameAs: [REPO, STORE, "https://www.npmjs.com/package/markspot"],
+  }).replace(/</g, "\\u003c");
+
+/** Without a path, the page has no address of its own: the 404 page. */
+function page(c: Context, path: string | undefined, kind: "home" | "guide", title: string, description: string, body: string): string {
   const { t, root, home } = c;
-  const address = (lang: Lang) => `${SITE}${lang === "fr" ? "fr/" : ""}${path}`;
+  const address = (lang: Lang) => `${SITE}${lang === "fr" ? "fr/" : ""}${path ?? ""}`;
   const other = c.lang === "fr" ? "en" : "fr";
   // French puts a space inside its quotes and before "?": a line never breaks there.
   if (c.lang === "fr") body = body.replace(/« /g, "«\u00a0").replace(/ ([»?])/g, "\u00a0$1");
@@ -107,21 +180,26 @@ function page(c: Context, path: string, kind: "home" | "guide", title: string, a
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title>
-<meta name="description" content="${escape(about)}">
+<meta name="description" content="${escape(description)}">
 <meta name="theme-color" content="#f2ff3a">
-<link rel="canonical" href="${address(c.lang)}">
+${path === undefined ? "" : `<link rel="canonical" href="${address(c.lang)}">
 ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${address(l)}">`).join("\n")}
 <link rel="alternate" hreflang="x-default" href="${address("en")}">
-<meta property="og:type" content="website">
-<meta property="og:title" content="${escape(title)}">
-<meta property="og:description" content="${escape(about)}">
 <meta property="og:url" content="${address(c.lang)}">
+`}<meta property="og:type" content="website">
+<meta property="og:title" content="${escape(title)}">
+<meta property="og:description" content="${escape(description)}">
+<meta property="og:site_name" content="Markspot">
+<meta property="og:locale" content="${t("en_US", "fr_CA")}">
 <meta property="og:image" content="${SITE}assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${t("A typo in a large heading, marked with a numbered pin", "Une faute de frappe dans un grand titre, marquée d’une pastille numérotée")}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="${root}assets/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}assets/style.css">
-<script src="${root}assets/page.js" defer></script>
+<script src="${root}assets/page.js" defer></script>${kind === "home" ? `\n<script type="application/ld+json">${about(c, description)}</script>` : ""}
 </head>
 <body class="${kind}">
 <a class="skip" href="#main">${t("Skip to content", "Aller au contenu")}</a>
@@ -133,7 +211,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${address(l)}">`
 <a href="${home}docs/installation/"${kind === "guide" ? ' aria-current="true"' : ""}>Docs</a>
 <a href="${REPO}">GitHub</a>
 </nav>
-<a class="lang" href="${root}${other === "fr" ? "fr/" : ""}${path}" lang="${other}" hreflang="${other}" aria-label="${other === "fr" ? "Français" : "English"}">${other.toUpperCase()}</a>
+<a class="lang" href="${root}${other === "fr" ? "fr/" : ""}${path ?? ""}" lang="${other}" hreflang="${other}" aria-label="${other === "fr" ? "Français" : "English"}">${other.toUpperCase()}</a>
 <a class="get" href="${home}#install">${t("Install", "Installer")}</a>
 </header>
 ${body}
@@ -197,8 +275,8 @@ export async function buildSite(out: string): Promise<void> {
         "home",
         t("Markspot: click what is wrong on a page, Claude Code fixes it", "Markspot : clique sur ce qui cloche, Claude Code le corrige"),
         t(
-          "A free, open source browser extension. Mark a spot on a web page and leave a note: Claude Code finds the source file, fixes it and answers on the page.",
-          "Une extension de navigateur libre et gratuite. Marque un endroit d’une page et laisse une note : Claude Code trouve le fichier source, le corrige et répond dans la page.",
+          PITCH,
+          "Une extension libre et gratuite pour Chrome et Brave. Annote un endroit d’une page : Claude Code trouve le fichier source, le corrige et répond dans la page.",
         ),
         landing(c),
       ),
@@ -208,7 +286,7 @@ export async function buildSite(out: string): Promise<void> {
       const markdown = await readFile(file, "utf8");
       await add(`docs/${g.name}/`, (c) => {
         const { html, toc } = render(markdown, file, c.root);
-        return page(c, `docs/${g.name}/`, "guide", `${g[lang][0]} · Markspot`, g[lang][1], guidePage(c, g.name, html, toc, file));
+        return page(c, `docs/${g.name}/`, "guide", `${g[lang][2]}${g[lang][2].includes("Markspot") ? "" : " · Markspot"}`, g[lang][3], guidePage(c, g.name, html, toc, file));
       });
     }
   }
@@ -230,8 +308,16 @@ export async function buildSite(out: string): Promise<void> {
     ),
   ]);
   await write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${addresses.map((a) => `<url><loc>${a}</loc></url>`).join("")}</urlset>\n`);
+  // The guides as Markdown, for the AI tools that read llms.txt.
+  const raw = "https://raw.githubusercontent.com/adryserage/Markspot/main";
+  await write(
+    "llms.txt",
+    `# Markspot\n\n> ${PITCH}\n\nMarkspot is not affiliated with Anthropic or OpenAI. The version published on the Chrome Web Store is ${store}; the guides describe version ${version}.\n\n${LANGS.map(
+      (lang) => `## ${lang === "fr" ? "Guides en français" : "Guides"}\n\n${GUIDES.map((g) => `- [${g[lang][0]}](${raw}/${fileOf(g.file, lang)}): ${g[lang][3]}`).join("\n")}`,
+    ).join("\n\n")}\n\n## Links\n\n- [Website](${SITE})\n- [Source code](${REPO})\n- [Chrome Web Store](${STORE})\n`,
+  );
   const missing: Context = { lang: "en", t: (en) => en, root: SITE, home: SITE, guides: [], version, store };
-  await write("404.html", page(missing, "", "guide", "Page not found · Markspot", "This page does not exist.", `<main id="main" class="lost"><h1>Nothing to mark here.</h1><p>This page does not exist. <a href="${SITE}">Go to the home page</a>, or <a href="${SITE}docs/installation/">read the guides</a>.</p></main>`));
+  await write("404.html", page(missing, undefined, "guide", "Page not found · Markspot", "This page does not exist.", `<main id="main" class="lost"><h1>Nothing to mark here.</h1><p>This page does not exist. <a href="${SITE}">Go to the home page</a>, or <a href="${SITE}docs/installation/">read the guides</a>.</p></main>`));
 }
 
 if (import.meta.main) {
