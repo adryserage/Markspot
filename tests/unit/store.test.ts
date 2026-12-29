@@ -4,7 +4,7 @@ import { cp, link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, unlin
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { after, mock, test } from "node:test";
 import { promisify } from "node:util";
 import { buildExport } from "../../src/core/export.ts";
 import { renderThread } from "../../src/mcp/render.ts";
@@ -186,6 +186,59 @@ test("watch reports a resolution written by another process", async () => {
   await new Promise((r) => setTimeout(r, 600));
   watcher.close();
   assert.deepEqual(changes, ["up:Corrigé"]);
+});
+
+test("the readings of a slow folder do not pile up", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  await host.create(newAnnotation(), pngs);
+  let readings = 0;
+  const reading = async (count: number) => {
+    for (let i = 0; i < 200 && readings < count; i++) await new Promise((r) => setTimeout(r, 20));
+  };
+  mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    const watcher = host.watch(() => undefined, () => readings++);
+    await Promise.resolve(); // the first reading is under way
+    for (let i = 0; i < 50; i++) mock.timers.tick(5_000);
+    await reading(2);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(readings, 2, "the one under way, and one after it");
+    mock.timers.tick(5_000);
+    await reading(3);
+    watcher.close();
+    assert.equal(readings, 3, "then the folder is still read again");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("a note is not checked again as long as its files say the same, and any change shows at once", async () => {
+  const cfg = await config();
+  const store = await openHostStore(cfg);
+  const note = newAnnotation("aaaa");
+  await store.create(note, pngs);
+  const file = join(cfg.dataDir, "local", note.id, "annotation.json");
+  const first = (await store.list())[0]!;
+  assert.equal((await store.list())[0]!.annotation, first.annotation, "the same text is not checked again");
+  const text = await readFile(file, "utf8");
+  const at = new Date(1_700_000_000_000);
+  // Same size, same date: only the text tells it.
+  for (const [written, comment, verified] of [[text, "aaaa", true], [text.replace("aaaa", "bbbb"), "bbbb", false], [text, "aaaa", true]] as const) {
+    await writeFile(file, written);
+    await utimes(file, at, at);
+    const [thread] = await store.list();
+    assert.deepEqual([thread!.annotation.comment, thread!.verified], [comment, verified]);
+    assert.deepEqual(await store.get(note.id), await (await openHostStore(cfg)).get(note.id), "as another program reads it");
+  }
+  await writeFile(file, text.slice(0, 40));
+  assert.equal(await store.get(note.id), null, "a damaged note is not the one read before");
+  await writeFile(file, text);
+  const resolution = join(cfg.dataDir, "local", note.id, "resolution.json");
+  await store.resolve(note.id, "Fait", agent);
+  assert.equal((await store.list())[0]!.resolution?.reply, "Fait");
+  await unlink(resolution);
+  assert.equal((await store.list())[0]!.resolution, null, "reopened");
 });
 
 test("editComment bumps the revision, and a resolved note no longer changes", async () => {
