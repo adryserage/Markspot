@@ -30,6 +30,7 @@ After the update, run `markspot install`: an older local program takes a note wi
 
 ### Fixed
 
+- After a cut of more than a minute, or when the list of notes was slow to come, the open page kept the pin of a removed note and did not show a note resolved meanwhile. It now updates by itself. ([#208](https://github.com/adryserage/Markspot/issues/208))
 - A note removed while the connection to the local program or to another computer was cut kept its pin on the open pages. ([#207](https://github.com/adryserage/Markspot/issues/207))
 - An address with a very long run of slashes could freeze the page and the extension. ([#207](https://github.com/adryserage/Markspot/issues/207))
 - "Copy the summary for a PR" could freeze the page for several seconds on a note with a very long run of spaces or backticks. ([#202](https://github.com/adryserage/Markspot/issues/202))

@@ -173,6 +173,8 @@ export type OverlayReply =
 export type OverlayPush =
   | { type: "note"; note: NoteView }
   | { type: "removed"; id: AnnotationId }
+  /** The whole list of notes was read again: the page asks for its own. */
+  | { type: "refresh" }
   /** A message for the person, shown in the notes menu. */
   | { type: "notice"; text: string }
   /** The interface language has changed: sent to all overlays, on all pages. */
