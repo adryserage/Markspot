@@ -88,6 +88,7 @@ try {
   }
   console.log("ok: every sensitive part is covered in both screenshots, the e-mail field stays");
 
+  await assertTyping(page, "the field of the zone note is ready");
   await page.keyboard.type("Champs mal alignés");
   await page.keyboard.press("Enter");
   const store = await openAgentStore(await loadConfig());
