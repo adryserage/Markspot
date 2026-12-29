@@ -491,6 +491,8 @@ test("crafted text and large frames stay fast", () => {
     const lookup: Lookup = () => ({ value: long, next: lookup });
     quick(piece, () => void (resolveChain(long, lookup), specificity(long), cleanStyleOrigins(Array(10).fill({ property: "color", name: "color", value: long, selector: `.${long}`, file: long, chain: [long] }))));
   }
+  // 20 s before: the address of a page can end with a long run of slashes, then something else.
+  quick("slashes in an address", () => void pageKeyOf(`https://site.test/${"/".repeat(100_000)}x`));
   const size = 16 * 1024 * 1024;
   const frame = Buffer.alloc(4 + size, " ");
   frame.writeUInt32LE(size);
