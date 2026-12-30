@@ -1271,7 +1271,12 @@ class Overlay {
     const error = await copyText(text);
     if (error) return { text: t("copy.failed", { error }), error: true };
     const reply = await ask({ type: "copied", notes: notes.map((n) => ({ id: n.annotation.id, turn: n.turns.at(-1)?.id ?? "" })) });
-    if (reply.ok && reply.type === "notes") this.#setSite(reply.notes);
+    if (reply.ok && reply.type === "notes") {
+      // A service worker that Chrome started again may not have its list yet: a note missing from the reply stays.
+      const site = new Map(reply.notes.map((n) => [n.annotation.id, n]));
+      for (const n of this.#site) if (!site.has(n.annotation.id)) site.set(n.annotation.id, byId.has(n.annotation.id) ? { ...n, copied: true } : n);
+      this.#setSite([...site.values()].sort((a, b) => a.annotation.seq - b.annotation.seq));
+    }
     return { text: t("copy.done", { count: notes.length }), error: false };
   }
 

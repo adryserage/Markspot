@@ -63,6 +63,12 @@ try {
     await until(async () => (await log("cut")) > before);
     assert.equal(await log("cut"), before + 1, "the connection is cut");
   };
+  const stopWorker = async () => {
+    const { targetInfos } = (await cdp.send("Target.getTargets")) as { targetInfos: { targetId: string; type: string; url: string }[] };
+    const worker = targetInfos.find((t) => t.type === "service_worker" && t.url.includes(EXTENSION_ID));
+    assert.ok(worker, "the extension runs");
+    await cdp.send("Target.closeTarget", { targetId: worker.targetId });
+  };
   await become("1 2 3 4 5 6", "the notes show on the page");
 
   for (const { how, id, before, after, syncs } of [
@@ -97,10 +103,7 @@ try {
   await sleep(62_000);
   assert.equal(await pins(), "3 4 5", "nothing changes during the cut");
   await inExtension(cdpUrl, "void (globalThis.beforeStop = true)");
-  const { targetInfos } = (await cdp.send("Target.getTargets")) as { targetInfos: { targetId: string; type: string; url: string }[] };
-  const worker = targetInfos.find((t) => t.type === "service_worker" && t.url.includes(EXTENSION_ID));
-  assert.ok(worker, "the extension runs");
-  await cdp.send("Target.closeTarget", { targetId: worker.targetId });
+  await stopWorker();
   // Longer than a reply waits for the list: a page that read it now would lose every pin.
   await sleep(5_000);
   assert.equal(await pins(), "3 4 5", "nor when the extension stops while the program is away");
@@ -140,6 +143,22 @@ try {
   assert.equal(await log("sync"), syncs + 1, "which asks for the list once");
   await become("4✓ 5 7", "and the page shows it");
   console.log("ok: a sync cut by a change of computer does not ask on the new connection");
+
+  // The extension starts again without the program: it has no list, and a copy must not take the pins away.
+  await setup.close();
+  await page.bringToFront();
+  await cut();
+  await stopWorker();
+  await click(page, dom, (n) => classes(n).includes("menu-toggle"), "the notes menu");
+  /** The states the menu shows, in the order of the notes. */
+  const states = async () => (await flat(dom)).filter((n) => classes(n).includes("state")).map(textOf).join(", ");
+  await until(async () => (await states()) === "Resolved, Open, Open");
+  assert.equal(await states(), "Resolved, Open, Open", "the states before the copy");
+  await click(page, dom, (n) => (n.attributes ?? []).includes("Copy note 5 for Claude"), "copy note 5");
+  await until(async () => (await states()) !== "Resolved, Open, Open");
+  assert.equal(await states(), "Resolved, Copied, Open", "the copied note says so, the others keep their state");
+  assert.equal(await pins(), "4✓ 5 7", "and no pin leaves");
+  console.log("ok: a copy without the program keeps every pin");
 } finally {
   await own?.browser.close().catch(() => undefined);
   own?.chrome.kill();
