@@ -75,5 +75,5 @@ Le [site](https://adryserage.github.io/Markspot/fr/) est construit à partir de 
 
 1. Crée une branche depuis `main`.
 2. Fais un seul changement par pull request.
-3. Ajoute une ligne à [CHANGELOG.md](CHANGELOG.md) et à [CHANGELOG.fr.md](CHANGELOG.fr.md) quand les utilisateurs verront le changement. Git garde les deux lignes quand deux pull requests en ajoutent chacune une (`.gitattributes`) ; si une fusion répète un titre, n'en garde qu'un.
+3. Ajoute une ligne à [CHANGELOG.md](CHANGELOG.md) et à [CHANGELOG.fr.md](CHANGELOG.fr.md) quand les utilisateurs verront le changement. Git garde les deux lignes quand deux pull requests en ajoutent chacune une (`.gitattributes`) ; après une fusion, vérifie qu'aucun titre n'est répété et qu'aucune ligne reformulée ou retirée n'est revenue.
 4. Ouvre la pull request vers `main` et remplis le modèle, avec l'issue ou la discussion liée.
