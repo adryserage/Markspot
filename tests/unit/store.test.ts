@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { renameSync, symlinkSync } from "node:fs";
-import { cp, link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, cp, link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1350,6 +1350,89 @@ test("a notes folder chosen through a link still gives its screenshots", async (
   await reply("Encore", shots);
   assert.deepEqual(await host.capture(id, "zone", true), pngs.zone);
   assert.deepEqual(await host.capture(id, "zone", true, (await host.get(id))!.turns![1]), shots.pngs.zone);
+});
+
+/** Entries of the notes folder that no version writes: a copy that went wrong, or a program run as another user. */
+const STRAYS: Record<string, (dir: string, id: string) => Promise<unknown>> = {
+  "a file named like a note": (dir, id) => writeFile(join(dir, id), "x"),
+  "a folder in place of the note": (dir, id) => mkdir(join(dir, id, "annotation.json"), { recursive: true }),
+  "a link to itself": (dir, id) => symlink(id, join(dir, id)),
+  // Nothing is closed to root.
+  ...(process.platform === "win32" || process.getuid?.() === 0 ? {} : {
+    "a note of another account": async (dir: string, id: string) => {
+      await mkdir(join(dir, id));
+      await chmod(join(dir, id), 0);
+    },
+  }),
+};
+
+test("one entry that cannot be read hides no note, whether it is there first or comes later", async () => {
+  for (const [name, damage] of Object.entries(STRAYS)) {
+    const cfg = await config();
+    const dir = join(cfg.dataDir, "local");
+    const host = await openHostStore(cfg);
+    const [first, second] = [newAnnotation(), newAnnotation()];
+    await host.create(first, pngs);
+    await damage(dir, newAnnotation().id);
+    assert.deepEqual((await host.list()).map((t) => t.annotation.id), [first.id], name);
+    const seen: string[] = [];
+    const watcher = host.watch((c) => seen.push(c.kind === "upserted" ? c.thread.annotation.id : "removed"));
+    try {
+      await new Promise((r) => setTimeout(r, 300));
+      await damage(dir, newAnnotation().id);
+      await host.create(second, pngs);
+      for (let i = 0; i < 100 && seen.length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.deepEqual(seen, [second.id], name);
+      await (await openAgentStore(cfg)).resolve(second.id, "ok", agent);
+      for (let i = 0; i < 100 && seen.length === 1; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(seen.at(-1), second.id, `${name}: its answer is seen`);
+    } finally {
+      watcher.close();
+    }
+  }
+});
+
+test("watch reports the notes gone with their folder, then those of the folder that comes back", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  const seen: string[] = [];
+  const waitFor = async (count: number) => {
+    for (let i = 0; i < 160 && seen.length < count; i++) await new Promise((r) => setTimeout(r, 50));
+  };
+  const watcher = host.watch((c) => seen.push(c.kind));
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    const dir = join(cfg.dataDir, "local");
+    await rename(dir, `${dir}-away`);
+    await waitFor(1);
+    assert.deepEqual(seen, ["removed"]);
+    await rename(`${dir}-away`, dir);
+    await waitFor(2);
+    assert.deepEqual(seen, ["removed", "upserted"]);
+  } finally {
+    watcher.close();
+  }
+});
+
+test("a resolution that cannot be read leaves the note and the others in the list", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const [first, second] = [newAnnotation(), newAnnotation()];
+  for (const note of [first, second]) await host.create(note, pngs);
+  await mkdir(join(cfg.dataDir, "local", first.id, "resolution.json"));
+  assert.deepEqual((await host.list()).map((t) => t.annotation.id), [first.id, second.id]);
+});
+
+test("a number too long among the reserved ones does not block new notes", { timeout: 10_000 }, async () => {
+  for (const name of ["9007199254740991", "9007199254740992", "1e400", "-5"]) {
+    const cfg = await config();
+    const host = await openHostStore(cfg);
+    await host.create(newAnnotation(), pngs);
+    await writeFile(join(cfg.dataDir, "local", ".seq", name), "");
+    assert.equal((await host.create(newAnnotation(), pngs)).annotation.seq, 2, name);
+  }
 });
 
 test("watch reports a reply written by another computer", async () => {

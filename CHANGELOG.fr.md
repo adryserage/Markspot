@@ -30,6 +30,8 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 
 ### Corrections
 
+- Une seule note illisible dans le dossier des notes (un fichier à la place d'un dossier, une note créée par un autre compte) cachait toutes les autres et, sous Linux, pouvait arrêter le programme local. Elle est maintenant ignorée. ([#219](https://github.com/adryserage/Markspot/issues/219))
+- Un fichier au numéro démesuré dans le dossier des notes empêchait d'en créer de nouvelles. ([#219](https://github.com/adryserage/Markspot/issues/219))
 - « Copier pour Claude », pendant que le programme local était absent, pouvait retirer toutes les pastilles de la page ouverte. Elles restent maintenant. ([#211](https://github.com/adryserage/Markspot/issues/211))
 - Après une coupure de plus d'une minute, ou quand la liste des notes tardait à venir, la page ouverte gardait la pastille d'une note supprimée et ne montrait pas une note réglée entre-temps. Elle se met maintenant à jour toute seule. ([#208](https://github.com/adryserage/Markspot/issues/208))
 - Une note supprimée pendant que la connexion au programme local ou à un autre ordinateur était coupée gardait sa pastille sur les pages ouvertes. ([#207](https://github.com/adryserage/Markspot/issues/207))

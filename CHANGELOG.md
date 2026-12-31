@@ -30,6 +30,8 @@ After the update, run `markspot install`: an older local program takes a note wi
 
 ### Fixed
 
+- One note that could not be read in the notes folder (a file in place of a folder, a note made by another account) hid all the others and, on Linux, could stop the local program. It is now skipped. ([#219](https://github.com/adryserage/Markspot/issues/219))
+- A file with a huge number for a name in the notes folder kept new notes from being created. ([#219](https://github.com/adryserage/Markspot/issues/219))
 - "Copy for Claude", while the local program was away, could take every pin off the open page. The pins now stay. ([#211](https://github.com/adryserage/Markspot/issues/211))
 - After a cut of more than a minute, or when the list of notes was slow to come, the open page kept the pin of a removed note and did not show a note resolved meanwhile. It now updates by itself. ([#208](https://github.com/adryserage/Markspot/issues/208))
 - A note removed while the connection to the local program or to another computer was cut kept its pin on the open pages. ([#207](https://github.com/adryserage/Markspot/issues/207))
