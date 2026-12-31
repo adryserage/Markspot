@@ -340,6 +340,14 @@ interface KnownNotes {
   resolutions: Known<{ resolution: Resolution; signed: boolean }>;
 }
 
+/** Once each: the folder is read again every 5 s. */
+const said = new Set<string>();
+function sayOnce(line: string): void {
+  if (said.has(line)) return;
+  said.add(line);
+  process.stderr.write(`markspot: ${line}\n`);
+}
+
 /** A folder, a file or a link in the place of another, or a file of another account: it stays so. On Windows, an antivirus refuses a file for a moment. */
 const UNREADABLE = ["EISDIR", "ENOTDIR", "ELOOP", ...(process.platform === "win32" ? [] : ["EACCES", "EPERM"])];
 
@@ -347,7 +355,7 @@ const UNREADABLE = ["EISDIR", "ENOTDIR", "ELOOP", ...(process.platform === "win3
 async function readChecked<T>(known: Known<T>, id: AnnotationId, path: string, check: (raw: unknown) => T | undefined): Promise<T | undefined> {
   const text = await readFile(path, "utf8").catch((error) => {
     // One note that cannot be read does not hide the others. A share that does not answer still throws: its notes are not removed.
-    if (UNREADABLE.includes(code(error) ?? "")) process.stderr.write(`markspot: skipped ${path} (${code(error)})\n`);
+    if (UNREADABLE.includes(code(error) ?? "")) sayOnce(`skipped ${path} (${code(error)})`);
     else if (code(error) !== "ENOENT") throw error;
   });
   const last = known.get(id);
@@ -367,7 +375,7 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
     else if (key) shortenEvents(events); // without a key, no note is signed
     const annotation = AnnotationSchema.safeParse(raw);
     if (annotation.success) return { annotation: annotation.data as unknown as Annotation, verified };
-    process.stderr.write(`markspot: skipped unreadable note ${id}\n`);
+    sayOnce(`skipped unreadable note ${id}`);
     return undefined;
   });
   if (!note) return null;
@@ -897,9 +905,11 @@ function watchNotes(paths: Layout, onEvent: () => void): { follow(): Promise<voi
   return {
     async follow() {
       if (recursive) return;
-      const ids = (await readdir(paths.scope)).map(parseAnnotationId).filter((id) => id !== null);
+      // No folder any more: nothing is watched, and the one that comes back will be.
+      const names = await readdir(paths.scope).catch(() => null);
       if (closed) return;
-      const wanted = new Set([paths.scope, ...ids.flatMap((id) => [paths.note(id), paths.turns(id)])]);
+      const ids = (names ?? []).map(parseAnnotationId).filter((id) => id !== null);
+      const wanted = new Set(names ? [paths.scope, ...ids.flatMap((id) => [paths.note(id), paths.turns(id)])] : []);
       for (const [dir, watcher] of watchers) {
         if (wanted.has(dir)) continue;
         watcher.close();

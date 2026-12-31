@@ -1392,6 +1392,30 @@ test("one entry that cannot be read hides no note, whether it is there first or 
   }
 });
 
+test("watch reports the notes gone with their folder, then those of the folder that comes back", async () => {
+  const cfg = await config();
+  const host = await openHostStore(cfg);
+  const note = newAnnotation();
+  await host.create(note, pngs);
+  const seen: string[] = [];
+  const waitFor = async (count: number) => {
+    for (let i = 0; i < 160 && seen.length < count; i++) await new Promise((r) => setTimeout(r, 50));
+  };
+  const watcher = host.watch((c) => seen.push(c.kind));
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    const dir = join(cfg.dataDir, "local");
+    await rename(dir, `${dir}-away`);
+    await waitFor(1);
+    assert.deepEqual(seen, ["removed"]);
+    await rename(`${dir}-away`, dir);
+    await waitFor(2);
+    assert.deepEqual(seen, ["removed", "upserted"]);
+  } finally {
+    watcher.close();
+  }
+});
+
 test("a resolution that cannot be read leaves the note and the others in the list", async () => {
   const cfg = await config();
   const host = await openHostStore(cfg);
