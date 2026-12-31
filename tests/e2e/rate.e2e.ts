@@ -8,7 +8,7 @@ import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertTyping, button, classes, click, flat, until, type FlatNode } from "./ui.ts";
 
@@ -37,11 +37,7 @@ try {
   await inWorker(`chrome.storage.local.remove("rateShown")`).catch(() => null);
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  page = await opened;
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
+  page = await openTab(cdp, context, url);
   const requests: string[] = [];
   context.on("request", (r) => void (r.url().startsWith("http") && !r.url().startsWith(url) && requests.push(r.url())));
   await startAnnotating(cdp, page);

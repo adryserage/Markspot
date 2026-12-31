@@ -11,7 +11,7 @@ import { chromium, type CDPSession, type Page } from "playwright-core";
 import { CLAUDE_CODE } from "../../src/core/model.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -96,11 +96,7 @@ try {
   await writeFile(join(BIN, "gh"), FAKE_GH, { mode: 0o755 });
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  page = await openTab(cdp, context, url);
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   await startAnnotating(cdp, page);

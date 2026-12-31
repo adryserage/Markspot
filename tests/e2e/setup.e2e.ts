@@ -10,7 +10,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { chromium, type Page } from "playwright-core";
 import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, WINDOW } from "./extension.ts";
+import { loadExtension, openTab } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { resolve } from "node:path";
 
@@ -53,12 +53,7 @@ try {
 
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
   const requests: string[] = [];
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(SETUP));
-  await cdp.send("Target.createTarget", { url: SETUP, ...WINDOW });
-  page = await opened;
-  page.on("request", (r) => requests.push(r.url()));
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
+  page = await openTab(cdp, context, SETUP, (p) => p.on("request", (r) => requests.push(r.url())));
   await step("shortcut").waitFor();
   assert.equal(await page.locator("h1").innerText(), "Installer Markspot");
   await becomes("extension", "ok");

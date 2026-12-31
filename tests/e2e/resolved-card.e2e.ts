@@ -17,7 +17,7 @@ import { ulid } from "ulid";
 import { LOCAL_SCOPE } from "../../src/core/model.ts";
 import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { ownChrome } from "./own-chrome.ts";
 import { assertTyping, button, classes, click, flat, isVisible, textOf, until, type FlatNode } from "./ui.ts";
@@ -83,11 +83,7 @@ try {
 
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  page = await openTab(cdp, context, url);
   await startAnnotating(cdp, page);
   dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
@@ -273,11 +269,7 @@ async function comparedOnPage(ratio: number): Promise<void> {
   try {
     own = await ownChrome(home, "extension", undefined, [`--force-device-scale-factor=${ratio}`]);
     const { agent, browser: chrome, cdp: control } = own;
-    const opening = chrome.contexts()[0]!.waitForEvent("page", (p) => p.url().startsWith(address));
-    await control.send("Target.createTarget", { url: address, ...WINDOW });
-    const tab = await opening;
-    await tab.waitForLoadState("load");
-    await tab.bringToFront();
+    const tab = await openTab(control, chrome.contexts()[0]!, address);
     assert.equal(await tab.evaluate(() => devicePixelRatio), ratio);
     // The page as it will be once fixed, before Markspot is on it.
     const whole = { x: 0, y: 0, width: 1200, height: 700 };

@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 import { ACCESSIBILITY_BUDGET, describeAccessibility, type Accessibility, type Contrast, type NameSource, type Role } from "../../src/core/accessibility.ts";
 import type { ElementAnchor } from "../../src/core/model.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { assertTyping, until } from "./ui.ts";
 
 const TOKEN = `ghp_${"a1B2".repeat(9)}`;
@@ -38,11 +38,7 @@ const config = await loadConfig();
 const store = await openAgentStore(config);
 
 await loadExtension(cdp, CDP_URL);
-const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-await cdp.send("Target.createTarget", { url, ...WINDOW });
-const page = await opened;
-await page.waitForLoadState("load");
-await page.bringToFront();
+const page = await openTab(cdp, context, url);
 await page.locator("#phone").fill(TYPED);
 await page.locator("#rich").fill(`Rich ${TYPED}`);
 await page.locator("#author").fill(TYPED);

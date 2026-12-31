@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright-core";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { assertTyping, button, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -44,11 +44,7 @@ const countPixels = `(async () => {
 
 try {
   await loadExtension(cdp, CDP_URL);
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  page = await openTab(cdp, context, url);
   await page.evaluate((token) => {
     const hide = "background:#f0f;color:#000";
     const show = "background:#0f0;color:#000";

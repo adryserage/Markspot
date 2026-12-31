@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { chromium, type CDPSession, type Page } from "playwright-core";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertModal, assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -68,11 +68,7 @@ const store = await openAgentStore(await loadConfig());
 let restoreLang: (() => Promise<void>) | undefined;
 
 async function open(address: string): Promise<{ page: Page; dom: CDPSession }> {
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
-  await cdp.send("Target.createTarget", { url: address, ...WINDOW });
-  const page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  const page = await openTab(cdp, context, address);
   await startAnnotating(cdp, page);
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");

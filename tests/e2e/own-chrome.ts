@@ -16,6 +16,9 @@ import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension } from "./extension.ts";
 import { until } from "./ui.ts";
 
+/** Only this computer answers: a tab that the extension opens loads before Playwright can route it, and would reach the real site (#188). */
+const NO_INTERNET = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE *.localhost";
+
 /** cli: the local program that Chrome starts; null: none is installed. flags: more arguments for Chrome. */
 export async function ownChrome(root: string, extension: string, cli: string | null = resolve("dist/cli.js"), flags: string[] = []) {
   const profile = join(root, "chrome");
@@ -40,7 +43,7 @@ export async function ownChrome(root: string, extension: string, cli: string | n
   const agent = await openAgentStore({ dataDir: paths.dataDir, scope: LOCAL_SCOPE, dispatchKey, ticketsDir: ticketsDirOf(paths.keyFile) });
   const chrome = spawn(
     process.env.MARKSPOT_CHROME ?? "google-chrome",
-    ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--lang=en-US", ...flags, "about:blank"],
+    ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--lang=en-US", `--host-resolver-rules=${NO_INTERNET}`, ...flags, "about:blank"],
     { env: { ...env, LANGUAGE: "en" }, stdio: "ignore" },
   );
   try {

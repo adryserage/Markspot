@@ -43,7 +43,7 @@ npm run e2e:store   # the extension the Chrome Web Store serves now, with this l
 npm run site        # the website, in site/dist/
 ```
 
-`npm run e2e` does not build, so run `npm run build` first. It needs `google-chrome` (or `MARKSPOT_CHROME`). Add names to run only some tests: `npm run e2e copy masks`. `npm test` includes random data with a fixed seed (`tests/unit/fuzz.test.ts`); `MARKSPOT_FUZZ_SEED=<number>` tries another one.
+`npm run e2e` does not build, so run `npm run build` first. It needs `google-chrome` (or `MARKSPOT_CHROME`). That Chrome reaches this computer only, never the internet. Add names to run only some tests: `npm run e2e copy masks`. `npm test` includes random data with a fixed seed (`tests/unit/fuzz.test.ts`); `MARKSPOT_FUZZ_SEED=<number>` tries another one.
 
 npm serves a new version before Google has reviewed its extension, so the local program must keep working with the extension the store serves. `npm run e2e:store` checks it in its own Chrome and notes folder, and `npm publish` stops when it fails. It needs `google-chrome` (or `MARKSPOT_CHROME`), `unzip` and a network connection.
 

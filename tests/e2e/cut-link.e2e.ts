@@ -13,7 +13,7 @@ import { openHostStore } from "../../src/store/store.ts";
 import { PNG, sampleNote } from "../fixtures/note.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { inExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, openTab, startAnnotating } from "./extension.ts";
 import { ownChrome } from "./own-chrome.ts";
 import { assertTyping, classes, click, flat, textOf, until } from "./ui.ts";
 
@@ -39,11 +39,7 @@ try {
   const [muted, refused, removed, resolved, , slowed] = ids as [AnnotationId, AnnotationId, AnnotationId, AnnotationId, AnnotationId, AnnotationId];
 
   const context = browser.contexts()[0]!;
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  const page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  const page = await openTab(cdp, context, url);
   await startAnnotating(cdp, page);
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");

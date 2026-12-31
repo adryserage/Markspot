@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { serveFixtures } from "../fixtures/serve.ts";
-import { startAnnotating, WINDOW } from "./extension.ts";
+import { openTab, startAnnotating } from "./extension.ts";
 import { ownChrome } from "./own-chrome.ts";
 import { assertTyping, button, classes, click, flat, isVisible, textOf, until } from "./ui.ts";
 
@@ -18,12 +18,8 @@ try {
   own = await ownChrome(root, "extension", resolve("tests/fixtures/old-host.ts"));
   const { browser, cdp, agent } = own;
   const context = browser.contexts()[0]!;
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  const page = await opened;
+  const page = await openTab(cdp, context, url);
   page.setDefaultTimeout(10_000);
-  await page.waitForLoadState("load");
-  await page.bringToFront();
   await startAnnotating(cdp, page);
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");

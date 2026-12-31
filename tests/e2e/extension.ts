@@ -2,9 +2,10 @@
 
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import type { CDPSession, Page } from "playwright-core";
+import type { BrowserContext, CDPSession, Page } from "playwright-core";
 import { connectCdp, evaluateInExtension } from "../../src/cli/cdp.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
+import { until } from "./ui.ts";
 
 /** The tests' window: at 800×600 (Chrome's default without a display), the panels cover the page. */
 export const WINDOW = { newWindow: true, width: 1280, height: 900 };
@@ -48,6 +49,30 @@ async function closeSetupPage(cdp: CDPSession): Promise<void> {
   }
 }
 
+/** Much more than a key takes on a busy computer: past it, Chrome will not answer. */
+const KEY_LIMIT_MS = 5000;
+
+/**
+ * Opens this address in a new window, loaded and in front. The page says itself that it is loaded: Playwright can miss
+ * the event of a page that loads while it attaches to it, and waitForLoadState then waits for nothing (#131).
+ * watch: listens to the page while it loads.
+ */
+export async function openTab(cdp: CDPSession, context: BrowserContext, url: string, watch: (page: Page) => void = () => {}): Promise<Page> {
+  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
+  await cdp.send("Target.createTarget", { url, ...WINDOW });
+  const page = await opened;
+  watch(page);
+  const loaded = () => page.evaluate(() => document.readyState === "complete");
+  await until(loaded);
+  assert.ok(await loaded(), `${url} is not loaded`);
+  await page.bringToFront();
+  // Enter or Escape in the comment field takes its frame away as the key goes up. When the frame leaves first, Chrome
+  // never answers for the key, and press() would wait for good (#131). The key did its work: the test goes on and checks it.
+  const press = page.keyboard.press.bind(page.keyboard);
+  page.keyboard.press = (...args) => Promise.race([press(...args), new Promise<void>((resolve) => setTimeout(resolve, KEY_LIMIT_MS))]);
+  return page;
+}
+
 /** Same effect as Alt+C. triggerAction wants the "tab" target that holds the page, not the "page" target. */
 export async function startAnnotating(cdp: CDPSession, page: Page): Promise<string> {
   const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] })) as {
@@ -57,12 +82,14 @@ export async function startAnnotating(cdp: CDPSession, page: Page): Promise<stri
   assert.ok(tab, `no tab target for ${page.url()}`);
   // Just after a reload, Chrome sometimes delivers the click before granting activeTab: the injection
   // is refused ("!" badge) and the mode stays off. Click again as long as the overlay is missing.
-  for (let left = 4; ; left--) {
+  // Asked from here: a page that forbids scripts runs no timer, and waitForFunction would look only once. Another click then turns the mode off.
+  const shown = () => page.evaluate(() => document.querySelector("markspot-overlay") !== null);
+  let left = 4;
+  do {
     await cdp.send("Extensions.triggerAction", { id: EXTENSION_ID, targetId: tab.targetId });
-    const shown = page.waitForFunction(() => document.querySelector("markspot-overlay") !== null, null, { timeout: 5000 });
-    if (left === 1) await shown;
-    if (await shown.then(() => true, () => false)) break;
-  }
+    await until(shown);
+  } while (--left > 0 && !(await shown()));
+  assert.ok(await shown(), "the overlay did not come");
   await page.waitForTimeout(500);
   return tab.targetId;
 }
