@@ -11,7 +11,7 @@ import { chromium, type CDPSession, type Frame, type Page } from "playwright-cor
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertModal, assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -43,11 +43,7 @@ function spyTyping() {
 const seenByPage = (page: Page) => page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen.splice(0));
 /** Opens a test page in a new window and turns the mode on. */
 async function openPage(address: string): Promise<Page> {
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
-  await cdp.send("Target.createTarget", { url: address, ...WINDOW });
-  const page = await opened;
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
+  const page = await openTab(cdp, context, address);
   await page.evaluate(spyTyping);
   await page.evaluate(stealTyping);
   await startAnnotating(cdp, page);
@@ -173,9 +169,12 @@ try {
       frame.src = src;
       document.body.append(frame);
     }, `chrome-extension://${EXTENSION_ID}/dist/compose-frame.html${hash}`);
-    await page.waitForTimeout(500);
-    const frame: Frame = page.frames().at(-1)!;
-    assert.ok(frame.url().includes("compose-frame.html"), "the page can load the frame");
+    const loaded = () => page!.frames().find((f) => f.url().endsWith(`/compose-frame.html${hash}`));
+    await until(async () => loaded() !== undefined);
+    const frame = loaded();
+    assert.ok(frame, "the page can load the frame");
+    await frame.locator("#field").waitFor({ state: "attached" }); // a field not there yet passes for a hidden one
+    await page.waitForTimeout(500); // the time its script would take to show it
     assert.equal(await frame.locator("#field").isHidden(), true, "without the token the frame shows nothing");
   }
   // The field grows with the text, and the iframe with it.

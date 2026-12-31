@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { chromium, type CDPSession, type Page } from "playwright-core";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertModal, assertTyping, classes, click, flat, until } from "./ui.ts";
 
@@ -43,11 +43,7 @@ let restoreLang: (() => Promise<void>) | undefined;
 /** Opens a page and leaves one note on its paragraph. */
 async function annotated(path: string): Promise<{ page: Page; dom: CDPSession; tab: () => Promise<string> }> {
   const address = url + path;
-  const opened = context.waitForEvent("page", (p) => p.url() === address);
-  await cdp.send("Target.createTarget", { url: address, ...WINDOW });
-  const page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  const page = await openTab(cdp, context, address);
   const tab = () => startAnnotating(cdp, page);
   await tab();
   const dom = await context.newCDPSession(page);

@@ -14,7 +14,7 @@ import { chromium, type CDPSession, type Page } from "playwright-core";
 import { describeSteps, playwrightTest, type Step } from "../../src/core/steps.ts";
 import { renderThread } from "../../src/mcp/render.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { assertModal, assertTyping, button, classes, click, flat, isVisible, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -90,15 +90,12 @@ const pages: Page[] = [];
 const logs: string[] = [];
 
 async function open(path: string): Promise<{ page: Page; dom: CDPSession }> {
-  const opened = context.waitForEvent("page", (p) => p.url() === SITE + path);
-  await cdp.send("Target.createTarget", { url: SITE + path, ...WINDOW });
-  const page = await opened;
-  pages.push(page);
-  page.setDefaultTimeout(10_000);
-  page.on("console", (message) => logs.push(message.text()));
-  page.on("pageerror", (error) => logs.push(String(error)));
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  const page = await openTab(cdp, context, SITE + path, (opened) => {
+    pages.push(opened);
+    opened.setDefaultTimeout(10_000);
+    opened.on("console", (message) => logs.push(message.text()));
+    opened.on("pageerror", (error) => logs.push(String(error)));
+  });
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
   return { page, dom };

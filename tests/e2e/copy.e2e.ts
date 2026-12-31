@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { chromium, type CDPSession, type Page } from "playwright-core";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -37,11 +37,7 @@ try {
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(url).origin });
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  page = await opened;
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
+  page = await openTab(cdp, context, url);
   await startAnnotating(cdp, page);
   dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");

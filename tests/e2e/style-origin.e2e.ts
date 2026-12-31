@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 import type { ElementAnchor } from "../../src/core/model.ts";
 import { describeStyleOrigin } from "../../src/core/style-origin.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { assertModal, assertTyping, until } from "./ui.ts";
 
 const RULES = 10_000;
@@ -48,11 +48,7 @@ const context = browser.contexts()[0]!;
 const store = await openAgentStore(await loadConfig());
 
 async function open(address: string) {
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
-  await cdp.send("Target.createTarget", { url: address, ...WINDOW });
-  const page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  const page = await openTab(cdp, context, address);
   await startAnnotating(cdp, page);
   return page;
 }

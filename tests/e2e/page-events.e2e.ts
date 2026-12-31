@@ -11,7 +11,7 @@ import type { PageEvent } from "../../src/core/page-events.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { READ_KEY } from "../../extension/src/page-events.ts";
 import { readToken } from "../../extension/src/read-grant.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { assertTyping, button, classes, click, flat, isVisible, textOf, until, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -72,12 +72,9 @@ const pages: Page[] = [];
 
 async function open(host: string, path = "/page"): Promise<{ page: Page; dom: CDPSession }> {
   const url = `http://${host}:${port}${path}`;
-  const opened = context.waitForEvent("page", (p) => p.url() === url);
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  const page = await opened;
+  const page = await openTab(cdp, context, url);
   pages.push(page);
   await page.waitForLoadState("networkidle");
-  await page.bringToFront();
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
   return { page, dom };

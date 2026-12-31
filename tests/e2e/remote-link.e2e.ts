@@ -14,7 +14,7 @@ import { LOCAL_SCOPE } from "../../src/core/model.ts";
 import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertTyping, classes, click, flat, textOf, until } from "./ui.ts";
 
@@ -58,12 +58,8 @@ const tunnelServer = createServer((from) => {
   }
 });
 async function open(url: string): Promise<Page> {
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  const page = await opened;
+  const page = await openTab(cdp, context, url);
   pages.push(page);
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
   return page;
 }
 

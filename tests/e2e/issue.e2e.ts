@@ -1,6 +1,6 @@
 // Test on the dedicated Chrome (CDP 127.0.0.1:9223): "Create a GitHub issue". Opens a ticket from the card,
-// then from the menu, and reads the address of the tab and the clipboard. github.com and linear.app are
-// answered here: nothing leaves the computer. Then the note changes in the notes folder: another comment, a reply
+// then from the menu, and reads the address of the tab and the clipboard. npm run e2e gives Chrome no
+// network (own-chrome.ts): nothing leaves the computer. Then the note changes in the notes folder: another comment, a reply
 // with a screenshot nobody signed, no signature at all.
 // Run: npm run build && npm run e2e issue
 
@@ -13,7 +13,7 @@ import { loadConfig, openAgentStore, openHostStore } from "../../src/store/store
 import { PNG, sampleNote } from "../fixtures/note.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -40,7 +40,8 @@ const copiedWidth = () => page!.evaluate(async () => {
   const [item] = await navigator.clipboard.read();
   return item?.types.includes("image/png") ? (await createImageBitmap(await item.getType("image/png"))).width : 0;
 });
-const tickets = () => context.pages().filter((p) => /^https:\/\/(github\.com|linear\.app)\//.test(p.url()));
+/** The tabs of tickets, by the address they were asked for: it stays there without a network, and nothing has to load. */
+const tickets = async () => (await cdp.send("Target.getTargets")).targetInfos.filter((t) => t.type === "page" && /^https:\/\/(github\.com|linear\.app)\//.test(t.url));
 
 /** Replaces what the field holds, then goes to "Open" with Enter, which opens nothing by itself. */
 async function chooseTracker(text: string): Promise<void> {
@@ -50,15 +51,18 @@ async function chooseTracker(text: string): Promise<void> {
   await page!.keyboard.type(text);
   await page!.keyboard.press("Enter");
   await page!.waitForTimeout(500);
-  assert.equal(tickets().length, 0, "Enter in the field opens nothing");
+  assert.equal((await tickets()).length, 0, "Enter in the field opens nothing");
 }
 async function openTicket(press: () => Promise<void>, covered = true): Promise<URL> {
-  const opening = context.waitForEvent("page", { timeout: 15_000 });
   await press();
-  const tab = await opening;
-  await tab.waitForURL(/^https:/);
-  const address = new URL(tab.url());
-  await tab.close();
+  // Kept as it is read: the address is empty for a moment, when the page that could not load takes its place.
+  let tab: Awaited<ReturnType<typeof tickets>>[number] | undefined;
+  await until(async () => (tab = (await tickets())[0]) !== undefined);
+  assert.ok(tab, "a tab opens");
+  const address = new URL(tab.url);
+  await cdp.send("Target.closeTarget", { targetId: tab.targetId });
+  await until(async () => (await tickets()).length === 0);
+  assert.equal((await tickets()).length, 0, "only one tab opens");
   await page!.bringToFront();
   const width = await copiedWidth();
   assert.ok(covered ? width > 300 : width === 0, `the clipboard has ${covered ? "the covered close-up" : "no image"} (${width})`);
@@ -69,13 +73,9 @@ async function openTicket(press: () => Promise<void>, covered = true): Promise<U
 try {
   await loadExtension(cdp, CDP_URL);
   restoreLang = await useFrench(CDP_URL, EXTENSION_ID);
-  await context.route(/^https:\/\/(github\.com|linear\.app)\//, (route) => route.fulfill({ contentType: "text/html", body: "<title>ticket</title>" }));
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(url));
-  await cdp.send("Target.createTarget", { url, ...WINDOW });
-  page = await opened;
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
+  page = await openTab(cdp, context, url);
+  await assert.rejects(page.evaluate(() => fetch("https://example.com/", { mode: "no-cors" })), "this Chrome reaches the internet: run it with npm run e2e");
   await startAnnotating(cdp, page);
   dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");
@@ -96,13 +96,13 @@ try {
     else await click(page, dom, button("Annuler"), "Annuler");
     await page.waitForTimeout(500);
     assert.ok(!(await shows(fr["issue.warning"])), `${leave} closes the form`);
-    assert.deepEqual([tickets().length, await kept()], [0, null], `${leave} opens nothing and keeps nothing`);
+    assert.deepEqual([(await tickets()).length, await kept()], [0, null], `${leave} opens nothing and keeps nothing`);
   }
   await click(page, dom, button("Créer une issue GitHub"), "Créer une issue GitHub in the card");
   await chooseTracker("https://evil.test/acme/site");
   await click(page, dom, button("Ouvrir"), "Ouvrir");
   assert.ok(await shows(fr["issue.badTracker"]), "another site is refused");
-  assert.equal(tickets().length, 0);
+  assert.equal((await tickets()).length, 0);
   await chooseTracker("https://github.com/acme/site/issues");
   const github = await openTicket(() => page!.keyboard.press("Enter"));
   assert.equal(github.origin + github.pathname, "https://github.com/acme/site/issues/new");
@@ -152,7 +152,7 @@ try {
   await until(() => shows(fr["issue.changed"]));
   assert.ok(await shows(fr["issue.changed"]), "the person is asked to read the note again");
   assert.ok((await flat(dom)).some((n) => classes(n).includes("card-comment") && textOf(n) === "Texte écrit ailleurs"), "the card shows the new comment");
-  assert.equal(tickets().length, 0, "nothing left");
+  assert.equal((await tickets()).length, 0, "nothing left");
   await openForm();
   const edited = await openTicket(() => click(page!, dom, button("Ouvrir"), "Ouvrir"));
   assert.equal(edited.searchParams.get("title"), "Texte écrit ailleurs");

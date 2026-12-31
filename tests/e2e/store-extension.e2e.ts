@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { startAnnotating, WINDOW } from "./extension.ts";
+import { openTab, startAnnotating } from "./extension.ts";
 import { ownChrome } from "./own-chrome.ts";
 import { classes, click, flat, textOf, until } from "./ui.ts";
 
@@ -57,11 +57,7 @@ try {
   session.stdout.on("data", (chunk: Buffer) => (received += chunk.toString()));
   await until(async () => (await agent.listeners(site.url)).length === 1);
 
-  const opened = browser.contexts()[0]!.waitForEvent("page", (p) => p.url().startsWith(site.url));
-  await cdp.send("Target.createTarget", { url: site.url, ...WINDOW });
-  const page = await opened;
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
+  const page = await openTab(cdp, browser.contexts()[0]!, site.url);
   await startAnnotating(cdp, page);
   const dom = await browser.contexts()[0]!.newCDPSession(page);
   await dom.send("DOM.enable");

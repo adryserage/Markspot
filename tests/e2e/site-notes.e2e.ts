@@ -9,7 +9,7 @@ import { chromium, type CDPSession, type Page } from "playwright-core";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertModal, assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -26,12 +26,8 @@ let listener: ChildProcess | undefined;
 let restoreLang: (() => Promise<void>) | undefined;
 
 async function openPage(address: string): Promise<{ page: Page; dom: CDPSession }> {
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(address));
-  await cdp.send("Target.createTarget", { url: address, ...WINDOW });
-  const page = await opened;
+  const page = await openTab(cdp, context, address);
   pages.push(page);
-  await page.waitForLoadState("domcontentloaded");
-  await page.bringToFront();
   await startAnnotating(cdp, page);
   const dom = await context.newCDPSession(page);
   await dom.send("DOM.enable");

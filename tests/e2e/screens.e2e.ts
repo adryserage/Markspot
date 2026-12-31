@@ -9,7 +9,7 @@ import { chromium, type Page } from "playwright-core";
 import type { Annotation } from "../../src/core/model.ts";
 import { describeScreen, type ScreenStyles } from "../../src/core/screens.ts";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
-import { inExtension, loadExtension, startAnnotating, WINDOW } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { assertTyping, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
 const box = "height: 30px; background: #eee";
@@ -88,11 +88,7 @@ const context = browser.contexts()[0]!;
 const store = await openAgentStore(await loadConfig());
 
 async function open(path: string): Promise<Page> {
-  const opened = context.waitForEvent("page", (p) => p.url().startsWith(`${url}${path}`));
-  await cdp.send("Target.createTarget", { url: `${url}${path}`, ...WINDOW });
-  const page = await opened;
-  await page.waitForLoadState("load");
-  await page.bringToFront();
+  const page = await openTab(cdp, context, `${url}${path}`);
   await page.emulateMedia({ colorScheme: "dark" });
   await startAnnotating(cdp, page);
   return page;
