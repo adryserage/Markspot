@@ -54,8 +54,10 @@ test("a text with spaces still loses its last word", () => {
 
 test("a page cannot make the cut slow", () => {
   for (const unit of ["token=", "token='", "token=\"'", "token\\\\\\\\", "token=\\\\\"", "token ", "a", "漢", " "]) {
-    const start = performance.now();
+    // Processor time: a busy computer does not make the test fail.
+    const start = process.cpuUsage();
     withoutEnd(`${unit.repeat((2 * MAX_CHARS) / unit.length)}, 漢`);
-    assert.ok(performance.now() - start < 2000, unit);
+    const { user, system } = process.cpuUsage(start);
+    assert.ok(user + system < 2_000_000, `${unit}: ${(user + system) / 1000} ms`);
   }
 });
