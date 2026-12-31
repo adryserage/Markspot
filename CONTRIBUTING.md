@@ -75,5 +75,5 @@ The [website](https://adryserage.github.io/Markspot/) is built from these same d
 
 1. Create a branch from `main`.
 2. Make one change per pull request.
-3. Add a line to [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.fr.md](CHANGELOG.fr.md) when users will notice the change.
+3. Add a line to [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.fr.md](CHANGELOG.fr.md) when users will notice the change. Git keeps both lines when two pull requests each add one (`.gitattributes`); after a merge, check that no heading is repeated and that no reworded or removed line came back.
 4. Open the pull request against `main` and fill in the template, including the linked issue or discussion.
