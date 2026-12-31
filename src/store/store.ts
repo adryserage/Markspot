@@ -26,7 +26,7 @@
 // of the folder to .trash: of two concurrent deletions, the second finds nothing left.
 
 import { randomBytes } from "node:crypto";
-import { constants, watch as fsWatch } from "node:fs";
+import { constants, watch as fsWatch, type FSWatcher } from "node:fs";
 import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
@@ -340,10 +340,15 @@ interface KnownNotes {
   resolutions: Known<{ resolution: Resolution; signed: boolean }>;
 }
 
+/** A folder, a file or a link in the place of another, or a file of another account: it stays so. On Windows, an antivirus refuses a file for a moment. */
+const UNREADABLE = ["EISDIR", "ENOTDIR", "ELOOP", ...(process.platform === "win32" ? [] : ["EACCES", "EPERM"])];
+
 /** The file is read each time, but checked only when its text changed: the folder is read again every 5 s. undefined: missing, damaged, or refused by check. */
 async function readChecked<T>(known: Known<T>, id: AnnotationId, path: string, check: (raw: unknown) => T | undefined): Promise<T | undefined> {
   const text = await readFile(path, "utf8").catch((error) => {
-    if (code(error) !== "ENOENT") throw error;
+    // One note that cannot be read does not hide the others. A share that does not answer still throws: its notes are not removed.
+    if (UNREADABLE.includes(code(error) ?? "")) process.stderr.write(`markspot: skipped ${path} (${code(error)})\n`);
+    else if (code(error) !== "ENOENT") throw error;
   });
   const last = known.get(id);
   if (last && last.text === text) return last.value;
@@ -433,7 +438,8 @@ function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
 
 async function reserveSeq(paths: Layout, id: AnnotationId): Promise<number> {
   await mkdir(paths.seq, { recursive: true, mode: DIR_MODE });
-  const taken = (await readdir(paths.seq)).map(Number).filter(Number.isInteger);
+  // A longer number was not written here: after 2^53, adding 1 changes nothing and the search would never end.
+  const taken = (await readdir(paths.seq)).filter((name) => /^\d{1,9}$/.test(name)).map(Number);
   for (let n = 1 + Math.max(0, ...taken); ; n++) {
     try {
       await writeFile(join(paths.seq, String(n)), id, { flag: "wx", mode: FILE_MODE });
@@ -867,6 +873,47 @@ export async function readWakeUp(dataDir: string, key: Buffer | null | undefined
   return settings.success && optionSigned(key, "wakeUp", settings.data.wakeUp, settings.data.sig) ? settings.data.wakeUp : "ask";
 }
 
+/**
+ * Calls onEvent when a file of the notes changes. Only a trigger: it can miss an event, hence the regular rescan.
+ * On Linux, the recursive watch of Node stops the whole program at a folder it cannot read: the folders of the notes
+ * are watched one by one instead. follow: to call before each reading, so that no later change to a new note is missed.
+ */
+function watchNotes(paths: Layout, onEvent: () => void): { follow(): Promise<void>; close(): void } {
+  const recursive = process.platform !== "linux";
+  const watchers = new Map<string, FSWatcher>();
+  let closed = false;
+  const add = (dir: string) => {
+    if (watchers.has(dir)) return;
+    try {
+      const watcher = fsWatch(dir, { recursive }, onEvent);
+      // Network share cut off: the regular rescan goes on instead of bringing the host down.
+      watcher.on("error", () => undefined);
+      watchers.set(dir, watcher);
+    } catch {
+      // no such folder, no access, or no watch left on this computer
+    }
+  };
+  add(paths.scope);
+  return {
+    async follow() {
+      if (recursive) return;
+      const ids = (await readdir(paths.scope)).map(parseAnnotationId).filter((id) => id !== null);
+      if (closed) return;
+      const wanted = new Set([paths.scope, ...ids.flatMap((id) => [paths.note(id), paths.turns(id)])]);
+      for (const [dir, watcher] of watchers) {
+        if (wanted.has(dir)) continue;
+        watcher.close();
+        watchers.delete(dir);
+      }
+      wanted.forEach(add);
+    },
+    close() {
+      closed = true;
+      for (const watcher of watchers.values()) watcher.close();
+    },
+  };
+}
+
 export async function openHostStore(config: StoreConfig): Promise<HostStore> {
   const paths = layout(config);
   const linkFile = config.linkFile ?? link;
@@ -998,6 +1045,7 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
         waiting = true;
         running = running.then(async () => {
           waiting = false;
+          await watcher.follow();
           const threads = await read.list();
           const seen = new Set<string>();
           for (const thread of threads) {
@@ -1025,11 +1073,8 @@ export async function openHostStore(config: StoreConfig): Promise<HostStore> {
         if (timer) clearTimeout(timer);
         timer = setTimeout(rescan, 150);
       };
+      const watcher = watchNotes(paths, schedule);
       rescan();
-      // fs.watch is only a trigger: it can miss an event, hence the regular rescan.
-      const watcher = fsWatch(paths.scope, { recursive: true }, schedule);
-      // Network share cut off: the regular rescan goes on instead of bringing the host down.
-      watcher.on("error", () => undefined);
       const interval = setInterval(rescan, RESCAN_MS);
       return {
         close() {

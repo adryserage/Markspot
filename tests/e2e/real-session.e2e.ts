@@ -11,11 +11,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type CDPSession, type Page } from "playwright-core";
 import { liveListeners } from "../../src/store/dispatch.ts";
-import { loadConfig, openAgentStore } from "../../src/store/store.ts";
+import { loadConfig, openHostStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
+import { ownNotes } from "./own-notes.ts";
 import { assertTyping, classes, flat, textOf, type FlatNode } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -76,8 +77,9 @@ session.stdout.on("data", (c: Buffer) => (screen += c.toString("utf8")));
 const flatScreen = () => screen.replace(/\s/g, "");
 
 const config = await loadConfig();
-const agent = await openAgentStore(config);
+const store = await openHostStore(config);
 const { url, server } = await serveFixtures();
+const mine = await ownNotes(store, url);
 const browser = await chromium.connectOverCDP(CDP_URL);
 const cdp = await browser.newBrowserCDPSession();
 const context = browser.contexts()[0]!;
@@ -107,15 +109,15 @@ try {
     await page!.keyboard.type(comment);
     await page!.keyboard.press("Enter");
     await page!.waitForTimeout(1500);
-    const mine = (await agent.list({ urlPrefix: url, state: "open" })).find((t) => t.annotation.comment === comment);
-    assert.ok(mine, "the note was not written");
-    log(`note ${mine.annotation.seq} written`);
-    return mine.annotation.id;
+    const note = (await mine.list()).find((t) => !t.resolution && t.annotation.comment === comment);
+    assert.ok(note, "the note was not written");
+    log(`note ${note.annotation.seq} written`);
+    return note.annotation.id;
   };
   const replyTo = async (noteId: Awaited<ReturnType<typeof write>>) => {
     let reply = "";
     for (let i = 0; i < 360 && !reply; i++) {
-      reply = (await agent.get(noteId))?.resolution?.reply ?? "";
+      reply = (await store.get(noteId))?.resolution?.reply ?? "";
       if (!reply) await sleep(500);
     }
     assert.ok(reply, `the note was not resolved.\n${screen.slice(-2000)}`);
@@ -179,7 +181,7 @@ try {
   await writeFile(stopFile, "");
   await sleep(3000);
   session.kill("SIGKILL");
-  await agent.clear({ state: "all", urlPrefix: url }).catch((error: Error) => console.error(`warning: test note not cleared (${error.message}): clear ${url} by hand`));
+  await mine.clear().catch((error: Error) => console.error(`warning: test note not cleared (${error.message}): clear ${url} by hand`));
   await page?.close().catch(() => undefined);
   await browser.close().catch(() => undefined);
   server.close();

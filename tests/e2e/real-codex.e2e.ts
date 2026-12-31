@@ -13,11 +13,12 @@ import { basename, join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { claudeCommand, realProbe } from "../../src/cli/claude-command.ts";
 import { liveListeners } from "../../src/store/dispatch.ts";
-import { loadConfig, openAgentStore } from "../../src/store/store.ts";
+import { loadConfig, openHostStore } from "../../src/store/store.ts";
 import { serveFixtures } from "../fixtures/serve.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
 import { loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
+import { ownNotes } from "./own-notes.ts";
 import { assertTyping, button, classes, click, flat, textOf, until } from "./ui.ts";
 
 const CDP_URL = process.env.MARKSPOT_CDP ?? "http://127.0.0.1:9223";
@@ -36,8 +37,9 @@ const after = before.replace(">Acheter<", ">Commander<");
 await writeFile(file, before);
 await mkdir(ARTIFACTS, { recursive: true });
 const config = await loadConfig();
-const agent = await openAgentStore(config);
+const store = await openHostStore(config);
 const { url, server } = await serveFixtures();
+const mine = await ownNotes(store, url);
 const browser = await chromium.connectOverCDP(CDP_URL);
 const cdp = await browser.newBrowserCDPSession();
 const context = browser.contexts()[0]!;
@@ -72,11 +74,11 @@ try {
   await assertTyping(page, "the field takes the typing");
   await page.keyboard.type("Dans page.html, remplace le texte du bouton, Acheter, par Commander. Ne change rien d'autre. Pas besoin de navigateur pour vérifier.");
   await page.keyboard.press("Enter");
-  await until(async () => (await agent.list({ urlPrefix: url })).length === 1);
-  const [mine] = await agent.list({ urlPrefix: url });
-  assert.ok(mine, "the note was not written");
-  const id = mine.annotation.id;
-  const resolution = async () => (await agent.get(id))?.resolution;
+  await until(async () => (await mine.list()).length === 1);
+  const [note] = await mine.list();
+  assert.ok(note, "the note was not written");
+  const id = note.annotation.id;
+  const resolution = async () => (await store.get(id))?.resolution;
   const consumed = async () => new Set(await readdir(config.consumedDir!).catch(() => [] as string[]));
 
   // The session listens, the note is open, but not sent: it must not see it. The wait reads the folder every 2 s.
@@ -127,7 +129,7 @@ try {
   // codex.cmd runs under cmd.exe: stop the whole tree.
   if (process.platform === "win32" && session.exitCode === null) execFileSync("taskkill", ["/pid", String(session.pid), "/T", "/F"], { stdio: "ignore" });
   else session.kill();
-  await agent.clear({ state: "all", urlPrefix: url }).catch((error: Error) => console.error(`warning: test note not cleared (${error.message}): clear ${url} by hand`));
+  await mine.clear().catch((error: Error) => console.error(`warning: test note not cleared (${error.message}): clear ${url} by hand`));
   await page?.close().catch(() => undefined);
   await browser.close().catch(() => undefined);
   server.close();
