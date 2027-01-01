@@ -52,7 +52,7 @@ After the update, run `markspot install`: an older local program takes a note wi
 - Local files (`file://`) no longer share one "Send to" choice: each page keeps its own. Choose the session again once for these pages. ([#145](https://github.com/adryserage/Markspot/issues/145))
 - A note no longer keeps the text of an editable area, nor what is chosen in a list made by the page, in the element's visible text. A half of a token cut between two elements is masked too. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
-## 0.6.1 (2026-12-27)
+## 0.6.1 (2027-01-01)
 
 After the update, run `markspot install`.
 
