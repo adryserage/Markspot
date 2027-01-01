@@ -8,7 +8,7 @@ Français : [installation.fr.md](installation.fr.md) · [Back to the README](../
 - Claude Code or Codex.
 - Chrome or Brave.
 
-Markspot is tested on Linux and Windows. The install on macOS has not been tried on a real machine yet.
+Markspot is tested on Linux and Windows. On macOS, only the install has been tried.
 
 ## Install
 

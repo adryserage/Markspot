@@ -219,7 +219,7 @@ ${[
 
 <section class="install" id="install" aria-labelledby="install-title">
 <h2 id="install-title">${t("Install", "Installer")}</h2>
-<p class="need">${t(`You need Node 20 or later, Chrome or Brave, and Claude Code${lacks("0.6.1") ? " (Codex soon)" : " or Codex"}. Tested on Linux and Windows. The install on macOS has not been tried on a real machine yet.`, `Il faut Node 20 ou plus récent, Chrome ou Brave, et Claude Code${lacks("0.6.1") ? " (Codex bientôt)" : " ou Codex"}. Essayé sous Linux et Windows. L’installation sur macOS n’a pas encore été essayée sur une vraie machine.`)}</p>
+<p class="need">${t(`You need Node 20 or later, Chrome or Brave, and Claude Code${lacks("0.6.1") ? " (Codex soon)" : " or Codex"}. Tested on Linux and Windows. On macOS, only the install has been tried.`, `Il faut Node 20 ou plus récent, Chrome ou Brave, et Claude Code${lacks("0.6.1") ? " (Codex bientôt)" : " ou Codex"}. Essayé sous Linux et Windows. Sous macOS, seule l’installation a été essayée.`)}</p>
 <div class="ways">
 <div>
 <h3>${t("Ask Claude Code", "Demande à Claude Code")}</h3>

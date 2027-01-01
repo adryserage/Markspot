@@ -58,7 +58,7 @@ Ensuite :
 3. Ouvre une page web et appuie sur Alt+C.
 4. Lance `markspot doctor` pour vérifier chaque étape.
 
-Markspot est essayé sous Linux et sous Windows. L'installation sous macOS n'a pas encore été essayée sur une vraie machine.
+Markspot est essayé sous Linux et sous Windows. Sous macOS, seule l'installation a été essayée.
 
 Pour l'essayer d'abord, ajoute seulement l'extension : « Copier pour Claude » copie une note en texte, à coller dans Claude Code ou un autre agent.
 
