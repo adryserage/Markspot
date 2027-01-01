@@ -243,11 +243,11 @@ async function main(argv: string[]): Promise<number> {
     }
     case "claude": {
       // Starts Claude Code with the Markspot channel: the session wakes up on "Send to Claude".
-      const [{ spawn }, { bypassesPermissions, claudeCommand, realProbe, withPermissionMode }] = await Promise.all([
+      const [{ spawn }, { CHANNEL_OPTION, bypassesPermissions, claudeCommand, realProbe, withPermissionMode }] = await Promise.all([
         import("node:child_process"),
         import("./claude-command.ts"),
       ]);
-      const args = ["--dangerously-load-development-channels", "server:markspot", ...withPermissionMode(rest)];
+      const args = [CHANNEL_OPTION, ...withPermissionMode(rest)];
       const command = claudeCommand(args, realProbe());
       if (!command) {
         process.stderr.write("markspot: Claude Code not found. Install it, then run markspot claude again.\n");

@@ -26,7 +26,7 @@ function stableClasses(node: SelectorNode): string[] {
 
 /** The node's own selectors, from the most readable to the most general, without its position. */
 function ownSelectors(node: SelectorNode, escape: Escape): string[] {
-  const tag = node.localName;
+  const tag = escape(node.localName); // <o:p>, in a page made with Word
   const candidates: string[] = [];
   if (node.id && !looksGenerated(node.id)) candidates.push(`#${escape(node.id)}`);
   for (const attribute of TEST_ATTRIBUTES) {
@@ -39,12 +39,12 @@ function ownSelectors(node: SelectorNode, escape: Escape): string[] {
   return candidates;
 }
 
-function nthOfType(node: SelectorNode): string {
+function nthOfType(node: SelectorNode, escape: Escape): string {
   let index = 1;
   for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
     if (sibling.localName === node.localName) index++;
   }
-  return `${node.localName}:nth-of-type(${index})`;
+  return `${escape(node.localName)}:nth-of-type(${index})`;
 }
 
 /**
@@ -60,7 +60,7 @@ export function uniqueSelector(
   const own = ownSelectors(element, escape);
   for (const candidate of own) if (isUnique(candidate)) return candidate;
 
-  const step = nthOfType(element);
+  const step = nthOfType(element, escape);
   if (isUnique(step)) return step;
 
   // From the shortest to the most precise: identifiable ancestor + position of the element,
@@ -69,18 +69,18 @@ export function uniqueSelector(
   let current = element.parentElement;
   for (let depth = 0; current && depth < MAX_DEPTH; depth++, current = current.parentElement) {
     for (const candidate of ownSelectors(current, escape)) {
-      if (candidate === current.localName) continue;
+      if (candidate === escape(current.localName)) continue;
       for (const tail of new Set([step, suffix])) {
         if (isUnique(`${candidate} ${tail}`)) return `${candidate} ${tail}`;
       }
     }
-    suffix = `${nthOfType(current)} > ${suffix}`;
+    suffix = `${nthOfType(current, escape)} > ${suffix}`;
     if (isUnique(suffix)) return suffix;
   }
 
   const path: string[] = [];
   for (let node: SelectorNode | null = element; node && node.localName !== "html"; node = node.parentElement) {
-    path.unshift(nthOfType(node));
+    path.unshift(nthOfType(node, escape));
   }
   return `html > ${path.join(" > ")}`;
 }

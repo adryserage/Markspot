@@ -54,10 +54,19 @@ export async function connectCdp(httpUrl: string): Promise<Cdp> {
     else waiter.resolve(message.result);
   };
 
+  let closed = false;
+  // Chrome closed: nothing will answer any more.
+  socket.onclose = () => {
+    closed = true;
+    for (const waiter of pending.values()) waiter.reject(new Error("Chrome closed the DevTools connection"));
+    pending.clear();
+  };
+
   return {
     send<T>(method: string, params: object = {}, sessionId?: string): Promise<T> {
       const id = ++nextId;
       return new Promise<T>((resolve, reject) => {
+        if (closed) return reject(new Error("Chrome closed the DevTools connection"));
         pending.set(id, { resolve: resolve as (v: unknown) => void, reject, sessionId });
         socket.send(JSON.stringify({ id, method, params, sessionId }));
       });

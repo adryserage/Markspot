@@ -227,11 +227,11 @@ export function oldLaunchersStep(dataDir: string): InstallStep {
  */
 function shellSteps(ctx: Context): InstallStep[] {
   const wanted = ctx.shell !== false;
-  const step = (name: string, files: () => Promise<string[]>, block: string[], bomIfNonAscii = false): InstallStep => ({
+  const step = (name: string, files: () => Promise<string[]>, block: string[], powershell = false): InstallStep => ({
     name,
     satisfied: async () => {
       if (!wanted) return true;
-      for (const file of await files()) if (!hasBlock((await readOr(file)) ?? "", block)) return false;
+      for (const file of await files()) if (!hasBlock((await readOr(file)) ?? "", block, { powershell })) return false;
       return true;
     },
     apply: async () => {
@@ -239,7 +239,7 @@ function shellSteps(ctx: Context): InstallStep[] {
       for (const file of await files()) {
         await mkdir(dirname(file), { recursive: true });
         // writeFile keeps a linked file (dotfiles): the link stays a link.
-        await writeFile(file, upsertBlock((await readExisting(file)) ?? "", block, { bomIfNonAscii }));
+        await writeFile(file, upsertBlock((await readExisting(file)) ?? "", block, { powershell }));
       }
     },
     revert: async () => {

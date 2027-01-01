@@ -12,7 +12,7 @@ test("only an interactive session can ask or listen", () => {
   assert.equal(opensSession([], {}, true), true);
   assert.equal(opensSession(["--dangerously-skip-permissions", "corrige le bouton"], {}, true), true);
   assert.equal(opensSession([], {}, false), false, "not a terminal");
-  for (const args of [["-p", "salut"], ["--print"], ["--version"], ["-h"], ["mcp", "list"], ["update"], ["doctor"]]) {
+  for (const args of [["-p", "salut"], ["--print"], ["--version"], ["-h"], ["mcp", "list"], ["update"], ["doctor"], ["logs", "1a2b"], ["rm", "1a2b"], ["agents"], ["plugins"], ["upgrade"]]) {
     assert.equal(opensSession(args, {}, true), false, args.join(" "));
   }
   assert.equal(opensSession([], { MARKSPOT_CHANNEL: "1" }, true), false, "nested call");
