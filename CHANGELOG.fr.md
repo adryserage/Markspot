@@ -2,7 +2,7 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
-## Non publié
+## 0.8.0 (2027-01-01)
 
 Après la mise à jour, lance `markspot install`.
 
@@ -23,7 +23,7 @@ Après la mise à jour, lance `markspot install`.
 - Les fichiers locaux (`file://`) ne partagent plus un seul choix « Envoyer à » : chaque page garde le sien. Choisis de nouveau la session, une fois, pour ces pages. ([#145](https://github.com/adryserage/Markspot/issues/145))
 - Une note ne garde plus, dans le texte visible de l'élément, le texte d'une zone modifiable ni le choix fait dans une liste construite par la page. La moitié d'un jeton coupé entre deux éléments est masquée aussi. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
-## 0.6.1 (2026-12-27)
+## 0.6.1 (2027-01-01)
 
 Après la mise à jour, lance `markspot install`.
 
