@@ -30,6 +30,10 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 
 ### Corrections
 
+- « Envoyer à Claude » pouvait perdre ses notes quand le dossier partagé était coupé un instant, juste au moment où une session les prenait. La session les relit maintenant environ une minute plus tard. ([#228](https://github.com/adryserage/Markspot/issues/228))
+- `markspot listen` s'arrêtait sur une erreur quand le dossier des notes disparaissait un instant. Il attend maintenant son retour. ([#228](https://github.com/adryserage/Markspot/issues/228))
+- La réponse d'une note réglée arrive maintenant à Claude signalée comme une trace, sans valeur de consigne : dans un dossier partagé, quelqu'un d'autre peut écrire ce texte. ([#228](https://github.com/adryserage/Markspot/issues/228))
+- Quand la capture expirait avant l'enregistrement de la note, le message s'affichait en anglais, même en français. Il te dit maintenant de copier d'abord ton commentaire. ([#228](https://github.com/adryserage/Markspot/issues/228))
 - `claude "corrige le bouton"`, dans une session qui écoute Markspot, ne démarrait pas : Claude Code prenait la phrase pour un canal. Pareil pour `markspot claude "…"`. ([#221](https://github.com/adryserage/Markspot/issues/221))
 - `claude logs`, `claude rm`, `claude agents` et d'autres sous-commandes récentes demandaient si Markspot devait écouter, et ouvraient une session si tu disais oui. ([#221](https://github.com/adryserage/Markspot/issues/221))
 - Une seule ligne avec une fin de ligne Windows dans `.bashrc` ou `.zshrc` cassait la fonction `claude` ajoutée par `markspot install`. Relance `markspot install` pour la réparer. ([#221](https://github.com/adryserage/Markspot/issues/221))

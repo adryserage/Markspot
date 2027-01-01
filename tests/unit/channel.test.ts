@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -25,7 +25,7 @@ const until = async (check: () => Promise<boolean> | boolean, ms = 20_000) => {
 };
 
 /** ackMs: long by default, so that a slow computer does not give the send back before the test looks. */
-async function setup(id: string, ackMs = 60_000) {
+async function setup(id: string, ackMs = 60_000, read: () => Promise<void> = async () => undefined) {
   const dataDir = await mkdtemp(join(tmpdir(), "markspot-channel-"));
   dirs.push(dataDir);
   const config = { dataDir, scope: LOCAL_SCOPE, dispatchKey: randomBytes(32) };
@@ -33,9 +33,10 @@ async function setup(id: string, ackMs = 60_000) {
   const note = sampleNote(id);
   await host.create(note, { zone: PNG, context: PNG });
   const pushed: string[] = [];
+  const store = await openAgentStore(config);
   const channel = startChannel({
     dataDir,
-    store: await openAgentStore(config),
+    store: { ...store, get: async (noteId) => (await read(), store.get(noteId)) },
     name: "projet",
     auth: { key: config.dispatchKey, consumedDir: join(dataDir, "consumed") },
     push: async (content) => void pushed.push(content),
@@ -83,5 +84,23 @@ test("a send whose notes are resolved meanwhile is completed without waiting", a
   await t.host.resolve(t.note.id as AnnotationId, "Réglée à la main", { kind: "user", id: "local", name: "local" });
   assert.ok(await until(async () => (await t.claimed()).length === 0));
   assert.deepEqual(await t.queued(), []);
+  await t.channel.stop();
+});
+
+test("a send whose notes could not be read, the share cut off for a moment, is pushed later and not lost", async () => {
+  let cut = true;
+  let failed = 0;
+  const t = await setup("01JD8000000000000000000084", 60_000, async () => {
+    if (!cut) return;
+    failed++;
+    throw new Error("share cut off");
+  });
+  assert.ok(await until(async () => (await liveListeners(t.dataDir)).length === 1));
+  await t.host.send([t.note.id], "http://localhost:3000/prix", "projet");
+  assert.ok(await until(() => failed === 1));
+  cut = false;
+  const old = new Date(Date.now() - 2 * 60_000);
+  await utimes(join(dispatchPaths(t.dataDir).claimed, (await t.claimed())[0]!), old, old);
+  assert.ok(await until(() => t.pushed.length === 1), "pushed once the share is back");
   await t.channel.stop();
 });

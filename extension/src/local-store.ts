@@ -20,6 +20,7 @@ import {
   type NewAnnotation,
 } from "../../src/core/model.ts";
 import { decodeTime } from "ulid";
+import { t } from "../../src/core/i18n.ts";
 import { buildExport, type ExportFile } from "../../src/core/export.ts";
 import type { CaptureResult } from "./capture.ts";
 import type { NoteView } from "./messages.ts";
@@ -75,7 +76,7 @@ export async function createFromDraft(
   const existing = (await chrome.storage.local.get(ANN + draftId))[ANN + draftId] as Annotation | undefined;
   if (existing) return existing;
   const capture = await readDraft(draftId);
-  if (!capture) throw new Error("Capture expired. Mark the spot again.");
+  if (!capture) throw new Error(t("worker.draftExpired"));
   const seq = 1 + Math.max(0, ...(await allAnnotations()).map((a) => a.seq));
   if (retouchZone) capture.png.zone = await retouchZone(capture.png.zone);
   const annotation: Annotation = { ...build(capture, seq), schemaVersion: 1, seq };

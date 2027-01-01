@@ -115,7 +115,7 @@ export function startChannel(options: ChannelOptions): Channel {
     const queue = await pendingWork(dataDir);
     if (queue === "") return;
     if (queue === emptyQueue && Date.now() - emptyAt < GRACE_MS) return; // nothing new since the last try
-    const dispatch = await claimNext(dataDir, me, options.auth);
+    const dispatch = await claimNext(dataDir, me, options.auth, pending);
     if (!dispatch) {
       emptyQueue = queue;
       emptyAt = Date.now();

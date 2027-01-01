@@ -345,8 +345,10 @@ const isTarget = (d: Dispatch, l: Listener): boolean =>
 /**
  * Claims the next dispatch for this listener, or null. Only the chosen listener takes it
  * during GRACE_MS; after that, any listener that matches the prefix and the target (isTarget).
+ * waiting: the dispatches this listener delivered and keeps until their receipt. Its other old claims are lost ones,
+ * whose notes could not be read: they go back in the queue.
  */
-export async function claimNext(dataDir: string, me: Listener, auth: DispatchAuth | null): Promise<Dispatch | null> {
+export async function claimNext(dataDir: string, me: Listener, auth: DispatchAuth | null, waiting?: { has(id: string): boolean }): Promise<Dispatch | null> {
   if (!auth) return null; // without a key, no dispatch can be verified
   const { key } = auth;
   await pruneConsumed(auth.consumedDir);
@@ -356,7 +358,8 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
   const now = await fsNow(paths.dispatch);
   const others = (await liveListeners(dataDir)).filter((l) => l.id !== me.id);
   // Before reading the queue: an abandoned claim comes back to it even if the queue was empty.
-  await requeueAbandoned(dataDir, now, new Set([me.id, ...others.map((l) => l.id)]));
+  const alive = new Set(others.map((l) => l.id));
+  await requeueAbandoned(dataDir, now, (id, owner) => alive.has(owner) || (owner === me.id && waiting?.has(id) === true));
   const names = (await readdir(paths.dispatch).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).sort();
   if (names.length === 0) return null;
   for (const name of names) {
@@ -421,16 +424,17 @@ export async function pendingWork(dataDir: string): Promise<string> {
   return names.sort().join("\n");
 }
 
-/** A listener killed between the claim and the exit must not lose the dispatch. */
-async function requeueAbandoned(dataDir: string, now: number, alive: Set<string>): Promise<void> {
+/** A listener killed between the claim and the exit, or cut off from the share there, must not lose the dispatch. */
+async function requeueAbandoned(dataDir: string, now: number, isHeld: (id: string, owner: string) => boolean): Promise<void> {
   const paths = dispatchPaths(dataDir);
   for (const name of await readdir(paths.claimed).catch(() => [] as string[])) {
     const owner = name.slice(27, -".json".length); // after the dispatch's ULID and its dash: the listener can contain dashes
-    if (!owner || alive.has(owner)) continue;
+    const id = name.slice(0, 26);
+    if (!owner || isHeld(id, owner)) continue;
     const file = join(paths.claimed, name);
     try {
       if (now - (await stat(file)).mtimeMs < ABANDONED_CLAIM_MS) continue;
-      await renameRetry(file, join(paths.dispatch, `${name.split("-")[0]}.json`));
+      await renameRetry(file, join(paths.dispatch, `${id}.json`));
     } catch {
       // already taken back by another listener
     }

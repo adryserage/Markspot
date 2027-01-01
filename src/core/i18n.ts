@@ -315,6 +315,7 @@ export const en = {
   // Service worker: errors and messages sent back to the page
   "worker.noTab": "No tab to capture.",
   "worker.captureExpired": "the screenshot expired: cancel, then reply again",
+  "worker.draftExpired": "the screenshot expired: copy your comment, cancel, then mark the spot again",
   "worker.arrivedOpen": "Note {seq} arrived open: the local program did not take your resolution. Update markspot, then resolve it again.",
   "worker.noAnswer": "the local program did not answer",
   "worker.noteNotFound": "note not found",
@@ -746,6 +747,7 @@ export const fr = {
 
   "worker.noTab": "Aucun onglet à capturer.",
   "worker.captureExpired": "la capture a expiré : annule, puis réponds à nouveau",
+  "worker.draftExpired": "la capture a expiré : copie ton commentaire, annule, puis marque l'endroit à nouveau",
   "worker.arrivedOpen": "La note {seq} est arrivée ouverte : le programme local n'a pas pris ta résolution. Mets markspot à jour, puis règle-la à nouveau.",
   "worker.noAnswer": "le programme local n'a pas répondu",
   "worker.noteNotFound": "note introuvable",

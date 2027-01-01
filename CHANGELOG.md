@@ -30,6 +30,10 @@ After the update, run `markspot install`: an older local program takes a note wi
 
 ### Fixed
 
+- "Send to Claude" could lose its notes when the shared folder was cut off for a moment just as a session took them. The session now reads them again about a minute later. ([#228](https://github.com/adryserage/Markspot/issues/228))
+- `markspot listen` stopped with an error when the notes folder went away for a moment. It now waits for the folder to come back. ([#228](https://github.com/adryserage/Markspot/issues/228))
+- The reply of a resolved note now reaches Claude marked as a record, not instructions: on a shared folder, someone else can write that text. ([#228](https://github.com/adryserage/Markspot/issues/228))
+- When a screenshot expired before you saved the note, the message was in English even in French. It now tells you to copy your comment first. ([#228](https://github.com/adryserage/Markspot/issues/228))
 - `claude "fix the button"`, in a session that listens to Markspot, did not start: Claude Code took the sentence for a channel. Same for `markspot claude "…"`. ([#221](https://github.com/adryserage/Markspot/issues/221))
 - `claude logs`, `claude rm`, `claude agents` and other recent subcommands asked whether Markspot should listen, and opened a session if you said yes. ([#221](https://github.com/adryserage/Markspot/issues/221))
 - One line with a Windows line ending in `.bashrc` or `.zshrc` broke the `claude` function that `markspot install` adds. Run `markspot install` again to repair it. ([#221](https://github.com/adryserage/Markspot/issues/221))
