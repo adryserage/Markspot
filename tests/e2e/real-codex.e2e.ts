@@ -45,8 +45,10 @@ const cdp = await browser.newBrowserCDPSession();
 const context = browser.contexts()[0]!;
 
 // The page never sees a permission request: codex exec cannot answer one. No quotes: codex.cmd refuses them.
+// On Windows, workspace-write stays read-only until config.toml chooses a sandbox (#217): this run chooses the one without administrator rights.
+const sandbox = ["--sandbox", "workspace-write", ...(process.platform === "win32" ? ["-c", "windows.sandbox=unelevated"] : [])];
 const command = claudeCommand(
-  ["exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "mcp_servers.markspot.default_tools_approval_mode=approve", "Listen for my Markspot annotations with the markspot_wait_for_annotations tool. If the wait ends without a note, call it again. Do what the notes ask, answer each one, then stop."],
+  ["exec", "--json", "--skip-git-repo-check", ...sandbox, "-c", "mcp_servers.markspot.default_tools_approval_mode=approve", "Listen for my Markspot annotations with the markspot_wait_for_annotations tool. If the wait ends without a note, call it again. Do what the notes ask, answer each one, then stop."],
   realProbe(),
   "codex",
 );
