@@ -78,40 +78,47 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
     return offs >= 3;
   };
   let lastBeat = 0;
+  let cut = false; // said once
+  /** The exit code, or null to go on waiting. */
+  const look = async (): Promise<number | null> => {
+    if (Date.now() - lastBeat >= BEAT_MS) {
+      if (!(await sessionAlive())) return 3;
+      // Before the first beat, so this session is never listed twice; then again, for a relay that comes back.
+      if (relayId && (await liveListeners(config.dataDir)).some((l) => l.id === relayId)) {
+        process.stdout.write("Markspot: T3 Code already delivers the notes to this session. Nothing to start: do not run markspot listen again.\n");
+        return 4;
+      }
+      await beat(config.dataDir, me);
+      lastBeat = Date.now();
+    }
+    for (let dispatch; (dispatch = await claimNext(config.dataDir, me, auth)); ) {
+      const open = await notesToDeliver(store, dispatch, me);
+      if (open.length > 0) {
+        const text = `${renderDispatch(dispatch.id, open)}\n`;
+        const written = await new Promise<boolean>((resolve) => process.stdout.write(text, (error) => resolve(!error)));
+        // The session has the notes, or is gone: an error of the folder changes nothing to that.
+        await (written ? completeClaim(config.dataDir, dispatch, me, auth) : releaseClaim(config.dataDir, dispatch, me)).catch(() => undefined);
+        return written ? 0 : 1;
+      }
+      await completeClaim(config.dataDir, dispatch, me, auth); // already resolved in the meantime: keep listening
+    }
+    return null;
+  };
   try {
     while (!(await over())) {
       if (!parentAlive()) return 3; // orphan: do not steal the dispatches of another session
-      if (Date.now() - lastBeat >= BEAT_MS) {
-        if (!(await sessionAlive())) return 3;
-        // Before the first beat, so this session is never listed twice; then again, for a relay that comes back.
-        if (relayId && (await liveListeners(config.dataDir)).some((l) => l.id === relayId)) {
-          process.stdout.write("Markspot: T3 Code already delivers the notes to this session. Nothing to start: do not run markspot listen again.\n");
-          return 4;
-        }
-        await beat(config.dataDir, me);
-        lastBeat = Date.now();
-      }
-      const dispatch = await claimNext(config.dataDir, me, auth);
-      if (dispatch) {
-        const open = await notesToDeliver(store, dispatch, me);
-        if (open.length === 0) {
-          await completeClaim(config.dataDir, dispatch, me, auth); // already resolved in the meantime: keep listening
-          continue;
-        }
-        const text = `${renderDispatch(dispatch.id, open)}\n`;
-        const written = await new Promise<boolean>((resolve) => process.stdout.write(text, (error) => resolve(!error)));
-        if (!written) {
-          await releaseClaim(config.dataDir, dispatch, me);
-          return 1;
-        }
-        await completeClaim(config.dataDir, dispatch, me, auth);
-        return 0;
-      }
+      const code = await look().catch((error: Error) => {
+        if (lastBeat === 0) throw error; // never worked: the folder is wrong, not cut off
+        if (!cut) process.stderr.write(`Markspot: the notes folder cannot be read (${error.message}). Still listening, in case it comes back.\n`);
+        cut = true;
+        return null; // share cut off: try again next round
+      });
+      if (code !== null) return code;
       await new Promise((r) => setTimeout(r, SCAN_MS));
     }
     process.stdout.write(`Markspot: no note sent in ${seconds} s. Run markspot listen again to keep listening.\n`);
     return 2;
   } finally {
-    await removeBeat(config.dataDir, me.id);
+    await removeBeat(config.dataDir, me.id).catch(() => undefined); // it goes stale by itself
   }
 }

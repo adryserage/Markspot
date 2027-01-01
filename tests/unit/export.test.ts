@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildExport, exportFileName } from "../../src/core/export.ts";
+import { setLang } from "../../src/core/i18n.ts";
 import type { Annotation, Turn } from "../../src/core/model.ts";
 
 const note = (seq: number) => ({ id: `id${seq}`, seq, comment: `note ${seq}` }) as unknown as Annotation;
@@ -62,6 +63,15 @@ test("the downloaded file holds the queue and the notes with a thread, each once
     ["q", [], "Réglée", "Zq"],
   ]);
   assert.deepEqual((await exportAll(new Date(), [])).annotations.map((a) => a.id), ["both", "q"], "without the local program, the queue alone");
+});
+
+test("a note saved after its screenshot expired says so in the language of the person", async () => {
+  Object.assign(globalThis, { chrome: { storage: { local: { get: async () => ({}) } } } });
+  const { createFromDraft } = await import("../../extension/src/local-store.ts");
+  setLang("fr");
+  await assert.rejects(createFromDraft("x", () => assert.fail("nothing to build")), /la capture a expiré/);
+  setLang("en");
+  await assert.rejects(createFromDraft("x", () => assert.fail("nothing to build")), /the screenshot expired/);
 });
 
 test("a copied note is kept with its last message; one copied by an older version has none", async () => {

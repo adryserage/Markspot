@@ -5,7 +5,7 @@
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { consumedDirOf, currentPlatform, pathsFor } from "../src/core/paths.ts";
@@ -14,12 +14,14 @@ import { beat, claimNext, completeClaim, removeBeat, projectOf, type Listener } 
 import { openHostStore } from "../src/store/store.ts";
 import { PNG, sampleNote } from "./fixtures/note.ts";
 
-function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
+function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["dist/cli.js", ...args], { env });
     let out = "";
+    let err = "";
     child.stdout.on("data", (c) => (out += c));
-    child.on("exit", (code) => resolve({ code, out }));
+    child.stderr.on("data", (c) => (err += c));
+    child.on("close", (code) => resolve({ code, out, err }));
   });
 }
 
@@ -69,6 +71,21 @@ try {
   }
   assert.equal(seen, "codex");
   assert.equal((await byCodex).code, 2);
+
+  // The notes folder goes away for a moment, as a share does: the session goes on listening, and gets the next note.
+  const patient = run(["listen", "--name", "patient", "--timeout", "40"], env);
+  const isListed = async () => (await store.listeners("http://localhost:3000/prix")).some((l) => l.name === "patient");
+  for (let i = 0; i < 100 && !(await isListed()); i++) await new Promise((r) => setTimeout(r, 100));
+  await rename(dataDir, `${dataDir}-away`);
+  await writeFile(dataDir, "");
+  await new Promise((r) => setTimeout(r, 5000));
+  await rm(dataDir);
+  await rename(`${dataDir}-away`, dataDir);
+  assert.equal((await store.send([note.id], "http://localhost:3000/prix", "patient")).kind, "sent");
+  const afterCut = await patient;
+  assert.equal(afterCut.code, 0, `the folder was away for a moment: ${afterCut.out}`);
+  assert.match(afterCut.out, /01JD8000000000000000000009/);
+  assert.equal(afterCut.err.split("the notes folder cannot be read").length, 2, "the cut is said once");
 
   // In these processes one second counts as an hour. The option is read while they listen.
   const fast = "data:text/javascript,const now=Date.now,start=now();Date.now=()=>start+(now()-start)*3600";

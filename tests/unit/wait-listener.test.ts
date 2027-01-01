@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -157,5 +157,23 @@ test("a wait that fails still lets the session leave the page", async () => {
   await t.sendAhead();
   await assert.rejects(t.waiter.next(), /share cut off/);
   await gone(t.dataDir);
+  await t.waiter.stop();
+});
+
+test("a send whose notes could not be read is given by a later wait of the same session", async () => {
+  let cut = true;
+  const t = await setup("01JD8000000000000000000108", 60_000, undefined, { read: async () => {
+    if (cut) throw new Error("share cut off");
+  } });
+  await t.sendAhead();
+  await assert.rejects(t.waiter.next(), /share cut off/);
+  cut = false;
+  const { claimed } = dispatchPaths(t.dataDir);
+  const old = new Date(Date.now() - 2 * 60_000);
+  for (const name of await json(claimed)) await utimes(join(claimed, name), old, old);
+  const got = await t.waiter.next();
+  assert.deepEqual(got?.open.map((n) => n.annotation.id), [t.note.id]);
+  await t.waiter.complete(got!.dispatch);
+  assert.deepEqual(await json(claimed), []);
   await t.waiter.stop();
 });
