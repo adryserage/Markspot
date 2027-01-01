@@ -497,7 +497,7 @@ try {
       const began = performance.now();
       seen.push(await leave(response, stop), performance.now() - began < 1000);
     };
-    await endless("cancel", (response) => response.body!.cancel());
+    await endless("cancel", (response) => (Object.assign(window, { left: Date.now() }), response.body!.cancel()));
     await endless("read", async (response) => {
       const reader = response.body!.getReader();
       const { value } = await reader.read();
@@ -517,7 +517,8 @@ try {
   await startAnnotating(cdp, replies.page);
   await replies.page.keyboard.press("Escape");
   assert.deepEqual(await receive("with"), plain, "the page receives the same with Markspot");
-  const left = Date.now();
+  // Noted by the page as it leaves: the responses read after it can take a second on a busy computer.
+  const left = await replies.page.evaluate(() => (window as unknown as { left: number }).left);
   await allClosed("with");
   for (const name of ["cancel", "read", "abort"]) assert.ok(closed.has(`?with-${name}`), `the connection of a response that the page left (${name}) stays open`);
   assert.ok(closed.get("?with-cancel")! > left + 1000, "the response was held: without it, this test proves nothing");
