@@ -154,6 +154,16 @@ async function forgetCopied(ids: AnnotationId[]): Promise<void> {
   if (had.length > 0) await setCopied(copied);
 }
 
+/** Keeps a note the host answered before the cleaning it asks for: a change pushed meanwhile is newer, and is the one shown. */
+async function keepAnswer(thread: Thread, clean: () => Promise<void>): Promise<NoteView> {
+  const { id, page } = thread.annotation;
+  threads.set(id, thread);
+  await clean();
+  const latest = threads.get(id);
+  if (latest) broadcast({ type: "note", note: hostView(latest) }, page.url);
+  return hostView(latest ?? thread);
+}
+
 host.onPush((push) => {
   if (push.type === "thread") {
     threads.set(push.thread.annotation.id, push.thread);
@@ -197,7 +207,8 @@ function flushOutbox(): Promise<void> {
       if (!pngs) continue;
       const { schemaVersion: _version, seq: _seq, ...annotation } = note;
       // Before the note: an older host refuses a long resolution, whatever the note, and would keep the note open without it.
-      const long = (await queuedResolutions()).get(note.id)?.reply ?? "";
+      const queuedResolution = (await queuedResolutions()).get(note.id);
+      const long = queuedResolution?.reply ?? "";
       const first = long.length > 4000 ? await host.request({ type: "resolve", id: note.id, reply: long }).catch(() => null) : undefined;
       if (first === null || turn !== hostTurn) return;
       const refused = first?.type === "rejected" && first.reason === "invalid message";
@@ -210,23 +221,19 @@ function flushOutbox(): Promise<void> {
         continue;
       }
       if (reply?.type !== "created") return; // host gone or note refused: we will try again
+      // No wait between an answer of the host and threads.set: it would undo a change pushed meanwhile (#199).
       let thread = reply.thread;
       // Resolved by hand while it was queued: the resolution goes too.
-      const queuedResolution = (await queuedResolutions()).get(note.id);
-      if (turn !== hostTurn) return;
       if (queuedResolution && !thread.resolution) {
         const resolved = await host.request({ type: "resolve", id: note.id, reply: queuedResolution.reply }).catch(() => null);
         if (resolved === null || turn !== hostTurn) return; // host gone: the note stays queued with its resolution
         if (resolved.type === "resolved") thread = resolved.thread;
-        else {
-          // Older host that refuses: the note goes as open, and we say so instead of staying silent.
-          await ready;
-          broadcast({ type: "notice", text: t("worker.arrivedOpen", { seq: thread.annotation.seq }) }, thread.annotation.page.url);
-        }
+        // Older host that refuses: the note goes as open, and we say so instead of staying silent.
+        else void ready.then(() => broadcast({ type: "notice", text: t("worker.arrivedOpen", { seq: thread.annotation.seq }) }, thread.annotation.page.url));
       }
-      threads.set(thread.annotation.id, thread);
-      await removeFromOutbox(note.id);
+      threads.set(note.id, thread);
       broadcast({ type: "note", note: hostView(thread) }, thread.annotation.page.url);
+      await removeFromOutbox(note.id);
       // An older host keeps the note without its priority or its steps, and does not say so.
       const lost: Array<"worker.priorityLost" | "worker.stepsLost"> = [];
       if (priorityOf(thread.annotation) !== priorityOf(note)) lost.push("worker.priorityLost");
@@ -646,12 +653,10 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       if (reply.type !== "edited") {
         return { ok: false, error: t(reply.type !== "rejected" ? "worker.refused" : reply.reason === "note already resolved" ? "worker.alreadyResolved" : reply.reason === "invalid message" ? "worker.refusedUpdate" : "worker.refused") };
       }
-      await forgetCopied([request.id]);
-      threads.set(reply.thread.annotation.id, reply.thread);
-      broadcast({ type: "note", note: hostView(reply.thread) }, reply.thread.annotation.page.url);
+      const note = await keepAnswer(reply.thread, () => forgetCopied([request.id]));
       // An older host saves the comment, ignores the priority and does not say so.
       if (priorityOf(reply.thread.annotation) !== request.priority) return { ok: false, error: t("worker.refusedUpdate") };
-      return { ok: true, type: "edited", note: hostView(reply.thread) };
+      return { ok: true, type: "edited", note };
     }
     case "clear": {
       if (!sender.url) return { ok: false, error: t("worker.unknownPage") };
@@ -712,13 +717,13 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
         // A local program that does not know threads refuses the message as invalid.
         return { ok: false, error: t(reason === "resolution changed" ? "worker.claudeReplied" : reason === "thread full" ? "worker.threadFull" : reason === "thread busy" ? "worker.threadBusy" : reason === "note not found" ? "worker.noteNotFound" : reason === "request to undo" ? "worker.refused" : "worker.refusedUpdate") };
       }
-      if (request.draftId) await discardDraft(request.draftId);
-      // It shows the fix the person just answered. Resolved again meanwhile: the capture of the new fix stays.
-      if (!answer.thread.resolution) await dropAfter([request.id]);
-      await forgetCopied([request.id]); // a new round: the copied text is no longer the whole note
-      threads.set(request.id, answer.thread);
-      broadcast({ type: "note", note: hostView(answer.thread) }, answer.thread.annotation.page.url);
-      return { ok: true, type: "state", note: hostView(answer.thread) };
+      const note = await keepAnswer(answer.thread, async () => {
+        if (request.draftId) await discardDraft(request.draftId);
+        // It shows the fix the person just answered. Resolved again meanwhile: the capture of the new fix stays.
+        if (!answer.thread.resolution) await dropAfter([request.id]);
+        await forgetCopied([request.id]); // a new round: the copied text is no longer the whole note
+      });
+      return { ok: true, type: "state", note };
     }
     case "send": {
       if (!__MARKSPOT_NATIVE__) return { ok: false, error: t("worker.trialNoHost") };

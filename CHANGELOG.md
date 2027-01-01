@@ -43,6 +43,7 @@ After the update, run `markspot install`: an older local program takes a note wi
 - "Copy the summary for a PR" could freeze the page for several seconds on a note with a very long run of spaces or backticks. ([#202](https://github.com/adryserage/Markspot/issues/202))
 - A local program slow to start, on a busy computer, stayed marked as absent. Markspot now asks again while the connection is open. ([#202](https://github.com/adryserage/Markspot/issues/202))
 - A reply saved while the extension was waking up could wait 3 seconds for nothing, and changing computer during a sync could show an empty list of notes. ([#202](https://github.com/adryserage/Markspot/issues/202))
+- A note resolved just after you saved it, or fixed again just after your reply, could stay open on the page until the next connection. ([#199](https://github.com/adryserage/Markspot/issues/199))
 - When a page heard of a fix only after it had loaded, the pin did not say whether the fix shows on the page. ([#199](https://github.com/adryserage/Markspot/issues/199))
 - In T3 Code, when its relay already delivers the notes to the conversation, `markspot listen` says so and exits with code 4 instead of listening a second time, and Claude is told not to start it again. ([#200](https://github.com/adryserage/Markspot/issues/200))
 - A note you sent could come back a second time, or make the wait fail, if the delay after which a waiting session leaves the page expired while the note was being taken or read. ([#190](https://github.com/adryserage/Markspot/issues/190))

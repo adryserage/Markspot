@@ -12,7 +12,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { chromium, type CDPSession, type Page } from "playwright-core";
 import { loadConfig, openAgentStore } from "../../src/store/store.ts";
 import { EXTENSION_ID } from "./extension-id.ts";
-import { loadExtension, openTab, startAnnotating } from "./extension.ts";
+import { inExtension, loadExtension, openTab, startAnnotating } from "./extension.ts";
 import { useFrench } from "./french.ts";
 import { assertTyping, button, classes, click, flat, textOf, until, type FlatNode } from "./ui.ts";
 
@@ -67,6 +67,16 @@ async function openCard(seq: number) {
   await page!.waitForTimeout(700);
 }
 const close = () => click(page!, dom, button("Fermer"), "Fermer");
+/** The extension takes this long to list the keys of its storage, as on a busy computer. 0: no more. */
+const slowStorage = (ms: number) => inExtension(CDP_URL, `{
+  const local = chrome.storage.local;
+  const list = (globalThis.listKeys ??= local.getKeys.bind(local));
+  local.getKeys = async () => {
+    const keys = await list();
+    await new Promise((done) => setTimeout(done, ${ms}));
+    return keys;
+  };
+}`);
 const resolved = () => store.list({ urlPrefix: url, state: "resolved" });
 async function annotate(id: string, comment: string) {
   const box = (await page!.locator(`#${id}`).boundingBox())!;
@@ -230,10 +240,14 @@ try {
   await page.goto(`${url}suite`);
   await page.bringToFront();
   await startAnnotating(cdp, page);
+  // Resolved while the extension is still putting the note away: it kept the note as open, for good (#199).
+  await slowStorage(1500);
   const next = await annotate("pareil", "Page suivante");
   notes.push(next);
   await session.callTool({ name: "markspot_resolve_annotation", arguments: { id: next.id, reply: "Fait." } }, { timeout: 60_000 });
   await until(async () => (await resolved()).some((t) => t.annotation.id === next.id));
+  await page.waitForTimeout(3000);
+  await slowStorage(0);
   await page.goto(url);
   await page.bringToFront();
   await startAnnotating(cdp, page);
@@ -339,6 +353,24 @@ try {
   await until(async () => (await pinResult(heard.seq)) === "check-same");
   assert.equal(await pinResult(heard.seq), "check-same", "no sign for a fix heard of after the load");
   console.log("ok: a fix heard of once the page is loaded is checked");
+
+  // Fixed again while the extension is still cleaning up after the reply (#199).
+  await openCard(heard.seq);
+  await click(page, dom, button("Répondre"), "Répondre");
+  await assertTyping(page, "the reply field takes the typing");
+  await page.keyboard.type("Encore un peu");
+  await slowStorage(1500);
+  await click(page, dom, button("Renvoyer à Claude"), "Renvoyer à Claude");
+  await until(async () => (await store.list({ urlPrefix: url, state: "open" })).some((t) => t.annotation.id === heard.id));
+  await store.resolve(heard.id, "Refait.", { kind: "agent", id: "claude-code", name: "Claude Code" });
+  await page.waitForTimeout(3000);
+  await slowStorage(0);
+  await page.reload({ waitUntil: "load" });
+  await page.bringToFront();
+  await startAnnotating(cdp, page);
+  await until(async () => (await pinResult(heard.seq)) === "check-same");
+  assert.equal(await pinResult(heard.seq), "check-same", `the fix made just after a reply is lost: ${classes(await findPin(heard.seq)).join(" ")}`);
+  console.log("ok: a fix made while the extension puts a note or a reply away is kept");
 
   assert.deepEqual((await resolved()).map((t) => t.annotation.id).sort(), notes.map((n) => n!.id).sort(), "a note was reopened");
   console.log("check fix test passed");
