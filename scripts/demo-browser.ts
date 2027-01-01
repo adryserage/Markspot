@@ -111,11 +111,10 @@ export async function openDemo(options: {
   if (notesHome) await options.prepareHome?.(notesHome);
   if (options.native === true) install();
   const hostsBefore = new Set(hostProcesses());
-  const port = 9300 + Math.floor(Math.random() * 500);
   const child = spawn(findChromium(), [
     "--headless=new",
     `--user-data-dir=${profile}`,
-    `--remote-debugging-port=${port}`,
+    "--remote-debugging-port=0",
     "--enable-unsafe-extension-debugging",
     `--lang=${options.lang === "fr" ? "fr-CA" : "en-US"}`,
     "--no-first-run",
@@ -156,8 +155,12 @@ export async function openDemo(options: {
 
   try {
     let browser: Browser | undefined;
+    let cdpUrl = "";
     for (let i = 0; i < 40 && !browser; i++) {
-      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => undefined);
+      // The free port that this browser took: with one chosen here, two runs could share a browser.
+      const [port] = (await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "")).split("\n");
+      cdpUrl = `http://127.0.0.1:${port}`;
+      if (port) browser = await chromium.connectOverCDP(cdpUrl).catch(() => undefined);
       if (!browser) await new Promise((r) => setTimeout(r, 250));
     }
     assert.ok(browser, "the browser did not open its debugging port");
@@ -165,7 +168,7 @@ export async function openDemo(options: {
     const { id: extensionId } = (await cdp.send("Extensions.loadUnpacked", { path: extensionDir })) as { id: string };
 
     // The interface language is read from chrome.storage.local, on the service worker side.
-    const direct = await connectCdp(`http://127.0.0.1:${port}`);
+    const direct = await connectCdp(cdpUrl);
     try {
       let ready = null;
       for (let i = 0; i < 40 && !ready; i++) {

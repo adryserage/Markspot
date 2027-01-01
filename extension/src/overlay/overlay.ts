@@ -191,7 +191,7 @@ class Overlay {
   #following: AbortController | null = null;
   /** Present during a recording only: it holds the listeners. */
   #recorder: Recorder | null = null;
-  #awake = 0;
+  #awake: ReturnType<typeof setInterval> | undefined;
   /** The recorded steps that wait for the next note. */
   #steps: Step[] = [];
 
@@ -459,7 +459,7 @@ class Overlay {
       void ask({ type: "keepSteps", steps: now, recording: true });
       this.#showBar(() => t("overlay.recording", { count: now.length }), false);
     });
-    this.#awake = setInterval(() => void ask({ type: "steps" }), STAY_AWAKE_MS) as unknown as number;
+    this.#awake = setInterval(() => void ask({ type: "steps" }), STAY_AWAKE_MS);
     this.#recorder.start();
   }
 

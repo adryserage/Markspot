@@ -320,7 +320,7 @@ async function readTurn(paths: Layout, id: AnnotationId, n: number, key: Buffer 
   const { data } = parsed;
   // Signed for this note and this place: a message copied elsewhere is not one of the person's.
   const hashes = data.annotationId === id && data.n === n ? verifyNote(key, raw, data.id) : null;
-  return { turn: { ...(data as unknown as Turn), annotationId: id, n, verified: hashes !== null }, hashes };
+  return { turn: { ...(data as Turn), annotationId: id, n, verified: hashes !== null }, hashes };
 }
 
 /** One reading of the folder. incomplete: a message is missing, or cannot be read. last: the highest number taken, readable or not. unreadable: the numbers of the messages skipped. */
@@ -374,14 +374,14 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
     if (verified) trustEvents(events);
     else if (key) shortenEvents(events); // without a key, no note is signed
     const annotation = AnnotationSchema.safeParse(raw);
-    if (annotation.success) return { annotation: annotation.data as unknown as Annotation, verified };
+    if (annotation.success) return { annotation: annotation.data as Annotation, verified };
     sayOnce(`skipped unreadable note ${id}`);
     return undefined;
   });
   if (!note) return null;
   const resolved = await readChecked(known.resolutions, id, join(paths.note(id), "resolution.json"), (raw) => {
     const parsed = ResolutionSchema.safeParse(raw);
-    return parsed.success ? { resolution: parsed.data as unknown as Resolution, signed: resolutionSigned(key, id, raw) } : undefined;
+    return parsed.success ? { resolution: parsed.data as Resolution, signed: resolutionSigned(key, id, raw) } : undefined;
   });
   const resolution = resolved?.resolution ?? null;
   // A thread that cannot be read hides neither its note nor the others.
@@ -1306,7 +1306,7 @@ export function openTicketFiles(config: StoreConfig, ticketsDir: string): Ticket
       }
       const parsed = ResolutionSchema.safeParse(raw);
       if (!parsed.success) return null;
-      const resolution = parsed.data as unknown as Resolution;
+      const resolution = parsed.data as Resolution;
       const ticket = replyTicket(key, id, raw);
       const mark = ticketMark(key, id, resolution.resolvedAt, url);
       return { resolution, signed: ticket !== undefined, ticket: ticket ?? null, mark, isBack: await isBack(id, ticket?.url === url ? mark : null, names) };

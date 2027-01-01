@@ -94,7 +94,7 @@ function desktopNote(input: CreateInput, author: Author, id: AnnotationId, now: 
     },
     comment: input.comment,
     captures,
-  }) as unknown as NewAnnotation;
+  }) as NewAnnotation;
   return { annotation, pngs };
 }
 

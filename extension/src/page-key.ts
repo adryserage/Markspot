@@ -8,4 +8,4 @@ import type { READ_KEY } from "./page-events.ts";
 /** Written here again: importing it would bring the whole masking into this file. */
 const NAME: typeof READ_KEY = "markspotReadKey";
 
-addEventListener(NAME, (event) => void ((globalThis as unknown as Record<string, unknown>)[NAME] = (event as CustomEvent).detail), { once: true });
+addEventListener(NAME, (event) => void ((globalThis as Record<string, unknown>)[NAME] = (event as CustomEvent).detail), { once: true });
