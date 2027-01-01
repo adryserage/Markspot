@@ -720,7 +720,7 @@ async function answer(request: OverlayRequest, sender: chrome.runtime.MessageSen
       const note = await keepAnswer(answer.thread, async () => {
         if (request.draftId) await discardDraft(request.draftId);
         // It shows the fix the person just answered. Resolved again meanwhile: the capture of the new fix stays.
-        if (!answer.thread.resolution) await dropAfter([request.id]);
+        if (!threads.get(request.id)?.resolution) await dropAfter([request.id]);
         await forgetCopied([request.id]); // a new round: the copied text is no longer the whole note
       });
       return { ok: true, type: "state", note };
