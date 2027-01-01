@@ -78,6 +78,7 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
     return offs >= 3;
   };
   let lastBeat = 0;
+  let cut = false; // said once
   /** The exit code, or null to go on waiting. */
   const look = async (): Promise<number | null> => {
     if (Date.now() - lastBeat >= BEAT_MS) {
@@ -108,6 +109,8 @@ export async function listen(options: { urlPrefix: string; timeoutSeconds: numbe
       if (!parentAlive()) return 3; // orphan: do not steal the dispatches of another session
       const code = await look().catch((error: Error) => {
         if (lastBeat === 0) throw error; // never worked: the folder is wrong, not cut off
+        if (!cut) process.stderr.write(`Markspot: the notes folder cannot be read (${error.message}). Still listening, in case it comes back.\n`);
+        cut = true;
         return null; // share cut off: try again next round
       });
       if (code !== null) return code;

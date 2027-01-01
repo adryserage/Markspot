@@ -14,12 +14,14 @@ import { beat, claimNext, completeClaim, removeBeat, projectOf, type Listener } 
 import { openHostStore } from "../src/store/store.ts";
 import { PNG, sampleNote } from "./fixtures/note.ts";
 
-function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
+function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["dist/cli.js", ...args], { env });
     let out = "";
+    let err = "";
     child.stdout.on("data", (c) => (out += c));
-    child.on("exit", (code) => resolve({ code, out }));
+    child.stderr.on("data", (c) => (err += c));
+    child.on("close", (code) => resolve({ code, out, err }));
   });
 }
 
@@ -83,6 +85,7 @@ try {
   const afterCut = await patient;
   assert.equal(afterCut.code, 0, `the folder was away for a moment: ${afterCut.out}`);
   assert.match(afterCut.out, /01JD8000000000000000000009/);
+  assert.equal(afterCut.err.split("the notes folder cannot be read").length, 2, "the cut is said once");
 
   // In these processes one second counts as an hour. The option is read while they listen.
   const fast = "data:text/javascript,const now=Date.now,start=now();Date.now=()=>start+(now()-start)*3600";
