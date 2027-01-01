@@ -2,7 +2,7 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
-## Non publié
+## 0.9.0 (2027-01-01)
 
 Après la mise à jour, lance `markspot install` : un ancien programme local accepte une note avec des étapes, mais les retire.
 
@@ -11,15 +11,6 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 - « Enregistrer les étapes », dans le menu des notes, enregistre ce qui mène à un bug : clics, champs remplis, choix, Entrée, Échap, formulaires envoyés et pages ouvertes, 30 étapes au plus, d'une page à l'autre du même site. Ce que tu tapes ou choisis n'est jamais gardé. La boîte « Nouvelle note » liste les étapes, et tu peux retirer chacune d'elles. Claude et « Copier pour Claude » reçoivent la liste et un test Playwright à compléter. ([#148](https://github.com/adryserage/Markspot/issues/148))
 - Lie une note à un ticket GitHub ou Linear depuis sa fiche. Si tu actives la synchronisation pour le site, la réponse est ajoutée une fois au ticket quand la note est réglée, et la fiche montre si le ticket est fermé et ses derniers commentaires. Éteint par défaut. GitHub passe par `gh` ; pour Linear, lance `markspot linear login`. ([#149](https://github.com/adryserage/Markspot/issues/149))
 - « Revue de design », dans le menu des notes, encadre les éléments de la page dont une couleur, une taille de texte, un `padding`, une `margin`, un `gap` ou un arrondi est écrit en dur alors qu'une variable de `:root` a la même valeur, ou une valeur proche. Les écarts sont groupés par règle CSS, et un clic ouvre une note déjà remplie, à relire avant de l'enregistrer. Rien ne change dans la page. ([#147](https://github.com/adryserage/Markspot/issues/147))
-- Une note peut avoir une priorité : « Bloquante », « Normale » (par défaut) ou « Finition », dans la boîte « Nouvelle note » ou après coup avec « Modifier ». Claude règle les bloquantes d'abord. ([#143](https://github.com/adryserage/Markspot/issues/143))
-- « Grouper par », dans le menu des notes, range les notes par page, priorité ou composant, et « Envoyer ce groupe » n'envoie que les notes ouvertes d'un groupe. ([#143](https://github.com/adryserage/Markspot/issues/143))
-- « Copier le résumé pour une PR » copie les notes réglées en Markdown, par composant, sans adresse locale, chemin absolu ni secret connu. ([#143](https://github.com/adryserage/Markspot/issues/143))
-- `markspot_list_annotations` donne la priorité et le composant de chaque note, et peut ne garder qu'une priorité. ([#143](https://github.com/adryserage/Markspot/issues/143))
-- « Créer une issue GitHub », dans la fiche d'une note ouverte et dans le menu, ouvre un onglet avec l'issue déjà remplie : ton commentaire, l'adresse de la page, l'élément, son composant et ses styles. Tu la relis là-bas et tu la valides toi-même. Le gros plan masqué va dans le presse-papiers, prêt à coller. Linear marche aussi : colle l'adresse d'une équipe. Le choix est gardé pour chaque site. Le texte part chez GitHub ou Linear dès l'ouverture de l'onglet, et le formulaire le dit. Aucune permission nouvelle, aucun jeton. ([#145](https://github.com/adryserage/Markspot/issues/145))
-- Une fois la page rechargée, Markspot vérifie chaque note réglée par Claude ou Codex : la pastille et la fiche disent « Changé », « Rien n'a changé » ou « Introuvable ». La fiche liste les écarts, à côté de « Répondre », et « Vérifier de nouveau » relit l'élément. Aucune note n'est rouverte toute seule. ([#144](https://github.com/adryserage/Markspot/issues/144))
-- « Comparer sur la page », dans la fiche d'une note réglée, pose la capture « Avant » sur l'élément à sa taille réelle, avec un curseur ou une transparence réglable. ([#142](https://github.com/adryserage/Markspot/issues/142))
-- « Joindre d'autres tailles d'écran », dans la boîte « Nouvelle note », décochée par défaut : la note dit quels styles déclarés de l'élément changent à 375, 768 et 1440 px, ou aux largeurs choisies dans les options. Claude a pour consigne de vérifier chaque taille avant de régler la note. La page n'est ni redimensionnée ni rechargée, et aucune capture n'est ajoutée : les feuilles de style sont lues. Une taille qui n'a pas pu être lue, ou pas en entier, est signalée. ([#140](https://github.com/adryserage/Markspot/issues/140))
-- Une note donne l'accessibilité de l'élément : son rôle, son nom accessible et d'où il vient, ses états, le contraste de son texte avec le ratio que demande WCAG AA, et les éléments les plus proches qui ont un rôle. Quand le ratio n'est pas sûr (image, dégradé, fond semi-transparent), la note le dit au lieu de donner un chiffre. ([#139](https://github.com/adryserage/Markspot/issues/139))
 - Une note peut porter les 5 dernières réponses en échec, souvent le message d'erreur du serveur lui-même : coche « Joindre aussi les réponses en échec » dans la boîte de commentaire. La case est décochée par défaut partout, et sans elle aucun texte de réponse n'est lu. Chaque extrait s'affiche avant l'enregistrement, entier, avec ses secrets connus masqués, et peut être retiré. Texte brut et JSON seulement, 1 Mo chacun au plus. ([#141](https://github.com/adryserage/Markspot/issues/141))
 
 ### Changements
@@ -29,10 +20,29 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 ### Corrections
 
 - « Copier le résumé pour une PR » et les réponses en échec masquent plus de secrets : un cookie, le mot de passe de `curl -u`, un mot de passe cité dans une phrase, dans une balise XML ou dans un affichage PHP, un numéro de carte, un IBAN, une variable comme `STRIPE_KEY`. Le résumé cache aussi la machine de `ssh root@serveur`, un dossier personnel avec un espace et un chemin collé à une option, et ne cache plus `config.local` ni `self.internal`. Un secret de forme inconnue passe encore : relis le texte avant de le partager. ([#177](https://github.com/adryserage/Markspot/issues/177))
+
+## 0.8.0 (2027-01-01)
+
+Après la mise à jour, lance `markspot install`.
+
+### Ajouts
+
+- Une note peut avoir une priorité : « Bloquante », « Normale » (par défaut) ou « Finition », dans la boîte « Nouvelle note » ou après coup avec « Modifier ». Claude règle les bloquantes d'abord. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- « Grouper par », dans le menu des notes, range les notes par page, priorité ou composant, et « Envoyer ce groupe » n'envoie que les notes ouvertes d'un groupe. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- « Copier le résumé pour une PR » copie les notes réglées en Markdown, par composant, sans adresse locale, chemin absolu ni secret connu. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- `markspot_list_annotations` donne la priorité et le composant de chaque note, et peut ne garder qu'une priorité. ([#143](https://github.com/adryserage/Markspot/issues/143))
+- « Créer une issue GitHub », dans la fiche d'une note ouverte et dans le menu, ouvre un onglet avec l'issue déjà remplie : ton commentaire, l'adresse de la page, l'élément, son composant et ses styles. Tu la relis là-bas et tu la valides toi-même. Le gros plan masqué va dans le presse-papiers, prêt à coller. Linear marche aussi : colle l'adresse d'une équipe. Le choix est gardé pour chaque site. Le texte part chez GitHub ou Linear dès l'ouverture de l'onglet, et le formulaire le dit. Aucune permission nouvelle, aucun jeton. ([#145](https://github.com/adryserage/Markspot/issues/145))
+- Une fois la page rechargée, Markspot vérifie chaque note réglée par Claude ou Codex : la pastille et la fiche disent « Changé », « Rien n'a changé » ou « Introuvable ». La fiche liste les écarts, à côté de « Répondre », et « Vérifier de nouveau » relit l'élément. Aucune note n'est rouverte toute seule. ([#144](https://github.com/adryserage/Markspot/issues/144))
+- « Comparer sur la page », dans la fiche d'une note réglée, pose la capture « Avant » sur l'élément à sa taille réelle, avec un curseur ou une transparence réglable. ([#142](https://github.com/adryserage/Markspot/issues/142))
+- « Joindre d'autres tailles d'écran », dans la boîte « Nouvelle note », décochée par défaut : la note dit quels styles déclarés de l'élément changent à 375, 768 et 1440 px, ou aux largeurs choisies dans les options. Claude a pour consigne de vérifier chaque taille avant de régler la note. La page n'est ni redimensionnée ni rechargée, et aucune capture n'est ajoutée : les feuilles de style sont lues. Une taille qui n'a pas pu être lue, ou pas en entier, est signalée. ([#140](https://github.com/adryserage/Markspot/issues/140))
+- Une note donne l'accessibilité de l'élément : son rôle, son nom accessible et d'où il vient, ses états, le contraste de son texte avec le ratio que demande WCAG AA, et les éléments les plus proches qui ont un rôle. Quand le ratio n'est pas sûr (image, dégradé, fond semi-transparent), la note le dit au lieu de donner un chiffre. ([#139](https://github.com/adryserage/Markspot/issues/139))
+
+### Corrections
+
 - Les fichiers locaux (`file://`) ne partagent plus un seul choix « Envoyer à » : chaque page garde le sien. Choisis de nouveau la session, une fois, pour ces pages. ([#145](https://github.com/adryserage/Markspot/issues/145))
 - Une note ne garde plus, dans le texte visible de l'élément, le texte d'une zone modifiable ni le choix fait dans une liste construite par la page. La moitié d'un jeton coupé entre deux éléments est masquée aussi. ([#139](https://github.com/adryserage/Markspot/issues/139))
 
-## 0.6.1 (2026-12-27)
+## 0.6.1 (2027-01-01)
 
 Après la mise à jour, lance `markspot install`.
 
