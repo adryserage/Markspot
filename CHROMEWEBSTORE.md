@@ -139,6 +139,7 @@ markspot install
 Avec Codex CLI, lance : markspot install --agent codex
 Il faut Node.js 20 ou plus récent, et Claude Code ou Codex. Une page d'installation s'ouvre avec l'extension et vérifie chaque étape.
 
+Site et guides : https://adryserage.github.io/Markspot/fr/
 Code ouvert sous licence Apache 2.0. Code source, documentation et signalement de bogues : https://github.com/adryserage/Markspot
 Les nouveautés de chaque version : https://github.com/adryserage/Markspot/releases
 
@@ -177,7 +178,7 @@ When the user clicks the Markspot icon or presses Alt+C, Markspot turns on annot
 `scripting`:
 
 ```
-Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the name of the page component under the marked element on sites in development, so the note tells Claude Code which source file to fix. From that activation until the page is left, a script in the page also keeps the last 50 console errors, uncaught exceptions, rejected promises and failed requests (method, address, status and duration, never what the page sends). It also holds the last 5 failed responses without reading their text: from their headers it reads only the type and the announced size, and keeps neither. The comment box lists the events; the user can remove any of them and decides whether they go into the note. If the user checks a second box, unchecked by default, the script reads those responses (plain text or JSON, 1 MB at most), and the box shows each one, with known secrets masked, for the user to keep or remove. When the user clicks "Record the steps", the interface also lists their clicks, the names of the fields they fill in, the Enter and Escape keys and the pages opened, 30 at most and never a typed or chosen value, and is injected again in the next page of the same site until the recording stops. The comment box lists the steps; the user can remove any of them. An option, off by default, registers the same script to run from page load on localhost pages, only in tabs the user already activated.
+Injects the annotation interface (highlight, comment box, pins) into the tab the user activated, and reads the component name of the marked element on sites in development, so the note names the source file to fix. Until the page is left, a script in the page keeps the last 50 console errors, exceptions, rejected promises and failed requests (method, address, status, duration, never what the page sends) and holds the last 5 failed responses unread. The user sees the list, removes any item and decides what goes into the note. Responses are read (text or JSON, 1 MB at most, known secrets masked) only if the user checks a box that is off by default. "Record the steps", started by the user, lists clicks, names of filled fields, Enter, Escape and pages opened, 30 at most, never a typed or chosen value, and continues on the next pages of the same site until stopped. An option, off by default, runs the script from page load on localhost, only in tabs the user already activated.
 ```
 
 `storage`:
