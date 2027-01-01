@@ -214,7 +214,7 @@ function watchTimings(native: boolean): (request: Sent) => void {
     port1.onmessage = () => {
       for (const abort of aborts) abort.freed = Math.min(abort.freed, performance.now());
     };
-    wrap(AbortController.prototype as unknown as Record<"abort", Function>, "abort", (call, self) => {
+    wrap(AbortController.prototype as Record<"abort", Function>, "abort", (call, self) => {
       quietly(() => {
         aborts.push({ signal: controlled(self), at: performance.now(), freed: Infinity });
         if (aborts.length > EVENTS_MAX) aborts.shift();
@@ -368,7 +368,7 @@ function install(): void {
     markspotReadKey = [random[0]!, random[1]!, random[2]!, random[3]!, random[4]!, random[5]!, random[6]!, random[7]!];
   });
 
-  wrap(console as unknown as Record<"error", Function>, "error", (call, _self, args) => {
+  wrap(console as Record<"error", Function>, "error", (call, _self, args) => {
     quietly(() => keepText(describeAll(args)));
     return call();
   });
@@ -382,7 +382,7 @@ function install(): void {
   const isNative = own(window, "fetch") !== undefined;
   let note: ((request: Sent) => void) | undefined;
   quietly(() => (note = watchTimings(isNative)));
-  wrap(window as unknown as Record<"fetch", Function>, "fetch", (call, _self, args) => {
+  wrap(window as Record<"fetch", Function>, "fetch", (call, _self, args) => {
     let request: Sent | null = null;
     quietly(() => (request = fetchCall(args)));
     const known = request as Sent | null;
@@ -395,7 +395,7 @@ function install(): void {
   });
 
   const opened = new WeakMap<XMLHttpRequest, Sent | null>();
-  const proto = XMLHttpRequest.prototype as unknown as Record<"open" | "send", Function>;
+  const proto = XMLHttpRequest.prototype as Record<"open" | "send", Function>;
   wrap(proto, "open", (call, self, args) => {
     const result = call();
     quietly(() => {

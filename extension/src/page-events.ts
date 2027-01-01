@@ -34,10 +34,10 @@ async function readHookExcerpts(key: string, reading: number, grants: number[][]
 }
 
 // Serialized too, for the extension's own world.
-const keepKey = (name: string, key: string): void => void ((globalThis as unknown as Record<string, unknown>)[name] = key);
+const keepKey = (name: string, key: string): void => void ((globalThis as Record<string, unknown>)[name] = key);
 /** The key, and the number of a new reading: one more each time, so that no reading comes twice. */
 const nextReading = (name: string): unknown => {
-  const kept = globalThis as unknown as Record<string, unknown>;
+  const kept = globalThis as Record<string, unknown>;
   const reading = (typeof kept[`${name}Reading`] === "number" ? (kept[`${name}Reading`] as number) : 0) + 1;
   kept[`${name}Reading`] = reading;
   return { key: kept[name], reading };
