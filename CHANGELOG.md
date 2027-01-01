@@ -30,6 +30,10 @@ After the update, run `markspot install`: an older local program takes a note wi
 
 ### Fixed
 
+- `claude "fix the button"`, in a session that listens to Markspot, did not start: Claude Code took the sentence for a channel. Same for `markspot claude "…"`. ([#221](https://github.com/adryserage/Markspot/issues/221))
+- `claude logs`, `claude rm`, `claude agents` and other recent subcommands asked whether Markspot should listen, and opened a session if you said yes. ([#221](https://github.com/adryserage/Markspot/issues/221))
+- One line with a Windows line ending in `.bashrc` or `.zshrc` broke the `claude` function that `markspot install` adds. Run `markspot install` again to repair it. ([#221](https://github.com/adryserage/Markspot/issues/221))
+- A note on an element such as `<o:p>`, in a page made with Word, lost its element: the pin did not follow it, and Claude got a selector it could not use. ([#221](https://github.com/adryserage/Markspot/issues/221))
 - One note that could not be read in the notes folder (a file in place of a folder, a note made by another account) hid all the others and, on Linux, could stop the local program. It is now skipped. ([#219](https://github.com/adryserage/Markspot/issues/219))
 - A file with a huge number for a name in the notes folder kept new notes from being created. ([#219](https://github.com/adryserage/Markspot/issues/219))
 - "Copy for Claude", while the local program was away, could take every pin off the open page. The pins now stay. ([#211](https://github.com/adryserage/Markspot/issues/211))

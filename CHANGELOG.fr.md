@@ -30,6 +30,10 @@ Après la mise à jour, lance `markspot install` : un ancien programme local acc
 
 ### Corrections
 
+- `claude "corrige le bouton"`, dans une session qui écoute Markspot, ne démarrait pas : Claude Code prenait la phrase pour un canal. Pareil pour `markspot claude "…"`. ([#221](https://github.com/adryserage/Markspot/issues/221))
+- `claude logs`, `claude rm`, `claude agents` et d'autres sous-commandes récentes demandaient si Markspot devait écouter, et ouvraient une session si tu disais oui. ([#221](https://github.com/adryserage/Markspot/issues/221))
+- Une seule ligne avec une fin de ligne Windows dans `.bashrc` ou `.zshrc` cassait la fonction `claude` ajoutée par `markspot install`. Relance `markspot install` pour la réparer. ([#221](https://github.com/adryserage/Markspot/issues/221))
+- Une note sur un élément comme `<o:p>`, dans une page faite avec Word, perdait son élément : la pastille ne le suivait pas, et Claude recevait un sélecteur inutilisable. ([#221](https://github.com/adryserage/Markspot/issues/221))
 - Une seule note illisible dans le dossier des notes (un fichier à la place d'un dossier, une note créée par un autre compte) cachait toutes les autres et, sous Linux, pouvait arrêter le programme local. Elle est maintenant ignorée. ([#219](https://github.com/adryserage/Markspot/issues/219))
 - Un fichier au numéro démesuré dans le dossier des notes empêchait d'en créer de nouvelles. ([#219](https://github.com/adryserage/Markspot/issues/219))
 - « Copier pour Claude », pendant que le programme local était absent, pouvait retirer toutes les pastilles de la page ouverte. Elles restent maintenant. ([#211](https://github.com/adryserage/Markspot/issues/211))

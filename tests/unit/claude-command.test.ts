@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { actsWithoutAsking, bypassesPermissions, claudeCommand, cmdQuote, codexActsFreely, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
+import { CHANNEL_OPTION, actsWithoutAsking, bypassesPermissions, claudeCommand, cmdQuote, codexActsFreely, findClaude, keepsChannel, parentCommand, withPermissionMode, type Probe } from "../../src/cli/claude-command.ts";
 
 const win = (files: string[], env: Probe["env"]): Probe => {
   const set = new Set(files.map((f) => f.toLowerCase()));
@@ -70,6 +70,12 @@ test("markspot claude asks for permission by default, unless the person chose a 
   for (const own of [["--permission-mode", "plan"], ["--permission-mode=acceptEdits"], ["--dangerously-skip-permissions"]]) {
     assert.deepEqual(withPermissionMode(own), own);
   }
+});
+
+test("the channel option cannot take the words that follow it", () => {
+  // The option of Claude Code takes every word up to the next option: a prompt after it was refused as a channel.
+  assert.match(CHANNEL_OPTION, /^--dangerously-load-development-channels=server:markspot$/);
+  assert.equal(keepsChannel(`claude ${CHANNEL_OPTION} fix the button`), true);
 });
 
 test("the channel is off when Claude Code restarted itself without the channel option", () => {

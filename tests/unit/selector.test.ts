@@ -61,6 +61,17 @@ test("generated ids and classes are skipped", () => {
   assert.equal(selector, "#contenu div:nth-of-type(1)");
 });
 
+test("a tag with a colon is escaped, alone, in a position and in the path", () => {
+  const css = (v: string) => v.replaceAll(":", "\\:");
+  const child = node("b");
+  const word = node("o:p", { classes: ["x"] }, [child]);
+  node("html", {}, [node("body", {}, [word])]);
+  assert.equal(uniqueSelector(word, uniqueAmong(["o\\:p"]), css), "o\\:p");
+  assert.equal(uniqueSelector(word, uniqueAmong(["o\\:p.x"]), css), "o\\:p.x");
+  assert.equal(uniqueSelector(child, uniqueAmong(["o\\:p:nth-of-type(1) > b:nth-of-type(1)"]), css), "o\\:p:nth-of-type(1) > b:nth-of-type(1)");
+  assert.equal(uniqueSelector(word, () => false, css), "html > body:nth-of-type(1) > o\\:p:nth-of-type(1)");
+});
+
 test("full path from html as the last resort", () => {
   const target = node("span");
   const html = node("html", {}, [node("body", {}, [node("div", {}, [target])])]);

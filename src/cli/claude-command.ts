@@ -204,6 +204,12 @@ function codexSettings(env: NodeJS.ProcessEnv, cwd: string, command: string): st
 }
 
 /**
+ * Opens the Markspot channel. In one word: after a space, Claude Code takes every word up to the next option for a
+ * channel, and does not start when one is the person's prompt.
+ */
+export const CHANNEL_OPTION = "--dangerously-load-development-channels=server:markspot";
+
+/**
  * Did Claude Code keep the channel? It can restart itself at startup without
  * --dangerously-load-development-channels, while MARKSPOT_CHANNEL stays in the environment:
  * it then drops every message of the channel. Command line unknown or not claude: trust

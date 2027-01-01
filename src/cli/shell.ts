@@ -46,54 +46,78 @@ export function psBlock(nodePath: string, cliPath: string): string[] {
 
 const BOM = "﻿";
 
-function split(content: string): { bom: string; eol: string; lines: string[] } {
+interface BlockOptions {
+  /**
+   * PowerShell reads both line endings: the block takes those of the file, and a BOM if it is not ASCII, as PowerShell
+   * 5.1 reads a file without a BOM as ANSI (C:\Users\Élodie). bash and zsh refuse CRLF: their block never has it.
+   */
+  powershell?: boolean;
+}
+
+/** Each line keeps its own "\r": a file can mix both endings. */
+function split(content: string): { bom: string; lines: string[] } {
   const bom = content.startsWith(BOM) ? BOM : "";
-  const body = content.slice(bom.length);
-  const eol = body.includes("\r\n") ? "\r\n" : "\n";
-  return { bom, eol, lines: body === "" ? [] : body.split(eol) };
+  return { bom, lines: content.slice(bom.length).split("\n") };
 }
 
-/** Start and end (inclusive) of the block, or null. */
-function blockRange(lines: string[]): [number, number] | null {
-  const start = lines.indexOf(BEGIN);
-  if (start < 0) return null;
-  const end = lines.indexOf(END, start);
-  return end < 0 ? null : [start, end];
-}
+const bare = (line: string) => line.replace(/\r$/, "");
 
-export function hasBlock(content: string, block: string[]): boolean {
-  const { lines } = split(content);
-  const range = blockRange(lines);
-  return range !== null && lines.slice(range[0], range[1] + 1).join("\n") === block.join("\n");
-}
-
-/**
- * Replaces the block, or adds it at the end after an empty line. bomIfNonAscii: PowerShell 5.1 reads
- * a file without a BOM as ANSI, so a path with accents (C:\Users\Élodie) needs a BOM.
- */
-export function upsertBlock(content: string, block: string[], options: { bomIfNonAscii?: boolean } = {}): string {
-  const parts = split(content);
-  const { eol, lines } = parts;
-  const bom = parts.bom || (options.bomIfNonAscii && /[^\x00-\x7f]/.test(block.join("")) ? BOM : "");
-  const range = blockRange(lines);
-  if (range) {
-    lines.splice(range[0], range[1] - range[0] + 1, ...block);
-    return bom + lines.join(eol);
+/** Start and end (inclusive) of each block. A marker alone is a line like another. */
+function blockRanges(lines: string[]): [number, number][] {
+  const ranges: [number, number][] = [];
+  let start = -1;
+  for (const [i, line] of lines.entries()) {
+    if (bare(line) === BEGIN) start = i;
+    else if (bare(line) === END && start >= 0) {
+      ranges.push([start, i]);
+      start = -1;
+    }
   }
-  const body = lines.join(eol);
-  const trimmed = body.replace(/(\r?\n)+$/, "");
-  return bom + (trimmed === "" ? "" : trimmed + eol + eol) + block.join(eol) + eol;
+  return ranges;
+}
+
+/** Removes these blocks, each with the empty line that upsertBlock had put before it. */
+function cut(lines: string[], ranges: [number, number][]): void {
+  for (const [start, end] of ranges.reverse()) {
+    const from = start > 0 && bare(lines[start - 1]!) === "" ? start - 1 : start;
+    // At the very end of the file, the line before keeps its line ending.
+    lines.splice(from, end - from + 1, ...(end === lines.length - 1 ? [""] : []));
+  }
+}
+
+export function hasBlock(content: string, block: string[], { powershell = false }: BlockOptions = {}): boolean {
+  const { lines } = split(content);
+  const [range, ...others] = blockRanges(lines);
+  if (!range || others.length > 0) return false;
+  const found = lines.slice(range[0], range[1] + 1);
+  return (powershell ? found.map(bare) : found).join("\n") === block.join("\n");
+}
+
+/** Replaces the block, or adds it at the end after an empty line. */
+export function upsertBlock(content: string, block: string[], { powershell = false }: BlockOptions = {}): string {
+  const parts = split(content);
+  const { lines } = parts;
+  const bom = parts.bom || (powershell && /[^\x00-\x7f]/.test(block.join("")) ? BOM : "");
+  const cr = powershell && content.includes("\r\n") ? "\r" : "";
+  const added = block.map((line) => line + cr);
+  const [first, ...others] = blockRanges(lines);
+  if (first) {
+    cut(lines, others); // an earlier version could add a second one
+    if (!powershell && lines[first[0] - 1] === "\r") lines[first[0] - 1] = ""; // bash would run it as a command
+    lines.splice(first[0], first[1] - first[0] + 1, ...added);
+    return bom + lines.join("\n");
+  }
+  const last = lines.pop()!;
+  if (last !== "") lines.push(last + cr);
+  if (lines.length > 0) lines.push(cr);
+  return bom + [...lines, ...added, ""].join("\n");
 }
 
 /** Removes the block and the empty line that upsertBlock had put before it. */
 export function removeBlock(content: string): string {
-  const { bom, eol, lines } = split(content);
-  const range = blockRange(lines);
-  if (!range) return content;
-  const [start, end] = range;
-  const from = start > 0 && lines[start - 1] === "" ? start - 1 : start;
-  lines.splice(from, end - from + 1);
-  return bom + lines.join(eol);
+  const { bom, lines } = split(content);
+  cut(lines, blockRanges(lines));
+  return bom + lines.join("\n");
 }
 
 /**

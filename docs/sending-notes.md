@@ -51,7 +51,7 @@ You can also start Claude Code with `markspot claude` instead of `claude`. The o
 
 Either way, the session shows in "Send to" on its own, even when idle, and wakes up when you send notes. It does not need `markspot listen`.
 
-This uses Claude Code channels, which are a research preview. For a server that is not an Anthropic-approved plugin, Claude Code opens channels only with the `--dangerously-load-development-channels server:markspot` flag, which Markspot adds for you:
+This uses Claude Code channels, which are a research preview. For a server that is not an Anthropic-approved plugin, Claude Code opens channels only with the `--dangerously-load-development-channels=server:markspot` flag, which Markspot adds for you:
 
 - at startup, Claude Code shows a warning and asks you to confirm "I am using this for local development";
 - the flag is meant for development, so its form can change from one Claude Code version to the next;

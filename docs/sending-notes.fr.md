@@ -51,7 +51,7 @@ Tu peux aussi lancer Claude Code avec `markspot claude` au lieu de `claude`. Les
 
 Dans les deux cas, la session apparaît d'elle-même dans « Envoyer à », même inactive, et se réveille quand tu envoies des notes. Elle n'a pas besoin de `markspot listen`.
 
-Cette fonction utilise les canaux de Claude Code, encore en aperçu de recherche. Pour un serveur qui n'est pas un plugin approuvé par Anthropic, Claude Code n'ouvre les canaux qu'avec le drapeau `--dangerously-load-development-channels server:markspot`, que Markspot ajoute pour toi :
+Cette fonction utilise les canaux de Claude Code, encore en aperçu de recherche. Pour un serveur qui n'est pas un plugin approuvé par Anthropic, Claude Code n'ouvre les canaux qu'avec le drapeau `--dangerously-load-development-channels=server:markspot`, que Markspot ajoute pour toi :
 
 - au lancement, Claude Code affiche un avertissement et demande de confirmer « I am using this for local development » ;
 - le drapeau est prévu pour le développement, donc sa forme peut changer d'une version de Claude Code à l'autre ;

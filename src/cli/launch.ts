@@ -11,10 +11,13 @@ import { basename } from "node:path";
 import { agentOf, type WakeUp } from "../core/protocol.ts";
 import { cleanName, liveListeners, projectOf } from "../store/dispatch.ts";
 import { loadConfig, readWakeUp } from "../store/store.ts";
-import { bypassesPermissions, claudeCommand, realProbe } from "./claude-command.ts";
+import { CHANNEL_OPTION, bypassesPermissions, claudeCommand, realProbe } from "./claude-command.ts";
 
 /** claude subcommands that do not open a session: no question and no channel. */
-const NOT_A_SESSION = new Set(["mcp", "config", "update", "doctor", "install", "migrate-installer", "setup-token", "plugin", "auth", "login", "logout"]);
+const NOT_A_SESSION = new Set([
+  "accept-program", "agents", "attach", "auth", "auto-mode", "config", "doctor", "gateway", "import", "install", "kill", "login", "logout", "logs",
+  "mcp", "migrate-installer", "plugin", "plugins", "purge", "remote-control", "respawn", "rm", "setup-token", "stop", "ultrareview", "update", "upgrade",
+]);
 const NO_SESSION_FLAGS = new Set(["-p", "--print", "-v", "--version", "-h", "--help"]);
 
 /** Does this launch open an interactive session that could listen? Pure. */
@@ -143,7 +146,7 @@ export async function launch(args: string[]): Promise<number> {
   else delete env.MARKSPOT_BYPASS;
   let command;
   try {
-    command = claudeCommand(channel ? ["--dangerously-load-development-channels", "server:markspot", ...args] : args, realProbe());
+    command = claudeCommand(channel ? [CHANNEL_OPTION, ...args] : args, realProbe());
   } catch (error) {
     process.stderr.write(`markspot: ${(error as Error).message}\n`);
     return 1;
