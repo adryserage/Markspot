@@ -182,7 +182,7 @@ function page(c: Context, path: string | undefined, kind: "home" | "guide", titl
 <title>${escape(title)}</title>
 <meta name="description" content="${escape(description)}">
 <meta name="theme-color" content="#f2ff3a">
-${path === undefined ? "" : `<link rel="canonical" href="${address(c.lang)}">
+${/* Search Console checks this tag again and again: keep it. */ kind === "home" ? `<meta name="google-site-verification" content="Hnlv6AIc2TUtuFYbp9LjUqxGbgZAIQDmTcTB-JIkxtY">\n` : ""}${path === undefined ? "" : `<link rel="canonical" href="${address(c.lang)}">
 ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${address(l)}">`).join("\n")}
 <link rel="alternate" hreflang="x-default" href="${address("en")}">
 <meta property="og:url" content="${address(c.lang)}">
