@@ -4,7 +4,7 @@ Français : [CHROMEWEBSTORE.fr.md](CHROMEWEBSTORE.fr.md)
 
 Everything to fill in for Markspot in the Chrome Web Store developer dashboard. The texts to paste are in code blocks to keep their line breaks (the store does not render Markdown).
 
-Last updated: 2026-12-27. Version published on the Chrome Web Store: 0.6.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
+Last updated: 2027-01-02. Version published on the Chrome Web Store: 0.9.1, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
 
 ## Package
 
@@ -27,7 +27,7 @@ By default (`DEFAULT_PUBLISH`), the version is published as soon as Google appro
 
 By hand, in the dashboard: the detailed description, the screenshots, the promotional tile, the videos and the "Privacy practices" tab. After a change of visibility, the first publication is made by hand too. The name and the short description come from the package.
 
-Review of 0.6.0: submitted and served on 2026-12-24, so less than a day. For the next version:
+Review of 0.9.1: submitted on 2027-01-01, served on 2027-01-02. Review of 0.6.0: submitted and served on 2026-12-24. The public listing can still show the previous version and texts after the store serves the new one. For the next version:
 
 - Read the listing again in the dashboard before submitting.
 - Once it is live, compare the public listing with this document in English (`?hl=en`) and in French (`?hl=fr`): texts, screenshots, video.

@@ -4,7 +4,7 @@ English: [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)
 
 Tout ce qu'il faut remplir dans le tableau de bord développeur du Chrome Web Store pour Markspot. Les textes à coller sont dans des blocs de code pour garder leurs retours à la ligne (la boutique n'affiche pas le Markdown).
 
-Dernière mise à jour : 2026-12-27. Version publiée sur le Chrome Web Store : 0.6.0, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
+Dernière mise à jour : 2027-01-02. Version publiée sur le Chrome Web Store : 0.9.1, https://chromewebstore.google.com/detail/okaabbekcogbhighojhlcbmdohahonie
 
 ## Paquet
 
@@ -27,7 +27,7 @@ Par défaut (`DEFAULT_PUBLISH`), la version est publiée dès que Google l'appro
 
 À la main, dans le tableau de bord : la description détaillée, les captures, la vignette, les vidéos et l'onglet « Privacy practices ». Après un changement de visibilité, la première publication se fait aussi à la main. Le nom et la description courte viennent du paquet.
 
-Examen de la 0.6.0 : envoyée et servie le 2026-12-24, donc moins d'un jour. Pour la prochaine version :
+Examen de la 0.9.1 : envoyée le 2027-01-01, servie le 2027-01-02. Examen de la 0.6.0 : envoyée et servie le 2026-12-24. La fiche publique peut encore montrer la version et les textes d'avant quand la boutique sert déjà la nouvelle. Pour la prochaine version :
 
 - Relire la fiche dans le tableau de bord avant l'envoi.
 - Une fois en ligne, comparer la fiche publique à ce document en anglais (`?hl=en`) et en français (`?hl=fr`) : textes, captures, vidéo.
