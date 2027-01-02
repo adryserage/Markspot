@@ -3,7 +3,7 @@
 // The page writes all of it: it is untrusted data, a search lead. The rules are read in the page by
 // extension/src/overlay/style-origin.ts. Pure, tested in tests/unit/style-origin.test.ts.
 
-import { STYLE_PROPS, redactAttribute, redactUrl } from "./model.ts";
+import { STYLE_PROPS, cutText, redactAttribute, redactUrl } from "./model.ts";
 import { MASK, maskNamedValues, maskPath, maskSecrets } from "./secrets.ts";
 
 export interface StyleOrigin {
@@ -391,7 +391,7 @@ const FILE_MAX = 300;
 export const UNSAFE = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", "g");
 
 /** Cut at the end, or in the middle for a chain: its final value matters most. */
-const shorten = (text: string, max: number, tail = 0) => (text.length > max ? `${text.slice(0, max - tail - 1)}…${text.slice(text.length - tail)}` : text);
+const shorten = (text: string, max: number, tail = 0) => (text.length > max ? `${cutText(text, max - tail - 1)}…${text.slice(text.length - tail).replace(/^[\uDC00-\uDFFF]/, "")}` : text);
 /** An address or an image (url(…?token=…), url(data:…), image-set("…")) says nothing about the style, and may be private. */
 function withoutUrls(text: string): string {
   let out = "";

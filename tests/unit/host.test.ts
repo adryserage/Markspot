@@ -581,3 +581,18 @@ test("without tickets, their requests are refused and the notes go on", async ()
   await done;
   assert.deepEqual((received() as { type: string }[]).map(({ type }) => type).sort(), ["pong", "rejected"]);
 });
+
+test("a page with a very long address sends its notes and sees the sessions, and a site with more than 500 notes is cleared", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received = collect(output);
+  const done = runHost(options(input, output, fakeStore()));
+  const url = `http://localhost:3000/?q=${"x".repeat(5000)}`;
+  const ids = Array.from({ length: 501 }, () => thread.annotation.id);
+  input.write(frame({ type: "send", requestId: 1, ids: ids.slice(0, 1), url }));
+  input.write(frame({ type: "listeners", requestId: 2, url }));
+  input.write(frame({ type: "clear", requestId: 3, ids, includeOpen: true }));
+  input.end();
+  assert.equal(await done, 0);
+  assert.deepEqual(received().map((m) => (m as { type: string }).type), ["sent", "listeners", "cleared"]);
+});

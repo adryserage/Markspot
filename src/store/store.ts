@@ -304,29 +304,40 @@ async function readTurnFile(path: string): Promise<Buffer> {
   }
 }
 
-/** One message, or null if it is unreadable: the note and the rest of the thread still show. */
-async function readTurn(paths: Layout, id: AnnotationId, n: number, key: Buffer | null | undefined): Promise<{ turn: Turn; hashes: PngHashes | null } | null> {
+type ReadTurn = { turn: Turn; hashes: PngHashes | null };
+/** What the last reading of each message of a note gave, by number. */
+type KnownTurns = Map<number, { bytes: Buffer; value: ReadTurn }>;
+
+/** One message, or null if it is unreadable: the note and the rest of the thread still show. Read each time, but checked only when its bytes changed (known). */
+async function readTurn(paths: Layout, id: AnnotationId, n: number, key: Buffer | null | undefined, known?: KnownTurns): Promise<ReadTurn | null> {
+  let bytes: Buffer | undefined;
   let raw: unknown;
   try {
-    raw = JSON.parse((await readTurnFile(join(paths.turns(id), `${n}.json`))).toString("utf8"));
+    bytes = await readTurnFile(join(paths.turns(id), `${n}.json`));
+    const last = known?.get(n);
+    if (last?.bytes.equals(bytes)) return last.value;
+    raw = JSON.parse(bytes.toString("utf8"));
   } catch {
     // damaged, being written, a folder, a link, no access: the same as another shape
   }
   const parsed = TurnSchema.safeParse(raw);
-  if (!parsed.success) {
-    process.stderr.write(`markspot: skipped unreadable message ${n} of note ${id}\n`);
+  if (!parsed.success || !bytes) {
+    known?.delete(n);
+    sayOnce(`skipped unreadable message ${n} of note ${id}`);
     return null;
   }
   const { data } = parsed;
   // Signed for this note and this place: a message copied elsewhere is not one of the person's.
   const hashes = data.annotationId === id && data.n === n ? verifyNote(key, raw, data.id) : null;
-  return { turn: { ...(data as Turn), annotationId: id, n, verified: hashes !== null }, hashes };
+  const value = { turn: { ...(data as Turn), annotationId: id, n, verified: hashes !== null }, hashes };
+  known?.set(n, { bytes, value });
+  return value;
 }
 
 /** One reading of the folder. incomplete: a message is missing, or cannot be read. last: the highest number taken, readable or not. unreadable: the numbers of the messages skipped. */
-async function readTurns(paths: Layout, id: AnnotationId, key: Buffer | null | undefined): Promise<{ turns: Turn[]; incomplete: boolean; last: number; unreadable: number[] }> {
+async function readTurns(paths: Layout, id: AnnotationId, key: Buffer | null | undefined, known?: KnownTurns): Promise<{ turns: Turn[]; incomplete: boolean; last: number; unreadable: number[] }> {
   const { numbers, stray } = await turnNumbers(paths, id);
-  const read = await Promise.all(numbers.map((n) => readTurn(paths, id, n, key)));
+  const read = await Promise.all(numbers.map((n) => readTurn(paths, id, n, key, known)));
   const turns = read.flatMap((found) => (found ? [found.turn] : []));
   const unreadable = numbers.filter((_, i) => !read[i]);
   const last = numbers.at(-1) ?? 0;
@@ -338,6 +349,7 @@ type Known<T> = Map<AnnotationId, { text: string; value: T }>;
 interface KnownNotes {
   notes: Known<{ annotation: Annotation; verified: boolean }>;
   resolutions: Known<{ resolution: Resolution; signed: boolean }>;
+  turns: Map<AnnotationId, KnownTurns>;
 }
 
 /** Once each: the folder is read again every 5 s. */
@@ -385,7 +397,9 @@ async function readThread(paths: Layout, id: AnnotationId, key: Buffer | null | 
   });
   const resolution = resolved?.resolution ?? null;
   // A thread that cannot be read hides neither its note nor the others.
-  const { turns, incomplete } = await readTurns(paths, id, key).catch(() => ({ turns: [], incomplete: true }));
+  const knownTurns: KnownTurns = known.turns.get(id) ?? new Map();
+  known.turns.set(id, knownTurns);
+  const { turns, incomplete } = await readTurns(paths, id, key, knownTurns).catch(() => ({ turns: [], incomplete: true }));
   return {
     annotation: note.annotation,
     resolution: resolved ? resolutionOf(resolved.resolution, resolved.signed) : null,
@@ -403,7 +417,7 @@ function resolutionOf({ changes, project, ...reply }: Resolution, signed: boolea
 function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
   const capturePath = (id: AnnotationId, kind: CaptureKind, turn?: Turn) =>
     turn ? join(paths.turns(id), `${turn.id}-${kind}.png`) : join(paths.note(id), `${kind}.png`);
-  const known: KnownNotes = { notes: new Map(), resolutions: new Map() };
+  const known: KnownNotes = { notes: new Map(), resolutions: new Map(), turns: new Map() };
   return {
     async list(filter = {}) {
       let names: string[];
@@ -415,7 +429,7 @@ function reader(paths: Layout, key: Buffer | null | undefined): ThreadReader {
       }
       const ids = names.map(parseAnnotationId).filter((id) => id !== null);
       const there = new Set(ids);
-      for (const kept of [known.notes, known.resolutions]) for (const id of kept.keys()) if (!there.has(id)) kept.delete(id);
+      for (const kept of [known.notes, known.resolutions, known.turns]) for (const id of kept.keys()) if (!there.has(id)) kept.delete(id);
       const threads: Thread[] = [];
       // Several at a time: on a network share, each read waits for the network.
       for (let at = 0; at < ids.length; at += READS_AT_ONCE) {

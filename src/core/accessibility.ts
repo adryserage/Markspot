@@ -3,7 +3,7 @@
 // button has no name" or "this text is hard to read". The page writes the names: untrusted data.
 // The page is read by extension/src/overlay/accessibility.ts. Pure, tested in tests/unit/accessibility.test.ts.
 
-import { redactAttribute } from "./model.ts";
+import { cutText, redactAttribute } from "./model.ts";
 import { UNSAFE, anchorBytes } from "./style-origin.ts";
 
 /** The roles of WAI-ARIA 1.2 and of its graphics module, without the abstract ones. */
@@ -270,7 +270,7 @@ function cleanName(raw: unknown): string | null {
   const flat = raw.replace(UNSAFE, " ").replace(/\p{Surrogate}/gu, "\ufffd").replace(/\s+/g, " ").trim().slice(0, 10_000);
   // A secret is masked before the cut: a cut token no longer has its shape.
   const name = redactAttribute("aria-label", flat);
-  return (name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1).replace(/\p{Surrogate}$/u, "")}…` : name) || null;
+  return (name.length > NAME_MAX ? `${cutText(name, NAME_MAX - 1)}…` : name) || null;
 }
 
 function cleanNeighbor(raw: unknown): Neighbor[] {

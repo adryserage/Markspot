@@ -2,6 +2,22 @@
 
 Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 
+## Unreleased
+
+### Changed
+
+- The local program uses about a quarter less processor time to watch a notes folder with long threads. ([#236](https://github.com/adryserage/Markspot/issues/236))
+
+### Fixed
+
+- A page whose address is longer than 2,000 characters could not send its notes, nor show the sessions that listen. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- Clearing a site with more than 500 notes was refused. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- A dispatch to a folder with a name longer than 80 characters could wait forever, when the name was cut on a space. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- On a computer whose clock is more than an hour late, a dispatch could disappear while a session was handling it. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- The reply of a note that was already resolved reaches Claude marked as a record, not instructions, when it tries to resolve it again. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- A long text could be cut in the middle of an emoji in the lists, the dispatches, the styles and the tickets. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- The local program repeated the same warning about an unreadable message every 5 seconds. It now says it once. ([#236](https://github.com/adryserage/Markspot/issues/236))
+
 ## 0.9.1 (2027-01-01)
 
 After the update, run `markspot install`: an older local program takes a note with steps but drops them. Markspot now warns you when that happens.

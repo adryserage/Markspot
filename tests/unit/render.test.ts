@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Thread, Turn } from "../../src/core/model.ts";
 import { PART_CHARS, dispatchSummary, listSummary, partOf, renderDispatch, renderSummary, renderThread, summary } from "../../src/mcp/render.ts";
+import { excerpt } from "../../src/core/markdown.ts";
+import { clean } from "../../src/core/style-origin.ts";
 
 const TOKEN = "a1b2c3d4e5f60718";
 
@@ -394,4 +396,15 @@ test("a list and a dispatch give the start of a very long text, and say where th
   assert.equal(summary(t).comment, `${"x".repeat(4000)}${rest}`);
   assert.ok(renderDispatch("d", [t]).includes(rest));
   assert.ok(renderThread(t, paths, TOKEN).includes("x".repeat(5000)));
+});
+
+test("no cut leaves half an emoji in what an agent, the page or a ticket reads", () => {
+  // One more letter before the emojis: every limit falls once in the middle of one.
+  for (const start of ["", "a"]) {
+    const text = `${start}${"💥".repeat(3000)}`;
+    const t = thread(text);
+    t.annotation.comment = text;
+    const texts = { list: renderSummary(t), json: summary(t).comment, dispatch: renderDispatch("x", [t]), excerpt: excerpt(text), style: clean(text), chain: clean(text, 10) };
+    for (const [where, cut] of Object.entries(texts)) assert.ok(cut.isWellFormed(), `${where}, ${start.length} before`);
+  }
 });

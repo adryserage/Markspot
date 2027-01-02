@@ -1600,3 +1600,21 @@ test("the ticket files are neither read nor written through a link out of the no
   assert.equal(await files.claim(note.id, "b".repeat(32), 1), "busy");
   assert.ok((await readdir(outside)).includes("ticket.json") && !(await readdir(outside)).some((name) => name.startsWith("ticket-")));
 });
+
+test("a message is checked again only when its file changed, and forgotten with it", async () => {
+  const cfg = await config();
+  const { host, id, reply, dir } = await resolved(cfg);
+  await reply("Encore");
+  const turn = async () => (await host.list())[0]?.turns?.at(-1);
+  const first = await turn();
+  assert.equal(first?.verified, true);
+  assert.equal(await turn(), first, "same file: same message, not checked again");
+  const file = join(dir, "turns", "2.json");
+  const original = await readFile(file, "utf8");
+  await writeFile(file, original.replace("Encore", "Encorf")); // same length
+  assert.deepEqual([(await turn())?.text, (await turn())?.verified], ["Encorf", false]);
+  await writeFile(file, "{");
+  assert.equal((await host.get(id))?.incompleteTurns, true);
+  await writeFile(file, original);
+  assert.equal((await turn())?.verified, true);
+});
