@@ -1,0 +1,89 @@
+# A tag v<version> publishes that version on npm, then its GitHub release, once the maintainer approves it
+# in the environment "npm". Started by hand or by a pull request that changes it, it only checks: nothing is published.
+# npm trusts this file by its name and the environment by its name: renaming either stops the publication.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "scripts/release-notes.ts"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Runs the code of the dependencies: it gets no right to publish.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Refuse a tag that is not the version, or not on main
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/release-notes.ts "$TAG" > /dev/null
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+      - run: npm ci
+      - run: npm run prepublishOnly
+      - name: Prepare the files
+        run: |
+          mkdir release
+          npm run store
+          cp store/*.zip release/
+          npm pack --ignore-scripts --pack-destination release
+          node scripts/release-notes.ts > release/notes.md
+      # Without a tag, the version is often on npm already: --force lets the dry run go on.
+      - run: npm publish ./release/*.tgz --dry-run --force=${{ github.event_name != 'push' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/markspot
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - run: npm publish ./*.tgz --ignore-scripts
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" ./*.tgz ./*.zip --verify-tag --title "Markspot ${TAG#v}" --notes-file notes.md

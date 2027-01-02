@@ -61,6 +61,30 @@ Les navigateurs basés sur Chromium (Edge, Vivaldi, Arc…) sont déclarés dans
 
 La version est dans `package.json`, `package-lock.json`, `extension/manifest.json` et `.claude-plugin/plugin.json`. Change-les ensemble : `npm run build` s'arrête quand le manifeste de l'extension diffère de `package.json`, et `npm test` échoue quand le plugin ou `package-lock.json` en diffère.
 
+## Publier une version
+
+1. Change la version (ci-dessus), date sa section dans les deux journaux des changements, et fusionne dans `main`.
+2. Pose le tag sur ce commit : `git tag v<version> <commit> && git push origin v<version>`.
+3. [`release.yml`](.github/workflows/release.yml) refuse un tag qui diffère de `package.json` ou qui n'est pas sur `main`. Il lance ensuite les contrôles de `npm publish`, dont `npm run e2e:store`, puis attend.
+4. Le mainteneur ouvre l'exécution dans [Actions](https://github.com/adryserage/Markspot/actions/workflows/release.yml) et l'approuve avec « Review deployments ». GitHub lui laisse 30 jours. Un agent d'IA n'approuve jamais, même connecté au compte du mainteneur.
+5. npm reçoit le paquet, puis la release GitHub paraît avec le paquet npm, le ZIP du Chrome Web Store et la section anglaise du journal des changements.
+
+Le Chrome Web Store reste une étape à part : voir [CHROMEWEBSTORE.fr.md](CHROMEWEBSTORE.fr.md). Si une étape échoue pour une raison passagère, utilise « Re-run failed jobs ». Si le code est en cause, corrige-le et publie le numéro de version suivant.
+
+Pour essayer les contrôles sans rien publier, lance le workflow à la main (« Run workflow »).
+
+npm accepte le paquet sans mot de passe ni jeton, parce qu'il fait confiance à ce workflow ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). Le mainteneur règle cela une seule fois, dans les [réglages du paquet](https://www.npmjs.com/package/markspot/access), sous « Trusted publishing », avec GitHub Actions. Les majuscules comptent :
+
+| Champ | Valeur |
+| --- | --- |
+| Organization or user | `adryserage` |
+| Repository | `Markspot` |
+| Workflow filename | `release.yml` |
+| Environment name | `npm` |
+| Allowed actions | coche `npm publish` ; laisse `npm dist-tag` décoché |
+
+Fais-le juste avant de pousser un tag : npm abandonne le réglage si aucune version n'est publiée avec lui dans les deux jours. npm ne vérifie pas les valeurs à l'enregistrement : une erreur ne se voit qu'à la publication.
+
 ## Langue et documentation
 
 L'anglais est la langue par défaut : commentaires du code, commits, pull requests et tous les documents. Chaque document a sa traduction française à côté, nommée `<nom>.fr.md` (`docs/features.md` et `docs/features.fr.md`). Change les deux dans la même pull request. `LICENSE`, `NOTICE`, `skill/SKILL.md` et les modèles GitHub n'existent qu'en anglais.
