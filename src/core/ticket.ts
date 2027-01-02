@@ -1,7 +1,7 @@
 // The ticket of a note: a GitHub or Linear issue the person linked to it. Pure: no network, no file.
 // Its comments are written by others. They are shown in the card, and never join the thread that Claude reads.
 
-import { redactText } from "./model.ts";
+import { cutText, redactText } from "./model.ts";
 
 interface TicketAddress {
   /** Without a slug, a query or a fragment: rebuilt from what was read, never the pasted text. */
@@ -39,7 +39,7 @@ export function ticketComment(author: { kind: "user" | "agent"; name: string }, 
   // The person's own name on this computer is only "local".
   const whole = redactText(author.kind === "agent" ? `${author.name.replace(/\s+/g, " ")}: ${reply}` : reply);
   // A ticket that refuses it would never get the answer. The whole text stays in the note.
-  const text = whole.length > REPLY_ON_TICKET ? `${whole.slice(0, REPLY_ON_TICKET).replace(/[\uD800-\uDBFF]$/, "")}\n[…] The answer is too long for a comment: the rest is in the note.` : whole;
+  const text = whole.length > REPLY_ON_TICKET ? `${cutText(whole, REPLY_ON_TICKET)}\n[…] The answer is too long for a comment: the rest is in the note.` : whole;
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
   const fence = "`".repeat(longest + 1);
   return `${fence}text\n${text}\n${fence}`;

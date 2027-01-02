@@ -7,7 +7,7 @@
 
 import { describeAccessibility } from "./accessibility.ts";
 import { t } from "./i18n.ts";
-import { isQuestion, type Annotation, type Author, type Resolution, type Turn } from "./model.ts";
+import { cutText, isQuestion, type Annotation, type Author, type Resolution, type Turn } from "./model.ts";
 import { describePageEvent } from "./page-events.ts";
 import { describeScreen } from "./screens.ts";
 import type { SourceHint } from "./source-hint.ts";
@@ -26,7 +26,7 @@ export function excerpt(flat: string): string {
   // One extra character: if the 91st is a space, the word that ends at the 90th is whole and stays.
   const head = flat.slice(0, 91);
   const words = /\s/.test(head) ? head.replace(/\s+\S*$/, "") : ""; // a single word: cut off at exactly 90
-  return flat.length <= 90 ? flat : `${(words || flat.slice(0, 90)).trimEnd()}…`;
+  return flat.length <= 90 ? flat : `${(words || cutText(flat, 90)).trimEnd()}…`;
 }
 
 export const flat = (text: string) => text.replaceAll("`", "'").replace(/\s+/g, " ").trim();

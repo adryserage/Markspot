@@ -384,3 +384,6 @@ function redactAt(raw: string, depth: number): PageUrl {
   if (url.hash) url.hash = `#${masked(maskPath(url.hash.slice(1)))}`;
   return url.toString() as PageUrl;
 }
+
+/** The first max characters. Never half an emoji at the end: alone, that half is not valid text for the program that reads it. */
+export const cutText = (text: string, max: number): string => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");

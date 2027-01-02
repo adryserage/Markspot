@@ -2,6 +2,22 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## Non publié
+
+### Changements
+
+- Le programme local prend environ un quart de temps de processeur en moins pour surveiller un dossier de notes aux longs fils. ([#236](https://github.com/adryserage/Markspot/issues/236))
+
+### Corrections
+
+- Une page dont l'adresse dépasse 2 000 caractères ne pouvait ni envoyer ses notes, ni montrer les sessions à l'écoute. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- Effacer un site de plus de 500 notes était refusé. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- Un envoi vers un dossier au nom de plus de 80 caractères pouvait attendre sans fin, quand le nom était coupé sur un espace. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- Sur un ordinateur dont l'horloge retarde de plus d'une heure, un envoi pouvait disparaître pendant qu'une session le traitait. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- La réponse d'une note déjà réglée arrive à Claude présentée comme une trace, pas comme des consignes, quand il essaie de la régler de nouveau. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- Un long texte pouvait être coupé au milieu d'un emoji dans les listes, les envois, les styles et les tickets. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- Le programme local répétait le même avertissement sur un message illisible toutes les 5 secondes. Il le dit maintenant une fois. ([#236](https://github.com/adryserage/Markspot/issues/236))
+
 ## 0.9.1 (2027-01-01)
 
 Après la mise à jour, lance `markspot install` : un ancien programme local accepte une note avec des étapes, mais les retire. Markspot t'avertit maintenant quand cela arrive.

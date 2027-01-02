@@ -207,7 +207,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("clear"),
     requestId: z.number().int(),
-    ids: z.array(AnnotationIdSchema).max(500),
+    ids: z.array(AnnotationIdSchema),
     includeOpen: z.boolean().optional(),
   }),
   z.object({
@@ -234,7 +234,8 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     type: z.literal("send"),
     requestId: z.number().int(),
     ids: z.array(AnnotationIdSchema).min(1).max(500),
-    url: z.string().max(2000),
+    /** As the tab gives it, whatever its length: the store masks it, then cuts it. */
+    url: z.string(),
     to: z.string().min(1).max(80).optional(),
     /** Target computer: two folders with the same name on Linux and Windows stay two choices. */
     host: z.string().min(1).max(80).optional(),
@@ -243,7 +244,7 @@ export const ExtensionToHostSchema = z.discriminatedUnion("type", [
     /** Target agent: Claude Code and Codex in the same folder stay two choices. */
     agent: z.enum(AGENTS).optional(),
   }),
-  z.object({ type: z.literal("listeners"), requestId: z.number().int(), url: z.string().max(2000) }),
+  z.object({ type: z.literal("listeners"), requestId: z.number().int(), url: z.string() }),
   z.object({ type: z.literal("getWakeUp"), requestId: z.number().int() }),
   z.object({ type: z.literal("setWakeUp"), requestId: z.number().int(), wakeUp: z.enum(WAKE_UPS) }),
   z.object({ type: z.literal("getDesktopSend"), requestId: z.number().int() }),

@@ -12,7 +12,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { ulid } from "ulid";
-import { isWhollyTrusted, underUrl, type AnnotationId, type Thread } from "../core/model.ts";
+import { cutText, isWhollyTrusted, underUrl, type AnnotationId, type Thread } from "../core/model.ts";
 import { AGENTS, agentOf, type Agent, type PublicListener } from "../core/protocol.ts";
 import { PROJECT_DIR } from "../core/schema.ts";
 import { DIR_MODE, FILE_MODE, renameRetry, type ThreadReader } from "./store.ts";
@@ -162,9 +162,10 @@ export type { PublicListener };
 
 const NAME_MAX = 80;
 
-/** Project name fit for display: no control characters, limited length. */
+/** Project name fit for display: no control characters, limited length. Cleaned twice, a name stays the same: a dispatch is aimed at it. */
 export function cleanName(raw: string): string {
-  return raw.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, NAME_MAX);
+  const name = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return cutText(name, NAME_MAX).trimEnd();
 }
 
 /**
@@ -384,8 +385,8 @@ export async function claimNext(dataDir: string, me: Listener, auth: DispatchAut
     } catch {
       continue; // another listener took it (ENOENT): move on
     }
-    // rename keeps the time the dispatch was written: the age of a claim starts now.
-    const at = new Date();
+    // rename keeps the time the dispatch was written: the age of a claim starts now, by the clock that measures it (fsNow).
+    const at = new Date(now);
     await utimes(claimed, at, at).catch(() => undefined);
     const mine = asDispatch(await readJsonFile(claimed), key);
     if (!mine) {
@@ -467,8 +468,13 @@ export async function completeClaim(dataDir: string, dispatch: Dispatch, me: Lis
 
 /** Refreshes a claim still in progress, so that it is not taken for abandoned or expired. */
 export async function touchClaim(dataDir: string, dispatch: Dispatch, me: Listener): Promise<void> {
-  const at = new Date();
-  await utimes(join(dispatchPaths(dataDir).claimed, `${dispatch.id}-${me.id}.json`), at, at).catch(() => undefined);
+  const { claimed } = dispatchPaths(dataDir);
+  try {
+    const at = new Date(await fsNow(claimed));
+    await utimes(join(claimed, `${dispatch.id}-${me.id}.json`), at, at);
+  } catch {
+    // share cut off, or no longer claimed: the next refresh tries again
+  }
 }
 
 /** The live listeners for this address, as the page may see them. */

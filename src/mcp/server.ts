@@ -11,7 +11,7 @@ import type { Agent } from "../core/protocol.ts";
 import { ChangesInputSchema, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
-import { dispatchSummary, listSummary, renderDispatch, renderSummary, partOf, renderThread, summary } from "./render.ts";
+import { dispatchSummary, listSummary, renderDispatch, renderSummary, partOf, renderThread, replyBlock, summary } from "./render.ts";
 import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
@@ -294,7 +294,7 @@ export function createServer(
             content: [
               {
                 type: "text",
-                text: `Note ${outcome.thread.annotation.seq} was already resolved ${outcome.thread.resolution?.author.kind === "user" ? "by the user" : "by another session"} with: ${outcome.thread.resolution?.reply ?? ""}`,
+                text: `Note ${outcome.thread.annotation.seq} was already resolved ${outcome.thread.resolution?.author.kind === "user" ? "by the user" : "by another session"}. ${replyBlock(outcome.thread.resolution?.reply ?? "", randomBytes(8).toString("hex"))}`,
               },
             ],
           };

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, rename, rm, stat, utimes, writeFile } from "no
 import { createHmac, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, mock, test } from "node:test";
 import { readFile } from "node:fs/promises";
 const readFileText = (f: string) => readFile(f, "utf8");
 import type { AnnotationId } from "../../src/core/model.ts";
@@ -11,6 +11,7 @@ import {
   beat,
   chooseListener,
   claimNext,
+  cleanName,
   completeClaim,
   dispatchPaths,
   pendingWork,
@@ -18,6 +19,7 @@ import {
   projectOf,
   purgeDispatch,
   signPayload,
+  touchClaim,
   writeDispatch,
   type Listener,
 } from "../../src/store/dispatch.ts";
@@ -338,4 +340,38 @@ test("a claim of a living listener whose id has dashes is not put back in the qu
   await beat(dir, other);
   await claimNext(dir, other, AUTH);
   assert.deepEqual((await readdir(dispatchPaths(dir).claimed)).filter((n) => n.endsWith(".json")), [name]);
+});
+
+test("a name cut on a space stays the same when it is read back: its dispatch is taken", async () => {
+  for (const raw of [`${"x".repeat(79)} projet`, `${"x".repeat(79)}💥`, `  ${"é ".repeat(60)}`]) {
+    const name = cleanName(raw);
+    assert.equal(cleanName(name), name);
+    assert.ok(name.isWellFormed());
+    const dir = await dataDir();
+    const me = listener("01JD8000000000000000000063", "", undefined, name);
+    await beat(dir, me);
+    const to = (await liveListeners(dir))[0]!.name;
+    await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to, hashes: HASHES, threads: HASHES });
+    assert.ok(await claimNext(dir, me, AUTH), raw);
+  }
+});
+
+test("a computer whose clock is late keeps its claim: its age is read on the clock of the folder", async () => {
+  const dir = await dataDir();
+  const me = listener("01JD8000000000000000000064");
+  await beat(dir, me);
+  await writeDispatch(dir, KEY, { ids, url: "http://localhost:3000/", to: "projet", hashes: HASHES, threads: HASHES });
+  const claims = async () => (await readdir(dispatchPaths(dir).claimed)).length;
+  mock.timers.enable({ apis: ["Date"], now: Date.now() - 2 * 60 * 60 * 1000 });
+  try {
+    const dispatch = await claimNext(dir, me, AUTH);
+    assert.ok(dispatch);
+    await purgeDispatch(dir);
+    assert.equal(await claims(), 1, "after the claim");
+    await touchClaim(dir, dispatch, me);
+    await purgeDispatch(dir);
+    assert.equal(await claims(), 1, "after its refresh");
+  } finally {
+    mock.timers.reset();
+  }
 });

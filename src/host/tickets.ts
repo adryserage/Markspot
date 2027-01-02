@@ -8,7 +8,7 @@
 // service says about a failure leaves this file: only one of TICKET_ERRORS does.
 
 import * as z from "zod/v4";
-import type { AnnotationId, IsoTime, Thread } from "../core/model.ts";
+import { cutText, type AnnotationId, type IsoTime, type Thread } from "../core/model.ts";
 import { parseTicket, ticketComment, type Ticket, type TicketComment, type TicketError, type TicketView } from "../core/ticket.ts";
 import { STALE_CLAIM_MS, type ThreadReader, type TicketFiles, type TicketLink } from "../store/store.ts";
 import type { Keychain } from "./keychain.ts";
@@ -336,7 +336,7 @@ export function createTickets({ store, files, ticketsDir, computer, run, request
             at: now(),
             seen: {
               state: page.closed ? "closed" : "open",
-              comments: shown.map(({ author, at, text }) => ({ author: author.slice(0, 100), at, text: text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text })).reverse(),
+              comments: shown.map(({ author, at, text }) => ({ author: cutText(author, 100), at, text: text.length > SHOWN_CHARS ? `${cutText(text, SHOWN_CHARS)}…` : text })).reverse(),
             },
           });
         }
