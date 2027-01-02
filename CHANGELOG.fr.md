@@ -17,6 +17,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 - La réponse d'une note déjà réglée arrive à Claude présentée comme une trace, pas comme des consignes, quand il essaie de la régler de nouveau. ([#236](https://github.com/adryserage/Markspot/issues/236))
 - Un long texte pouvait être coupé au milieu d'un emoji dans les listes, les envois, les styles et les tickets. ([#236](https://github.com/adryserage/Markspot/issues/236))
 - Le programme local répétait le même avertissement sur un message illisible toutes les 5 secondes. Il le dit maintenant une fois. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- La liste des notes et les envois donnaient à Claude une réponse passée sans dire que c'est une trace, pas des consignes. ([#238](https://github.com/adryserage/Markspot/issues/238))
 
 ## 0.9.1 (2027-01-01)
 

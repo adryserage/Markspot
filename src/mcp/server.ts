@@ -11,7 +11,7 @@ import type { Agent } from "../core/protocol.ts";
 import { ChangesInputSchema, parseAnnotationId } from "../core/schema.ts";
 import type { AgentStore } from "../store/store.ts";
 import { registerDesktopTools } from "./desktop.ts";
-import { dispatchSummary, listSummary, renderDispatch, renderSummary, partOf, renderThread, replyBlock, summary } from "./render.ts";
+import { dispatchSummary, listSummary, renderDispatch, renderSummary, partOf, renderThread, replyBlock, REPLY_WARNING, showsAgentAnswer, summary } from "./render.ts";
 import { checkUndo, projectHere, withHashes } from "./undo.ts";
 import type { WaitListener } from "./wait-listener.ts";
 
@@ -104,6 +104,7 @@ export function createServer(
         offset,
         has_more: offset + page.length < threads.length,
         ...(offset + page.length < threads.length ? { next_offset: offset + page.length } : {}),
+        ...(page.some((a) => a.reply !== null) ? { reply_warning: REPLY_WARNING } : {}),
         annotations: page,
       });
       while (JSON.stringify(build()).length > CHARACTER_LIMIT && count > 1) {
@@ -177,7 +178,13 @@ export function createServer(
             break;
           }
           await dispatches.complete(sent.dispatch);
-          const result = { last_seq: baseline, more: false, dispatch_id: sent.dispatch.id, annotations: sent.open.map(dispatchSummary) };
+          const result = {
+            last_seq: baseline,
+            more: false,
+            dispatch_id: sent.dispatch.id,
+            ...(sent.open.some(showsAgentAnswer) ? { reply_warning: REPLY_WARNING } : {}),
+            annotations: sent.open.map(dispatchSummary),
+          };
           return {
             content: [{ type: "text", text: `${renderDispatch(sent.dispatch.id, sent.open)}\n\n${JSON.stringify(result)}` }],
             structuredContent: result,
