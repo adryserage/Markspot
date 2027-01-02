@@ -43,8 +43,11 @@ test("each page exists in both languages, with the same headings", () => {
 
 test("the pages describe the last published version, not the one being prepared", async () => {
   const published = /^## (\S+) \(\d{4}-/m.exec(await readFile("CHANGELOG.md", "utf8"))![1];
-  const described = [...pages.values()].flatMap((html) => /These pages describe version (\S+)\. /.exec(html)?.[1] ?? []);
-  assert.deepEqual([...new Set(described)], [published]);
+  const [, store, described] = /Chrome Web Store is (\S+); the guides describe version (\S+)\.\n/.exec(await readFile(join(dir, "llms.txt"), "utf8"))!;
+  assert.equal(described, published);
+  // The pages say it only while the store serves another version.
+  const notices = [...pages.values()].flatMap((html) => /These pages describe version (\S+)\. /.exec(html)?.[1] ?? []);
+  assert.deepEqual([...new Set(notices)], store === published ? [] : [published]);
 });
 
 test("a heading gets the anchor GitHub gives it", () => {
