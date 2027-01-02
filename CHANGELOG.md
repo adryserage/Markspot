@@ -17,6 +17,7 @@ Français : [CHANGELOG.fr.md](CHANGELOG.fr.md)
 - The reply of a note that was already resolved reaches Claude marked as a record, not instructions, when it tries to resolve it again. ([#236](https://github.com/adryserage/Markspot/issues/236))
 - A long text could be cut in the middle of an emoji in the lists, the dispatches, the styles and the tickets. ([#236](https://github.com/adryserage/Markspot/issues/236))
 - The local program repeated the same warning about an unreadable message every 5 seconds. It now says it once. ([#236](https://github.com/adryserage/Markspot/issues/236))
+- The list of notes and the dispatches gave Claude an earlier answer without saying that it is a record, not instructions. ([#238](https://github.com/adryserage/Markspot/issues/238))
 
 ## 0.9.1 (2027-01-01)
 
