@@ -61,6 +61,30 @@ Chromium-based browsers (Edge, Vivaldi, Arc…) are declared in `src/cli/browser
 
 The version is in `package.json`, `package-lock.json`, `extension/manifest.json` and `.claude-plugin/plugin.json`. Change them together: `npm run build` stops when the extension manifest differs from `package.json`, and `npm test` fails when the plugin or `package-lock.json` does.
 
+## Publishing a version
+
+1. Change the version (above), date its section in both changelogs, and merge into `main`.
+2. Put the tag on that commit: `git tag v<version> <commit> && git push origin v<version>`.
+3. [`release.yml`](.github/workflows/release.yml) refuses a tag that differs from `package.json` or is not on `main`. It then runs the checks of `npm publish`, `npm run e2e:store` included, and waits.
+4. The maintainer opens the run in [Actions](https://github.com/adryserage/Markspot/actions/workflows/release.yml) and approves it with "Review deployments". GitHub gives 30 days to do so. An AI agent never approves, even when it is signed in to the maintainer's account.
+5. npm gets the package, then the GitHub release appears with the npm package, the Chrome Web Store ZIP and the English section of the changelog.
+
+The Chrome Web Store is a separate step: see [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md). If a step fails for a passing reason, use "Re-run failed jobs". If the code is at fault, fix it and publish the next version number.
+
+To try the checks without publishing, start the workflow by hand ("Run workflow").
+
+npm accepts the package without a password or a token because it trusts this workflow ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). The maintainer sets this once, in the [settings of the package](https://www.npmjs.com/package/markspot/access), under "Trusted publishing", with GitHub Actions. Case matters:
+
+| Field | Value |
+| --- | --- |
+| Organization or user | `adryserage` |
+| Repository | `Markspot` |
+| Workflow filename | `release.yml` |
+| Environment name | `npm` |
+| Allowed actions | tick `npm publish`; leave `npm dist-tag` off |
+
+Do it just before pushing a tag: npm drops the setting if no version is published with it within two days. npm does not check the values when you save them, so a mistake shows only when publishing.
+
 ## Language and documentation
 
 English is the default language: code comments, commits, pull requests and every document. Each document has a French translation next to it, named `<name>.fr.md` (`docs/features.md` and `docs/features.fr.md`). Change both in the same pull request. `LICENSE`, `NOTICE`, `skill/SKILL.md` and the GitHub templates exist in English only.
